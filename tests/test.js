@@ -663,4 +663,58 @@ test('backup counts include purchase orders + supplier payments', () => {
   assert.strictEqual(c.purchaseOrders,1); assert.strictEqual(c.supplierPayments,2);
 });
 
+// Barcode labels: Code 128 encoder, EAN-13, internal codes, label plan
+test('code128 numeric uses subset C with known checksum', () => {
+  const e = L.encodeCode128('123456');
+  assert.deepStrictEqual(e.codes, [105, 12, 34, 56, 44, 106]);
+  assert.strictEqual(e.modules.length, 11 * 5 + 13);
+  assert.strictEqual(e.modules.slice(0, 11), '11010011100'); // Start C 211232
+  assert.strictEqual(e.modules.slice(-13), '1100011101011'); // Stop 2331112
+});
+test('code128 mixed text switches B->C for digit runs, rejects bad input', () => {
+  const e = L.encodeCode128('ABC-1234');
+  assert.strictEqual(e.ok, true);
+  assert.strictEqual(e.codes[0], 104);
+  assert.ok(e.codes.includes(99));
+  assert.strictEqual(e.codes[e.codes.length - 1], 106);
+  const sum = e.codes[0] + e.codes.slice(1, -2).reduce((a, c, i) => a + c * (i + 1), 0);
+  assert.strictEqual(e.checksum, sum % 103);
+  assert.strictEqual(L.encodeCode128('').ok, false);
+  assert.strictEqual(L.encodeCode128('বাংলা').ok, false);
+  assert.strictEqual(L.encodeCode128('x'.repeat(49)).ok, false);
+  const odd = L.encodeCode128('8801001000011');
+  assert.strictEqual(odd.codes[0], 105);
+  assert.ok(odd.codes.includes(100)); // trailing odd digit back in subset B
+});
+test('ean13 check digit + internal barcode generation is unique', () => {
+  assert.strictEqual(L.ean13CheckDigit('590123412345'), '7');
+  assert.strictEqual(L.isValidEan13('5901234123457'), true);
+  assert.strictEqual(L.isValidEan13('5901234123458'), false);
+  assert.strictEqual(L.isValidEan13('123'), false);
+  const first = L.makeInternalBarcode([], 1);
+  assert.strictEqual(L.isValidEan13(first), true);
+  const second = L.makeInternalBarcode([first], 1);
+  assert.notStrictEqual(second, first);
+  assert.strictEqual(L.isValidEan13(second), true);
+});
+test('barcode svg has quiet zones and bars; label plan guards quantities', () => {
+  const svg = L.barcodeSvg('123456', 40);
+  assert.ok(svg.startsWith('<svg'));
+  assert.ok(svg.includes('<rect x="10"'));
+  assert.strictEqual(L.barcodeSvg('বাংলা'), '');
+  const plan = L.labelPlan([{ productId: 'P01', qty: 30 }, { productId: 'P02', qty: 12 }], 'a4');
+  assert.strictEqual(plan.ok, true); assert.strictEqual(plan.total, 42); assert.strictEqual(plan.pages, 2);
+  assert.strictEqual(L.labelPlan([{ productId: 'P01', qty: 0 }], 'roll50').ok, false);
+  assert.strictEqual(L.labelPlan([{ productId: 'P01', qty: 501 }], 'roll50').ok, false);
+  assert.strictEqual(L.labelPlan([{ productId: 'P01', qty: 500 }, { productId: 'P02', qty: 500 }, { productId: 'P03', qty: 1 }], 'roll50').ok, false);
+  assert.strictEqual(L.labelPlan([], 'roll50').ok, false);
+  assert.strictEqual(L.labelPlan([{ productId: 'P01', qty: 5 }], 'nope').size.key, 'roll50');
+});
+test('duplicate barcodes detected, blanks ignored', () => {
+  assert.deepStrictEqual(
+    L.duplicateBarcodes([{ barcode: '111' }, { barcode: '222' }, { barcode: '111' }, { barcode: '' }, { barcode: '' }]),
+    ['111']);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
