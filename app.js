@@ -96,6 +96,29 @@ function calcReturn(sale,returnItems,priorReturns){
   if(!lines.length&&!errors.length)errors.push('Enter a return quantity for at least one item');
   return {ok:errors.length===0,errors:errors,lines:lines,refundTotal:refundTotal,vatTotal:vatTotal};
 }
+function validateCashMovement(m){
+  // Petty-cash / drawer movement (PharmaCloud/iBOS pattern): every taka in or
+  // out of the till outside a sale needs a type, a positive amount and a reason,
+  // so the shift count can be matched instead of showing a mystery shortage.
+  var errors=[]; m=m||{};
+  if(['in','out'].indexOf(m.type)<0)errors.push('Movement type must be in or out');
+  if(!((Number(m.amount)||0)>0))errors.push('Amount must be greater than 0');
+  if(!String(m.reason||'').trim())errors.push('Reason is required (e.g. rickshaw fare, bank deposit)');
+  return {ok:errors.length===0,errors:errors};
+}
+function drawerExpected(o){
+  // Expected cash in drawer at shift close. Bug fix: the old formula was
+  // float + cash sales only, so cash refunds, baki cash received and petty
+  // movements all showed up as unexplained variance.
+  o=o||{}; var pettyIn=0,pettyOut=0;
+  (o.movements||[]).forEach(function(m){
+    if(m.type==='in')pettyIn+=Number(m.amount)||0;
+    else if(m.type==='out')pettyOut+=Number(m.amount)||0;});
+  var r={float:round2(o.float),cashSales:round2(o.cashSales),cashRefunds:round2(o.cashRefunds),
+    bakiCash:round2(o.bakiCash),pettyIn:round2(pettyIn),pettyOut:round2(pettyOut)};
+  r.expected=round2(r.float+r.cashSales-r.cashRefunds+r.bakiCash+r.pettyIn-r.pettyOut);
+  return r;
+}
 function quotationStockEffect(products,quoteItems){
   // Quotation must NOT change stock — return deep-copied products unchanged.
   return JSON.parse(JSON.stringify(products||[]));
@@ -148,7 +171,7 @@ function amountInWordsBn(amount){
 }
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
-  checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
+  checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
@@ -209,7 +232,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    sales:[],purchases:[],returns:[],audit:[],queue:[],holds:[],syncedUuids:[],
+    sales:[],purchases:[],returns:[],cashMovements:[],audit:[],queue:[],holds:[],syncedUuids:[],
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234'},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -219,6 +242,7 @@ var state;
 try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();}
 if(!state.products||!state.products.length)state=seed();
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
+if(!Array.isArray(state.cashMovements))state.cashMovements=[];
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
 function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail});state.audit=state.audit.slice(0,200);}
 var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null;
@@ -577,6 +601,30 @@ function renderCustomers(){
     audit('baki_payment',c.name+' '+money(amt));save();renderCustomers();toast('Payment received from '+c.name);};});
 }
 
+/* cash drawer */
+function todayDrawer(){
+  var today=new Date().toISOString().slice(0,10);
+  var cashSales=state.sales.filter(function(s){return s.date===today;}).reduce(function(a,s){
+    return a+s.payments.filter(function(x){return x.method==='cash';}).reduce(function(y,x){return y+x.amount;},0);},0);
+  var cashRefunds=state.returns.filter(function(r){return r.date===today&&r.method==='cash';})
+    .reduce(function(a,r){return a+(r.refundTotal||0);},0);
+  var bakiCash=0; state.customers.forEach(function(c){(c.ledger||[]).forEach(function(l){
+    if(l.date===today&&l.type==='payment')bakiCash+=Number(l.amount)||0;});});
+  var movements=state.cashMovements.filter(function(m){return m.date===today;});
+  return drawerExpected({float:state.shift.float,cashSales:cashSales,cashRefunds:cashRefunds,
+    bakiCash:bakiCash,movements:movements});
+}
+function renderCashMovements(){
+  var el=$('cash-movements'); if(!el)return;
+  var d=todayDrawer();
+  var rows=state.cashMovements.slice(0,10).map(function(m){
+    return '<div><small>'+esc(m.date)+'</small> <b>'+(m.type==='in'?'＋ In':'－ Out')+'</b> '+money(m.amount)+' — '+esc(m.reason)+'</div>';}).join('');
+  el.innerHTML='<p>Expected cash in drawer now: <b>'+money(d.expected)+'</b> <small>(float '+money(d.float)+
+    ' + cash sales '+money(d.cashSales)+' − cash refunds '+money(d.cashRefunds)+' + baki cash '+money(d.bakiCash)+
+    ' + petty in '+money(d.pettyIn)+' − petty out '+money(d.pettyOut)+')</small></p>'+
+    (rows?'<div class="audit">'+rows+'</div>':'<p class="muted">No petty-cash movements yet — rickshaw fare, bank deposit, change top-up এখানে লিখুন।</p>');
+}
+
 /* reports */
 function renderReports(){
   var byPay={},byCat={},profit=0;
@@ -594,6 +642,7 @@ function renderReports(){
   var zSales=state.sales.filter(function(s){return s.date===today;});
   var zTotal=zSales.reduce(function(a,s){return a+s.total;},0);
   var zCash=zSales.reduce(function(a,s){return a+s.payments.filter(function(p){return p.method==='cash';}).reduce(function(x,p){return x+p.amount;},0);},0);
+  var drawer=todayDrawer();
   $('report-body').innerHTML=
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
@@ -602,7 +651,9 @@ function renderReports(){
     '<h3>Expiry ≤30d ('+exp.length+')</h3><p>'+exp.map(esc).join('<br>')+'</p></div>'+
     '<div class="panel"><h3>Baki ageing</h3><table class="table"><tr><th>Customer</th><th>Balance</th><th>Age</th><th>Bucket</th></tr>'+(ageing||'<tr><td colspan="4">—</td></tr>')+'</table></div></div>'+
     '<div class="panel"><h3>Shift Z report — '+today+'</h3><p>Invoices: '+zSales.length+' · Total: '+money(zTotal)+' · Cash: '+money(zCash)+
-    ' · Float: '+money(state.shift.float)+' · Expected cash in drawer: '+money(state.shift.float+zCash)+'</p></div>'+
+    ' · Float: '+money(drawer.float)+' · Cash refunds: −'+money(drawer.cashRefunds)+' · Baki cash: +'+money(drawer.bakiCash)+
+    ' · Petty in/out: +'+money(drawer.pettyIn)+' / −'+money(drawer.pettyOut)+
+    ' · <b>Expected cash in drawer: '+money(drawer.expected)+'</b></p></div>'+
     '<div class="panel"><h3>Sales returns / ফেরত ('+state.returns.length+') — refunded '+money(state.returns.reduce(function(a,r){return a+r.refundTotal;},0))+'</h3>'+
     (state.returns.length?'<table class="table dense"><tr><th>Return</th><th>Invoice</th><th>Date</th><th>Items</th><th>Refund</th><th>Method</th><th>Reason</th></tr>'+
       state.returns.slice(0,20).map(function(r){return '<tr><td>'+esc(r.id)+'</td><td>'+esc(r.invoice)+'</td><td>'+esc(r.date)+'</td><td>'+
@@ -634,6 +685,7 @@ function renderSettings(){
   $('shift-status').textContent=state.shift.open?('Open since '+state.shift.openedAt+' · float '+money(state.shift.float)):'Closed';
   $('queue-status').textContent=state.queue.length+' sale(s) queued · '+(isOnline()?'Online':'Offline')+
     ' · Sheet sync is optional mirror; localStorage is the demo system of record.';
+  renderCashMovements();
   renderStatus();
 }
 function syncNow(){
@@ -712,13 +764,18 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('shift_open','float '+state.shift.float);save();renderSettings();toast('Shift opened');};
   $('shift-close').onclick=function(){
     var counted=Number($('shift-counted').value)||0;
-    var today=new Date().toISOString().slice(0,10);
-    var cash=state.sales.filter(function(s){return s.date===today;}).reduce(function(a,s){
-      return a+s.payments.filter(function(p){return p.method==='cash';}).reduce(function(x,p){return x+p.amount;},0);},0);
-    var expected=state.shift.float+cash,variance=round2(counted-expected);
+    var expected=todayDrawer().expected,variance=round2(counted-expected);
     audit('shift_close','counted '+counted+' expected '+expected+' variance '+variance);
     state.shift={open:false,float:0,openedAt:null};save();renderSettings();
     toast('Shift closed · Expected '+money(expected)+' · Counted '+money(counted)+' · Variance '+money(variance));};
+  $('cash-move-add').onclick=function(){
+    var m={type:$('cash-move-type').value,amount:round2($('cash-move-amount').value),reason:$('cash-move-reason').value.trim()};
+    var v=validateCashMovement(m); if(!v.ok){toast(v.errors.join('; '));return;}
+    if(m.type==='out'&&m.amount>1000&&!requirePin('petty cash out '+money(m.amount)+' > ৳1,000'))return;
+    m.id='CM'+Date.now().toString().slice(-6);m.date=new Date().toISOString().slice(0,10);m.at=new Date().toISOString();
+    state.cashMovements.unshift(m);audit('cash_'+m.type,money(m.amount)+' — '+m.reason);save();
+    $('cash-move-amount').value='';$('cash-move-reason').value='';renderCashMovements();
+    toast('Petty cash '+m.type+' saved: '+money(m.amount));};
   $('sync-btn').onclick=syncNow;
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);location.reload();}};
   applyLang();showScreen('dashboard');

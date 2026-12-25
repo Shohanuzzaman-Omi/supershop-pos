@@ -43,10 +43,13 @@ No build step, no server required:
   increases supplier due by the unpaid amount; supplier due table.
 - **Customers / Baki** — balance vs limit, recent ledger, receive baki payment.
 - **Reports** — sales by payment method & category, profit estimate, low/expiry,
-  baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report, audit log, CSV export.
+  baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report (expected drawer cash
+  incl. cash refunds, baki cash and petty in/out), audit log, CSV export.
 - **Settings** — shop name/address/BIN, default VAT, Bangla/English language,
-  shift open (float) / close (counted cash → variance), offline queue status +
-  sync, Google Sheet sync URL.
+  shift open (float) / close (counted cash → variance), **petty-cash drawer
+  movements** (in/out with required reason, audit-logged, manager PIN for
+  cash-out over ৳1,000, live expected-drawer-cash breakdown), offline queue
+  status + sync, Google Sheet sync URL.
 
 ## Offline behaviour
 
@@ -88,9 +91,18 @@ node tests/test.js
 Covers VAT-inclusive totals/discount, FEFO allocation & shortage, split-payment
 balance/change, duplicate & required transaction IDs, baki limit, quotation
 no-stock-change, offline-queue idempotency, Bangla/English amount-in-words,
-and sales-return refund/cap/restock-choice.
+sales-return refund/cap/restock-choice, and petty-cash drawer-expected maths.
 
 ## Changelog
+
+- **2026-12-26 (2)** — Petty-cash / drawer movements added (Settings → Shift:
+  in/out, reason required, PIN over ৳1,000 out, audit log, live expected-cash
+  breakdown; Z report shows the same). Bug fix: expected drawer cash and
+  shift-close variance now count cash refunds, baki cash received and petty
+  movements — before, only float + cash sales counted, so those showed as
+  unexplained shortage. Tests: 16 Node tests + headless DOM end-to-end
+  (17 checks incl. shift variance ৳0 with petty counted) + mobile/desktop
+  CSS audit (new form is full-width labels, single-column under 900px).
 
 - **2026-12-26** — Sales return / refund added (original-invoice lookup,
   restock choice, baki-adjust, PIN + audit, Reports list). Bug fix: cart can
