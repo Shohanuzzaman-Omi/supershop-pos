@@ -578,4 +578,44 @@ test('loyalty config clamps unsafe settings', () => {
 });
 
 
+test('coupon create: code normalised, duplicate and bad value refused', () => {
+  const r=L.makeCoupon({code:' eid15 ',type:'percent',value:15,minBill:1000,maxDiscount:300},[],'CPN-1');
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.coupon.code,'EID15');
+  assert.strictEqual(L.makeCoupon({code:'EID15',type:'flat',value:50},[r.coupon]).ok,false);
+  assert.strictEqual(L.makeCoupon({code:'X',type:'flat',value:50},[]).ok,false);
+  assert.strictEqual(L.makeCoupon({code:'BIG',type:'percent',value:150},[]).ok,false);
+  assert.strictEqual(L.makeCoupon({code:'DATE1',type:'flat',value:10,startDate:'2026-12-10',endDate:'2026-12-01'},[]).ok,false);
+});
+test('coupon check: percent cap, flat, min bill, expiry, inactive', () => {
+  const pct=L.makeCoupon({code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200},[]).coupon;
+  assert.strictEqual(L.couponCheck(pct,1500,'2026-12-26','C01').amount,150);
+  assert.strictEqual(L.couponCheck(pct,5000,'2026-12-26','C01').amount,200); // cap
+  assert.strictEqual(L.couponCheck(pct,400,'2026-12-26','C01').ok,false); // min bill
+  const flat=L.makeCoupon({code:'FLAT50',type:'flat',value:50,minBill:1000,endDate:'2026-12-25'},[]).coupon;
+  assert.strictEqual(L.couponCheck(flat,1200,'2026-12-26','C01').ok,false); // expired
+  assert.strictEqual(L.couponCheck(flat,1200,'2026-12-25','C01').amount,50);
+  assert.strictEqual(L.couponCheck(Object.assign({},flat,{active:false,endDate:''}),1200,'2026-12-26','C01').ok,false);
+  assert.strictEqual(L.couponCheck(null,1200,'2026-12-26','C01').ok,false);
+});
+test('coupon usage: total + per-customer limits, ledger consumed once per sale', () => {
+  let c=L.makeCoupon({code:'FLAT50',type:'flat',value:50,minBill:0,usageLimit:2,perCustomerLimit:1},[]).coupon;
+  assert.strictEqual(L.couponCheck(c,500,'2026-12-26','').ok,false); // named customer needed
+  c=L.applyCouponUsage(c,'INV-1','C01','2026-12-26',50);
+  assert.strictEqual(c.usedCount,1);
+  assert.strictEqual(L.couponCheck(c,500,'2026-12-26','C01').ok,false); // per-customer
+  assert.strictEqual(L.couponCheck(c,500,'2026-12-26','C02').ok,true);
+  c=L.applyCouponUsage(c,'INV-2','C02','2026-12-26',50);
+  assert.strictEqual(L.couponCheck(c,500,'2026-12-26','C03').ok,false); // total limit
+});
+test('totals with coupon: total and VAT scale, never below zero', () => {
+  const tot=L.calcTotals([{price:1000,qty:1,vatRate:5}],0);
+  const t2=L.totalsWithCoupon(tot,100);
+  assert.strictEqual(t2.total,900); assert.strictEqual(t2.couponDiscount,100);
+  assert.ok(t2.vat<tot.vat && Math.abs(t2.netExVat+t2.vat-900)<0.02);
+  assert.strictEqual(L.totalsWithCoupon(tot,99999).total,0);
+});
+test('backup counts include coupons', () => {
+  assert.strictEqual(L.backupCounts({coupons:[{},{}]}).coupons,2);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
