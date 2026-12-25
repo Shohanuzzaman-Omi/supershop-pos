@@ -550,4 +550,32 @@ test('pending inbound: already-received transfers filtered out', () => {
 });
 
 
+// Loyalty points (mega upgrade)
+test('loyalty earn: 1pt/100 default, redeemed amount excluded', () => {
+  assert.strictEqual(L.loyaltyEarn(1050,0,{}),10);
+  assert.strictEqual(L.loyaltyEarn(1050,100,{}),9);
+  assert.strictEqual(L.loyaltyEarn(99,0,{}),0);
+  assert.strictEqual(L.loyaltyEarn(1000,0,{loyaltyEarnPer100:2}),20);
+});
+test('loyalty redeem: min, balance, walk-in and 20% cap guards', () => {
+  const cust={name:'Rahim',points:260,walkIn:false};
+  assert.deepStrictEqual([L.loyaltyRedeemCheck(cust,1000,100,{}).ok,L.loyaltyRedeemCheck(cust,1000,100,{}).amount],[true,100]);
+  assert.strictEqual(L.loyaltyRedeemCheck(cust,1000,40,{}).ok,false); // below min 50
+  assert.strictEqual(L.loyaltyRedeemCheck(cust,1000,300,{}).ok,false); // over balance+cap
+  assert.strictEqual(L.loyaltyRedeemCheck(cust,400,100,{}).ok,false); // 100 > 20% of 400
+  assert.strictEqual(L.loyaltyRedeemCheck({walkIn:true,points:500},1000,100,{}).ok,false);
+  assert.strictEqual(L.loyaltyRedeemCheck(cust,1000,0,{}).ok,true);
+});
+test('loyalty apply: redeem then earn, ledger kept, never negative', () => {
+  const c=L.applyLoyalty({points:120,loyaltyLedger:[]},9,100,'INV-1','2026-12-26');
+  assert.strictEqual(c.points,29);
+  assert.deepStrictEqual(c.loyaltyLedger.map(x=>[x.type,x.points]),[['redeem',-100],['earn',9]]);
+  assert.strictEqual(L.applyLoyalty({points:10},0,999,'INV-2','2026-12-26').points,0);
+});
+test('loyalty config clamps unsafe settings', () => {
+  const cfg=L.loyaltyCfg({loyaltyMaxPct:500,loyaltyPointValue:0,loyaltyMinRedeem:-5});
+  assert.deepStrictEqual([cfg.maxPct,cfg.pointValue,cfg.minRedeem],[100,1,0]);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
