@@ -149,4 +149,19 @@ test('calcReturn caps qty at sold minus already returned; restock choice kept', 
   assert.strictEqual(L.calcReturn(null, [{ productId: 'P1', qty: 1 }], []).ok, false);
 });
 
+// 10. Petty cash / drawer expected cash
+test('drawerExpected counts float, cash sales, refunds, baki cash and petty in/out', () => {
+  const d = L.drawerExpected({ float: 2000, cashSales: 5000, cashRefunds: 300, bakiCash: 500,
+    movements: [{ type: 'in', amount: 100 }, { type: 'out', amount: 200 }, { type: 'out', amount: 50.5 }] });
+  assert.strictEqual(d.pettyIn, 100); assert.strictEqual(d.pettyOut, 250.5);
+  assert.strictEqual(d.expected, 7049.5);
+  assert.strictEqual(L.drawerExpected({}).expected, 0);
+});
+test('validateCashMovement requires type, positive amount and reason', () => {
+  assert.strictEqual(L.validateCashMovement({ type: 'out', amount: 200, reason: 'rickshaw fare' }).ok, true);
+  assert.strictEqual(L.validateCashMovement({ type: 'out', amount: 200, reason: '  ' }).ok, false);
+  assert.strictEqual(L.validateCashMovement({ type: 'out', amount: 0, reason: 'x' }).ok, false);
+  assert.strictEqual(L.validateCashMovement({ type: 'sideways', amount: 10, reason: 'x' }).ok, false);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
