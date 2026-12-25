@@ -119,6 +119,24 @@
         <input id="np-expiry" type="date">
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
+      <div class="panel">
+        <h3>Branch Transfer — শাখায় পাঠানো / শাখা থেকে গ্রহণ</h3>
+        <p id="trf-status"></p>
+        <div class="form-grid">
+          <label>Product <select id="trf-product"></select></label>
+          <input id="trf-qty" type="number" min="1" placeholder="Qty *">
+          <input id="trf-to" placeholder="অন্য branch ID (যেমন MIRPUR-02) *">
+          <input id="trf-in-id" placeholder="গ্রহণের সময়: পাঠানো branch-এর Transfer ID (TRF-…)">
+          <input id="trf-note" placeholder="Note (optional)">
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="trf-send" type="button">পাঠান (Transfer Out)</button>
+          <button class="btn btn-ghost" id="trf-receive" type="button">গ্রহণ করুন (Transfer In)</button>
+        </div>
+        <div class="table-wrap"><table class="table dense">
+          <thead><tr><th>Transfer ID</th><th>দিক / Branch</th><th>Product</th><th>Qty</th><th>মূল্য (cost)</th><th>Status</th></tr></thead>
+          <tbody id="trf-table"></tbody></table></div>
+      </div>
       <div class="panel table-wrap"><table class="table dense">
         <thead><tr><th>Product</th><th>Category</th><th>Cost</th><th>Price</th><th>VAT</th><th>Stock</th><th>Nearest batch (FEFO)</th><th>Adjust</th></tr></thead>
         <tbody id="inv-table"></tbody></table></div>
@@ -345,6 +363,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

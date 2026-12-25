@@ -143,6 +143,14 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (11) — Branch Transfer UI
+- Inventory screen: send stock to another branch (FEFO deduction, own-branch
+  and over-stock refused, `TRF-<branch>-<seq>` ID, `TRANSFER_OUT` sync event)
+  and receive from another branch by transfer ID (stock + batch added,
+  duplicate receive refused, `TRANSFER_IN` event) so HQ replay pairs legs
+  and flags orphans. Transfer list with in-transit count; transfers included
+  in backup/restore. User manual (Bangla) + backend manual updated.
+
 - **2026-12-26 (10)** — **Backup & Restore + data-layer boundary + manuals**:
   Settings gains Backup export (versioned, checksummed JSON of the whole
   shop; branch sync token and plain PIN stripped, staff PINs only as salted

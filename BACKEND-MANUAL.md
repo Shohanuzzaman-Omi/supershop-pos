@@ -129,3 +129,20 @@ Publish = push repo root to GitHub Pages
 `index.html` whenever `app.js` changes so tills don't run stale code.
 Verify the live URL renders (login modal) at phone + desktop widths after
 every publish; report live vs built-not-live honestly.
+
+
+## Branch transfers
+
+`state.transfers[]` records each leg locally: `{transferId, direction:
+out|in, fromBranch, toBranch, items:[{productId,nameBn,nameEn,qty,cost}],
+status: in_transit|received, note, by, at}`; `state.transferSeq` numbers
+outgoing IDs as `TRF-<branch>-<seq>`. Sending deducts FEFO batches + stock
+and emits `TRANSFER_OUT`; receiving adds stock + a dated batch and emits
+`TRANSFER_IN` carrying the sender's ID. Pure guards live in
+`validateTransfer`/`makeTransfer` (own-branch, over-stock, missing ID and
+duplicate-receive all refused before mutation). HQ `replayEvents` pairs
+legs by `transferId` (`received` / `in_transit` / `orphan_in` flag).
+Transfers are part of the backup envelope (`counts.transfers`) and restore
+defaults fill `transfers`/`transferSeq` for older backups. A future server
+keeps the same two-leg contract: `POST /transfers` (out) and
+`POST /transfers/:id/receive` (in), idempotent on `transferId`.

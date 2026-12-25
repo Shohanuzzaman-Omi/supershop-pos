@@ -553,7 +553,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -593,11 +593,12 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
   if(typeof data.quoteSeq!=='number')data.quoteSeq=data.quotations.length;
+  if(typeof data.transferSeq!=='number')data.transferSeq=data.transfers.length;
   data.settings=data.settings||{};
   if(!data.settings.branchId)data.settings.branchId='MAIN';
   data.settings.branchToken=''; // re-entered from HQ after restore, never from file
@@ -606,12 +607,52 @@ function restoreBackup(obj){
   if(!data.lang)data.lang='bn';
   return {ok:true,errors:[],state:data,counts:v.counts};}
 
+/* Branch stock transfer: two legs, one transferId. Out leg deducts at the
+   sending branch (FEFO batches), in leg adds at the receiving branch.
+   Neither leg may apply twice locally; HQ replay flags orphan/duplicate
+   legs. A transfer to your own branch, or more than stock on hand, is
+   refused before anything moves. */
+function transferNumber(branchId,seq){
+  var n=String(Math.max(1,Number(seq)||1)); while(n.length<6)n='0'+n;
+  return 'TRF-'+sanitizeBranchId(branchId)+'-'+n;
+}
+function validateTransfer(input,products,ownBranchId,existing){
+  input=input||{}; var errors=[];
+  var to=sanitizeBranchId(input.toBranch),from=sanitizeBranchId(input.fromBranch||ownBranchId);
+  var qty=Number(input.qty)||0;
+  var prod=(products||[]).find(function(x){return x.id===input.productId;});
+  if(!prod)errors.push('Product not found');
+  if(!(qty>0))errors.push('Quantity must be more than 0');
+  if(input.direction==='out'){
+    if(to===from)errors.push('Destination branch must differ from your own branch ('+from+')');
+    if(prod&&qty>(Number(prod.stock)||0))errors.push('Only '+(Number(prod.stock)||0)+' in stock — cannot transfer '+qty);
+  }
+  if(input.direction==='in'){
+    if(!String(input.transferId||'').trim())errors.push('Transfer ID from the sending branch is required');
+    var dup=(existing||[]).some(function(t){return t.transferId===String(input.transferId).trim()&&t.direction==='in'&&t.status==='received';});
+    if(dup)errors.push('Transfer '+String(input.transferId).trim()+' was already received here — stock would double');
+  }
+  return {ok:errors.length===0,errors:errors,product:prod||null,toBranch:to,fromBranch:from,qty:qty};
+}
+function makeTransfer(input,products,ownBranchId,existing,seq,at){
+  var v=validateTransfer(input,products,ownBranchId,existing);
+  if(!v.ok)return {ok:false,errors:v.errors,transfer:null};
+  var id=input.direction==='out'?transferNumber(ownBranchId,seq):String(input.transferId).trim();
+  return {ok:true,errors:[],transfer:{transferId:id,direction:input.direction,
+    fromBranch:input.direction==='out'?sanitizeBranchId(ownBranchId):v.fromBranch,
+    toBranch:input.direction==='out'?v.toBranch:sanitizeBranchId(ownBranchId),
+    items:[{productId:v.product.id,nameBn:v.product.nameBn||'',nameEn:v.product.nameEn||'',qty:v.qty,cost:Number(v.product.cost)||0}],
+    status:input.direction==='out'?'in_transit':'received',
+    note:String(input.note||'').trim(),at:at||new Date().toISOString()}};
+}
+function transferValue(t){return round2(((t&&t.items)||[]).reduce(function(s,i){return s+(Number(i.qty)||0)*(Number(i.cost)||0);},0));}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -671,7 +712,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
+    sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],transfers:[],transferSeq:0,cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:''},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -685,6 +726,8 @@ if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved
 if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
 if(!Array.isArray(state.cashMovements))state.cashMovements=[];
+if(!Array.isArray(state.transfers))state.transfers=[];
+if(typeof state.transferSeq!=='number')state.transferSeq=state.transfers.length;
 if(!Array.isArray(state.outbox))state.outbox=[];
 if(!Array.isArray(state.deadLetter))state.deadLetter=[];
 if(typeof state.deviceSeq!=='number')state.deviceSeq=0;
@@ -1334,7 +1377,7 @@ function duplicateQuotation(q){
 }
 
 /* inventory */
-function renderInventory(){
+function renderInventory(){renderTransfers();
   var list=state.products.filter(function(p){
     if(invFilter==='low')return p.stock<=p.lowAt;
     if(invFilter==='expiry')return p.batches.some(function(b){return b.qty>0&&daysTo(b.expiry)<=30;});
@@ -1353,6 +1396,56 @@ function renderInventory(){
     if(delta>0){var last=p.batches[p.batches.length-1];if(last)last.qty+=delta;}
     else{var res=applyFefoToBatches(p.batches,1);p.batches=res.batches;}
     audit('stock_adjust',p.nameEn+' '+(delta>0?'+':'')+delta);save();renderInventory();};});
+}
+
+/* branch transfer (Inventory screen): send deducts FEFO stock here and
+   emits TRANSFER_OUT; receive adds stock here and emits TRANSFER_IN with
+   the sender's transfer ID, so HQ replay pairs the two legs. */
+function renderTransfers(){
+  var sel=$('trf-product'); if(!sel)return;
+  sel.innerHTML=state.products.map(function(p){return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+p.stock+'</option>';}).join('');
+  var rows=state.transfers.slice(0,30).map(function(t){
+    var it=(t.items||[])[0]||{};
+    return '<tr><td><strong>'+esc(t.transferId)+'</strong><br><small>'+esc(String(t.at||'').slice(0,10))+'</small></td>'+
+    '<td>'+(t.direction==='out'?'পাঠানো → '+esc(t.toBranch):'গ্রহণ ← '+esc(t.fromBranch))+'</td>'+
+    '<td>'+esc(it.nameBn||it.productId||'')+'</td><td>'+(it.qty||0)+'</td><td>'+money(transferValue(t))+'</td>'+
+    '<td>'+esc(t.status)+'</td></tr>';}).join('');
+  $('trf-table').innerHTML=rows||'<tr><td colspan="6">এখনো কোনো branch transfer হয়নি</td></tr>';
+  var pending=state.transfers.filter(function(t){return t.direction==='out'&&t.status==='in_transit';}).length;
+  $('trf-status').textContent='আপনার branch: '+state.settings.branchId+' · পথে আছে (in transit): '+pending+'টি transfer';
+}
+function sendTransfer(){
+  var input={direction:'out',productId:$('trf-product').value,qty:Number($('trf-qty').value)||0,
+    toBranch:$('trf-to').value,note:$('trf-note').value};
+  var r=makeTransfer(input,state.products,state.settings.branchId,state.transfers,state.transferSeq+1);
+  if(!r.ok){toast(r.errors.join(' · '));return;}
+  var p=productById(input.productId);
+  var res=applyFefoToBatches(p.batches,input.qty); p.batches=res.batches;
+  p.stock=Math.max(0,(Number(p.stock)||0)-input.qty);
+  state.transferSeq++; r.transfer.by=currentUser?currentUser.name:'';
+  state.transfers.unshift(r.transfer);
+  emitEvent('TRANSFER_OUT',r.transfer.transferId,{transferId:r.transfer.transferId,
+    fromBranch:r.transfer.fromBranch,toBranch:r.transfer.toBranch,items:r.transfer.items,note:r.transfer.note});
+  audit('transfer_out',r.transfer.transferId+' → '+r.transfer.toBranch+' · '+p.nameEn+' ×'+input.qty);
+  save();renderInventory();renderStatus();
+  toast('Transfer পাঠানো হয়েছে: '+r.transfer.transferId+' — এই ID গ্রহণকারী branch-কে দিন');
+}
+function receiveTransfer(){
+  var input={direction:'in',productId:$('trf-product').value,qty:Number($('trf-qty').value)||0,
+    transferId:$('trf-in-id').value,fromBranch:$('trf-to').value,note:$('trf-note').value};
+  var r=makeTransfer(input,state.products,state.settings.branchId,state.transfers,0);
+  if(!r.ok){toast(r.errors.join(' · '));return;}
+  var p=productById(input.productId);
+  p.stock=(Number(p.stock)||0)+input.qty;
+  var expiry=new Date(Date.now()+180*86400000).toISOString().slice(0,10);
+  p.batches.push({id:'TRF-'+Date.now().toString(36).toUpperCase(),qty:input.qty,expiry:expiry,cost:Number(p.cost)||0});
+  r.transfer.by=currentUser?currentUser.name:'';
+  state.transfers.unshift(r.transfer);
+  emitEvent('TRANSFER_IN',r.transfer.transferId,{transferId:r.transfer.transferId,
+    fromBranch:r.transfer.fromBranch,toBranch:r.transfer.toBranch,items:r.transfer.items,note:r.transfer.note});
+  audit('transfer_in',r.transfer.transferId+' ← '+r.transfer.fromBranch+' · '+p.nameEn+' ×'+input.qty);
+  save();renderInventory();renderStatus();
+  toast('Transfer গ্রহণ হয়েছে: '+r.transfer.transferId+' · stock +'+input.qty);
 }
 
 /* purchase */
@@ -1592,6 +1685,8 @@ document.addEventListener('DOMContentLoaded',function(){
   $('hold-btn').onclick=function(){if(!cart.length)return;state.holds.push({cart:cart,discount:Number($('pos-discount').value)||0});cart=[];save();renderCart();toast('Cart held');};
   $('checkout-btn').onclick=openCheckout;
   $('return-find').onclick=findReturnSale;
+  if($('trf-send'))$('trf-send').onclick=sendTransfer;
+  if($('trf-receive'))$('trf-receive').onclick=receiveTransfer;
   $('return-invoice').addEventListener('keydown',function(e){if(e.key==='Enter')findReturnSale();});
   $('pay-cancel').onclick=function(){$('pay-modal').classList.remove('open');};
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',function(){
