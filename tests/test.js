@@ -379,4 +379,58 @@ test('logoImgHtml: img only when a valid logo is set, alt escaped', () => {
   assert.ok(html.includes('alt="A &quot;quoted&quot; &lt;shop&gt;"'));
 });
 
+
+// Security / RBAC: roles, hashed PINs, lockout, session expiry
+test('RBAC screens: cashier sells only, manager/owner full, unknown none', () => {
+  assert.deepStrictEqual(['pos','history','customers'].map(x=>L.canAccess('cashier',x)), [true,true,true]);
+  assert.deepStrictEqual(['dashboard','inventory','purchase','reports','settings'].map(x=>L.canAccess('cashier',x)),
+    [false,false,false,false,false]);
+  assert.strictEqual(L.canAccess('manager','reports'), true);
+  assert.strictEqual(L.canAccess('owner','settings'), true);
+  assert.strictEqual(L.canAccess('nobody','pos'), false);
+  assert.strictEqual(L.defaultScreenFor('cashier'), 'pos');
+  assert.strictEqual(L.defaultScreenFor('owner'), 'dashboard');
+});
+test('RBAC actions: only owner manages users, cashier cannot override', () => {
+  assert.strictEqual(L.canDo('owner','users'), true);
+  assert.strictEqual(L.canDo('manager','users'), false);
+  assert.strictEqual(L.canDo('manager','override'), true);
+  assert.strictEqual(L.canDo('cashier','override'), false);
+  assert.strictEqual(L.canDo('cashier','sell'), true);
+});
+test('PINs hashed with salt, never stored plain; verify + supervisor', () => {
+  const users = L.defaultUsers('1234');
+  assert.strictEqual(JSON.stringify(users).includes('"1234"'), false);
+  assert.notStrictEqual(L.pinHash('1234','salt-a'), L.pinHash('1234','salt-b'));
+  assert.strictEqual(L.verifyPin(users[0],'1234'), true);   // owner
+  assert.strictEqual(L.verifyPin(users[1],'2222'), true);   // manager
+  assert.strictEqual(L.verifyPin(users[2],'1111'), true);   // cashier
+  assert.strictEqual(L.verifyPin(users[2],'1234'), false);
+  assert.strictEqual(L.supervisorPinOk(users,'2222'), true);
+  assert.strictEqual(L.supervisorPinOk(users,'1111'), false); // cashier PIN is not a supervisor override
+  users[1].active=false;
+  assert.strictEqual(L.supervisorPinOk(users,'2222'), false); // deactivated manager cannot override
+});
+test('loginAttempt: 5 wrong PINs lock 5 minutes, correct PIN resets', () => {
+  let u = L.makeUser('U9','Test','cashier','1111'); const t0 = 1000000;
+  for (let i=1;i<=4;i++){ const r=L.loginAttempt(u,'9999',t0); assert.strictEqual(r.ok,false); u.fails=r.fails; }
+  const r5 = L.loginAttempt(u,'9999',t0);
+  assert.strictEqual(r5.lockedUntil, t0+5*60000);
+  u.fails=r5.fails; u.lockedUntil=r5.lockedUntil;
+  assert.strictEqual(L.loginAttempt(u,'1111',t0+60000).ok, false); // still locked even with right PIN
+  const ok = L.loginAttempt(u,'1111',t0+5*60000+1);
+  assert.deepStrictEqual([ok.ok,ok.fails,ok.lockedUntil], [true,0,0]);
+  u.active=false;
+  assert.strictEqual(L.loginAttempt(u,'1111',t0).ok, false);
+});
+test('validateUserInput + session expiry', () => {
+  const users = L.defaultUsers('1234');
+  assert.strictEqual(L.validateUserInput('সাকিব','cashier','4321',users).ok, true);
+  assert.strictEqual(L.validateUserInput('সাকিব','cashier','12',users).ok, false);
+  assert.strictEqual(L.validateUserInput('সাকিব','boss','4321',users).ok, false);
+  assert.strictEqual(L.validateUserInput(users[0].name,'cashier','4321',users).ok, false); // duplicate name
+  assert.strictEqual(L.sessionExpired(0, 14*60000, 15), false);
+  assert.strictEqual(L.sessionExpired(0, 16*60000, 15), true);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
