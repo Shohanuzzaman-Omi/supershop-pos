@@ -408,12 +408,55 @@ function makeCustomer(input,customers,id,dateStr){
   return {ok:true,errors:[],duplicate:null,customer:c};
 }
 
+/* Auto-connected fields: every money field can be edited from any side and
+   the others follow. One rounding rule (round2, poisha) everywhere. */
+function discountSync(subtotal,field,value){
+  var sub=Math.max(0,round2(subtotal)); var v=Number(value)||0; var pct,amount;
+  if(field==='amount'){amount=Math.max(0,Math.min(sub,round2(v)));pct=sub>0?amount/sub*100:0;}
+  else if(field==='total'){var tot=Math.max(0,Math.min(sub,round2(v)));amount=round2(sub-tot);pct=sub>0?amount/sub*100:0;}
+  else{pct=Math.max(0,Math.min(100,v));amount=round2(sub*pct/100);}
+  pct=Math.round(pct*10000)/10000;
+  return {subtotal:sub,discountPct:pct,discount:round2(amount),total:round2(sub-amount)};
+}
+function lineSync(line,field,value){
+  var qty=Math.max(0,Number(line&&line.qty)||0),price=Math.max(0,Number(line&&line.price)||0);
+  var v=Number(value);
+  if(!isFinite(v)||v<0)return {ok:false,errors:['Value cannot be negative'],qty:qty,price:price,total:round2(qty*price)};
+  if(field==='qty')qty=v;
+  else if(field==='price')price=round2(v);
+  else if(field==='total'){if(qty<=0)return {ok:false,errors:['Set quantity first'],qty:qty,price:price,total:0};price=round2(v/qty);}
+  return {ok:true,errors:[],qty:qty,price:price,total:round2(qty*price)};
+}
+function fillRemaining(total,payments,method){
+  // Put whatever is still unpaid into one method (cash/bKash/Nagad/card/baki),
+  // keeping amounts already entered on other methods untouched.
+  var list=(payments||[]).map(function(p){return {method:p.method,amount:round2(p.amount),txnId:p.txnId||''};});
+  var others=list.filter(function(p){return p.method!==method;})
+    .reduce(function(a,p){return a+p.amount;},0);
+  var mine=Math.max(0,round2((Number(total)||0)-others));
+  var found=false;
+  list=list.map(function(p){if(p.method===method){found=true;return {method:method,amount:mine,txnId:p.txnId};}return p;});
+  if(!found)list.push({method:method,amount:mine,txnId:''});
+  return list.filter(function(p){return p.amount>0;});
+}
+function purchaseSync(qty,unitCost,paid,field,value){
+  qty=Math.max(0,Number(qty)||0);unitCost=Math.max(0,round2(unitCost));paid=Math.max(0,round2(paid));
+  var v=Math.max(0,round2(value));var total=round2(qty*unitCost);
+  if(field==='total'){total=v;if(qty>0)unitCost=round2(total/qty);total=round2(qty*unitCost);}
+  else if(field==='paid')paid=Math.min(v,total);
+  else if(field==='due')paid=round2(total-Math.min(v,total));
+  else if(field==='qty'){qty=v;total=round2(qty*unitCost);}
+  else if(field==='cost'){unitCost=v;total=round2(qty*unitCost);}
+  if(paid>total)paid=total;
+  return {qty:qty,unitCost:unitCost,total:total,paid:round2(paid),due:round2(total-paid)};
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -636,16 +679,30 @@ function renderCart(){
   $('baki-chip').textContent=cust?('Baki: '+money(cust.balance)+' / limit '+money(cust.limit)):'';
   $('baki-chip').className='chip '+((cust&&cust.balance>=cust.limit&&cust.limit>0)?'chip-off':'chip-amber');
   $('cart-lines').innerHTML=cart.length?cart.map(function(l,i){
-    return '<div class="cart-line"><div><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong><small>'+money(l.price)+' × '+l.qty+' = '+money(l.price*l.qty)+'</small></div>'+
-    '<div class="qty-ctrl"><button data-dec="'+i+'">−</button><span>'+l.qty+'</span><button data-inc="'+i+'">+</button>'+
-    '<button class="void-btn" data-void="'+i+'" title="Void (PIN)">✕</button></div></div>';
+    return '<div class="cart-line"><div class="cart-line-head"><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong>'+
+    '<button class="void-btn" data-void="'+i+'" title="Void (PIN)">✕</button></div>'+
+    '<div class="line-fields">'+
+    '<label>দাম ৳<input type="number" step="any" min="0" data-line-price="'+i+'" value="'+l.price+'" aria-label="Unit price"></label>'+
+    '<span class="line-x">×</span>'+
+    '<label>পরিমাণ<input type="number" step="any" min="0" data-line-qty="'+i+'" value="'+l.qty+'" aria-label="Quantity"></label>'+
+    '<span class="line-x">=</span>'+
+    '<label>মোট ৳<input type="number" step="any" min="0" data-line-total="'+i+'" value="'+round2(l.price*l.qty)+'" aria-label="Line total"></label>'+
+    '<div class="qty-ctrl"><button data-dec="'+i+'">−</button><button data-inc="'+i+'">+</button></div>'+
+    '</div></div>';
   }).join(''):'<p class="muted">Cart empty — tap a product or scan barcode.</p>';
+  [['qty','data-line-qty'],['price','data-line-price'],['total','data-line-total']].forEach(function(pair){
+    document.querySelectorAll('['+pair[1]+']').forEach(function(inp){
+      inp.addEventListener('change',function(){editCartLine(+inp.getAttribute(pair[1]),pair[0],inp.value);});
+      inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();inp.blur();}});
+    });});
   document.querySelectorAll('[data-inc]').forEach(function(b){b.onclick=function(){addToCart(cart[+b.dataset.inc].productId,1);};});
   document.querySelectorAll('[data-dec]').forEach(function(b){b.onclick=function(){var l=cart[+b.dataset.dec];l.qty--;if(l.qty<=0)cart.splice(+b.dataset.dec,1);renderCart();};});
   document.querySelectorAll('[data-void]').forEach(function(b){b.onclick=function(){
     if(!requirePin('void cart line'))return;
     audit('void_line',cart[+b.dataset.void].nameEn);cart.splice(+b.dataset.void,1);save();renderCart();};});
   var tot=cartTotals();
+  if(document.activeElement!==$('pos-discount-amt'))$('pos-discount-amt').value=tot.discount||'';
+  if(document.activeElement!==$('pos-payable'))$('pos-payable').value=tot.total||'';
   $('cart-totals').innerHTML=
     '<div><span>'+t('subtotal')+'</span><b>'+money(tot.subtotal)+'</b></div>'+
     '<div><span>'+t('discount')+'</span><b>−'+money(tot.discount)+'</b></div>'+
@@ -657,6 +714,26 @@ function renderCart(){
     var h=state.holds.splice(+b.dataset.recall,1)[0];cart=h.cart;$('pos-discount').value=h.discount||0;save();renderCart();toast('Hold recalled');};});
 }
 
+function editCartLine(i,field,value){
+  var l=cart[i];if(!l)return;
+  var r=lineSync(l,field,value);
+  if(!r.ok){toast(r.errors.join('; '));renderCart();return;}
+  var p=productById(l.productId);
+  if(!isQuotation&&p&&r.qty>p.stock){toast('Stock মাত্র '+p.stock+'টি — এর বেশি বিক্রি করা যাবে না ('+l.nameBn+')');renderCart();return;}
+  if(r.price<(Number(l.cost)||0)&&r.price!==l.price&&!requirePin('price below cost '+money(r.price)+' < cost '+money(l.cost)+' ('+l.nameEn+')')){renderCart();return;}
+  if(field!=='qty'&&r.price!==l.price)audit('price_override',l.nameEn+' '+money(l.price)+' -> '+money(r.price)+' (qty '+r.qty+', line '+money(r.total)+')');
+  l.qty=r.qty;l.price=r.price;
+  if(l.qty<=0)cart.splice(i,1);
+  save();renderCart();
+}
+function syncDiscountFrom(field){
+  var sub=calcTotals(cart,0).subtotal;
+  var src=field==='amount'?$('pos-discount-amt'):field==='total'?$('pos-payable'):$('pos-discount');
+  var r=discountSync(sub,field,src.value);
+  $('pos-discount').value=r.discountPct;
+  renderCart();
+}
+
 /* checkout / split payment */
 function openCheckout(){
   if(!cart.length){toast('Cart is empty');return;}
@@ -666,6 +743,7 @@ function openCheckout(){
   $('pay-total').textContent=money(tot.total)+(isQuotation?' (Quotation — no stock change)':'');
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).value='';var tx=$('txn-'+m);if(tx)tx.value='';});
   $('pay-cash').value=isQuotation?'':tot.total;
+  $('pay-tendered').value=isQuotation?'':tot.total;
   $('pay-confirm').textContent=isQuotation?'Save quotation (no payment)':'Confirm sale';
   $('pay-error').textContent='';updatePayBalance();
   $('pay-modal').classList.add('open');
@@ -678,7 +756,21 @@ function readPayments(){
 }
 function updatePayBalance(){
   var tot=cartTotals();var bal=splitBalance(tot.total,readPayments());
-  $('pay-balance').textContent='Paid '+money(bal.paid)+' · Remaining '+money(Math.max(0,bal.remaining))+(bal.change?' · Change '+money(bal.change):'');
+  $('pay-balance').innerHTML='মোট <b>'+money(tot.total)+'</b> · দেওয়া হয়েছে <b>'+money(bal.paid)+'</b>'+
+    (bal.remaining>0?' · <span class="danger">বাকি আছে '+money(bal.remaining)+'</span>':'')+
+    (bal.change?' · <span class="change-ok">ফেরত দিতে হবে '+money(bal.change)+'</span>':'')+
+    (bal.balanced?' · <span class="change-ok">✓ মিলেছে</span>':'');
+  document.querySelectorAll('[data-fill]').forEach(function(b){
+    b.disabled=bal.remaining<=0;b.textContent='বাকি '+money(Math.max(0,bal.remaining))+' → '+b.getAttribute('data-fill-label');});
+}
+function fillPayRemaining(method){
+  var tot=cartTotals();
+  var next=fillRemaining(tot.total,readPayments(),method);
+  ['cash','bkash','nagad','card','baki'].forEach(function(m){
+    var hit=next.find(function(p){return p.method===m;});
+    $('pay-'+m).value=hit?hit.amount:'';});
+  if(method==='cash')$('pay-tendered').value=$('pay-cash').value;
+  updatePayBalance();
 }
 function existingTxnIds(){
   var ids=[];state.sales.forEach(function(s){(s.payments||[]).forEach(function(p){if(p.txnId)ids.push(p.txnId);});});return ids;
@@ -735,7 +827,7 @@ function confirmCheckout(){
     }
     audit(isOnline()?'sale':'sale_queued_offline',sale.invoice+' '+money(sale.total)+' · outbox '+state.outbox.length);
   }
-  lastSale=sale;cart=[];$('pos-discount').value=0;
+  lastSale=sale;cart=[];$('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
   $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
   toast((isQuotation?'Quotation ':'Sale ')+sale.invoice+' saved · '+money(sale.total)+(sale.change?' · Change '+money(sale.change):''));
   $('last-sale').innerHTML='<button class="mini-btn" id="print-thermal">Print 80mm Receipt</button> '+
@@ -1204,14 +1296,19 @@ document.addEventListener('DOMContentLoaded',function(){
     toast('Existing customer selected — no duplicate created');};
   ['qc-name','qc-phone','qc-limit','qc-opening','qc-address'].forEach(function(id){
     $(id).addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();saveQuickAdd();}});});
-  $('pos-discount').addEventListener('input',renderCart);
+  $('pos-discount').addEventListener('input',function(){syncDiscountFrom('pct');});
+  $('pos-discount-amt').addEventListener('change',function(){syncDiscountFrom('amount');});
+  $('pos-payable').addEventListener('change',function(){syncDiscountFrom('total');});
   $('quotation-toggle').onchange=function(e){isQuotation=e.target.checked;toast(isQuotation?'Quotation mode — stock will NOT change':'Sale mode');};
   $('hold-btn').onclick=function(){if(!cart.length)return;state.holds.push({cart:cart,discount:Number($('pos-discount').value)||0});cart=[];save();renderCart();toast('Cart held');};
   $('checkout-btn').onclick=openCheckout;
   $('return-find').onclick=findReturnSale;
   $('return-invoice').addEventListener('keydown',function(e){if(e.key==='Enter')findReturnSale();});
   $('pay-cancel').onclick=function(){$('pay-modal').classList.remove('open');};
-  ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',updatePayBalance);});
+  ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',function(){
+    if(m==='cash')$('pay-tendered').value=$('pay-cash').value;updatePayBalance();});});
+  $('pay-tendered').addEventListener('input',function(){$('pay-cash').value=$('pay-tendered').value;updatePayBalance();});
+  document.querySelectorAll('[data-fill]').forEach(function(b){b.onclick=function(){fillPayRemaining(b.getAttribute('data-fill'));};});
   $('pay-confirm').onclick=confirmCheckout;
   document.querySelectorAll('[data-invfilter]').forEach(function(b){b.onclick=function(){invFilter=b.dataset.invfilter;renderInventory();};});
   $('add-product-form').onsubmit=function(e){
@@ -1231,6 +1328,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var qty=Number($('pur-qty').value)||0,cost=Number($('pur-cost').value)||0;
     var paid=Number($('pur-paid').value)||0,expiry=$('pur-expiry').value;
     if(!p||qty<=0){toast('Enter quantity');return;}
+    if(paid>round2(qty*cost)){toast('Paid cannot exceed purchase total '+money(qty*cost));return;}
     var batchId=p.id+'-B'+Date.now().toString().slice(-5);
     p.batches.push({id:batchId,qty:qty,expiry:expiry,cost:cost});p.stock+=qty;p.cost=cost;
     var dueAdd=Math.max(0,qty*cost-paid);if(sup)sup.due=round2(sup.due+dueAdd);
@@ -1245,6 +1343,12 @@ document.addEventListener('DOMContentLoaded',function(){
   $('hist-clear').onclick=function(){
     ['hist-search','hist-from','hist-to'].forEach(function(id){$(id).value='';});
     $('hist-status').value='';$('hist-method').value='';renderHistory();};
+  ['pur-qty','pur-cost','pur-total','pur-paid','pur-due'].forEach(function(id){
+    $(id).addEventListener('change',function(){
+      var field={'pur-qty':'qty','pur-cost':'cost','pur-total':'total','pur-paid':'paid','pur-due':'due'}[id];
+      var r=purchaseSync($('pur-qty').value,$('pur-cost').value,$('pur-paid').value,field,$(id).value);
+      $('pur-qty').value=r.qty||'';$('pur-cost').value=r.unitCost||'';
+      $('pur-total').value=r.total||'';$('pur-paid').value=r.paid||'';$('pur-due').value=r.due||'';});});
   $('export-csv').onclick=exportCSV;
   $('settings-form').onsubmit=function(e){e.preventDefault();
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;

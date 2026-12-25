@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <div class="layout">
@@ -63,8 +63,12 @@
           </div>
           <span id="baki-chip" class="chip chip-amber"></span>
           <div id="cart-lines"></div>
-          <label><span data-i18n="discount">ডিসকাউন্ট %</span>
-            <input id="pos-discount" type="number" min="0" max="100" value="0"></label>
+          <div class="discount-row">
+            <label>ডিসকাউন্ট %<input id="pos-discount" type="number" step="any" min="0" max="100" value="0"></label>
+            <label>ডিসকাউন্ট ৳<input id="pos-discount-amt" type="number" step="any" min="0" placeholder="0"></label>
+            <label>দেয় মোট ৳<input id="pos-payable" type="number" step="any" min="0" placeholder="0"></label>
+          </div>
+          <p class="muted">যেকোনো একটা বদলালেই বাকি দুটো নিজে মিলে যাবে। Cart line-এও দাম × পরিমাণ = মোট — তিনটাই edit করা যায়।</p>
           <label class="check-row"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
           <div id="cart-totals" class="totals"></div>
           <div class="btn-row">
@@ -121,7 +125,9 @@
         <label>Product <select id="pur-product"></select></label>
         <input id="pur-qty" type="number" min="1" placeholder="Qty *" required>
         <input id="pur-cost" type="number" step="any" placeholder="Unit cost ৳ *" required>
+        <input id="pur-total" type="number" step="any" placeholder="Total ৳ (auto)">
         <input id="pur-paid" type="number" step="any" placeholder="Paid now ৳">
+        <input id="pur-due" type="number" step="any" placeholder="Supplier due ৳ (auto)">
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
         <button class="btn btn-primary" type="submit">Save purchase</button>
       </form>
@@ -227,7 +233,8 @@
   <div class="modal-box">
     <h3>Split payment — <span id="pay-total"></span></h3>
     <div class="pay-grid">
-      <label>Cash ৳ <input id="pay-cash" type="number" step="any" min="0"></label><span></span>
+      <label>Cash ৳ <input id="pay-cash" type="number" step="any" min="0"></label>
+      <label>কাস্টমার দিলেন ৳ (tendered) <input id="pay-tendered" type="number" step="any" min="0" placeholder="e.g. 1000"></label>
       <label>bKash ৳ <input id="pay-bkash" type="number" step="any" min="0"></label>
       <label>bKash Txn ID * <input id="txn-bkash" placeholder="e.g. BKX123456"></label>
       <label>Nagad ৳ <input id="pay-nagad" type="number" step="any" min="0"></label>
@@ -235,6 +242,13 @@
       <label>Card ৳ <input id="pay-card" type="number" step="any" min="0"></label>
       <label>Card Txn / Approval * <input id="txn-card" placeholder="approval code"></label>
       <label>Baki (credit) ৳ <input id="pay-baki" type="number" step="any" min="0"></label><span class="muted">Named customer only</span>
+    </div>
+    <div class="fill-row">
+      <button class="mini-btn" type="button" data-fill="cash" data-fill-label="Cash">বাকি → Cash</button>
+      <button class="mini-btn" type="button" data-fill="bkash" data-fill-label="bKash">বাকি → bKash</button>
+      <button class="mini-btn" type="button" data-fill="nagad" data-fill-label="Nagad">বাকি → Nagad</button>
+      <button class="mini-btn" type="button" data-fill="card" data-fill-label="Card">বাকি → Card</button>
+      <button class="mini-btn" type="button" data-fill="baki" data-fill-label="বাকি">বাকি → বাকি খাতা</button>
     </div>
     <p id="pay-balance"></p>
     <p id="pay-error" class="danger"></p>
@@ -277,6 +291,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

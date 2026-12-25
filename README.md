@@ -123,6 +123,20 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+- **2026-12-26 (6)** — **Auto-connected fields** (step 1 of the enterprise
+  order completed): every money field now edits from any side and the rest
+  follow — cart line দাম × পরিমাণ = মোট (all three editable; line-total edit
+  derives unit price, below-cost price needs manager PIN + audit, stock guard
+  still applies), discount % ↔ discount ৳ ↔ দেয় মোট (payable) three-way sync,
+  split payment "বাকি → Cash/bKash/Nagad/Card/বাকি খাতা" one-tap fill of the
+  unpaid remainder, customer-tendered cash ↔ cash amount with live
+  ফেরত (change) / বাকি আছে / ✓ মিলেছে balance line, and purchase
+  qty × unit cost = total with paid ↔ supplier-due sync. Bug fix: purchase
+  paid could exceed the purchase total silently. Tests: 38 Node + 6
+  mocked-Apps-Script + headless DOM E2E (28 checks incl. quick-add customer
+  from the previous run, walk-in baki block, all 8 screens) + mobile/desktop
+  CSS audit (discount row 3-col, line fields wrap, fill buttons wrap).
+
 - **2026-12-26 (5)** — **Quick-add customer** (step 1 of the enterprise order):
   "+ নতুন কাস্টমার" beside the POS customer picker and on the Customers screen —
   name, BD mobile (canonicalised, `+880…`/`01…` both accepted), address, baki
