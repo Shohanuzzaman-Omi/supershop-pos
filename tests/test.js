@@ -164,4 +164,77 @@ test('validateCashMovement requires type, positive amount and reason', () => {
   assert.strictEqual(L.validateCashMovement({ type: 'sideways', amount: 10, reason: 'x' }).ok, false);
 });
 
+
+// 11. Multi-branch event sync (BranchLedger)
+test('branch invoice numbers cannot collide across branches', () => {
+  assert.strictEqual(L.branchInvoice('MIRPUR-01', 7), 'INV-MIRPUR-01-000007');
+  assert.notStrictEqual(L.branchInvoice('MIRPUR-01', 7), L.branchInvoice('UTTARA-01', 7));
+  assert.strictEqual(L.sanitizeBranchId(' mirpur 01! '), 'MIRPUR01');
+  assert.strictEqual(L.sanitizeBranchId(''), 'MAIN');
+});
+test('event envelope checksum detects tampering', () => {
+  const ev = L.makeEvent({ branchId: 'MIRPUR-01', deviceId: 'DEV-1', deviceSeq: 3,
+    type: 'SALE_CREATED', entityId: 'INV-MIRPUR-01-000003', payload: { total: 500 } });
+  assert.strictEqual(L.verifyEvent(ev).ok, true);
+  const tampered = JSON.parse(JSON.stringify(ev)); tampered.payload.total = 5;
+  assert.strictEqual(L.verifyEvent(tampered).ok, false);
+});
+test('outbox enqueue + ack handling: partial ack, duplicate, conflict dead-letter', () => {
+  const mk = n => L.makeEvent({ eventId: 'e' + n, branchId: 'MAIN', deviceId: 'D', deviceSeq: n, type: 'CASH_MOVEMENT', payload: {} });
+  let q = []; q = L.enqueueEvent(q, mk(1)); q = L.enqueueEvent(q, mk(1)); // dup ignored
+  q = L.enqueueEvent(q, mk(2)); q = L.enqueueEvent(q, mk(3)); q = L.enqueueEvent(q, mk(4));
+  assert.strictEqual(q.length, 4);
+  const res = L.applyAcks(q, [
+    { eventId: 'e1', status: 'inserted', serverSeq: 10 },
+    { eventId: 'e2', status: 'duplicate' },
+    { eventId: 'e3', status: 'conflict', reason: 'stale baseVersion' }]);
+  assert.deepStrictEqual(res.cleared, ['e1', 'e2']);
+  assert.strictEqual(res.deadLetter.length, 1);
+  assert.strictEqual(res.deadLetter[0].reason, 'stale baseVersion');
+  assert.deepStrictEqual(res.queue.map(e => e.eventId), ['e4']); // un-acked stays
+});
+test('master-data version decision: stale writer conflicts, never overwrites', () => {
+  assert.strictEqual(L.decideMasterUpdate(5, 5).accept, true);
+  assert.strictEqual(L.decideMasterUpdate(5, 4).conflict, true);
+  assert.strictEqual(L.decideMasterUpdate(undefined, 0).accept, true);
+  assert.strictEqual(L.nextBackoffMs(0), 1000);
+  assert.strictEqual(L.nextBackoffMs(10), 60000);
+});
+test('replay: two branches, idempotent re-replay, stock/baki/transfer derived', () => {
+  const ev = (id, br, type, payload) => L.makeEvent({ eventId: id, branchId: br, deviceId: 'D', deviceSeq: 1, type, payload });
+  const events = [
+    ev('a1', 'MIRPUR-01', 'PURCHASE_RECEIVED', { productId: 'P1', qty: 100 }),
+    ev('a2', 'MIRPUR-01', 'SALE_CREATED', { total: 500, customerId: 'C1',
+      items: [{ productId: 'P1', qty: 3 }], payments: [{ method: 'baki', amount: 200 }, { method: 'cash', amount: 300 }] }),
+    ev('b1', 'UTTARA-01', 'SALE_CREATED', { total: 300, customerId: 'C1',
+      items: [{ productId: 'P1', qty: 2 }], payments: [{ method: 'cash', amount: 300 }] }),
+    ev('a3', 'MIRPUR-01', 'TRANSFER_OUT', { transferId: 'TR1', toBranch: 'UTTARA-01', items: [{ productId: 'P1', qty: 10 }] }),
+    ev('b2', 'UTTARA-01', 'TRANSFER_IN', { transferId: 'TR1', fromBranch: 'MIRPUR-01', items: [{ productId: 'P1', qty: 10 }] }),
+    ev('b3', 'UTTARA-01', 'TRANSFER_IN', { transferId: 'TR1', fromBranch: 'MIRPUR-01', items: [{ productId: 'P1', qty: 10 }] }), // duplicate leg
+    ev('a4', 'MIRPUR-01', 'BAKI_RECEIVED', { customerId: 'C1', amount: 50 }),
+    ev('a5', 'MIRPUR-01', 'SALE_RETURNED', { refundTotal: 100, method: 'cash', items: [{ productId: 'P1', qty: 1, restock: true }] }),
+  ];
+  const r = L.replayEvents(events.concat(events)); // full duplicate re-sync
+  assert.strictEqual(r.duplicatesSkipped, events.length);
+  assert.strictEqual(r.stock['MIRPUR-01'].P1, 100 - 3 - 10 + 1);
+  assert.strictEqual(r.stock['UTTARA-01'].P1, -2 + 10); // duplicate leg ignored
+  assert.strictEqual(r.baki.C1, 150);
+  assert.strictEqual(r.salesByBranch['MIRPUR-01'], 500);
+  assert.strictEqual(r.transfers.TR1.status, 'received');
+  assert.ok(r.flags.some(f => f.kind === 'duplicate_transfer_leg'));
+  assert.ok(!r.flags.some(f => f.kind === 'negative_stock'));
+});
+test('replay flags negative stock and in-transit/orphan transfers instead of rejecting sales', () => {
+  const ev = (id, br, type, payload) => L.makeEvent({ eventId: id, branchId: br, deviceId: 'D', deviceSeq: 1, type, payload });
+  const r = L.replayEvents([
+    ev('x1', 'MAIN', 'SALE_CREATED', { total: 10, items: [{ productId: 'P9', qty: 5 }], payments: [] }),
+    ev('x2', 'MAIN', 'TRANSFER_OUT', { transferId: 'TR2', toBranch: 'UTTARA-01', items: [{ productId: 'P9', qty: 1 }] }),
+    ev('x3', 'UTTARA-01', 'TRANSFER_IN', { transferId: 'TR3', fromBranch: 'MAIN', items: [{ productId: 'P9', qty: 1 }] }),
+  ]);
+  assert.strictEqual(r.stock.MAIN.P9, -6);
+  assert.ok(r.flags.some(f => f.kind === 'negative_stock'));
+  assert.strictEqual(r.transfers.TR2.status, 'in_transit');
+  assert.strictEqual(r.transfers.TR3.status, 'orphan_in');
+});
+
 console.log('\nAll ' + passed + ' tests passed.');

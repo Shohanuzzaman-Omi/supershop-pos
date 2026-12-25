@@ -1,0 +1,181 @@
+'use strict';
+/* Mocked Apps Script harness: runs apps-script/Code.gs in Node with fake
+   SpreadsheetApp/LockService/ContentService/PropertiesService, so the
+   multi-branch ingest (idempotency, conflicts, transfer legs, tokens,
+   rollup) is verified without a live Google account.
+   Run: node tests/apps-script.test.js */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const L = require('../app.js');
+let passed = 0;
+function test(name, fn) { fn(); passed++; console.log('ok -', name); }
+
+function makeSheet(name) {
+  return {
+    _name: name, rows: [],
+    getName() { return this._name; },
+    getLastRow() { return this.rows.length; },
+    appendRow(r) { this.rows.push(r.slice()); },
+    setFrozenRows() {},
+    getRange(row, col, numRows, numCols) {
+      const sheet = this;
+      return {
+        getValues() {
+          const out = [];
+          for (let i = 0; i < numRows; i++) {
+            const r = [];
+            for (let j = 0; j < numCols; j++)
+              r.push((sheet.rows[row - 1 + i] || [])[col - 1 + j] ?? '');
+            out.push(r);
+          }
+          return out;
+        },
+        setValues(vals) {
+          vals.forEach((v, i) => {
+            const idx = row - 1 + i;
+            sheet.rows[idx] = sheet.rows[idx] || [];
+            v.forEach((cell, j) => { sheet.rows[idx][col - 1 + j] = cell; });
+          });
+        },
+        setValue(v) {
+          sheet.rows[row - 1] = sheet.rows[row - 1] || [];
+          sheet.rows[row - 1][col - 1] = v;
+        },
+        clearContent() {
+          for (let i = 0; i < numRows; i++)
+            for (let j = 0; j < numCols; j++)
+              if (sheet.rows[row - 1 + i]) sheet.rows[row - 1 + i][col - 1 + j] = '';
+          // trailing blank rows no longer count
+          while (sheet.rows.length && sheet.rows[sheet.rows.length - 1].every(c => c === '' || c == null))
+            sheet.rows.pop();
+        },
+      };
+    },
+  };
+}
+function makeWorld(tokens) {
+  const sheets = {};
+  const ss = {
+    getSheetByName: n => sheets[n] || null,
+    insertSheet: n => (sheets[n] = makeSheet(n)),
+    getSheets: () => Object.values(sheets),
+  };
+  const sandbox = {
+    console,
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    ContentService: {
+      MimeType: { JSON: 'json' },
+      createTextOutput: text => ({ text, setMimeType() { return this; } }),
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: k => (k === 'BRANCH_TOKENS' && tokens ? JSON.stringify(tokens) : null),
+      }),
+    },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8'), sandbox);
+  const post = body => JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify(body) } }).text);
+  const get = params => JSON.parse(sandbox.doGet({ parameter: params }).text);
+  return { sandbox, sheets, post, get };
+}
+const ev = (id, br, seq, type, entityId, payload, baseVersion) =>
+  L.makeEvent({ eventId: id, branchId: br, deviceId: 'DEV-1', deviceSeq: seq, type, entityId, payload, baseVersion });
+
+test('two branches write separate partitions; re-sync is duplicate, never double-counted', () => {
+  const w = makeWorld();
+  const sale = br => ({ uuid: 'u-' + br, invoice: 'INV-' + br + '-000001', date: '2026-12-26',
+    customerName: 'Walk-in', subtotal: 300, discount: 0, vat: 0, total: 300,
+    items: [{ productId: 'P1', nameEn: 'Rice', qty: 2, price: 150, vatRate: 0 }],
+    payments: [{ method: 'cash', amount: 300 }] });
+  const batchA = [ev('e-a1', 'MIRPUR-01', 1, 'PURCHASE_RECEIVED', 'B1', { productId: 'P1', qty: 50 }),
+                  ev('e-a2', 'MIRPUR-01', 2, 'SALE_CREATED', 'INV-MIRPUR-01-000001', sale('MIRPUR-01'))];
+  const batchB = [ev('e-b1', 'UTTARA-01', 1, 'SALE_CREATED', 'INV-UTTARA-01-000001', sale('UTTARA-01'))];
+  let r = w.post({ type: 'events', branchId: 'MIRPUR-01', events: batchA });
+  assert.deepStrictEqual(r.acks.map(a => a.status), ['inserted', 'inserted']);
+  assert.deepStrictEqual(r.acks.map(a => a.serverSeq), [2, 3]);
+  r = w.post({ type: 'events', branchId: 'UTTARA-01', events: batchB });
+  assert.strictEqual(r.acks[0].status, 'inserted');
+  assert.ok(r.acks[0].warning.includes('negative_stock')); // fact accepted, flagged
+  // exact re-sync of both batches (offline retry after a lost response)
+  r = w.post({ type: 'events', branchId: 'MIRPUR-01', events: batchA });
+  assert.deepStrictEqual(r.acks.map(a => a.status), ['duplicate', 'duplicate']);
+  assert.strictEqual(w.sheets['Events_MIRPUR-01'].rows.length, 3); // header + 2
+  assert.strictEqual(w.sheets['Events_UTTARA-01'].rows.length, 2);
+  assert.strictEqual(w.sheets.Sales.rows.length, 3); // header + 2 sales, no dup
+  assert.deepStrictEqual(w.get({ action: 'stock', branchId: 'MIRPUR-01' }).stock, { P1: 48 });
+  assert.deepStrictEqual(w.get({ action: 'stock', branchId: 'UTTARA-01' }).stock, { P1: -2 });
+});
+
+test('branch token enforced; event for another branch rejected', () => {
+  const w = makeWorld({ 'MIRPUR-01': 's3cret' });
+  const e1 = ev('e-t1', 'MIRPUR-01', 1, 'CASH_MOVEMENT', 'CM1', { type: 'out', amount: 100, reason: 'fare' });
+  assert.strictEqual(w.post({ type: 'events', branchId: 'MIRPUR-01', token: 'wrong', events: [e1] }).ok, false);
+  const foreign = ev('e-t2', 'UTTARA-01', 1, 'CASH_MOVEMENT', 'CM2', { type: 'out', amount: 1, reason: 'x' });
+  const r = w.post({ type: 'events', branchId: 'MIRPUR-01', token: 's3cret', events: [foreign, e1] });
+  assert.deepStrictEqual(r.acks.map(a => a.status), ['rejected', 'inserted']);
+});
+
+test('stale master-data update conflicts; fresh update bumps Catalog version', () => {
+  const w = makeWorld();
+  const price = (id, base, p) => ev(id, 'MAIN', 1, 'PRICE_CHANGED', 'P1',
+    { productId: 'P1', nameEn: 'Rice', price: p }, base);
+  let r = w.post({ type: 'events', branchId: 'MAIN', events: [price('e-p1', 0, 150)] });
+  assert.strictEqual(r.acks[0].status, 'inserted'); assert.strictEqual(r.acks[0].version, 1);
+  r = w.post({ type: 'events', branchId: 'MAIN', events: [price('e-p2', 0, 999)] }); // stale base
+  assert.strictEqual(r.acks[0].status, 'conflict');
+  assert.strictEqual(w.sheets.Catalog.rows[1][6], 150); // price NOT overwritten
+  assert.strictEqual(w.sheets.Conflicts.rows.length, 2); // header + conflict
+  r = w.post({ type: 'events', branchId: 'MAIN', events: [price('e-p3', 1, 160)] });
+  assert.strictEqual(r.acks[0].version, 2);
+  assert.strictEqual(w.sheets.Catalog.rows[1][6], 160);
+});
+
+test('transfer two-leg ledger: in-transit pull, duplicate leg conflict, stock moves once', () => {
+  const w = makeWorld();
+  const out = ev('e-tr1', 'MIRPUR-01', 1, 'TRANSFER_OUT', 'TR1',
+    { transferId: 'TR1', toBranch: 'UTTARA-01', items: [{ productId: 'P1', qty: 10 }] });
+  w.post({ type: 'events', branchId: 'MIRPUR-01',
+    events: [ev('e-tr0', 'MIRPUR-01', 0, 'PURCHASE_RECEIVED', 'B1', { productId: 'P1', qty: 30 }), out] });
+  const pull = w.get({ action: 'pull', branchId: 'UTTARA-01' });
+  assert.strictEqual(pull.inboundTransfers.length, 1);
+  assert.strictEqual(pull.inboundTransfers[0].transferId, 'TR1');
+  const inn = ev('e-tr2', 'UTTARA-01', 1, 'TRANSFER_IN', 'TR1',
+    { transferId: 'TR1', fromBranch: 'MIRPUR-01', items: [{ productId: 'P1', qty: 10 }] });
+  assert.strictEqual(w.post({ type: 'events', branchId: 'UTTARA-01', events: [inn] }).acks[0].status, 'inserted');
+  const innAgain = ev('e-tr3', 'UTTARA-01', 2, 'TRANSFER_IN', 'TR1',
+    { transferId: 'TR1', fromBranch: 'MIRPUR-01', items: [{ productId: 'P1', qty: 10 }] });
+  assert.strictEqual(w.post({ type: 'events', branchId: 'UTTARA-01', events: [innAgain] }).acks[0].status, 'conflict');
+  assert.deepStrictEqual(w.get({ action: 'stock', branchId: 'MIRPUR-01' }).stock, { P1: 20 });
+  assert.deepStrictEqual(w.get({ action: 'stock', branchId: 'UTTARA-01' }).stock, { P1: 10 });
+  assert.strictEqual(w.get({ action: 'pull', branchId: 'UTTARA-01' }).inboundTransfers.length, 0);
+});
+
+test('tampered payload rejected by checksum; HQ rollup aggregates per branch/day', () => {
+  const w = makeWorld();
+  const good = ev('e-r1', 'MAIN', 1, 'SALE_CREATED', 'INV-MAIN-000001',
+    { uuid: 'u1', invoice: 'INV-MAIN-000001', date: '2026-12-26', total: 500, subtotal: 500,
+      items: [], payments: [{ method: 'baki', amount: 200 }, { method: 'cash', amount: 300 }] });
+  const bad = JSON.parse(JSON.stringify(good));
+  bad.eventId = 'e-r2'; bad.payload.total = 5; // checksum now invalid
+  const r = w.post({ type: 'events', branchId: 'MAIN', events: [good, bad,
+    ev('e-r3', 'MAIN', 2, 'CASH_MOVEMENT', 'CM1', { type: 'out', amount: 100, reason: 'fare', date: '2026-12-26' })] });
+  assert.deepStrictEqual(r.acks.map(a => a.status), ['inserted', 'rejected', 'inserted']);
+  assert.strictEqual(w.get({ action: 'rollup' }).rows, 1);
+  const row = w.sheets.HQ_Rollup.rows[1];
+  assert.deepStrictEqual(row, ['2026-12-26', 'MAIN', 500, 1, 0, -100, 200, 0]);
+  assert.ok(String(w.sheets.HQ_Rollup.rows[2][2]).startsWith('=SUM(C2:C'));
+});
+
+test('legacy v1 sales payload still ingests idempotently', () => {
+  const w = makeWorld();
+  const sale = { uuid: 'old-1', invoice: 'INV-12345678', date: '2026-12-25', total: 100,
+    items: [], payments: [{ method: 'cash', amount: 100 }] };
+  assert.deepStrictEqual(w.post({ type: 'sales', sales: [sale] }).inserted, ['old-1']);
+  assert.deepStrictEqual(w.post({ type: 'sales', sales: [sale] }).skippedDuplicates, ['old-1']);
+});
+
+console.log('\nAll ' + passed + ' Apps Script tests passed.');
