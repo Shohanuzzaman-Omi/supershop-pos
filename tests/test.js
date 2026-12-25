@@ -433,4 +433,54 @@ test('validateUserInput + session expiry', () => {
   assert.strictEqual(L.sessionExpired(0, 16*60000, 15), true);
 });
 
+// Backup / restore + data-layer envelope
+function demoState(){
+  return {products:[{id:'P01',nameBn:'চাল',price:495,stock:10,batches:[]}],
+    customers:[{id:'C01',name:'রহিম',phone:'01711000001',balance:100,limit:5000,ledger:[]}],
+    suppliers:[],sales:[{invoice:'INV-MAIN-000001',total:495,items:[],payments:[]}],
+    quotations:[],purchases:[],returns:[],users:L.defaultUsers('1234'),outbox:[],
+    settings:{shopName:'টেস্ট শপ',branchId:'MIRPUR-01',branchToken:'SECRET-TOKEN',managerPin:'1234',logo:''},
+    shift:{open:false,float:0},lang:'bn',deviceSeq:3,quoteSeq:0};
+}
+test('makeBackup strips branch token + plain PIN, carries counts/checksum', () => {
+  const bk = L.makeBackup(demoState(), {exportedAt:'2026-12-26T00:00:00.000Z'});
+  const text = JSON.stringify(bk);
+  assert.strictEqual(text.includes('SECRET-TOKEN'), false);
+  assert.strictEqual(text.includes('"managerPin"'), false);
+  assert.strictEqual(bk.app, 'supershop-pos');
+  assert.deepStrictEqual([bk.counts.products,bk.counts.sales,bk.counts.users],[1,1,3]);
+  assert.strictEqual(L.validateBackup(bk).ok, true);
+});
+test('validateBackup blocks tampered / wrong-app / future-schema files', () => {
+  const bk = L.makeBackup(demoState());
+  const tampered = JSON.parse(JSON.stringify(bk)); tampered.data.sales[0].total = 999999;
+  assert.strictEqual(L.validateBackup(tampered).ok, false);
+  assert.ok(L.validateBackup(tampered).errors.join(' ').includes('Checksum'));
+  const wrong = JSON.parse(JSON.stringify(bk)); wrong.app = 'other-pos';
+  assert.strictEqual(L.validateBackup(wrong).ok, false);
+  const future = JSON.parse(JSON.stringify(bk)); future.schemaVersion = 99;
+  assert.strictEqual(L.validateBackup(future).ok, false);
+  assert.strictEqual(L.validateBackup(null).ok, false);
+  assert.strictEqual(L.validateBackup({app:'supershop-pos',schemaVersion:1,data:{}}).ok, false);
+});
+test('restoreBackup round-trips data, clears token, fills defaults', () => {
+  const bk = L.makeBackup(demoState());
+  delete bk.data.cashMovements; // older backup without newer collections
+  bk.checksum = L.fnv1a(JSON.stringify(bk.data));
+  const r = L.restoreBackup(bk);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.state.settings.branchToken, '');
+  assert.strictEqual(r.state.sales[0].invoice, 'INV-MAIN-000001');
+  assert.deepStrictEqual(r.state.cashMovements, []);
+  assert.deepStrictEqual(r.state.queue, []);
+  assert.strictEqual(L.verifyPin(r.state.users[0],'1234'), true); // staff login survives restore
+});
+test('restoreBackup refuses invalid staff/product rows', () => {
+  const bk = L.makeBackup(demoState());
+  bk.data.users[0].role = 'superadmin'; bk.data.products[0].price = -5;
+  bk.checksum = L.fnv1a(JSON.stringify(bk.data));
+  const r = L.restoreBackup(bk);
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.state, null);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
