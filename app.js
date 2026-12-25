@@ -129,7 +129,7 @@ if(typeof document!=='undefined'){
 var LS_KEY='supershop_pos_v1';
 var IMG=function(id){return 'https://images.unsplash.com/photo-'+id+'?auto=format&fit=crop&w=400&q=80';};
 function seed(){
-  var today=new Date(); function d(offset){var x=new Date(today);x.setDate(x.getDate()+offset);return x.toISOString().slice(0,10);}
+  var today=new Date(); function d(offset){var x=new Date(today);x.setDate(x.getDate()+(Number(offset)||0));return x.toISOString().slice(0,10);}
   var P=[
    ['P01','মিনিকেট চাল ৫ কেজি','Miniket Rice 5kg','8801001000011','চাল ও ডাল',420,495,470,0,48,10,'1586201375761-83865001e31c',90],
    ['P02','নাজিরশাইল চাল ১ কেজি','Nazirshail Rice 1kg','8801001000028','চাল ও ডাল',72,85,80,0,120,20,'1586201375761-83865001e31c',80],
@@ -158,12 +158,13 @@ function seed(){
    ['P25','মুরগি ১ কেজি (ফ্রোজেন)','Frozen Chicken 1kg','8801001000257','হিমায়িত',285,340,320,0,16,6,'1587593810167-a84920ea0781',20],
    ['P26','আটা ২ কেজি','Atta Flour 2kg','8801001000264','চাল ও ডাল',105,128,120,0,58,12,'1509440159596-0249088772ff',60]
   ];
+  /* P columns: id,nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,stock,lowAt,imageId,expiryDays */
   var products=P.map(function(r,i){
-    var half=Math.floor(r[10]/2);
+    var half=Math.floor(r[9]/2);
     return {id:r[0],nameBn:r[1],nameEn:r[2],barcode:r[3],category:r[4],cost:r[5],price:r[6],wholesale:r[7],
-      vatRate:r[8],stock:r[10],lowAt:r[11],image:IMG(r[12]),
-      batches:[{id:r[0]+'-B1',qty:half,expiry:d(Math.min(r[13],14)),cost:r[5]},
-               {id:r[0]+'-B2',qty:r[10]-half,expiry:d(r[13]),cost:r[5]}]};
+      vatRate:r[8],stock:r[9],lowAt:r[10],image:IMG(r[11]),
+      batches:[{id:r[0]+'-B1',qty:half,expiry:d(Math.min(r[12],14)),cost:r[5]},
+               {id:r[0]+'-B2',qty:r[9]-half,expiry:d(r[12]),cost:r[5]}]};
   });
   return {
     products:products,
