@@ -82,7 +82,9 @@ No build step, no server required:
   close (counted cash → variance), **petty-cash drawer
   movements** (in/out with required reason, audit-logged, manager PIN for
   cash-out over ৳1,000, live expected-drawer-cash breakdown), sync outbox
-  + conflict dead-letter, Google Sheet sync URL.
+  + conflict dead-letter, Google Sheet sync URL, **HQ catalog pull**
+  (version-guarded price/product merge, stock untouched) with inbound
+  transfer alerts.
 
 ## Multi-branch sync & offline behaviour
 
@@ -142,6 +144,19 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (12) — HQ Catalog Pull + inbound transfer alerts
+- Settings: **HQ থেকে Catalog Pull করুন** fetches the HQ Sheet catalog
+  (`?action=pull&branchId=`) and merges it version-guarded — newer HQ
+  prices/names apply, stale rows never overwrite, new products arrive
+  with stock 0, and **local stock/batches are never touched by pull**.
+  Barcode fallback matching; bad rows rejected and counted; audit
+  `catalog_pulled` + last-pull time shown.
+- Inbound transfers waiting for this branch list in Settings with a
+  one-tap prefill of the Inventory receive form (still guard-checked).
+- Also publishes the previous run's Branch Transfer UI (was local-only).
+  57 Node tests + 6 Apps Script tests; headless jsdom E2E 19 checks.
+  User manual (Bangla) §১১ + backend manual updated.
 
 ### 2026-12-26 (11) — Branch Transfer UI
 - Inventory screen: send stock to another branch (FEFO deduction, own-branch

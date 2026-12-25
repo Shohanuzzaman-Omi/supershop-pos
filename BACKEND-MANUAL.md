@@ -146,3 +146,23 @@ Transfers are part of the backup envelope (`counts.transfers`) and restore
 defaults fill `transfers`/`transferSeq` for older backups. A future server
 keeps the same two-leg contract: `POST /transfers` (out) and
 `POST /transfers/:id/receive` (in), idempotent on `transferId`.
+
+## Catalog pull (HQ -> branch)
+
+`pullNow()` (Settings) GETs `<sheetUrl>?action=pull&branchId=<branch>`
+(Apps Script `doGet` pull: `Catalog` rows + unreceived inbound transfers
+for that branch). Pure `mergeCatalog(products, catalog)` applies a row
+only when `row.version > product.catalogVersion` (stale/equal skipped,
+counted); matches by `productId`, falling back to barcode; updates
+name/barcode/category/cost/price/wholesale/vatRate + `catalogVersion`
+only — **stock and batches are never touched by pull**. Unknown products
+are created with `stock:0, batches:[], lowAt:5`. Rows with missing id or
+negative/non-numeric price/cost are rejected and counted. Pure
+`pendingInbound(inbound, transfers)` drops transfers already received
+locally; the Settings inbound list prefills the Inventory receive form
+(transfer ID/product/qty/from-branch) but receiving still goes through
+the guarded `makeTransfer` path. `settings.lastPullAt` + audit
+`catalog_pulled` record each pull. `state.inboundTransfers` is transient
+HQ state and intentionally excluded from backups. Future server keeps
+the contract: `GET /catalog?since=<version>` + `GET /transfers/inbound`,
+same version guard client-side.

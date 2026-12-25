@@ -277,6 +277,9 @@
           <h3>Multi-branch sync outbox</h3>
           <p id="queue-status"></p>
           <button id="sync-btn" class="btn btn-primary" data-i18n="sync">সিঙ্ক করুন</button>
+          <button id="pull-btn" class="btn btn-ghost" type="button">HQ থেকে Catalog Pull করুন</button>
+          <p id="pull-status" class="muted"></p>
+          <div id="inbound-list"></div>
           <p class="muted">Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition (<code>Events_&lt;BRANCH&gt;</code>); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture: <code>ARCHITECTURE.md</code>.</p>
           <div id="dead-letter"></div>
           <p class="warn">⚠ EFD / Mushak compliance: the A4 print is Mushak 6.3-<em>style</em> only. Verify current NBR EFD/VAT requirements before legal/commercial use.</p>
@@ -363,6 +366,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

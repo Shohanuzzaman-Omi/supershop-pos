@@ -647,12 +647,56 @@ function makeTransfer(input,products,ownBranchId,existing,seq,at){
 }
 function transferValue(t){return round2(((t&&t.items)||[]).reduce(function(s,i){return s+(Number(i.qty)||0)*(Number(i.cost)||0);},0));}
 
+
+/* HQ catalog pull: master data flows HQ -> branch, stock never does.
+   A row applies only when its version is newer than the local product's
+   catalogVersion (stale/equal rows are skipped, never overwrite a newer
+   local price). New products arrive with stock 0 and no batches — stock
+   only ever moves by purchase/transfer/sale events at this branch.
+   Rows with a missing id or a negative/non-numeric price are rejected. */
+function mergeCatalog(products,catalog){
+  var out=(products||[]).map(function(x){return Object.assign({},x);});
+  var byId={},byBarcode={};
+  out.forEach(function(x){byId[x.id]=x;if(x.barcode)byBarcode[String(x.barcode)]=x;});
+  var added=0,updated=0,skipped=0,rejected=0;
+  (catalog||[]).forEach(function(r){
+    r=r||{}; var id=String(r.productId||r.id||'').trim();
+    var price=Number(r.price),cost=Number(r.cost);
+    if(!id||!(price>=0)||isNaN(price)||isNaN(cost)||cost<0){rejected++;return;}
+    var ver=Number(r.version)||0;
+    var local=byId[id]||(r.barcode?byBarcode[String(r.barcode)]:null);
+    if(local){
+      if(ver<=(Number(local.catalogVersion)||0)){skipped++;return;}
+      local.nameBn=String(r.nameBn||local.nameBn||'');local.nameEn=String(r.nameEn||local.nameEn||'');
+      if(r.barcode)local.barcode=String(r.barcode);
+      if(r.category)local.category=String(r.category);
+      local.cost=cost;local.price=price;
+      local.wholesale=Number(r.wholesale)>=0?Number(r.wholesale):local.wholesale;
+      local.vatRate=Number(r.vatRate)>=0?Number(r.vatRate):local.vatRate;
+      local.catalogVersion=ver;updated++;
+    }else{
+      var np={id:id,nameBn:String(r.nameBn||r.nameEn||id),nameEn:String(r.nameEn||r.nameBn||id),
+        barcode:String(r.barcode||''),category:String(r.category||'অন্যান্য'),cost:cost,price:price,
+        wholesale:Number(r.wholesale)>=0?Number(r.wholesale):price,
+        vatRate:Number(r.vatRate)>=0?Number(r.vatRate):0,
+        stock:0,lowAt:5,image:'',batches:[],catalogVersion:ver};
+      out.push(np);byId[id]=np;if(np.barcode)byBarcode[np.barcode]=np;added++;
+    }
+  });
+  return {products:out,added:added,updated:updated,skipped:skipped,rejected:rejected};
+}
+function pendingInbound(inbound,existingTransfers){
+  var received={};
+  (existingTransfers||[]).forEach(function(t){if(t.direction==='in'&&t.status==='received')received[t.transferId]=1;});
+  return (inbound||[]).filter(function(t){return t&&t.transferId&&!received[t.transferId];});
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1604,6 +1648,8 @@ function renderSettings(){
     : '<p class="muted">No sync conflicts.</p>';
   var bs=$('backup-status'); if(bs)bs.textContent=state.settings.lastBackupAt?('Last backup: '+state.settings.lastBackupAt+' · branch '+state.settings.branchId):'এখনো backup নেওয়া হয়নি — আজই একটা export করে নিরাপদ জায়গায় রাখুন।';
   renderCashMovements();
+  renderInbound();
+  var ps=$('pull-status'); if(ps)ps.textContent=state.settings.lastPullAt?('Last catalog pull: '+state.settings.lastPullAt):'এখনো catalog pull হয়নি।';
   updateLogoPreview();
   renderUsers();
   renderStatus();
@@ -1650,6 +1696,47 @@ function syncNow(){
       syncAttempt++;
       toast('Sheet sync failed — outbox kept, retry in '+Math.round(nextBackoffMs(syncAttempt)/1000)+'s');
     });
+}
+
+
+function pullNow(){
+  if(!isOnline()){toast('Offline — catalog pull needs internet; local prices unchanged');return;}
+  var url=(state.settings.sheetUrl||'').trim();
+  if(!url){toast('Set the Google Sheet sync URL first — then Pull catalog works');return;}
+  var sep=url.indexOf('?')>=0?'&':'?';
+  fetch(url+sep+'action=pull&branchId='+encodeURIComponent(state.settings.branchId))
+    .then(function(r){return r.text();})
+    .then(function(text){
+      var resp=null; try{resp=JSON.parse(text);}catch(e){}
+      if(!resp||resp.ok===false){toast('Catalog pull failed: '+((resp&&resp.error)||'bad response')+' — local data unchanged');return;}
+      var res=mergeCatalog(state.products,resp.catalog||[]);
+      state.products=res.products;
+      state.inboundTransfers=pendingInbound(resp.inboundTransfers||[],state.transfers);
+      state.settings.lastPullAt=new Date().toISOString();
+      audit('catalog_pulled','added '+res.added+', updated '+res.updated+', skipped(stale) '+res.skipped+', rejected '+res.rejected+', inbound pending '+state.inboundTransfers.length);
+      save();renderSettings();renderInventory();renderPOS();
+      toast('Catalog pulled: '+res.added+' new, '+res.updated+' updated'+(res.skipped?', '+res.skipped+' stale skipped':'')+(state.inboundTransfers.length?' · '+state.inboundTransfers.length+' inbound transfer(s) waiting — see Settings':''));
+    })
+    .catch(function(){toast('Catalog pull failed (network) — local data unchanged');});
+}
+function renderInbound(){
+  var el=$('inbound-list'); if(!el)return;
+  var list=pendingInbound(state.inboundTransfers||[],state.transfers);
+  el.innerHTML=list.length?('<h4>আসন্ন transfer / Inbound waiting ('+list.length+')</h4>'+list.map(function(t,i){
+    var items=(t.items||[]).map(function(x){return esc(x.nameBn||x.nameEn||x.productId)+' × '+esc(x.qty);}).join(', ');
+    return '<p>'+esc(t.transferId)+' · '+esc(t.fromBranch||'')+' থেকে · '+items+
+      ' <button class="btn btn-ghost" type="button" data-inbound="'+i+'">গ্রহণে যান</button></p>';}).join(''))
+    :'<p class="muted">কোনো আসন্ন transfer অপেক্ষায় নেই। Pull catalog চাপলে HQ থেকে আসন্ন transfer দেখাবে।</p>';
+  el.querySelectorAll('[data-inbound]').forEach(function(b){b.onclick=function(){
+    var t=list[Number(b.dataset.inbound)]; if(!t)return;
+    showScreen('inventory');
+    var first=(t.items||[])[0]||{};
+    if($('trf-product')&&first.productId)$('trf-product').value=first.productId;
+    if($('trf-qty'))$('trf-qty').value=first.qty||'';
+    if($('trf-to'))$('trf-to').value=t.fromBranch||'';
+    if($('trf-in-id'))$('trf-in-id').value=t.transferId;
+    toast('Transfer '+t.transferId+' বসানো হয়েছে — যাচাই করে গ্রহণ করুন চাপুন');
+  };});
 }
 
 /* wire up */
@@ -1837,6 +1924,7 @@ document.addEventListener('DOMContentLoaded',function(){
       setTimeout(function(){location.reload();},600);};
     reader.readAsText(f);};
   $('sync-btn').onclick=syncNow;
+  if($('pull-btn'))$('pull-btn').onclick=pullNow;
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
     try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}location.reload();}};
   $('login-btn').onclick=doLogin;
