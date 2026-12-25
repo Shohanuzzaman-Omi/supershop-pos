@@ -356,4 +356,27 @@ test('purchaseSync total/paid/due both ways, paid capped at total', () => {
   assert.strictEqual(L.purchaseSync(10, 80, 0, 'paid', 9999).paid, 800);
 });
 
+// Shop branding logo (upload/remove; header + memo/receipt)
+const LOGO_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==';
+test('validateLogoDataUrl: empty = no logo, raster data URLs ok', () => {
+  assert.deepStrictEqual([L.validateLogoDataUrl('').ok, L.validateLogoDataUrl('').empty], [true, true]);
+  assert.strictEqual(L.validateLogoDataUrl(LOGO_PNG).ok, true);
+  assert.strictEqual(L.validateLogoDataUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg==').ok, true);
+  assert.strictEqual(L.validateLogoDataUrl('data:image/webp;base64,UklGRg==').ok, true);
+});
+test('validateLogoDataUrl: SVG/HTML/remote/oversize rejected', () => {
+  assert.strictEqual(L.validateLogoDataUrl('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=').ok, false);
+  assert.strictEqual(L.validateLogoDataUrl('https://example.com/logo.png').ok, false);
+  assert.strictEqual(L.validateLogoDataUrl('javascript:alert(1)').ok, false);
+  assert.strictEqual(L.validateLogoDataUrl('data:image/png;base64,' + 'A'.repeat(400000)).ok, false);
+  assert.strictEqual(L.validateLogoDataUrl('data:image/png;base64,not base64!!').ok, false);
+});
+test('logoImgHtml: img only when a valid logo is set, alt escaped', () => {
+  assert.strictEqual(L.logoImgHtml('', 'shop-logo-print', 'Shop'), '');
+  assert.strictEqual(L.logoImgHtml('data:image/svg+xml;base64,PHN2Zz4=', 'x', 'Shop'), '');
+  const html = L.logoImgHtml(LOGO_PNG, 'shop-logo-print', 'A "quoted" <shop>');
+  assert.ok(html.startsWith('<img class="shop-logo-print" src="data:image/png;base64,'));
+  assert.ok(html.includes('alt="A &quot;quoted&quot; &lt;shop&gt;"'));
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
