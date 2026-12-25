@@ -2,10 +2,13 @@
 
 A single-page point-of-sale web app for a Bangladeshi super shop — Bangla/English,
 baki (credit) ledger, bKash/Nagad/card/cash split payments, VAT-inclusive pricing,
-batch/expiry (FEFO) stock, offline sales queue, and 80mm + A4 Mushak 6.3-style printing.
+batch/expiry (FEFO) stock, multi-branch event sync to a Google Sheet
+(BranchLedger — see `ARCHITECTURE.md`), and 80mm + A4 Mushak 6.3-style printing.
 
-> **System of record:** this browser's `localStorage` (demo). The Google Sheet sync
-> is an **optional mirror** only — see `SETUP-SHEET.md`.
+> **System of record:** each branch browser's `localStorage` for live
+> billing; the HQ Google Sheet is the **multi-branch event ledger** every
+> branch syncs into (append-only `Events_<BRANCH>` partitions, derived
+> stock/baki/HQ rollup) — see `ARCHITECTURE.md` + `SETUP-SHEET.md`.
 >
 > ⚠ **Compliance warning:** the A4 invoice is Mushak 6.3-*style* layout for demo
 > purposes. Verify current NBR EFD (Electronic Fiscal Device) / VAT / Mushak
@@ -45,19 +48,25 @@ No build step, no server required:
 - **Reports** — sales by payment method & category, profit estimate, low/expiry,
   baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report (expected drawer cash
   incl. cash refunds, baki cash and petty in/out), audit log, CSV export.
-- **Settings** — shop name/address/BIN, default VAT, Bangla/English language,
+- **Settings** — branch ID/name + sync token + device ID, shop name/address/BIN, default VAT, Bangla/English language,
   shift open (float) / close (counted cash → variance), **petty-cash drawer
   movements** (in/out with required reason, audit-logged, manager PIN for
-  cash-out over ৳1,000, live expected-drawer-cash breakdown), offline queue
-  status + sync, Google Sheet sync URL.
+  cash-out over ৳1,000, live expected-drawer-cash breakdown), sync outbox
+  + conflict dead-letter, Google Sheet sync URL.
 
-## Offline behaviour
+## Multi-branch sync & offline behaviour
 
-- Toggle **Online mode** in the sidebar (also respects `navigator.onLine`).
-  The status chip always shows Online/Offline and the queued-sale count.
-- Sales completed offline are queued with a **UUID**. **Sync** (Settings) sends
-  the queue to the Sheet URL if configured, then clears it **idempotently** —
-  re-syncing never duplicates a sale (UUID dedupe on both client and Apps Script).
+- Every sale, return, purchase and cash movement becomes an append-only
+  **event** in the branch outbox (online or offline); billing never waits
+  for the network. Invoice numbers are branch-prefixed
+  (`INV-MIRPUR-01-000123`) so branches/tills offline cannot collide.
+- **Sync** (Settings) posts event batches to the branch's own Sheet
+  partition. Events clear only when acked (`inserted`/`duplicate`);
+  conflicts land in a visible dead-letter + the Sheet's `Conflicts` tab.
+  Re-syncing never duplicates (UUID idempotency under `LockService`).
+- Stock/baki/HQ totals are derived from event deltas — branches can never
+  overwrite each other. Full design, conflict rules, transfer ledger and
+  limits: `ARCHITECTURE.md`; setup: `SETUP-SHEET.md`.
 
 ## Printing
 
@@ -78,22 +87,42 @@ Key labels, navigation and POS terms are translated; product names carry both.
 | `index.html` | App shell, all screens, split-payment modal |
 | `styles.css` | Flat design: dark-green sidebar `#0A4F2B`, primary `#0E6B3A`, amber `#E8A020`, bg `#F4F6F3`, Hind Siliguri + Inter, mobile bottom nav |
 | `app.js` | Pure logic (exported for Node tests) + browser UI + seed data |
-| `apps-script/Code.gs` | Optional Google Sheet sync endpoint (`doGet`/`doPost`, LockService, UUID idempotency) |
+| `apps-script/Code.gs` | Multi-branch Sheet sync v2 (branch partitions, per-event acks, transfer ledger, HQ rollup, branch tokens) |
+| `ARCHITECTURE.md` | BranchLedger design: event log, partitioning, conflict rules, limits |
 | `SETUP-SHEET.md` | Step-by-step Sheet sync setup |
 | `tests/test.js` | Node tests for the pure logic |
+| `tests/apps-script.test.js` | `Code.gs` run in Node against a mocked SpreadsheetApp |
 
 ## Tests
 
 ```bash
-node tests/test.js
+node tests/test.js && node tests/apps-script.test.js
 ```
 
 Covers VAT-inclusive totals/discount, FEFO allocation & shortage, split-payment
 balance/change, duplicate & required transaction IDs, baki limit, quotation
 no-stock-change, offline-queue idempotency, Bangla/English amount-in-words,
-sales-return refund/cap/restock-choice, and petty-cash drawer-expected maths.
+sales-return refund/cap/restock-choice, petty-cash drawer maths, and
+multi-branch sync (branch invoices, checksum, ack/dead-letter, replay
+idempotency, transfer legs, negative-stock flags) plus mocked-Apps-Script
+ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
+conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+- **2026-12-26 (3)** — **Multi-branch Google Sheet sync (BranchLedger v2)**:
+  append-only event log partitioned per branch (`Events_<BRANCH>`), UUID
+  idempotency + per-event acks + conflict dead-letter, branch-prefixed
+  invoice numbers, version-checked master data (stale price = conflict,
+  never overwrite), two-leg stock-transfer ledger, derived stock snapshot,
+  HQ rollup with SUM formulas, per-branch sync tokens, audit/conflict tabs.
+  Client emits events for sale/return/purchase/cash (online too) and never
+  clears un-acked events. Bug fixes: online sales previously never reached
+  the Sheet; Sync with no URL fake-cleared the queue; timestamp invoices
+  could collide across branches. Design in `ARCHITECTURE.md`, setup in
+  `SETUP-SHEET.md`. Tests: 22 Node + 6 mocked-Apps-Script + headless DOM
+  E2E + mobile/desktop CSS audit. Live Google smoke test still pending a
+  real deployment (mock proves logic, not Google quotas).
 
 - **2026-12-26 (2)** — Petty-cash / drawer movements added (Settings → Shift:
   in/out, reason required, PIN over ৳1,000 out, audit log, live expected-cash
@@ -115,7 +144,7 @@ sales-return refund/cap/restock-choice, and petty-cash drawer-expected maths.
 
 ## Notes / limits (demo)
 
-- Data lives in one browser's localStorage — clearing site data erases it.
-  Export CSV from Reports for records; use Sheet sync as a mirror.
+- Branch data lives in that browser's localStorage — clearing site data
+  erases un-synced events. Sync to the HQ Sheet regularly; export CSV too.
 - Product photos load from Unsplash; offline they fall back to initial tiles.
 - Prices/VAT rates in seed data are realistic examples, not live market data.

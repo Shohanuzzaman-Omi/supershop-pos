@@ -169,10 +169,142 @@ function amountInWordsBn(amount){
   if(n)parts.push(bnBelow1000(n));
   return parts.join(' ')+' টাকা মাত্র';
 }
+
+/* ---------- Multi-branch event sync (BranchLedger, see ARCHITECTURE.md) ----------
+   Every mutation is an append-only EVENT, never an overwrite. Each branch
+   writes only its own Sheet partition (Events_<BRANCH>); HQ derives stock,
+   baki and rollups by replaying events. Facts (sale/return/purchase/cash/
+   transfer legs) never conflict — corrections are compensating events.
+   Master data (price/product/customer) is version-checked: a stale
+   baseVersion is a conflict for HQ review, never a silent overwrite. */
+function sanitizeBranchId(id){
+  var v=String(id||'').toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,12).replace(/^-+|-+$/g,'');
+  return v||'MAIN';
+}
+function branchInvoice(branchId,seq){
+  // Branch+device-sequence invoice numbers cannot collide across branches
+  // or devices working offline (the old INV-<timestamp> could).
+  var n=String(Math.max(1,Number(seq)||1));
+  while(n.length<6)n='0'+n;
+  return 'INV-'+sanitizeBranchId(branchId)+'-'+n;
+}
+function fnv1a(str){
+  var h=0x811c9dc5; str=String(str||'');
+  for(var i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0;}
+  return ('0000000'+h.toString(16)).slice(-8);
+}
+function eventChecksum(ev){
+  return fnv1a([ev.eventId,ev.branchId,ev.deviceId,ev.deviceSeq,ev.type,ev.entityId,
+    JSON.stringify(ev.payload||{})].join('|'));
+}
+function makeEvent(o){
+  o=o||{};
+  var ev={schemaVersion:2,eventId:o.eventId||generateUUID(),
+    branchId:sanitizeBranchId(o.branchId),deviceId:String(o.deviceId||'device'),
+    deviceSeq:Number(o.deviceSeq)||0,type:String(o.type||''),
+    entityId:String(o.entityId||''),baseVersion:(o.baseVersion==null?null:Number(o.baseVersion)),
+    actor:String(o.actor||''),occurredAt:o.occurredAt||new Date().toISOString(),
+    payload:o.payload||{}};
+  ev.checksum=eventChecksum(ev);
+  return ev;
+}
+function verifyEvent(ev){
+  if(!ev||!ev.eventId||!ev.type)return {ok:false,error:'missing eventId/type'};
+  if(ev.checksum&&ev.checksum!==eventChecksum(ev))return {ok:false,error:'checksum mismatch'};
+  return {ok:true};
+}
+function enqueueEvent(outbox,event){
+  var q=(outbox||[]).slice();
+  if(!event||!event.eventId)return q;
+  if(q.some(function(e){return e.eventId===event.eventId;}))return q; // idempotent
+  q.push(event); return q;
+}
+function applyAcks(outbox,acks){
+  // Server acks each event individually. inserted/duplicate clear the outbox;
+  // conflict/rejected move to a visible dead-letter (never silently dropped,
+  // never blocking billing); un-acked events stay queued for retry.
+  var byId={}; (acks||[]).forEach(function(a){if(a&&a.eventId)byId[a.eventId]=a;});
+  var queue=[],cleared=[],deadLetter=[];
+  (outbox||[]).forEach(function(ev){
+    var ack=byId[ev.eventId];
+    if(!ack){queue.push(ev);return;}
+    if(ack.status==='inserted'||ack.status==='duplicate')cleared.push(ev.eventId);
+    else deadLetter.push({event:ev,status:ack.status||'rejected',reason:ack.reason||'',at:new Date().toISOString()});
+  });
+  return {queue:queue,cleared:cleared,deadLetter:deadLetter};
+}
+function decideMasterUpdate(currentVersion,baseVersion){
+  if(currentVersion==null||currentVersion===undefined)return {accept:true,conflict:false};
+  if(Number(baseVersion)===Number(currentVersion))return {accept:true,conflict:false};
+  return {accept:false,conflict:true,
+    reason:'stale baseVersion '+baseVersion+' (server at '+currentVersion+') — rebase required'};
+}
+function nextBackoffMs(attempt){
+  var n=Math.max(0,Number(attempt)||0);
+  return Math.min(60000,1000*Math.pow(2,n)); // 1s,2s,4s,... capped 60s
+}
+function replayEvents(events){
+  // Derive branch stock / customer baki / transfer state from the event log.
+  // Idempotent: the same eventId replayed twice applies once. Stock is a sum
+  // of deltas, never an absolute value pushed by a branch, so two branches
+  // (or two tills) can never overwrite each other's stock.
+  var seen={},stock={},baki={},salesByBranch={},transfers={},flags=[];
+  var applied=0,duplicatesSkipped=0;
+  function addStock(branch,productId,delta){
+    if(!productId)return;
+    stock[branch]=stock[branch]||{};
+    stock[branch][productId]=round2((stock[branch][productId]||0)+delta);
+  }
+  (events||[]).forEach(function(ev){
+    if(!ev||!ev.eventId)return;
+    if(seen[ev.eventId]){duplicatesSkipped++;return;}
+    seen[ev.eventId]=1; applied++;
+    var br=sanitizeBranchId(ev.branchId),pl=ev.payload||{};
+    if(ev.type==='SALE_CREATED'){
+      (pl.items||[]).forEach(function(l){addStock(br,l.productId,-(Number(l.qty)||0));});
+      (pl.payments||[]).forEach(function(pay){
+        if(pay.method==='baki'&&pl.customerId)
+          baki[pl.customerId]=round2((baki[pl.customerId]||0)+(Number(pay.amount)||0));});
+      salesByBranch[br]=round2((salesByBranch[br]||0)+(Number(pl.total)||0));
+    }else if(ev.type==='SALE_RETURNED'){
+      (pl.items||[]).forEach(function(l){if(l.restock!==false)addStock(br,l.productId,Number(l.qty)||0);});
+      if(pl.method==='baki-adjust'&&pl.customerId)
+        baki[pl.customerId]=round2((baki[pl.customerId]||0)-(Number(pl.refundTotal)||0));
+    }else if(ev.type==='PURCHASE_RECEIVED'){
+      addStock(br,pl.productId,Number(pl.qty)||0);
+    }else if(ev.type==='STOCK_ADJUSTED'){
+      addStock(br,pl.productId,Number(pl.delta)||0);
+    }else if(ev.type==='BAKI_RECEIVED'){
+      if(pl.customerId)baki[pl.customerId]=round2((baki[pl.customerId]||0)-(Number(pl.amount)||0));
+    }else if(ev.type==='TRANSFER_OUT'||ev.type==='TRANSFER_IN'){
+      var leg=ev.type==='TRANSFER_OUT'?'out':'in';
+      var tr=transfers[pl.transferId]||(transfers[pl.transferId]={transferId:pl.transferId,items:pl.items||[]});
+      if(tr[leg]){flags.push({kind:'duplicate_transfer_leg',transferId:pl.transferId,leg:leg,eventId:ev.eventId});return;}
+      tr[leg]={branchId:br,at:ev.occurredAt,eventId:ev.eventId};
+      (pl.items||[]).forEach(function(l){
+        addStock(br,l.productId,(leg==='out'?-1:1)*(Number(l.qty)||0));});
+    }
+  });
+  Object.keys(transfers).forEach(function(id){
+    var tr=transfers[id];
+    tr.status=(tr.out&&tr.in)?'received':(tr.out?'in_transit':'orphan_in');
+    if(tr.status==='orphan_in')flags.push({kind:'orphan_transfer_in',transferId:id});
+  });
+  Object.keys(stock).forEach(function(br){
+    Object.keys(stock[br]).forEach(function(pid){
+      if(stock[br][pid]<0)flags.push({kind:'negative_stock',branchId:br,productId:pid,qty:stock[br][pid]});
+    });
+  });
+  return {stock:stock,baki:baki,salesByBranch:salesByBranch,transfers:transfers,
+    flags:flags,applied:applied,duplicatesSkipped:duplicatesSkipped};
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
-  syncQueue:syncQueue,generateUUID:generateUUID,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
+  fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
+  decideMasterUpdate:decideMasterUpdate,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -232,8 +364,8 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    sales:[],purchases:[],returns:[],cashMovements:[],audit:[],queue:[],holds:[],syncedUuids:[],
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234'},
+    sales:[],purchases:[],returns:[],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:''},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
   };
@@ -243,8 +375,30 @@ try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed(
 if(!state.products||!state.products.length)state=seed();
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
 if(!Array.isArray(state.cashMovements))state.cashMovements=[];
+if(!Array.isArray(state.outbox))state.outbox=[];
+if(!Array.isArray(state.deadLetter))state.deadLetter=[];
+if(typeof state.deviceSeq!=='number')state.deviceSeq=0;
+state.settings=state.settings||{};
+if(!state.settings.branchId)state.settings.branchId='MAIN';
+if(!state.settings.branchName)state.settings.branchName='Main Branch';
+if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
+// migrate legacy offline sale queue into the event outbox (nothing is lost)
+(state.queue||[]).forEach(function(sale){
+  state.deviceSeq++;
+  state.outbox=enqueueEvent(state.outbox,makeEvent({branchId:state.settings.branchId,
+    deviceId:state.settings.deviceId,deviceSeq:state.deviceSeq,type:'SALE_CREATED',
+    entityId:sale.invoice,payload:sale}));
+});
+state.queue=[];
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
 function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail});state.audit=state.audit.slice(0,200);}
+function emitEvent(type,entityId,payload,baseVersion){
+  state.deviceSeq=(state.deviceSeq||0)+1;
+  var ev=makeEvent({branchId:state.settings.branchId,deviceId:state.settings.deviceId,
+    deviceSeq:state.deviceSeq,type:type,entityId:entityId,baseVersion:baseVersion,payload:payload});
+  state.outbox=enqueueEvent(state.outbox,ev);
+  return ev;
+}
 var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null;
 var I18N={
  bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
@@ -293,7 +447,7 @@ function applyLang(){
 }
 function renderStatus(){
   var on=isOnline();
-  $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.queue.length+' '+t('queued');
+  $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.outbox.length+' '+t('queued');
   $('net-chip').className='chip '+(on?'chip-on':'chip-off');
   $('offline-toggle').checked=state.onlineOverride!==false;
   $('shop-title').textContent=state.lang==='bn'?state.settings.shopName:state.settings.shopNameEn;
@@ -314,7 +468,7 @@ function renderDashboard(){
     card(t('lowStock'),low.length,low.slice(0,3).map(function(p){return esc(p.nameBn);}).join(', '))+
     card(t('expiring'),exp.length,'≤ 7 days')+
     card(t('baki')+' receivable',money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+' customers')+
-    card('Offline queue',state.queue.length+' sales',isOnline()?'Online':'Offline — will sync');
+    card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync');
   // 7-day bar chart
   var days=[];for(var i=6;i>=0;i--){var dt=new Date();dt.setDate(dt.getDate()-i);var ds=dt.toISOString().slice(0,10);
     days.push({label:ds.slice(5),value:state.sales.filter(function(s){return s.date===ds;}).reduce(function(a,s){return a+s.total;},0)});}
@@ -426,7 +580,7 @@ function confirmCheckout(){
     var chk=checkBakiLimit(cust,bakiPay.amount);
     if(chk.requiresPin&&!requirePin('baki over limit by '+money(chk.overBy))){$('pay-error').textContent='Baki over limit — manager PIN required';return;}
   }
-  var sale={uuid:generateUUID(),invoice:'INV-'+Date.now().toString().slice(-8),
+  var sale={uuid:generateUUID(),branchId:sanitizeBranchId(state.settings.branchId),invoice:branchInvoice(state.settings.branchId,(state.deviceSeq||0)+1),
     date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
     customerId:cust?cust.id:'',customerName:cust?cust.name:'Walk-in',
     items:JSON.parse(JSON.stringify(cart)),discountPct:tot.discountPct,
@@ -445,8 +599,8 @@ function confirmCheckout(){
     if(bakiPay&&cust){cust.balance=round2(cust.balance+bakiPay.amount);
       cust.ledger.push({date:sale.date,type:'baki',amount:bakiPay.amount,note:sale.invoice});}
     state.sales.unshift(sale);
-    if(!isOnline()){state.queue=enqueueSale(state.queue,sale);audit('sale_queued_offline',sale.invoice);}
-    else audit('sale',sale.invoice+' '+money(sale.total));
+    emitEvent('SALE_CREATED',sale.invoice,sale);
+    audit(isOnline()?'sale':'sale_queued_offline',sale.invoice+' '+money(sale.total)+' · outbox '+state.outbox.length);
   }
   lastSale=sale;cart=[];$('pos-discount').value=0;
   $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
@@ -513,9 +667,10 @@ function processReturn(){
   }
   var rec={id:'RET-'+Date.now().toString().slice(-8),invoice:returnSale.invoice,
     date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
-    customerName:returnSale.customerName,items:res.lines,refundTotal:res.refundTotal,
+    customerId:returnSale.customerId||'',customerName:returnSale.customerName,items:res.lines,refundTotal:res.refundTotal,
     vatTotal:res.vatTotal,method:method,reason:($('return-reason').value||'').trim()};
   state.returns.unshift(rec);
+  emitEvent('SALE_RETURNED',rec.invoice,{id:rec.id,invoice:rec.invoice,customerId:rec.customerId||'',items:rec.items,refundTotal:rec.refundTotal,method:method,reason:rec.reason||''});
   audit('sales_return',rec.id+' vs '+rec.invoice+' refund '+money(rec.refundTotal)+' via '+method+(rec.reason?' — '+rec.reason:''));
   save();returnSale=null;$('return-invoice').value='';$('return-box').innerHTML='';
   renderPOS();toast('Return '+rec.id+' saved · Refund '+money(rec.refundTotal)+' ('+method+')');
@@ -681,28 +836,65 @@ function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
   $('set-vat').value=state.settings.vatDefault;$('set-sheet').value=state.settings.sheetUrl||'';
+  $('set-branch-id').value=state.settings.branchId||'MAIN';
+  $('set-branch-name').value=state.settings.branchName||'';
+  $('set-branch-token').value=state.settings.branchToken||'';
+  $('device-id').textContent=state.settings.deviceId+' · event seq '+state.deviceSeq;
   $('set-lang').value=state.lang;
   $('shift-status').textContent=state.shift.open?('Open since '+state.shift.openedAt+' · float '+money(state.shift.float)):'Closed';
-  $('queue-status').textContent=state.queue.length+' sale(s) queued · '+(isOnline()?'Online':'Offline')+
-    ' · Sheet sync is optional mirror; localStorage is the demo system of record.';
+  $('queue-status').textContent=state.outbox.length+' event(s) in sync outbox · branch '+state.settings.branchId+
+    ' · '+(isOnline()?'Online':'Offline')+' · events clear only when the Sheet acks them (inserted/duplicate); '+
+    'conflicts go to the dead-letter below, never silently dropped.';
+  $('dead-letter').innerHTML=state.deadLetter.length
+    ? '<h4>Sync conflicts / dead-letter ('+state.deadLetter.length+') — HQ review</h4>'+
+      state.deadLetter.slice(0,10).map(function(d){
+        return '<p class="danger">'+esc(d.event.type)+' '+esc(d.event.entityId)+' — '+esc(d.status)+': '+esc(d.reason)+'</p>';}).join('')
+    : '<p class="muted">No sync conflicts.</p>';
   renderCashMovements();
   renderStatus();
 }
+var syncAttempt=0;
 function syncNow(){
-  if(!isOnline()){toast('Offline — queue kept ('+state.queue.length+')');return;}
-  var uuids=state.queue.map(function(s){return s.uuid;});
-  var doClear=function(){
-    var res=syncQueue(state.queue,uuids);
-    state.syncedUuids=Array.from(new Set(state.syncedUuids.concat(res.cleared)));
-    state.queue=res.queue;audit('sync_cleared',res.cleared.length+' sales');save();
-    renderSettings();renderStatus();toast('Synced '+res.cleared.length+' queued sale(s) — idempotent by UUID');
-  };
+  if(!isOnline()){toast('Offline — outbox kept ('+state.outbox.length+' events)');return;}
+  if(!state.outbox.length){toast('Outbox empty — nothing to sync');return;}
   var url=(state.settings.sheetUrl||'').trim();
-  if(url&&uuids.length){
-    var payload=state.queue.slice();
-    fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({type:'sales',sales:payload})})
-      .then(function(){doClear();}).catch(function(){toast('Sheet sync failed — queue kept for retry');});
-  }else doClear();
+  if(!url){toast('Set the Google Sheet sync URL first — events stay safely in the outbox until acked');return;}
+  var batch=state.outbox.slice(0,200);
+  // Legacy sales array included so an old (v1) Apps Script deployment still
+  // mirrors sales; the v2 script ignores it when events are present.
+  var legacySales=batch.filter(function(e){return e.type==='SALE_CREATED';})
+    .map(function(e){return e.payload;});
+  fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},
+    body:JSON.stringify({type:'events',branchId:state.settings.branchId,
+      token:state.settings.branchToken||'',events:batch,sales:legacySales})})
+    .then(function(r){return r.text();})
+    .then(function(text){
+      var resp=null; try{resp=JSON.parse(text);}catch(e){}
+      var acks=[];
+      if(resp&&Array.isArray(resp.acks))acks=resp.acks;
+      else if(resp&&(resp.inserted||resp.skippedDuplicates)){
+        // v1 script acked sale UUIDs only; map them back to sale events.
+        var done={}; (resp.inserted||[]).concat(resp.skippedDuplicates||[])
+          .forEach(function(u){done[u]=1;});
+        batch.forEach(function(e){
+          if(e.type==='SALE_CREATED'&&done[e.payload.uuid])
+            acks.push({eventId:e.eventId,status:'inserted'});});
+      }
+      if(resp&&resp.ok===false){toast('Sheet rejected sync: '+(resp.error||'unknown')+' — outbox kept');return;}
+      var res=applyAcks(state.outbox,acks);
+      state.outbox=res.queue;
+      state.deadLetter=res.deadLetter.concat(state.deadLetter).slice(0,100);
+      syncAttempt=0;
+      audit('sync_acked',res.cleared.length+' cleared, '+res.deadLetter.length+' conflicts, '+state.outbox.length+' remaining');
+      save();renderSettings();renderStatus();
+      toast('Synced: '+res.cleared.length+' event(s) acked'+
+        (res.deadLetter.length?' · '+res.deadLetter.length+' conflict(s) — see Settings':'')+
+        (state.outbox.length?' · '+state.outbox.length+' still queued':''));
+    })
+    .catch(function(){
+      syncAttempt++;
+      toast('Sheet sync failed — outbox kept, retry in '+Math.round(nextBackoffMs(syncAttempt)/1000)+'s');
+    });
 }
 
 /* wire up */
@@ -753,12 +945,16 @@ document.addEventListener('DOMContentLoaded',function(){
     var dueAdd=Math.max(0,qty*cost-paid);if(sup)sup.due=round2(sup.due+dueAdd);
     state.purchases.unshift({date:new Date().toISOString().slice(0,10),supplierName:sup?sup.name:'',productName:p.nameBn,
       qty:qty,cost:cost,paid:paid,batchId:batchId,expiry:expiry});
+    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid});
     audit('purchase',p.nameEn+' ×'+qty);save();renderPurchase();toast('Purchase saved — stock & batch updated, supplier due +'+money(dueAdd));};
   $('export-csv').onclick=exportCSV;
   $('settings-form').onsubmit=function(e){e.preventDefault();
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
     state.settings.address=$('set-address').value;state.settings.bin=$('set-bin').value;
     state.settings.vatDefault=Number($('set-vat').value)||0;state.settings.sheetUrl=$('set-sheet').value.trim();
+    state.settings.branchId=sanitizeBranchId($('set-branch-id').value);
+    state.settings.branchName=$('set-branch-name').value.trim();
+    state.settings.branchToken=$('set-branch-token').value.trim();
     state.lang=$('set-lang').value;save();applyLang();toast('Settings saved');};
   $('shift-open').onclick=function(){state.shift={open:true,float:Number($('shift-float').value)||0,openedAt:new Date().toISOString()};
     audit('shift_open','float '+state.shift.float);save();renderSettings();toast('Shift opened');};
@@ -773,7 +969,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var v=validateCashMovement(m); if(!v.ok){toast(v.errors.join('; '));return;}
     if(m.type==='out'&&m.amount>1000&&!requirePin('petty cash out '+money(m.amount)+' > ৳1,000'))return;
     m.id='CM'+Date.now().toString().slice(-6);m.date=new Date().toISOString().slice(0,10);m.at=new Date().toISOString();
-    state.cashMovements.unshift(m);audit('cash_'+m.type,money(m.amount)+' — '+m.reason);save();
+    state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);audit('cash_'+m.type,money(m.amount)+' — '+m.reason);save();
     $('cash-move-amount').value='';$('cash-move-reason').value='';renderCashMovements();
     toast('Petty cash '+m.type+' saved: '+money(m.amount));};
   $('sync-btn').onclick=syncNow;
