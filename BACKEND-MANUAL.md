@@ -218,3 +218,40 @@ Settings create/toggle is manager/owner-screen only (cashier has no
 Settings access); applying a code at POS needs no PIN because every
 guard is in `couponCheck()`. Frontend otherwise unchanged; all data
 still flows through the DataLayer boundary.
+
+## Purchase orders + supplier payments
+
+`state.purchaseOrders[]`: `{id:'PO-<BRANCH>-<seq>',supplierId,
+supplierName,items:[{productId,nameBn,nameEn,qty,cost,receivedQty}],
+total,receivedValue,status:open|partial|received|cancelled,date,
+expectedDate,note,receipts:[{date,productId,qty,cost,value,expiry}]}`;
+`state.poSeq` counter; `state.supplierPayments[]`:
+`{date,supplierId,supplierName,amount,method,txnId,note,dueAfter}`;
+supplier record gains `ledger[]` payment rows. Older state/backups
+migrate to `[]`/`0`; both collections are in backup counts + restore
+defaults. Pure logic: `poNumber()`, `makePurchaseOrder()` (supplier +
+≥1 line, no duplicate product lines, qty>0, cost≥0; creating a PO
+moves neither stock nor supplier due), `poStatus()` (derived from
+received vs ordered, cancelled sticky), `receivePurchaseOrder()`
+(immutable; partial receipts allowed, over-receipt / cancelled /
+fully-received / zero-qty refused; returns `stockAdds` +
+`receivedValue`), `cancelPurchaseOrder()` (only before any receipt),
+`supplierPaymentCheck()`/`applySupplierPayment()` (amount>0 and ≤ due,
+txn ID required for bKash/Nagad/card/bank, duplicate txn refused
+against supplier payments + POS sale txn IDs). UI (Purchase screen):
+multi-line PO builder, per-line receive quantities + batch expiry —
+receiving adds stock/batch, writes a linked `purchases[]` row
+(`poId`, paid 0) and increases supplier due by `receivedValue` only
+then; overdue open/partial POs are flagged. Events `PO_CREATED`
+(full PO), `PO_RECEIVED` (`{supplierId,receivedValue,status,
+receipts}`), `PO_CANCELLED`, `SUPPLIER_PAYMENT` (full payment) plus
+the existing per-batch `PURCHASE_RECEIVED`, and audit
+`po_created`/`po_received`/`po_cancelled`/`supplier_payment` — a
+future server/membership backend can enforce PO approval and replay
+receipts/payments idempotently per PO id / txn ID. Reports show
+open/partial PO count, outstanding PO value, total supplier due and
+total supplier payments. Also fixed: demo coupons now seed when
+`state.coupons` is absent (pre-coupon saved state), not only on fresh
+install; an owner-emptied coupon list stays empty. Frontend
+otherwise unchanged; all data still flows through the DataLayer
+boundary.

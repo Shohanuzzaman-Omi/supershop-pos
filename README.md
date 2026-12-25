@@ -56,6 +56,12 @@ No build step, no server required:
   batch), add product, +1/−1 stock adjust (FEFO on removal), low-stock & expiry filters.
 - **Purchase** — supplier + product + qty/cost/expiry; updates stock, adds a batch,
   increases supplier due by the unpaid amount; supplier due table.
+  **Purchase Orders** (multi-line `PO-<branch>-<seq>`, expected date/overdue
+  flag; creating a PO moves neither stock nor due — partial/full receiving
+  adds stock/batch, a linked purchase record and supplier due, over-receipt
+  refused, cancel only before any receipt) and **supplier payments**
+  (cash/bKash/Nagad/bank/card, txn ID required + duplicate-blocked for
+  non-cash, overpay refused, due-after ledger; Reports PO/due panel).
 - **Sales / Quotations** — saved **Sales List + Quotation List**: search by
   invoice/quote number, customer name/phone, item or transaction ID; date-range,
   status (paid / partial-baki / full baki; open / converted / expired / cancelled)
@@ -144,6 +150,22 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (15) — Purchase Orders + supplier payments (mega upgrade)
+- Multi-line purchase orders (`PO-<branch>-<seq>`) with expected-date/
+  overdue flag: creating a PO moves neither stock nor supplier due;
+  partial or full receiving adds stock + batch + linked purchase record
+  and increases supplier due by the received value only; over-receipt
+  refused, cancel only before any receipt, status open/partial/received.
+- Supplier payments (cash/bKash/Nagad/bank/card): txn ID required and
+  duplicate-blocked for non-cash, paying more than the due refused,
+  due-after ledger + Reports PO/supplier-due panel.
+  `PO_CREATED`/`PO_RECEIVED`/`PO_CANCELLED`/`SUPPLIER_PAYMENT` sync
+  events + audit. Fix: demo coupons now seed into pre-coupon saved
+  state (field absent), while an owner-emptied list stays empty.
+  71 Node tests + 6 Apps Script tests; jsdom E2E PO receive/payment
+  flow. User manual (Bangla) §১৪ + backend manual updated. Frontend
+  otherwise as-is; data still flows through DataLayer.
 
 ### 2026-12-26 (14) — Coupon / promotion engine (mega upgrade)
 - Percent or flat-৳ coupon codes with minimum bill, max-discount cap,

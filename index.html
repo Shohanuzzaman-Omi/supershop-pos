@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <div class="layout">
@@ -163,6 +163,33 @@
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
         <button class="btn btn-primary" type="submit">Save purchase</button>
       </form>
+      <div class="panel">
+        <h3>📦 Purchase Order (PO) — অর্ডার আগে, স্টক আসবে গ্রহণের সময়</h3>
+        <div class="form-grid">
+          <label>Supplier <select id="po-supplier"></select></label>
+          <label>Product <select id="po-product"></select></label>
+          <input id="po-qty" type="number" min="1" placeholder="Qty *">
+          <input id="po-cost" type="number" step="any" placeholder="Unit cost ৳ *">
+          <label>Expected date <input id="po-expected" type="date"></label>
+          <input id="po-note" type="text" placeholder="Note (optional)">
+          <button id="po-add-line" class="btn btn-ghost" type="button">+ লাইন যোগ করুন</button>
+          <button id="po-create" class="btn btn-primary" type="button">PO তৈরি করুন</button>
+        </div>
+        <div id="po-lines" class="muted">No lines yet — product বেছে + লাইন যোগ করুন চাপুন।</div>
+        <div id="po-list"></div>
+      </div>
+      <div class="panel">
+        <h3>💸 Supplier payment — সাপ্লায়ারের বাকি পরিশোধ</h3>
+        <div class="form-grid">
+          <label>Supplier <select id="sp-supplier"></select></label>
+          <input id="sp-amount" type="number" step="any" placeholder="Amount ৳ *">
+          <label>Method <select id="sp-method"><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option><option value="card">Card</option></select></label>
+          <input id="sp-txn" type="text" placeholder="Txn ID (bKash/Nagad/Bank/Card)">
+          <input id="sp-note" type="text" placeholder="Note (optional)">
+          <button id="sp-pay" class="btn btn-primary" type="button">পরিশোধ করুন</button>
+        </div>
+        <div id="sp-list" class="table-wrap"></div>
+      </div>
       <div class="grid-2">
         <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
         <div class="panel"><h3>Supplier due</h3><table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
@@ -394,6 +421,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
