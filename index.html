@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <div class="layout">
@@ -30,6 +30,8 @@
       <span id="net-chip" class="chip chip-on">● Online</span>
       <label class="switch-row"><input type="checkbox" id="offline-toggle" checked> Online mode</label>
       <button id="lang-toggle" class="lang-btn">EN</button>
+      <span id="user-chip" class="chip"></span>
+      <button id="lock-btn" class="lang-btn" type="button">🔒 Lock / লক করুন</button>
       <small class="side-note">Local demo system of record.<br>Google Sheet = optional sync/mirror.</small>
     </div>
   </aside>
@@ -37,7 +39,8 @@
   <main class="main">
     <div class="mobile-brand">
       <img id="shop-logo-mobile" class="shop-logo" alt="" style="display:none">
-      <div><strong id="mobile-shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS</small></div>
+      <div><strong id="mobile-shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS · <span id="mobile-user-chip"></span></small></div>
+      <button id="mobile-lock-btn" class="mini-btn" type="button">🔒 Lock</button>
     </div>
     <!-- Dashboard -->
     <section id="screen-dashboard" class="screen active">
@@ -88,7 +91,7 @@
             <input id="return-invoice" placeholder="e.g. INV-12345678" autocomplete="off"></label>
           <button id="return-find" class="btn btn-ghost">Invoice খুঁজুন</button>
           <div id="return-box"></div>
-          <p class="muted">Manager PIN (demo): 1234 — void, discount &gt;10%, baki over limit.</p>
+          <p class="muted">Void, discount &gt;10%, baki over limit, return — manager/owner role লাগবে; cashier হলে supervisor PIN চাইবে।</p>
         </div>
       </div>
     </section>
@@ -136,6 +139,17 @@
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
         <button class="btn btn-primary" type="submit">Save purchase</button>
       </form>
+      <div class="panel" id="users-panel">
+        <h3>Staff / কর্মী — login &amp; roles (RBAC)</h3>
+        <p class="muted">Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock, ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।</p>
+        <div id="users-list"></div>
+        <form id="add-user-form" class="form-grid">
+          <label>Staff name <input id="nu-name" placeholder="e.g. সাকিব হাসান" autocomplete="off"></label>
+          <label>Role <select id="nu-role"><option value="cashier">Cashier</option><option value="manager">Manager</option><option value="owner">Owner</option></select></label>
+          <label>PIN (4–6 digits) <input id="nu-pin" type="password" inputmode="numeric" autocomplete="new-password"></label>
+          <button class="btn btn-primary" type="submit">+ Staff যোগ করুন</button>
+        </form>
+      </div>
       <div class="grid-2">
         <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
         <div class="panel"><h3>Supplier due</h3><table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
@@ -298,6 +312,19 @@
   </div>
 </div>
 
+<!-- Staff login (RBAC) -->
+<div id="login-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
+  <div class="modal-box login-box">
+    <h3 id="login-title">🔒 Staff Login / কর্মী লগইন</h3>
+    <p class="muted">নিজের নাম বেছে PIN দিন। Role অনুযায়ী screen খুলবে — cashier শুধু বিক্রির screen পাবেন, reports/settings নয়।</p>
+    <label>Staff <select id="login-user"></select></label>
+    <label>PIN <input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••"></label>
+    <p id="login-error" class="danger" role="alert"></p>
+    <button id="login-btn" class="btn btn-primary login-btn" type="button">Login / ঢুকুন</button>
+    <p class="muted">Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111। ৫ বার ভুল হলে ৫ মিনিট lock; ১৫ মিনিট idle হলে auto-lock।</p>
+  </div>
+</div>
+
 <nav class="bottom-nav">
   <button data-nav="dashboard"><span data-i18n="dashboard">ড্যাশবোর্ড</span></button>
   <button data-nav="pos"><span data-i18n="pos">POS</span></button>
@@ -308,6 +335,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

@@ -21,8 +21,16 @@ No build step, no server required:
 1. Open `index.html` in a browser (double-click), **or** serve the folder:
    `python3 -m http.server 8000` then visit `http://localhost:8000`.
 2. Demo data (26 products, customers, suppliers) seeds automatically on first load.
-3. **Manager PIN (demo): `1234`** — required to void a cart line, give discount
-   over 10%, or allow baki over a customer's limit. All PIN use is audit-logged.
+3. **Staff login (RBAC)** — pick a staff member and enter their PIN.
+   Demo PINs: **Owner `1234` · Manager `2222` · Cashier `1111`** (change them
+   in Settings → Staff). Cashier sees only POS / Sales-Quotations /
+   Customers-Baki; manager sees every screen except staff management; only
+   the owner adds staff, resets PINs and deactivates accounts. Void,
+   discount over 10%, baki over limit and returns need a manager/owner —
+   a cashier is asked for a supervisor PIN. PINs are stored salted+hashed,
+   5 wrong PINs lock the account for 5 minutes, 15 minutes idle auto-locks,
+   and every audit entry and sale records who did it. (Client-side gate for
+   this local-first demo; production must enforce roles server-side.)
 4. Reset demo data anytime from Settings.
 
 ## Screens
@@ -61,7 +69,9 @@ No build step, no server required:
 - **Reports** — sales by payment method & category, profit estimate, low/expiry,
   baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report (expected drawer cash
   incl. cash refunds, baki cash and petty in/out), audit log, CSV export.
-- **Settings** — **shop logo upload + remove** (PNG/JPG/WebP/GIF, auto-resized
+- **Settings** — **staff login & roles (RBAC)** panel (owner-only add staff /
+  reset PIN / activate-deactivate, last-owner and self-deactivate guards),
+  **shop logo upload + remove** (PNG/JPG/WebP/GIF, auto-resized
   to max 512px, preview before saving; Save applies it to the sidebar header,
   mobile header and both 80mm/A4 memo-receipt prints, Remove + Save clears it
   everywhere back to name-only; audit-logged), branch ID/name + sync token +
@@ -126,6 +136,17 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+- **2026-12-26 (8)** — **Security: staff login + RBAC** (enterprise order
+  step 2): owner/manager/cashier PIN login on load (demo 1234/2222/1111,
+  existing manager PIN becomes the owner PIN on upgrade), role-gated
+  screens and nav (cashier = POS, sales/quotations, customers/baki only),
+  supervisor-PIN override for cashiers (void/discount/baki/return),
+  salted+hashed PIN storage, 5-strike 5-minute lockout, 15-minute idle
+  auto-lock, lock button (sidebar + mobile header), owner-only staff
+  management in Settings (add/reset PIN/deactivate with last-owner guard),
+  sales stamped `soldBy`, audit log shows who did what. 46 Node tests +
+  6 Apps Script tests; headless jsdom E2E 30 checks.
 
 - **2026-12-26 (7)** — **Shop branding logo** (enterprise order step 3):
   Settings now has logo upload (PNG/JPG/WebP/GIF, max 5MB input, auto-resized

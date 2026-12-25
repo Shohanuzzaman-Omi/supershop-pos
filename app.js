@@ -472,12 +472,83 @@ function logoImgHtml(dataUrl,cls,alt){
   return '<img class="'+(cls||'shop-logo-print')+'" src="'+dataUrl+'" alt="'+a+'">';
 }
 
+/* Security / RBAC: staff login with owner / manager / cashier roles.
+   Cashier sells (POS, sales/quotation list, customers/baki); manager also
+   gets dashboard, inventory, purchase, reports and settings; only the owner
+   manages staff accounts. PINs are stored salted+hashed, never in plain
+   text. This is a client-side gate for a local-first demo — a production
+   deployment must enforce the same roles server-side. */
+var ROLE_SCREENS={
+  owner:['dashboard','pos','inventory','purchase','history','customers','reports','settings'],
+  manager:['dashboard','pos','inventory','purchase','history','customers','reports','settings'],
+  cashier:['pos','history','customers']};
+var ROLE_ACTIONS={
+  owner:['sell','return','override','stock','purchase','reports','settings','users','shift','cash'],
+  manager:['sell','return','override','stock','purchase','reports','settings','shift','cash'],
+  cashier:['sell']};
+function canAccess(role,screen){return (ROLE_SCREENS[role]||[]).indexOf(screen)>=0;}
+function canDo(role,action){return (ROLE_ACTIONS[role]||[]).indexOf(action)>=0;}
+function defaultScreenFor(role){return role==='cashier'?'pos':'dashboard';}
+function pinHash(pin,salt){
+  var s=String(salt||'')+'|'+String(pin||''),h1=0x811c9dc5,h2=0x01000193;
+  for(var round=0;round<2000;round++){
+    for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);
+      h1=Math.imul(h1^c,0x01000193)>>>0;
+      h2=Math.imul(h2+c+round,0x85ebca6b)>>>0;}
+    s=h1.toString(16)+':'+h2.toString(16)+':'+String(salt||'');
+  }
+  return ('0000000'+h1.toString(16)).slice(-8)+('0000000'+h2.toString(16)).slice(-8);
+}
+function makeUser(id,name,role,pin,salt){
+  salt=salt||('salt-'+id);
+  return {id:id,name:String(name||'').trim(),role:role,salt:salt,
+    pinHash:pinHash(pin,salt),active:true,fails:0,lockedUntil:0};
+}
+function defaultUsers(ownerPin){
+  return [makeUser('U01','Owner / মালিক','owner',ownerPin||'1234'),
+          makeUser('U02','Manager / ম্যানেজার','manager','2222'),
+          makeUser('U03','Cashier / ক্যাশিয়ার','cashier','1111')];
+}
+function validateUserInput(name,role,pin,users){
+  var errors=[];
+  if(String(name||'').trim().length<2)errors.push('Staff name is required');
+  if(!ROLE_SCREENS[role])errors.push('Role must be owner, manager or cashier');
+  if(!/^\d{4,6}$/.test(String(pin||'')))errors.push('PIN must be 4–6 digits');
+  var dup=(users||[]).some(function(u){return u.active&&
+    String(u.name).trim().toLowerCase()===String(name||'').trim().toLowerCase();});
+  if(dup)errors.push('A staff member with this name already exists');
+  return {ok:errors.length===0,errors:errors};
+}
+function verifyPin(user,pin){
+  return !!(user&&user.active&&user.pinHash&&pinHash(pin,user.salt)===user.pinHash);
+}
+/* One login attempt: 5 wrong PINs lock the account for 5 minutes.
+   Returns the counters the caller must persist on the user record. */
+function loginAttempt(user,pin,nowMs){
+  nowMs=Number(nowMs)||Date.now();
+  if(!user||!user.active)return {ok:false,error:'This staff account is inactive',fails:0,lockedUntil:0};
+  if((Number(user.lockedUntil)||0)>nowMs)
+    return {ok:false,error:'Locked after too many wrong PINs — try again in '+
+      Math.ceil((user.lockedUntil-nowMs)/60000)+' min',fails:user.fails||0,lockedUntil:user.lockedUntil};
+  if(verifyPin(user,pin))return {ok:true,error:'',fails:0,lockedUntil:0};
+  var fails=(Number(user.fails)||0)+1;
+  if(fails>=5)return {ok:false,error:'Too many wrong PINs — locked for 5 minutes',fails:0,lockedUntil:nowMs+5*60000};
+  return {ok:false,error:'Wrong PIN ('+fails+'/5)',fails:fails,lockedUntil:0};
+}
+function supervisorPinOk(users,pin){
+  return (users||[]).some(function(u){
+    return (u.role==='owner'||u.role==='manager')&&verifyPin(u,pin);});
+}
+function sessionExpired(lastActiveMs,nowMs,timeoutMin){
+  return (Number(nowMs)||0)-(Number(lastActiveMs)||0)>(Number(timeoutMin)||15)*60000;
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -537,7 +608,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],
+    sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:''},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -559,6 +630,10 @@ if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
 if(typeof state.settings.logo!=='string'||!validateLogoDataUrl(state.settings.logo).ok)state.settings.logo='';
+if(!Array.isArray(state.users)||!state.users.length)
+  state.users=defaultUsers(state.settings.managerPin||'1234'); // existing manager PIN becomes the owner PIN
+state.users.forEach(function(u){if(u.active===undefined)u.active=true;
+  if(typeof u.fails!=='number')u.fails=0;if(typeof u.lockedUntil!=='number')u.lockedUntil=0;});
 // migrate legacy offline sale queue into the event outbox (nothing is lost)
 (state.queue||[]).forEach(function(sale){
   state.deviceSeq++;
@@ -568,7 +643,21 @@ if(typeof state.settings.logo!=='string'||!validateLogoDataUrl(state.settings.lo
 });
 state.queue=[];
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));return true;}catch(e){return false;}}
-function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail});state.audit=state.audit.slice(0,200);}
+/* Session lives in sessionStorage: a refresh keeps the cashier logged in,
+   closing the tab (or 15 min idle) locks the till again. */
+var SESSION_KEY='supershop_pos_session',currentUser=null,lastActiveMs=Date.now();
+try{var sess=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');
+  if(sess&&!sessionExpired(sess.lastActive,Date.now(),15)){
+    currentUser=state.users.find(function(u){return u.id===sess.userId&&u.active;})||null;
+    lastActiveMs=sess.lastActive||Date.now();}
+}catch(e){currentUser=null;}
+function persistSession(){
+  try{if(currentUser)sessionStorage.setItem(SESSION_KEY,
+        JSON.stringify({userId:currentUser.id,lastActive:lastActiveMs}));
+      else sessionStorage.removeItem(SESSION_KEY);}catch(e){}
+}
+function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail,
+  by:currentUser?currentUser.name+' ('+currentUser.role+')':'—'});state.audit=state.audit.slice(0,200);}
 function emitEvent(type,entityId,payload,baseVersion){
   state.deviceSeq=(state.deviceSeq||0)+1;
   var ev=makeEvent({branchId:state.settings.branchId,deviceId:state.settings.deviceId,
@@ -598,13 +687,21 @@ function daysTo(dateStr){return Math.ceil((new Date(dateStr)-new Date(new Date()
 function productById(id){return state.products.find(function(p){return p.id===id;});}
 function toast(msg){var el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(function(){el.classList.remove('show');},3200);}
 function requirePin(reason){
-  var pin=window.prompt('Manager PIN required — '+reason+' (demo PIN: 1234)');
-  if(pin===state.settings.managerPin){audit('manager_pin_ok',reason);save();return true;}
+  // A logged-in manager/owner is already authorised; a cashier needs a
+  // supervisor (manager/owner) PIN typed in — standard POS override.
+  if(currentUser&&canDo(currentUser.role,'override')){
+    audit('manager_pin_ok',reason+' — authorised by role');save();return true;}
+  var pin=window.prompt('Manager/Owner PIN required — '+reason);
+  if(pin&&supervisorPinOk(state.users,pin)){audit('manager_pin_ok',reason+' — supervisor PIN');save();return true;}
   audit('manager_pin_fail',reason);save();toast('Wrong PIN — action cancelled');return false;
 }
 
 /* navigation */
 function showScreen(name){
+  if(!currentUser){lockApp();return;}
+  if(!canAccess(currentUser.role,name)){
+    toast('এই screen-এ আপনার access নেই — '+currentUser.role+' role');
+    name=defaultScreenFor(currentUser.role);}
   document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='screen-'+name);});
   document.querySelectorAll('[data-nav]').forEach(function(b){b.classList.toggle('active',b.dataset.nav===name);});
   if(name==='dashboard')renderDashboard();
@@ -657,6 +754,67 @@ function updateLogoPreview(){
     :(effective?'বর্তমান লোগো — header ও memo/receipt-এ দেখাচ্ছে।'
                :'কোনো লোগো নেই — header ও memo/receipt-এ শুধু দোকানের নাম দেখায়।');
   $('set-logo-remove').disabled=!effective;
+}
+
+/* login / lock / staff (RBAC) */
+function applyRoleUI(){
+  document.querySelectorAll('[data-nav]').forEach(function(b){
+    b.style.display=(currentUser&&canAccess(currentUser.role,b.dataset.nav))?'':'none';});
+  var label=currentUser?currentUser.name+' · '+currentUser.role:'';
+  var chip=$('user-chip'); if(chip)chip.textContent=label;
+  var mchip=$('mobile-user-chip'); if(mchip)mchip.textContent=label;
+}
+function lockApp(reason){
+  currentUser=null;persistSession();applyRoleUI();
+  var sel=$('login-user');
+  if(sel)sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
+    return '<option value="'+esc(u.id)+'">'+esc(u.name)+' — '+esc(u.role)+'</option>';}).join('');
+  var pin=$('login-pin'); if(pin)pin.value='';
+  var err=$('login-error'); if(err)err.textContent=reason||'';
+  var modal=$('login-modal'); if(modal)modal.classList.add('open');
+  if(pin)pin.focus();
+}
+function doLogin(){
+  var user=state.users.find(function(u){return u.id===$('login-user').value;});
+  var r=loginAttempt(user,$('login-pin').value,Date.now());
+  if(user){user.fails=r.fails;user.lockedUntil=r.lockedUntil;}
+  if(!r.ok){audit('login_fail',(user?user.name:'?')+' — '+r.error);save();
+    $('login-error').textContent=r.error;$('login-pin').value='';return;}
+  currentUser=user;lastActiveMs=Date.now();persistSession();
+  audit('login_ok',user.name+' ('+user.role+')');save();
+  $('login-modal').classList.remove('open');$('login-error').textContent='';
+  applyRoleUI();showScreen(defaultScreenFor(user.role));
+  toast('স্বাগতম, '+user.name+' ('+user.role+')');
+}
+function renderUsers(){
+  var box=$('users-list'); if(!box)return;
+  if(!currentUser||!canDo(currentUser.role,'users')){
+    box.innerHTML='<p class="muted">Staff accounts শুধু Owner পরিচালনা করতে পারেন। '+
+      'Cashier: POS, বিক্রি/কোটেশন, কাস্টমার/বাকি। Manager: সব screen, staff বাদে।</p>';
+    var form=$('add-user-form'); if(form)form.style.display='none';return;}
+  var f=$('add-user-form'); if(f)f.style.display='';
+  box.innerHTML='<table class="table dense"><thead><tr><th>Staff</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>'+
+    state.users.map(function(u){
+      return '<tr><td>'+esc(u.name)+(currentUser&&u.id===currentUser.id?' (আপনি)':'')+'</td><td>'+esc(u.role)+'</td>'+
+        '<td>'+(u.active?'Active':'Inactive')+(u.lockedUntil>Date.now()?' · locked':'')+'</td>'+
+        '<td><button class="mini-btn" data-user-reset="'+esc(u.id)+'">Reset PIN</button> '+
+        '<button class="mini-btn" data-user-toggle="'+esc(u.id)+'">'+(u.active?'Deactivate':'Activate')+'</button></td></tr>';
+    }).join('')+'</tbody></table>';
+  box.querySelectorAll('[data-user-toggle]').forEach(function(b){b.onclick=function(){
+    var u=state.users.find(function(x){return x.id===b.dataset.userToggle;});if(!u)return;
+    if(u.active&&u.id===currentUser.id){toast('নিজের account deactivate করা যাবে না');return;}
+    if(u.active&&u.role==='owner'&&state.users.filter(function(x){return x.active&&x.role==='owner';}).length<=1){
+      toast('শেষ active Owner deactivate করা যাবে না');return;}
+    u.active=!u.active;u.fails=0;u.lockedUntil=0;
+    audit(u.active?'user_activated':'user_deactivated',u.name+' ('+u.role+')');save();renderUsers();};});
+  box.querySelectorAll('[data-user-reset]').forEach(function(b){b.onclick=function(){
+    var u=state.users.find(function(x){return x.id===b.dataset.userReset;});if(!u)return;
+    var pin=window.prompt('New PIN for '+u.name+' (4–6 digits)');
+    if(pin===null)return;
+    if(!/^\d{4,6}$/.test(pin)){toast('PIN must be 4–6 digits');return;}
+    u.salt='salt-'+u.id+'-'+Date.now().toString(36);u.pinHash=pinHash(pin,u.salt);
+    u.fails=0;u.lockedUntil=0;audit('user_pin_reset',u.name+' ('+u.role+')');save();renderUsers();
+    toast('PIN reset for '+u.name);};});
 }
 
 /* dashboard */
@@ -843,6 +1001,7 @@ function confirmCheckout(){
     items:JSON.parse(JSON.stringify(cart)),discountPct:tot.discountPct,
     subtotal:tot.subtotal,discount:tot.discount,vat:tot.vat,netExVat:tot.netExVat,total:tot.total,
     payments:payments,change:v.balance.change,quotation:isQuotation,
+    soldBy:currentUser?currentUser.name+' ('+currentUser.role+')':'',
     profit:round2(cart.reduce(function(a,l){return a+(l.price-l.cost)*l.qty;},0)-tot.discount)};
   if(isQuotation){
     state.products=quotationStockEffect(state.products,cart); // explicitly no stock change
@@ -1240,7 +1399,7 @@ function renderReports(){
         r.items.map(function(l){return esc(l.nameEn)+' ×'+l.qty+(l.restock?'':' (no restock)');}).join(', ')+'</td><td>'+money(r.refundTotal)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.reason||'—')+'</td></tr>';}).join('')+'</table>'
       :'<p class="muted">No returns yet — POS screen থেকে invoice নম্বর দিয়ে ফেরত নিন।</p>')+'</div>'+
     '<div class="panel"><h3>Audit log</h3><div class="audit">'+state.audit.slice(0,30).map(function(a){
-      return '<div><small>'+esc(a.at.slice(0,19).replace('T',' '))+'</small> <b>'+esc(a.action)+'</b> '+esc(a.detail)+'</div>';}).join('')+'</div></div>';
+      return '<div><small>'+esc(a.at.slice(0,19).replace('T',' '))+'</small> <b>'+esc(a.action)+'</b> '+esc(a.detail)+(a.by?' <small>— '+esc(a.by)+'</small>':'')+'</div>';}).join('')+'</div></div>';
 }
 function kvTable(obj){
   var keys=Object.keys(obj);
@@ -1277,6 +1436,7 @@ function renderSettings(){
     : '<p class="muted">No sync conflicts.</p>';
   renderCashMovements();
   updateLogoPreview();
+  renderUsers();
   renderStatus();
 }
 var syncAttempt=0;
@@ -1475,7 +1635,31 @@ document.addEventListener('DOMContentLoaded',function(){
     $('cash-move-amount').value='';$('cash-move-reason').value='';renderCashMovements();
     toast('Petty cash '+m.type+' saved: '+money(m.amount));};
   $('sync-btn').onclick=syncNow;
-  $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);location.reload();}};
-  applyLang();showScreen('dashboard');
+  $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
+    try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}location.reload();}};
+  $('login-btn').onclick=doLogin;
+  $('login-pin').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
+  $('lock-btn').onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('Locked — PIN দিয়ে আবার ঢুকুন।');};
+  var mlb=$('mobile-lock-btn'); if(mlb)mlb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('Locked — PIN দিয়ে আবার ঢুকুন।');};
+  $('add-user-form').onsubmit=function(e){e.preventDefault();
+    if(!currentUser||!canDo(currentUser.role,'users')){toast('শুধু Owner staff যোগ করতে পারেন');return;}
+    var name=$('nu-name').value,role=$('nu-role').value,pin=$('nu-pin').value;
+    var v=validateUserInput(name,role,pin,state.users);
+    if(!v.ok){toast(v.errors.join('; '));return;}
+    var u=makeUser('U'+Date.now().toString(36).toUpperCase(),name,role,pin,
+      'salt-'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36));
+    state.users.push(u);audit('user_created',u.name+' ('+u.role+')');save();
+    e.target.reset();renderUsers();toast('Staff added: '+u.name+' ('+u.role+')');};
+  ['click','keydown','touchstart'].forEach(function(ev){
+    document.addEventListener(ev,function(){
+      if(!currentUser)return;
+      if(Date.now()-lastActiveMs>30000){lastActiveMs=Date.now();persistSession();}
+    },{passive:true});});
+  setInterval(function(){
+    if(currentUser&&sessionExpired(lastActiveMs,Date.now(),15)){
+      audit('auto_lock','15 min idle');save();lockApp('15 মিনিট idle থাকায় auto-lock হয়েছে — PIN দিন।');}
+  },60000);
+  applyLang();applyRoleUI();
+  if(currentUser)showScreen(defaultScreenFor(currentUser.role)); else lockApp();
 });
 }
