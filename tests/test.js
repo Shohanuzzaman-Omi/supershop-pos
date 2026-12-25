@@ -618,4 +618,49 @@ test('backup counts include coupons', () => {
   assert.strictEqual(L.backupCounts({coupons:[{},{}]}).coupons,2);
 });
 
+test('purchase order: create totals, duplicate/empty lines refused, stock untouched', () => {
+  const r=L.makePurchaseOrder({supplierId:'S01',supplierName:'Dhaka Wholesale',expectedDate:'2026-12-30',
+    items:[{productId:'P01',nameEn:'Rice',qty:10,cost:420},{productId:'P06',nameEn:'Sugar',qty:5,cost:108}]},
+    'MIRPUR-01',7,'2026-12-26');
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.po.id,'PO-MIRPUR-01-000007');
+  assert.strictEqual(r.po.total,4740); assert.strictEqual(r.po.status,'open');
+  assert.strictEqual(L.makePurchaseOrder({supplierId:'S01',items:[]},'MAIN',1).ok,false);
+  assert.strictEqual(L.makePurchaseOrder({supplierId:'S01',items:[{productId:'P01',qty:1,cost:1},{productId:'P01',qty:2,cost:1}]},'MAIN',1).ok,false);
+  assert.strictEqual(L.makePurchaseOrder({items:[{productId:'P01',qty:1,cost:1}]},'MAIN',1).ok,false);
+});
+test('purchase order: partial then full receive, over-receive refused', () => {
+  let po=L.makePurchaseOrder({supplierId:'S01',items:[{productId:'P01',nameEn:'Rice',qty:10,cost:420}]},'MAIN',1,'2026-12-26').po;
+  let r=L.receivePurchaseOrder(po,[{productId:'P01',qty:4,expiry:'2027-03-01'}],'2026-12-27');
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.receivedValue,1680);
+  assert.strictEqual(r.po.status,'partial'); assert.strictEqual(r.stockAdds[0].qty,4);
+  assert.strictEqual(po.items[0].receivedQty,0); // original untouched
+  assert.strictEqual(L.receivePurchaseOrder(r.po,[{productId:'P01',qty:7}],'2026-12-28').ok,false);
+  assert.strictEqual(L.receivePurchaseOrder(r.po,[{productId:'P01',qty:0}],'2026-12-28').ok,false);
+  r=L.receivePurchaseOrder(r.po,[{productId:'P01',qty:6,expiry:'2027-03-01'}],'2026-12-28');
+  assert.strictEqual(r.po.status,'received'); assert.strictEqual(r.po.receivedValue,4200);
+  assert.strictEqual(L.receivePurchaseOrder(r.po,[{productId:'P01',qty:1}],'2026-12-29').ok,false);
+});
+test('purchase order: cancel only before any receipt', () => {
+  const po=L.makePurchaseOrder({supplierId:'S01',items:[{productId:'P01',qty:2,cost:10}]},'MAIN',2).po;
+  assert.strictEqual(L.cancelPurchaseOrder(po).po.status,'cancelled');
+  const part=L.receivePurchaseOrder(po,[{productId:'P01',qty:1}],'2026-12-27').po;
+  assert.strictEqual(L.cancelPurchaseOrder(part).ok,false);
+  assert.strictEqual(L.receivePurchaseOrder(L.cancelPurchaseOrder(po).po,[{productId:'P01',qty:1}]).ok,false);
+});
+test('supplier payment: due down, txn required, duplicate + overpay refused', () => {
+  const sup={id:'S01',name:'Dhaka Wholesale',due:24500,ledger:[]};
+  let r=L.applySupplierPayment(sup,{amount:4500,method:'bkash',txnId:'TXN123'},'2026-12-26',[]);
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.supplier.due,20000);
+  assert.strictEqual(r.payment.dueAfter,20000); assert.strictEqual(sup.due,24500);
+  assert.strictEqual(L.applySupplierPayment(sup,{amount:100,method:'bkash'},'2026-12-26',[]).ok,false);
+  assert.strictEqual(L.applySupplierPayment(sup,{amount:100,method:'bank',txnId:'txn123'},'2026-12-26',['TXN123']).ok,false);
+  assert.strictEqual(L.applySupplierPayment(sup,{amount:99999,method:'cash'},'2026-12-26',[]).ok,false);
+  assert.strictEqual(L.applySupplierPayment(sup,{amount:0,method:'cash'},'2026-12-26',[]).ok,false);
+  assert.strictEqual(L.applySupplierPayment({id:'S03',name:'Fresh',due:0},{amount:10,method:'cash'},'2026-12-26',[]).ok,false);
+});
+test('backup counts include purchase orders + supplier payments', () => {
+  const c=L.backupCounts({purchaseOrders:[{}],supplierPayments:[{},{}]});
+  assert.strictEqual(c.purchaseOrders,1); assert.strictEqual(c.supplierPayments,2);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
