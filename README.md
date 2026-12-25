@@ -76,7 +76,10 @@ No build step, no server required:
   mobile header and both 80mm/A4 memo-receipt prints, Remove + Save clears it
   everywhere back to name-only; audit-logged), branch ID/name + sync token +
   device ID, shop name/address/BIN, default VAT, Bangla/English language,
-  shift open (float) / close (counted cash → variance), **petty-cash drawer
+  **backup & restore** (versioned checksummed JSON export/import, branch
+  token + plain PIN stripped, manager/owner gated, audit-logged — see
+  `USER-MANUAL-BN.md` §৯ / `BACKEND-MANUAL.md` §3), shift open (float) /
+  close (counted cash → variance), **petty-cash drawer
   movements** (in/out with required reason, audit-logged, manager PIN for
   cash-out over ৳1,000, live expected-drawer-cash breakdown), sync outbox
   + conflict dead-letter, Google Sheet sync URL.
@@ -117,6 +120,8 @@ Key labels, navigation and POS terms are translated; product names carry both.
 | `apps-script/Code.gs` | Multi-branch Sheet sync v2 (branch partitions, per-event acks, transfer ledger, HQ rollup, branch tokens) |
 | `ARCHITECTURE.md` | BranchLedger design: event log, partitioning, conflict rules, limits |
 | `SETUP-SHEET.md` | Step-by-step Sheet sync setup |
+| `USER-MANUAL-BN.md` | Customer user manual (Bangla) — updated every run |
+| `BACKEND-MANUAL.md` | Backend/developer manual: data layer, backup format, sync contract, server/membership path — updated every run |
 | `tests/test.js` | Node tests for the pure logic |
 | `tests/apps-script.test.js` | `Code.gs` run in Node against a mocked SpreadsheetApp |
 
@@ -130,12 +135,25 @@ Covers VAT-inclusive totals/discount, FEFO allocation & shortage, split-payment
 balance/change, duplicate & required transaction IDs, baki limit, quotation
 no-stock-change, offline-queue idempotency, Bangla/English amount-in-words,
 sales-return refund/cap/restock-choice, petty-cash drawer maths, and
+backup/restore (secret stripping, checksum tamper-block, round-trip),
 multi-branch sync (branch invoices, checksum, ack/dead-letter, replay
 idempotency, transfer legs, negative-stock flags) plus mocked-Apps-Script
 ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+- **2026-12-26 (10)** — **Backup & Restore + data-layer boundary + manuals**:
+  Settings gains Backup export (versioned, checksummed JSON of the whole
+  shop; branch sync token and plain PIN stripped, staff PINs only as salted
+  hashes) and Restore (validates app/schema/rows/checksum before touching
+  data, confirms counts, manager/owner gated, audit-logged, reloads to
+  login). All storage access now goes through a `DataLayer` adapter
+  (load/save/clear/export/import) so a future server/database/membership
+  backend swaps in without changing any screen. New `USER-MANUAL-BN.md`
+  (Bangla customer manual) and `BACKEND-MANUAL.md` (data model, backup
+  format, sync contract, server migration path), both maintained every run.
+  50 Node tests + 6 Apps Script tests.
 
 - **2026-12-26 (9)** — Bug fix: the Staff / কর্মী — login & roles (RBAC)
   panel was rendered inside the Purchase screen instead of Settings, so

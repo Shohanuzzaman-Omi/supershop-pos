@@ -1,0 +1,131 @@
+# Super Shop POS — Backend / Developer Manual
+
+> Last updated: 2026-12-26 (Backup & Restore + DataLayer boundary).
+> Updated every upgrade run, together with `USER-MANUAL-BN.md` (customer,
+> Bangla) and the README changelog. Frontend screens stay as-is; all
+> storage/server changes happen behind the data layer below.
+
+## 1. Architecture today
+
+```
+Screens (index.html + app.js UI)          <- unchanged when backend changes
+  |  state object, save(), emitEvent()
+DataLayer adapter (app.js)                <- THE boundary: load/save/clear/
+  |                                          exportBackup/importBackup
+  +-- localStorage (branch till, system of record for live billing)
+  +-- Event outbox -> Google Apps Script -> HQ Sheet (BranchLedger v2)
+  +-- Backup JSON file (versioned, checksummed, secret-stripped)
+```
+
+- **Pure logic** (`app.js` top, exported as `POSLogic` / Node `module.exports`)
+  has no DOM/storage access and is unit-tested (`tests/test.js`, 50 tests).
+- **Browser UI** (same file, guarded by `typeof document`) owns rendering,
+  cart, session. It must never touch `localStorage` directly — only via
+  `DataLayer` / `save()`. (One documented exception: the initial state load
+  before `DataLayer` is defined; all writes go through the adapter.)
+- **Apps Script** (`apps-script/Code.gs`) is the current "server": append-only
+  per-branch event partitions, UUID idempotency under `LockService`,
+  per-event acks, conflict dead-letter, two-leg transfer ledger, derived
+  stock snapshot, HQ rollup, branch tokens. Design: `ARCHITECTURE.md`;
+  setup: `SETUP-SHEET.md`; mocked tests: `tests/apps-script.test.js` (6).
+
+## 2. Data model (branch state)
+
+Single JSON document per branch till (`localStorage` key `supershop_pos_v1`):
+
+| Key | Contents |
+|---|---|
+| `products[]` | id, nameBn/En, barcode, category, cost/price/wholesale, vatRate, stock, lowAt, image, `batches[]` (FEFO: id, qty, expiry, cost) |
+| `customers[]` | id, name, phone (canonical `01…`), balance, limit, walkIn, `ledger[]` |
+| `suppliers[]` | id, name, phone, due |
+| `sales[]` / `quotations[]` | invoice `INV-<BRANCH>-<seq>` / `QTN-<BRANCH>-<seq>`, items, payments (method, amount, txnId), discountPct, totals, soldBy |
+| `purchases[]`, `returns[]`, `cashMovements[]` | stock-in + supplier due; returns vs original invoice; petty in/out with reason |
+| `users[]` | id, name, role (owner/manager/cashier), salt, pinHash (never plain PIN), active, fails, lockedUntil |
+| `outbox[]` / `deadLetter[]` | unsynced events / sync conflicts for HQ review |
+| `audit[]` (≤200) | at, action, detail, by (name + role) |
+| `settings` | shop name/address/BIN, vatDefault, logo (raster data URL ≤512px), branchId/name/token, deviceId, sheetUrl, lastBackupAt |
+| `shift`, `holds[]`, `lang`, `deviceSeq`, `quoteSeq` | till session state |
+
+Migrations run on load (missing arrays defaulted, legacy queue → outbox,
+invalid logo cleared, users seeded from legacy manager PIN). Any new field
+must ship with a load-time default so old tills upgrade in place.
+
+## 3. Backup format (schema v1)
+
+`makeBackup(state)` → `{app:'supershop-pos', schemaVersion:1, exportedAt,
+branchId, shopName, counts, checksum, data}` where
+`checksum = fnv1a(JSON.stringify(data))`.
+
+- **Stripped on export:** `settings.branchToken`, legacy `settings.managerPin`.
+  Staff PINs travel only as salted hashes, so login survives a restore.
+- `validateBackup()` rejects: wrong app, schema > current, missing/empty
+  products/customers/users, bad product/customer/staff rows, invalid logo,
+  checksum mismatch (corrupt/edited file).
+- `restoreBackup()` deep-clones, defaults newer collections, forces
+  `queue:[]`, clears `branchToken` (re-enter from HQ), validates logo.
+- UI: Settings → Backup & Restore. Export and restore both require
+  manager/owner (supervisor PIN for cashier), are audit-logged
+  (`backup_export` / `backup_restore`), restore confirms counts first,
+  caps file size at 20MB, then reloads to the login screen.
+- FNV-1a is a corruption check, **not** a signature — a backup is trusted
+  only as far as the person restoring it. Do not treat it as tamper-proof.
+
+## 4. Event sync contract (current server)
+
+Event envelope: `{schemaVersion:2, eventId (UUID), branchId, deviceId,
+deviceSeq, type, entityId, baseVersion, actor, occurredAt, payload,
+checksum}`. Types: `SALE_CREATED`, `SALE_RETURNED`, `PURCHASE_RECEIVED`,
+`STOCK_ADJUSTED`, `BAKI_RECEIVED`, `CASH_MOVEMENT`, `CUSTOMER_CREATED`,
+quotation create/convert/cancel, `TRANSFER_OUT/IN`, `PRODUCT_UPSERT`,
+`PRICE_CHANGED`.
+
+Rules that must survive any backend swap: append-only, idempotent by
+eventId, per-event ack (`inserted`/`duplicate` clear; `conflict` →
+dead-letter, never silent drop), stock/baki derived from deltas (branches
+never overwrite each other), branch-prefixed document numbers, stale
+`baseVersion` master-data writes conflict instead of overwriting.
+Full detail + limits (Sheet quotas, no real-time guarantee): `ARCHITECTURE.md`.
+
+## 5. Future server / database / membership (planned path)
+
+Frontend stays; replace the `DataLayer` adapter + Apps Script endpoint:
+
+1. **API** mirroring today's contracts: `POST /events` (same envelope +
+   per-event acks), `GET /catalog?since=`, `GET /pull?branchId=` (inbound
+   transfers), `POST /auth/login` (membership: shop → branches → staff),
+   `GET/POST /backup` (same schema-v1 envelope).
+2. **Database**: relational tables per §2 with `shop_id` + `branch_id` on
+   every row; events table append-only with unique `event_id`; stock as
+   derived view or delta-applied projection — never last-write-wins.
+3. **Auth**: server-side role enforcement (today's RBAC is a client gate),
+   hashed passwords/PINs (argon2/bcrypt server-side), branch/device tokens
+   issued per till, audit table append-only.
+4. **Migration**: export backup JSON from the till → import server-side
+   (same validator) → point `DataLayer` at the API → outbox drains through
+   `POST /events`. No screen changes.
+5. **Compliance**: before commercial use, verify NBR EFD/VAT/Mushak rules;
+   the A4 print is Mushak 6.3-style only, not a certified EFD.
+
+## 6. Security notes
+
+- No secrets in the repo or backup files; branch tokens live only in till
+  settings + Apps Script `BRANCH_TOKENS`.
+- Logo: raster data URLs only (no SVG/HTML/remote), size-capped — safe in
+  `<img src>` and print.
+- Free/open-source code is adopted only after a security review; none was
+  added in this run (backup/restore is original code).
+- Client-side RBAC/lockout/auto-lock deter casual misuse; they are not a
+  substitute for server-side enforcement (§5.3).
+
+## 7. Run / test / publish
+
+```bash
+node tests/test.js && node tests/apps-script.test.js   # 50 + 6 tests
+python3 -m http.server 8000                            # or open index.html
+```
+
+Publish = push repo root to GitHub Pages
+(https://shohanuzzaman-omi.github.io/supershop-pos/); bump `app.js?v=N` in
+`index.html` whenever `app.js` changes so tills don't run stale code.
+Verify the live URL renders (login modal) at phone + desktop widths after
+every publish; report live vs built-not-live honestly.

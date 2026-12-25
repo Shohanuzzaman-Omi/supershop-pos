@@ -229,6 +229,16 @@
           <button class="btn btn-primary" type="submit">+ Staff যোগ করুন</button>
         </form>
       </div>
+      <div class="panel" id="backup-panel">
+        <h3>Backup &amp; Restore / ব্যাকআপ</h3>
+        <p id="backup-status" class="muted" role="status"></p>
+        <p class="muted">Export = পুরো দোকানের data (পণ্য, কাস্টমার/বাকি, বিক্রি, কোটেশন, staff) একটা JSON file-এ, checksum সহ — file নষ্ট/বদল হলে restore আটকে যাবে। Branch sync token ও plain PIN file-এ যায় না। Restore করলে current data বদলে backup-এর data বসবে, তাই আগে export করে নিন। দুটোতেই manager/owner PIN লাগবে। সপ্তাহে অন্তত একবার backup নিয়ে Google Drive/pen-drive-এ রাখুন।</p>
+        <div class="btn-row">
+          <button id="backup-export" class="btn btn-primary" type="button">⬇ Backup export (JSON)</button>
+          <label class="btn btn-ghost" for="backup-import-file" style="cursor:pointer">⬆ Backup restore…</label>
+          <input id="backup-import-file" type="file" accept="application/json,.json" style="display:none">
+        </div>
+      </div>
       <div class="grid-2">
         <div class="panel">
           <h3 data-i18n="shift">শিফট</h3>
@@ -335,6 +345,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

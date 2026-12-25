@@ -543,12 +543,75 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
   return (Number(nowMs)||0)-(Number(lastActiveMs)||0)>(Number(timeoutMin)||15)*60000;
 }
 
+
+/* Backup / restore + data-layer boundary. The frontend talks only to the
+   DataLayer adapter below (load/save/export/import); today it is backed by
+   localStorage, tomorrow the same calls can go to a server/database with
+   membership auth without touching screens. A backup is a versioned,
+   checksummed JSON envelope. Secrets that must never travel in a file the
+   shop may share (branch sync token, legacy plain manager PIN) are stripped
+   on export; staff PINs travel only as salted hashes. */
+var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
+function backupCounts(data){data=data||{};var c={};
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox'].forEach(function(k){
+    c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
+function makeBackup(state,meta){
+  meta=meta||{};
+  var data=JSON.parse(JSON.stringify(state||{}));
+  if(data.settings){delete data.settings.branchToken;delete data.settings.managerPin;}
+  return {app:BACKUP_APP,schemaVersion:BACKUP_SCHEMA,
+    exportedAt:meta.exportedAt||new Date().toISOString(),
+    branchId:(data.settings&&data.settings.branchId)||'MAIN',
+    shopName:(data.settings&&data.settings.shopName)||'',
+    counts:backupCounts(data),checksum:fnv1a(JSON.stringify(data)),data:data};}
+function validateBackup(obj){
+  var errors=[];
+  if(!obj||typeof obj!=='object')return {ok:false,errors:['Backup file is not a JSON object'],counts:{}};
+  if(obj.app!==BACKUP_APP)errors.push('Not a Super Shop POS backup (app mismatch)');
+  if(!(Number(obj.schemaVersion)>=1&&Number(obj.schemaVersion)<=BACKUP_SCHEMA))
+    errors.push('Unsupported backup schema version: '+obj.schemaVersion);
+  var d=obj.data;
+  if(!d||typeof d!=='object')errors.push('Backup has no data section');
+  else{
+    ['products','customers','users'].forEach(function(k){
+      if(!Array.isArray(d[k])||!d[k].length)errors.push('Backup data.'+k+' must be a non-empty list');});
+    if(!d.settings||typeof d.settings!=='object')errors.push('Backup data.settings is missing');
+    if(Array.isArray(d.products))d.products.forEach(function(pr,i){
+      if(!pr||!pr.id||!(Number(pr.price)>=0))errors.push('Product #'+(i+1)+' is missing id/price');});
+    if(Array.isArray(d.customers))d.customers.forEach(function(c,i){
+      if(!c||!c.id)errors.push('Customer #'+(i+1)+' is missing id');});
+    if(Array.isArray(d.users))d.users.forEach(function(u,i){
+      if(!u||!u.id||!ROLE_SCREENS[u.role]||!u.pinHash)errors.push('Staff #'+(i+1)+' is invalid (id/role/PIN hash)');});
+    if(d.settings&&d.settings.logo&&!validateLogoDataUrl(d.settings.logo).ok)
+      errors.push('Backup shop logo is invalid');
+    if(obj.checksum&&obj.checksum!==fnv1a(JSON.stringify(d)))
+      errors.push('Checksum mismatch — file is corrupted or was edited');
+    if(!obj.checksum)errors.push('Backup checksum is missing');
+  }
+  return {ok:errors.length===0,errors:errors,counts:backupCounts(d),
+    exportedAt:obj.exportedAt||'',branchId:obj.branchId||'',shopName:obj.shopName||''};}
+function restoreBackup(obj){
+  var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
+  var data=JSON.parse(JSON.stringify(obj.data));
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers'].forEach(function(k){
+    if(!Array.isArray(data[k]))data[k]=[];});
+  data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
+  if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
+  if(typeof data.quoteSeq!=='number')data.quoteSeq=data.quotations.length;
+  data.settings=data.settings||{};
+  if(!data.settings.branchId)data.settings.branchId='MAIN';
+  data.settings.branchToken=''; // re-entered from HQ after restore, never from file
+  if(typeof data.settings.logo!=='string'||!validateLogoDataUrl(data.settings.logo).ok)data.settings.logo='';
+  if(!data.shift||typeof data.shift!=='object')data.shift={open:false,float:0,openedAt:null};
+  if(!data.lang)data.lang='bn';
+  return {ok:true,errors:[],state:data,counts:v.counts};}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -615,7 +678,7 @@ function seed(){
   };
 }
 var state;
-try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();}
+try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();} /* initial load; all later writes go through DataLayer */
 if(!state.products||!state.products.length)state=seed();
 state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];});
 if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
@@ -642,7 +705,19 @@ state.users.forEach(function(u){if(u.active===undefined)u.active=true;
     entityId:sale.invoice,payload:sale}));
 });
 state.queue=[];
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));return true;}catch(e){return false;}}
+/* DataLayer: the ONLY place screens' data touches storage. Swap this
+   adapter for fetch() calls to a server/database (with membership login)
+   later — screens, cart and reports keep working unchanged. */
+var DataLayer={
+  load:function(){try{return JSON.parse(localStorage.getItem(LS_KEY));}catch(e){return null;}},
+  save:function(st){try{localStorage.setItem(LS_KEY,JSON.stringify(st));return true;}catch(e){return false;}},
+  clear:function(){try{DataLayer.clear();}catch(e){}},
+  exportBackup:function(st){return makeBackup(st);},
+  importBackup:function(text){
+    var obj; try{obj=JSON.parse(text);}catch(e){return {ok:false,errors:['File is not valid JSON']}; }
+    return restoreBackup(obj);}
+};
+function save(){return DataLayer.save(state);}
 /* Session lives in sessionStorage: a refresh keeps the cashier logged in,
    closing the tab (or 15 min idle) locks the till again. */
 var SESSION_KEY='supershop_pos_session',currentUser=null,lastActiveMs=Date.now();
@@ -1434,6 +1509,7 @@ function renderSettings(){
       state.deadLetter.slice(0,10).map(function(d){
         return '<p class="danger">'+esc(d.event.type)+' '+esc(d.event.entityId)+' — '+esc(d.status)+': '+esc(d.reason)+'</p>';}).join('')
     : '<p class="muted">No sync conflicts.</p>';
+  var bs=$('backup-status'); if(bs)bs.textContent=state.settings.lastBackupAt?('Last backup: '+state.settings.lastBackupAt+' · branch '+state.settings.branchId):'এখনো backup নেওয়া হয়নি — আজই একটা export করে নিরাপদ জায়গায় রাখুন।';
   renderCashMovements();
   updateLogoPreview();
   renderUsers();
@@ -1634,6 +1710,37 @@ document.addEventListener('DOMContentLoaded',function(){
     state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);audit('cash_'+m.type,money(m.amount)+' — '+m.reason);save();
     $('cash-move-amount').value='';$('cash-move-reason').value='';renderCashMovements();
     toast('Petty cash '+m.type+' saved: '+money(m.amount));};
+  $('backup-export').onclick=function(){
+    if(!requirePin('backup export (contains baki + staff PIN hashes)'))return;
+    var bk=DataLayer.exportBackup(state);
+    state.settings.lastBackupAt=bk.exportedAt;
+    audit('backup_export',bk.counts.products+' products, '+bk.counts.sales+' sales, '+bk.counts.customers+' customers, checksum '+bk.checksum);
+    save();renderSettings();
+    var blob=new Blob([JSON.stringify(bk,null,2)],{type:'application/json'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='supershop-pos-backup-'+bk.branchId+'-'+bk.exportedAt.slice(0,10)+'.json';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+    toast('Backup downloaded — branch token/PIN file-এ নেই, নিরাপদে রাখুন');};
+  $('backup-import-file').onchange=function(e){
+    var f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f)return;
+    if(f.size>20*1024*1024){toast('Backup file too large (max 20MB)');return;}
+    var reader=new FileReader();
+    reader.onload=function(){
+      var res=DataLayer.importBackup(String(reader.result||''));
+      if(!res.ok){toast('Restore blocked: '+res.errors.join('; '));return;}
+      var c=res.counts;
+      if(!window.confirm('Restore backup? Current data will be REPLACED.\n'+
+        c.products+' products · '+c.customers+' customers · '+c.sales+' sales · '+c.users+' staff\n'+
+        'আগে current data-র একটা backup export করে নেওয়া ভালো।'))return;
+      if(!requirePin('backup restore (replaces all data)'))return;
+      state=res.state;
+      audit('backup_restore',c.products+' products, '+c.sales+' sales, '+c.customers+' customers restored');
+      if(!save()){toast('Could not save restored data — browser storage full');return;}
+      try{sessionStorage.removeItem(SESSION_KEY);}catch(err){}
+      toast('Backup restored — reloading, PIN দিয়ে login করুন');
+      setTimeout(function(){location.reload();},600);};
+    reader.readAsText(f);};
   $('sync-btn').onclick=syncNow;
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
     try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}location.reload();}};
