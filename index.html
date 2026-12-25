@@ -139,17 +139,6 @@
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
         <button class="btn btn-primary" type="submit">Save purchase</button>
       </form>
-      <div class="panel" id="users-panel">
-        <h3>Staff / কর্মী — login &amp; roles (RBAC)</h3>
-        <p class="muted">Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock, ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।</p>
-        <div id="users-list"></div>
-        <form id="add-user-form" class="form-grid">
-          <label>Staff name <input id="nu-name" placeholder="e.g. সাকিব হাসান" autocomplete="off"></label>
-          <label>Role <select id="nu-role"><option value="cashier">Cashier</option><option value="manager">Manager</option><option value="owner">Owner</option></select></label>
-          <label>PIN (4–6 digits) <input id="nu-pin" type="password" inputmode="numeric" autocomplete="new-password"></label>
-          <button class="btn btn-primary" type="submit">+ Staff যোগ করুন</button>
-        </form>
-      </div>
       <div class="grid-2">
         <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
         <div class="panel"><h3>Supplier due</h3><table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
@@ -229,6 +218,17 @@
           <input id="set-sheet" placeholder="https://script.google.com/macros/s/…/exec"></label>
         <button class="btn btn-primary" type="submit">Save settings</button>
       </form>
+      <div class="panel" id="users-panel">
+        <h3>Staff / কর্মী — login &amp; roles (RBAC)</h3>
+        <p class="muted">Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock, ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।</p>
+        <div id="users-list"></div>
+        <form id="add-user-form" class="form-grid">
+          <label>Staff name <input id="nu-name" placeholder="e.g. সাকিব হাসান" autocomplete="off"></label>
+          <label>Role <select id="nu-role"><option value="cashier">Cashier</option><option value="manager">Manager</option><option value="owner">Owner</option></select></label>
+          <label>PIN (4–6 digits) <input id="nu-pin" type="password" inputmode="numeric" autocomplete="new-password"></label>
+          <button class="btn btn-primary" type="submit">+ Staff যোগ করুন</button>
+        </form>
+      </div>
       <div class="grid-2">
         <div class="panel">
           <h3 data-i18n="shift">শিফট</h3>

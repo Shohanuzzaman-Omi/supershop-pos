@@ -137,6 +137,15 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+- **2026-12-26 (9)** — Bug fix: the Staff / কর্মী — login & roles (RBAC)
+  panel was rendered inside the Purchase screen instead of Settings, so
+  owners could not find staff management where the docs said it was. Moved
+  to Settings (below shop details/logo, above Shift); Purchase screen is
+  back to purchases + supplier due only. Verified live after publishing
+  the RBAC build: staff login modal on load, owner PIN login, logo
+  upload/Remove in Settings, staff panel in Settings. 46 Node tests +
+  6 Apps Script tests.
+
 - **2026-12-26 (8)** — **Security: staff login + RBAC** (enterprise order
   step 2): owner/manager/cashier PIN login on load (demo 1234/2222/1111,
   existing manager PIN becomes the owner PIN on upgrade), role-gated
