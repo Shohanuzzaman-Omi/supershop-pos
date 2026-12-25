@@ -145,6 +145,16 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (13) — Loyalty points (mega upgrade)
+- Named customers earn points per sale (default 1 pt / ৳100, redeemed
+  amount excluded) and redeem at checkout as a capped split-payment
+  method (1 pt = ৳1, min 50 pts, max 20% of bill, walk-in excluded).
+  Points chip in POS, points in Customers, liability panel in Reports,
+  rates configurable in Settings, `LOYALTY_MOVEMENT` sync event + audit,
+  per-customer loyalty ledger. 61 Node tests + 6 Apps Script tests;
+  jsdom E2E checkout redeem/earn/over-redeem-block. User manual (Bangla)
+  §১২ + backend manual updated.
+
 ### 2026-12-26 (12) — HQ Catalog Pull + inbound transfer alerts
 - Settings: **HQ থেকে Catalog Pull করুন** fetches the HQ Sheet catalog
   (`?action=pull&branchId=`) and merges it version-guarded — newer HQ

@@ -226,6 +226,10 @@
         <label>Address <input id="set-address"></label>
         <label>BIN <input id="set-bin"></label>
         <label>Default VAT % <input id="set-vat" type="number" step="any"></label>
+        <label>⭐ Loyalty earn (pts / ৳100) <input id="set-loyalty-earn" type="number" step="any" min="0"></label>
+        <label>Loyalty point value ৳ <input id="set-loyalty-value" type="number" step="any" min="0"></label>
+        <label>Loyalty min redeem pts <input id="set-loyalty-min" type="number" step="1" min="0"></label>
+        <label>Loyalty max redeem % of bill <input id="set-loyalty-max" type="number" step="any" min="0" max="100"></label>
         <label><span data-i18n="language">ভাষা</span>
           <select id="set-lang"><option value="bn">বাংলা</option><option value="en">English</option></select></label>
         <label>Branch ID (শাখা) <input id="set-branch-id" placeholder="e.g. MIRPUR-01" maxlength="12"></label>
@@ -304,6 +308,7 @@
       <label>Card ৳ <input id="pay-card" type="number" step="any" min="0"></label>
       <label>Card Txn / Approval * <input id="txn-card" placeholder="approval code"></label>
       <label>Baki (credit) ৳ <input id="pay-baki" type="number" step="any" min="0"></label><span class="muted">Named customer only</span>
+      <label>⭐ Loyalty points redeem <input id="pay-loyalty-points" type="number" step="1" min="0" placeholder="e.g. 100"></label><span class="muted" id="loyalty-hint">Named customer only</span>
     </div>
     <div class="fill-row">
       <button class="mini-btn" type="button" data-fill="cash" data-fill-label="Cash">বাকি → Cash</button>
@@ -366,6 +371,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

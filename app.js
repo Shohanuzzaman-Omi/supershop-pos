@@ -403,7 +403,7 @@ function makeCustomer(input,customers,id,dateStr){
   var v=validateCustomer(input,customers);
   if(!v.ok)return v;
   var c=v.customer;
-  c.id=id; c.walkIn=false; c.createdAt=dateStr||new Date().toISOString().slice(0,10);
+  c.id=id; c.walkIn=false; c.points=0; c.loyaltyLedger=[]; c.createdAt=dateStr||new Date().toISOString().slice(0,10);
   c.ledger=c.balance>0?[{date:c.createdAt,type:'baki',amount:c.balance,note:'Opening baki (quick add)'}]:[];
   return {ok:true,errors:[],duplicate:null,customer:c};
 }
@@ -691,12 +691,52 @@ function pendingInbound(inbound,existingTransfers){
   return (inbound||[]).filter(function(t){return t&&t.transferId&&!received[t.transferId];});
 }
 
+
+/* Loyalty points: earn on paid amount, redeem as a capped payment method.
+   Config in settings; defaults 1 pt/৳100 earn, 1 pt = ৳1, min 50, max 20% of bill. */
+function loyaltyCfg(settings){
+  var s=settings||{};
+  return {earnPer100:Math.max(0,Number(s.loyaltyEarnPer100==null?1:s.loyaltyEarnPer100)||0),
+    pointValue:Math.max(0.01,Number(s.loyaltyPointValue)||1),
+    minRedeem:Math.max(0,Math.floor(Number(s.loyaltyMinRedeem==null?50:s.loyaltyMinRedeem)||0)),
+    maxPct:Math.max(0,Math.min(100,Number(s.loyaltyMaxPct==null?20:s.loyaltyMaxPct)||0))};
+}
+function loyaltyEarn(total,redeemedAmount,settings){
+  var cfg=loyaltyCfg(settings);
+  var base=Math.max(0,(Number(total)||0)-(Number(redeemedAmount)||0));
+  return Math.floor(base/100*cfg.earnPer100);
+}
+function loyaltyRedeemCheck(customer,total,points,settings){
+  var cfg=loyaltyCfg(settings),pts=Math.floor(Number(points)||0),errors=[];
+  var balance=Math.floor(Number(customer&&customer.points)||0);
+  var amount=round2(pts*cfg.pointValue);
+  var cap=round2((Number(total)||0)*cfg.maxPct/100);
+  if(pts<0)errors.push('Loyalty points cannot be negative');
+  if(pts>0&&(!customer||customer.walkIn))errors.push('Select a named customer for loyalty redeem');
+  if(pts>0&&pts<cfg.minRedeem)errors.push('Minimum redeem '+cfg.minRedeem+' points');
+  if(pts>balance)errors.push('Loyalty points only '+balance+' available');
+  if(amount>cap)errors.push('Loyalty redeem max '+cfg.maxPct+'% of bill ('+cap+')');
+  if(amount>(Number(total)||0))errors.push('Loyalty redeem exceeds bill total');
+  return {ok:errors.length===0,errors:errors,points:pts,amount:amount,balance:balance,cap:cap,pointValue:cfg.pointValue};
+}
+function applyLoyalty(customer,earnPoints,redeemPoints,invoice,dateStr){
+  var c=Object.assign({},customer||{});
+  c.points=Math.max(0,Math.floor(Number(c.points)||0));
+  c.loyaltyLedger=Array.isArray(c.loyaltyLedger)?c.loyaltyLedger.slice():[];
+  var redeem=Math.max(0,Math.floor(Number(redeemPoints)||0));
+  var earn=Math.max(0,Math.floor(Number(earnPoints)||0));
+  if(redeem>c.points)redeem=c.points;
+  if(redeem>0){c.points-=redeem;c.loyaltyLedger.push({date:dateStr,type:'redeem',points:-redeem,note:invoice||''});}
+  if(earn>0){c.points+=earn;c.loyaltyLedger.push({date:dateStr,type:'earn',points:earn,note:invoice||''});}
+  return c;
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -745,9 +785,9 @@ function seed(){
   return {
     products:products,
     customers:[
-      {id:'C01',name:'রহিম উদ্দিন',phone:'01711000001',balance:1450,limit:5000,ledger:[{date:d(-6),type:'baki',amount:1450,note:'Opening baki'}]},
-      {id:'C02',name:'ফাতেমা বেগম',phone:'01822000002',balance:3200,limit:4000,ledger:[{date:d(-12),type:'baki',amount:3200,note:'Opening baki'}]},
-      {id:'C03',name:'করিম শেখ',phone:'01933000003',balance:0,limit:10000,ledger:[]},
+      {id:'C01',name:'রহিম উদ্দিন',phone:'01711000001',balance:1450,limit:5000,points:120,loyaltyLedger:[{date:d(-6),type:'earn',points:120,note:'Opening points'}],ledger:[{date:d(-6),type:'baki',amount:1450,note:'Opening baki'}]},
+      {id:'C02',name:'ফাতেমা বেগম',phone:'01822000002',balance:3200,limit:4000,points:260,loyaltyLedger:[{date:d(-12),type:'earn',points:260,note:'Opening points'}],ledger:[{date:d(-12),type:'baki',amount:3200,note:'Opening baki'}]},
+      {id:'C03',name:'করিম শেখ',phone:'01933000003',balance:0,limit:10000,points:0,loyaltyLedger:[],ledger:[]},
       {id:'C04',name:'নুসরাত জাহান',phone:'01644000004',balance:780,limit:3000,ledger:[{date:d(-3),type:'baki',amount:780,note:'Opening baki'}]},
       {id:'C05',name:'Walk-in Customer',phone:'',balance:0,limit:0,walkIn:true,ledger:[]}
     ],
@@ -757,7 +797,7 @@ function seed(){
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
     sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],transfers:[],transferSeq:0,cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:''},
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
   };
@@ -765,7 +805,7 @@ function seed(){
 var state;
 try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();} /* initial load; all later writes go through DataLayer */
 if(!state.products||!state.products.length)state=seed();
-state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];});
+state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];if(typeof c.points!=='number')c.points=0;if(!Array.isArray(c.loyaltyLedger))c.loyaltyLedger=[];});
 if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
 if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
@@ -779,6 +819,7 @@ state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
+if(state.settings.loyaltyEarnPer100==null)state.settings.loyaltyEarnPer100=1;if(state.settings.loyaltyPointValue==null)state.settings.loyaltyPointValue=1;if(state.settings.loyaltyMinRedeem==null)state.settings.loyaltyMinRedeem=50;if(state.settings.loyaltyMaxPct==null)state.settings.loyaltyMaxPct=20;
 if(typeof state.settings.logo!=='string'||!validateLogoDataUrl(state.settings.logo).ok)state.settings.logo='';
 if(!Array.isArray(state.users)||!state.users.length)
   state.users=defaultUsers(state.settings.managerPin||'1234'); // existing manager PIN becomes the owner PIN
@@ -1046,7 +1087,7 @@ function addToCart(id,qty){
 function cartTotals(){return calcTotals(cart,Number($('pos-discount').value)||0);}
 function renderCart(){
   var cust=state.customers.find(function(c){return c.id===$('pos-customer').value;})||state.customers[0];
-  $('baki-chip').textContent=cust?('Baki: '+money(cust.balance)+' / limit '+money(cust.limit)):'';
+  $('baki-chip').textContent=cust?('Baki: '+money(cust.balance)+' / limit '+money(cust.limit)+' · ⭐ '+(cust.points||0)+' pts'):'';
   $('baki-chip').className='chip '+((cust&&cust.balance>=cust.limit&&cust.limit>0)?'chip-off':'chip-amber');
   $('cart-lines').innerHTML=cart.length?cart.map(function(l,i){
     return '<div class="cart-line"><div class="cart-line-head"><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong>'+
@@ -1112,17 +1153,22 @@ function openCheckout(){
   var tot=cartTotals();
   $('pay-total').textContent=money(tot.total)+(isQuotation?' (Quotation — no stock change)':'');
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).value='';var tx=$('txn-'+m);if(tx)tx.value='';});
+  var lp=$('pay-loyalty-points');if(lp)lp.value='';var cust0=state.customers.find(function(c){return c.id===$('pos-customer').value;});var lh=$('loyalty-hint');if(lh)lh.textContent=cust0&&!cust0.walkIn?('⭐ '+(cust0.points||0)+' points · min '+loyaltyCfg(state.settings).minRedeem+' · max '+loyaltyCfg(state.settings).maxPct+'% of bill'):'Named customer only';
   $('pay-cash').value=isQuotation?'':tot.total;
   $('pay-tendered').value=isQuotation?'':tot.total;
   $('pay-confirm').textContent=isQuotation?'Save quotation (no payment)':'Confirm sale';
   $('pay-error').textContent='';updatePayBalance();
   $('pay-modal').classList.add('open');
 }
+function loyaltyRedeemPoints(){var el=$('pay-loyalty-points');return el?Math.floor(Number(el.value)||0):0;}
 function readPayments(){
-  return ['cash','bkash','nagad','card','baki'].map(function(m){
+  var pays=['cash','bkash','nagad','card','baki'].map(function(m){
     var tx=$('txn-'+m);
     return {method:m,amount:Number($('pay-'+m).value)||0,txnId:tx?tx.value.trim():''};
-  }).filter(function(p){return p.amount>0;});
+  });
+  var pts=loyaltyRedeemPoints();
+  if(pts>0)pays.push({method:'loyalty',amount:round2(pts*loyaltyCfg(state.settings).pointValue),points:pts,txnId:''});
+  return pays.filter(function(p){return p.amount>0;});
 }
 function updatePayBalance(){
   var tot=cartTotals();var bal=splitBalance(tot.total,readPayments());
@@ -1152,6 +1198,11 @@ function confirmCheckout(){
   var v=isQuotation?{ok:true,balance:{change:0}}:validatePayments(tot.total,payments,existingTxnIds());
   if(!v.ok){$('pay-error').textContent=v.errors.join(' · ');return;}
   var bakiPay=payments.find(function(p){return p.method==='baki';});
+  var loyaltyPay=payments.find(function(p){return p.method==='loyalty';});
+  if(!isQuotation&&loyaltyRedeemPoints()>0){
+    var lc=loyaltyRedeemCheck(cust,tot.total,loyaltyRedeemPoints(),state.settings);
+    if(!lc.ok){$('pay-error').textContent=lc.errors.join(' · ');return;}
+  }
   if(bakiPay){
     if(!cust||cust.walkIn){$('pay-error').textContent='Select a named customer for baki';return;}
     var chk=checkBakiLimit(cust,bakiPay.amount);
@@ -1183,6 +1234,15 @@ function confirmCheckout(){
       var res=applyFefoToBatches(p.batches,l.qty);p.batches=res.batches;
       p.stock=Math.max(0,p.stock-l.qty);
     });
+    if(cust&&!cust.walkIn){
+      var redeemPts=loyaltyPay?loyaltyPay.points:0;
+      var earnPts=loyaltyEarn(sale.total,loyaltyPay?loyaltyPay.amount:0,state.settings);
+      sale.loyalty={earn:earnPts,redeem:redeemPts,redeemAmount:loyaltyPay?loyaltyPay.amount:0};
+      var updatedCust=applyLoyalty(cust,earnPts,redeemPts,sale.invoice,sale.date);
+      cust.points=updatedCust.points;cust.loyaltyLedger=updatedCust.loyaltyLedger;
+      if(earnPts||redeemPts){emitEvent('LOYALTY_MOVEMENT',sale.invoice,{customerId:cust.id,invoice:sale.invoice,earn:earnPts,redeem:redeemPts,balance:cust.points});
+        audit('loyalty',cust.name+' earn '+earnPts+' redeem '+redeemPts+' balance '+cust.points+' pts · '+sale.invoice);}
+    }
     if(bakiPay&&cust){cust.balance=round2(cust.balance+bakiPay.amount);
       cust.ledger.push({date:sale.date,type:'baki',amount:bakiPay.amount,note:sale.invoice});}
     state.sales.unshift(sale);
@@ -1540,7 +1600,7 @@ function saveQuickAdd(){
 function renderCustomers(){
   $('cust-table').innerHTML=state.customers.map(function(c){
     var ledger=c.ledger.slice(-4).map(function(l){return esc(l.date)+' '+esc(l.type)+' '+money(l.amount)+' '+esc(l.note||'');}).join('<br>');
-    return '<tr><td><strong>'+esc(c.name)+'</strong><br><small>'+esc(c.phone)+'</small></td><td>'+money(c.balance)+'</td><td>'+money(c.limit)+'</td>'+
+    return '<tr><td><strong>'+esc(c.name)+'</strong><br><small>'+esc(c.phone)+'</small><br><small>⭐ '+(c.points||0)+' pts</small></td><td>'+money(c.balance)+'</td><td>'+money(c.limit)+'</td>'+
     '<td><small>'+(ledger||'—')+'</small></td>'+
     '<td><input type="number" min="0" placeholder="Pay ৳" id="paycust-'+c.id+'" style="width:90px"> <button class="mini-btn" data-custpay="'+c.id+'">Receive</button></td></tr>';
   }).join('');
@@ -1610,6 +1670,7 @@ function renderReports(){
       state.returns.slice(0,20).map(function(r){return '<tr><td>'+esc(r.id)+'</td><td>'+esc(r.invoice)+'</td><td>'+esc(r.date)+'</td><td>'+
         r.items.map(function(l){return esc(l.nameEn)+' ×'+l.qty+(l.restock?'':' (no restock)');}).join(', ')+'</td><td>'+money(r.refundTotal)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.reason||'—')+'</td></tr>';}).join('')+'</table>'
       :'<p class="muted">No returns yet — POS screen থেকে invoice নম্বর দিয়ে ফেরত নিন।</p>')+'</div>'+
+    '<div class="panel"><h3>⭐ Loyalty points liability</h3><p>'+state.customers.reduce(function(a,c){return a+(c.points||0);},0)+' pts outstanding = '+money(state.customers.reduce(function(a,c){return a+(c.points||0);},0)*loyaltyCfg(state.settings).pointValue)+' · earn '+loyaltyCfg(state.settings).earnPer100+' pts/৳100 · min redeem '+loyaltyCfg(state.settings).minRedeem+' · max '+loyaltyCfg(state.settings).maxPct+'% of bill</p><p>'+state.customers.filter(function(c){return (c.points||0)>0;}).map(function(c){return esc(c.name)+' '+(c.points||0)+' pts';}).join(', ')+'</p></div>'+
     '<div class="panel"><h3>Audit log</h3><div class="audit">'+state.audit.slice(0,30).map(function(a){
       return '<div><small>'+esc(a.at.slice(0,19).replace('T',' '))+'</small> <b>'+esc(a.action)+'</b> '+esc(a.detail)+(a.by?' <small>— '+esc(a.by)+'</small>':'')+'</div>';}).join('')+'</div></div>';
 }
@@ -1632,6 +1693,7 @@ function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
   $('set-vat').value=state.settings.vatDefault;$('set-sheet').value=state.settings.sheetUrl||'';
+  var lc=loyaltyCfg(state.settings);if($('set-loyalty-earn')){$('set-loyalty-earn').value=lc.earnPer100;$('set-loyalty-value').value=lc.pointValue;$('set-loyalty-min').value=lc.minRedeem;$('set-loyalty-max').value=lc.maxPct;}
   $('set-branch-id').value=state.settings.branchId||'MAIN';
   $('set-branch-name').value=state.settings.branchName||'';
   $('set-branch-token').value=state.settings.branchToken||'';
@@ -1778,6 +1840,7 @@ document.addEventListener('DOMContentLoaded',function(){
   $('pay-cancel').onclick=function(){$('pay-modal').classList.remove('open');};
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',function(){
     if(m==='cash')$('pay-tendered').value=$('pay-cash').value;updatePayBalance();});});
+  if($('pay-loyalty-points'))$('pay-loyalty-points').addEventListener('input',updatePayBalance);
   $('pay-tendered').addEventListener('input',function(){$('pay-cash').value=$('pay-tendered').value;updatePayBalance();});
   document.querySelectorAll('[data-fill]').forEach(function(b){b.onclick=function(){fillPayRemaining(b.getAttribute('data-fill'));};});
   $('pay-confirm').onclick=confirmCheckout;
@@ -1861,6 +1924,7 @@ document.addEventListener('DOMContentLoaded',function(){
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
     state.settings.address=$('set-address').value;state.settings.bin=$('set-bin').value;
     state.settings.vatDefault=Number($('set-vat').value)||0;state.settings.sheetUrl=$('set-sheet').value.trim();
+    if($('set-loyalty-earn')){state.settings.loyaltyEarnPer100=Math.max(0,Number($('set-loyalty-earn').value)||0);state.settings.loyaltyPointValue=Math.max(0.01,Number($('set-loyalty-value').value)||1);state.settings.loyaltyMinRedeem=Math.max(0,Math.floor(Number($('set-loyalty-min').value)||0));state.settings.loyaltyMaxPct=Math.max(0,Math.min(100,Number($('set-loyalty-max').value)||0));audit('loyalty_settings','earn '+state.settings.loyaltyEarnPer100+'/100 value '+state.settings.loyaltyPointValue+' min '+state.settings.loyaltyMinRedeem+' max '+state.settings.loyaltyMaxPct+'%');}
     state.settings.branchId=sanitizeBranchId($('set-branch-id').value);
     state.settings.branchName=$('set-branch-name').value.trim();
     state.settings.branchToken=$('set-branch-token').value.trim();

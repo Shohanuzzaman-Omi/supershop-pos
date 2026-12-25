@@ -166,3 +166,24 @@ the guarded `makeTransfer` path. `settings.lastPullAt` + audit
 HQ state and intentionally excluded from backups. Future server keeps
 the contract: `GET /catalog?since=<version>` + `GET /transfers/inbound`,
 same version guard client-side.
+
+## Loyalty points
+
+Customer record gains `points` (int) + `loyaltyLedger[]`
+(`{date,type:earn|redeem,points,note:invoice}`); older state/backups
+migrate to `0`/`[]`. Settings config: `loyaltyEarnPer100` (default 1),
+`loyaltyPointValue` (৳ per point, default 1), `loyaltyMinRedeem`
+(default 50), `loyaltyMaxPct` (default 20, clamped 0–100) — all read
+through pure `loyaltyCfg()`. Earn = `floor((total − redeemedAmount)/100 ×
+earnPer100)` via `loyaltyEarn()`; redeem is a split-payment method
+`{method:'loyalty',amount,points}` guard-checked by
+`loyaltyRedeemCheck()` (named customer only, min, balance, % cap, ≤ bill)
+before any mutation, then applied by pure `applyLoyalty()` (redeem first,
+never negative). Sale record carries `loyalty:{earn,redeem,redeemAmount}`;
+each movement emits a `LOYALTY_MOVEMENT` sync event
+(`{customerId,invoice,earn,redeem,balance}`) + audit `loyalty`, so a future
+server/membership backend can replay points per customer idempotently on
+invoice. Reports show outstanding-points liability
+(`Σpoints × pointValue`). Frontend screens unchanged apart from the
+checkout redeem field, points chip and Settings config fields; all data
+still flows through the DataLayer boundary.
