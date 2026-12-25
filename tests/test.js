@@ -285,4 +285,75 @@ test('quotationConversionCheck shortage + price drift', () => {
   assert.strictEqual(L.quotationConversionCheck(q, [{ id: 'P1', stock: 10, price: 100 }, { id: 'P2', stock: 2, price: 50 }]).ok, true);
 });
 
+test('normalizeBdPhone canonicalises +880 / spaces / dashes, rejects bad', () => {
+  assert.strictEqual(L.normalizeBdPhone('01711-000001'), '01711000001');
+  assert.strictEqual(L.normalizeBdPhone('+880 1812 345678'), '01812345678');
+  assert.strictEqual(L.normalizeBdPhone('8801912345678'), '01912345678');
+  assert.strictEqual(L.normalizeBdPhone('01212345678'), ''); // 012 not a mobile prefix
+  assert.strictEqual(L.normalizeBdPhone('0171100001'), '');  // too short
+  assert.strictEqual(L.normalizeBdPhone(''), '');
+});
+test('quick-add customer: valid create with opening baki ledger', () => {
+  const r = L.makeCustomer({ name: ' আব্দুল হক ', phone: '+8801712345678', address: 'Mirpur', limit: 5000, openingBalance: 1200 }, [], 'CNEW1', '2026-12-26');
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.customer.phone, '01712345678');
+  assert.strictEqual(r.customer.balance, 1200);
+  assert.strictEqual(r.customer.walkIn, false);
+  assert.deepStrictEqual(r.customer.ledger, [{ date: '2026-12-26', type: 'baki', amount: 1200, note: 'Opening baki (quick add)' }]);
+});
+test('quick-add customer: duplicate phone blocked, existing returned', () => {
+  const existing = [{ id: 'C01', name: 'রহিম উদ্দিন', phone: '01711000001', balance: 1450, limit: 5000 }];
+  const r = L.makeCustomer({ name: 'Rahim Again', phone: '+8801711000001', limit: 1000 }, existing, 'CNEW2');
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.duplicate.id, 'C01');
+});
+test('quick-add customer: name/phone/limit/opening validation', () => {
+  assert.strictEqual(L.validateCustomer({ name: '', phone: '01712345678' }, []).ok, false);
+  assert.strictEqual(L.validateCustomer({ name: 'Abul', phone: '12345' }, []).ok, false);
+  assert.strictEqual(L.validateCustomer({ name: 'Abul', phone: '01712345678', limit: -5 }, []).ok, false);
+  assert.strictEqual(L.validateCustomer({ name: 'Abul', phone: '01712345678', limit: 1000, openingBalance: 1500 }, []).ok, false);
+  assert.strictEqual(L.validateCustomer({ name: 'Abul', phone: '01712345678', limit: 0, openingBalance: 0 }, []).ok, true);
+});
+
+// Auto-connected fields (discount / line / payment / purchase, both ways)
+test('discountSync pct -> amount -> total', () => {
+  const r = L.discountSync(1000, 'pct', 10);
+  assert.deepStrictEqual([r.discount, r.total], [100, 900]);
+});
+test('discountSync amount -> pct + total, clamped to subtotal', () => {
+  const r = L.discountSync(800, 'amount', 200);
+  assert.deepStrictEqual([r.discountPct, r.total], [25, 600]);
+  assert.strictEqual(L.discountSync(800, 'amount', 9999).total, 0);
+  assert.strictEqual(L.discountSync(0, 'amount', 50).discountPct, 0);
+});
+test('discountSync payable total -> discount amount + pct (round-trip)', () => {
+  const r = L.discountSync(333, 'total', 300);
+  assert.strictEqual(r.discount, 33);
+  assert.strictEqual(L.discountSync(333, 'pct', r.discountPct).total, 300);
+});
+test('lineSync qty/price/total each drive the others', () => {
+  assert.deepStrictEqual([L.lineSync({qty:2,price:50},'qty',3).total], [150]);
+  assert.strictEqual(L.lineSync({qty:2,price:50},'price',60).total, 120);
+  const byTotal = L.lineSync({qty:4,price:50},'total',180);
+  assert.deepStrictEqual([byTotal.price, byTotal.total], [45, 180]);
+  assert.strictEqual(L.lineSync({qty:0,price:50},'total',100).ok, false);
+  assert.strictEqual(L.lineSync({qty:2,price:50},'price',-5).ok, false);
+});
+test('fillRemaining puts unpaid balance into chosen method only', () => {
+  const r = L.fillRemaining(500, [{method:'cash',amount:300}], 'bkash');
+  assert.deepStrictEqual(r.map(p=>[p.method,p.amount]), [['cash',300],['bkash',200]]);
+  const r2 = L.fillRemaining(500, [{method:'cash',amount:300},{method:'baki',amount:50}], 'baki');
+  assert.strictEqual(r2.find(p=>p.method==='baki').amount, 200);
+  assert.strictEqual(L.splitBalance(500, r).balanced, true);
+});
+test('purchaseSync total/paid/due both ways, paid capped at total', () => {
+  let r = L.purchaseSync(10, 80, 0, 'paid', 500);
+  assert.deepStrictEqual([r.total, r.due], [800, 300]);
+  r = L.purchaseSync(10, 80, 500, 'due', 100);
+  assert.strictEqual(r.paid, 700);
+  r = L.purchaseSync(10, 80, 0, 'total', 900);
+  assert.deepStrictEqual([r.unitCost, r.total], [90, 900]);
+  assert.strictEqual(L.purchaseSync(10, 80, 0, 'paid', 9999).paid, 800);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
