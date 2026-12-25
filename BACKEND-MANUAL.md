@@ -187,3 +187,34 @@ invoice. Reports show outstanding-points liability
 (`Σpoints × pointValue`). Frontend screens unchanged apart from the
 checkout redeem field, points chip and Settings config fields; all data
 still flows through the DataLayer boundary.
+
+## Coupon / promotion engine
+
+`state.coupons[]`: `{id,code,type:'percent'|'flat',value,minBill,
+maxDiscount,startDate,endDate,usageLimit,perCustomerLimit,active,
+usedCount,usage:[{invoice,customerId,date,amount}]}` — older
+state/backups migrate to `[]`; coupons are included in backup counts
+and restore defaults. Pure logic: `normalizeCouponCode()` (trim,
+uppercase, no spaces), `validateCouponInput()`/`makeCoupon()` (code
+3–24 chars `[A-Z0-9_-]`, unique, percent ≤100, sane dates),
+`couponCheck(coupon, baseAfterManualDiscount, date, customerId)`
+(active, validity window, min bill, total + per-customer limits —
+per-customer requires a named customer — cap, never over the bill),
+`applyCouponUsage()` (immutable increment + ledger row) and
+`totalsWithCoupon()` (total reduced, VAT scaled proportionally, floor
+0). POS holds only `appliedCouponCode`; `cartTotals()` re-checks the
+coupon against the live cart on every render, so shrinking the cart
+below `minBill` drops the discount and checkout refuses with the
+reason instead of silently charging full price. Usage is consumed in
+`confirmCheckout()` for sales only (quotations carry the quoted
+coupon but do not consume it; conversion re-checks). Sale record:
+`coupon:{code,amount}|null`, profit reduced by the coupon amount;
+events `COUPON_CREATED` (full coupon) and `COUPON_REDEEMED`
+(`{code,amount,customerId,usedCount}` on the invoice) + audit
+`coupon_created`/`coupon_redeemed`/`coupon_activated`/
+`coupon_deactivated`, so a future server/membership backend can enforce
+limits centrally and replay redemptions idempotently per invoice.
+Settings create/toggle is manager/owner-screen only (cashier has no
+Settings access); applying a code at POS needs no PIN because every
+guard is in `couponCheck()`. Frontend otherwise unchanged; all data
+still flows through the DataLayer boundary.

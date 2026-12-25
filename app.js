@@ -553,7 +553,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -593,7 +593,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -731,12 +731,73 @@ function applyLoyalty(customer,earnPoints,redeemPoints,invoice,dateStr){
   return c;
 }
 
+/* Coupon / promotion engine: percent or flat codes with a minimum bill,
+   discount cap, validity window, total + per-customer usage limits.
+   Applied on the amount after any manual discount; usage is consumed
+   only by a completed sale, never by a quotation. */
+function normalizeCouponCode(code){return String(code||'').trim().toUpperCase().replace(/\s+/g,'');}
+function validateCouponInput(input,coupons){
+  var inp=input||{},errors=[],code=normalizeCouponCode(inp.code);
+  if(!/^[A-Z0-9][A-Z0-9_-]{2,23}$/.test(code))errors.push('Coupon code must be 3-24 letters/numbers (e.g. EID10)');
+  if((coupons||[]).some(function(c){return normalizeCouponCode(c.code)===code;}))errors.push('Coupon code already exists: '+code);
+  var type=inp.type==='flat'?'flat':'percent',value=Number(inp.value)||0;
+  if(value<=0)errors.push('Coupon value must be over 0');
+  if(type==='percent'&&value>100)errors.push('Percent coupon cannot exceed 100%');
+  if((Number(inp.minBill)||0)<0||(Number(inp.maxDiscount)||0)<0)errors.push('Minimum bill / cap cannot be negative');
+  if(inp.startDate&&inp.endDate&&String(inp.endDate)<String(inp.startDate))errors.push('End date is before start date');
+  return {ok:errors.length===0,errors:errors,code:code,type:type};
+}
+function makeCoupon(input,coupons,id){
+  var v=validateCouponInput(input,coupons); if(!v.ok)return {ok:false,errors:v.errors,coupon:null};
+  var inp=input||{};
+  return {ok:true,errors:[],coupon:{id:id||('CPN-'+v.code),code:v.code,type:v.type,
+    value:round2(inp.value),minBill:round2(Math.max(0,Number(inp.minBill)||0)),
+    maxDiscount:round2(Math.max(0,Number(inp.maxDiscount)||0)),
+    startDate:inp.startDate||'',endDate:inp.endDate||'',
+    usageLimit:Math.max(0,Math.floor(Number(inp.usageLimit)||0)),
+    perCustomerLimit:Math.max(0,Math.floor(Number(inp.perCustomerLimit)||0)),
+    active:true,usedCount:0,usage:[]}};
+}
+function couponCheck(coupon,baseAmount,dateStr,customerId){
+  var errors=[],base=round2(Math.max(0,Number(baseAmount)||0)),today=dateStr||'';
+  if(!coupon)return {ok:false,errors:['Coupon not found'],amount:0};
+  if(coupon.active===false)errors.push('Coupon '+coupon.code+' is inactive');
+  if(coupon.startDate&&today&&today<coupon.startDate)errors.push('Coupon starts '+coupon.startDate);
+  if(coupon.endDate&&today&&today>coupon.endDate)errors.push('Coupon expired '+coupon.endDate);
+  if(base<(Number(coupon.minBill)||0))errors.push('Coupon needs a bill of at least '+round2(coupon.minBill));
+  var used=Math.floor(Number(coupon.usedCount)||0);
+  if(coupon.usageLimit>0&&used>=coupon.usageLimit)errors.push('Coupon usage limit reached ('+coupon.usageLimit+')');
+  if(coupon.perCustomerLimit>0){
+    var mine=(coupon.usage||[]).filter(function(u){return customerId&&u.customerId===customerId;}).length;
+    if(!customerId)errors.push('Select a named customer for this coupon');
+    else if(mine>=coupon.perCustomerLimit)errors.push('This customer already used '+coupon.code+' '+mine+' time(s)');
+  }
+  var amount=coupon.type==='flat'?round2(coupon.value):round2(base*(Number(coupon.value)||0)/100);
+  if(coupon.maxDiscount>0)amount=Math.min(amount,round2(coupon.maxDiscount));
+  amount=Math.max(0,Math.min(amount,base));
+  if(amount<=0&&!errors.length)errors.push('Coupon gives no discount on this bill');
+  return {ok:errors.length===0,errors:errors,amount:errors.length?0:amount,code:coupon.code};
+}
+function applyCouponUsage(coupon,invoice,customerId,dateStr,amount){
+  var c=JSON.parse(JSON.stringify(coupon||{}));
+  c.usedCount=Math.floor(Number(c.usedCount)||0)+1;
+  c.usage=Array.isArray(c.usage)?c.usage:[];
+  c.usage.push({invoice:invoice||'',customerId:customerId||'',date:dateStr||'',amount:round2(amount)});
+  return c;
+}
+function totalsWithCoupon(tot,couponAmount){
+  var amt=Math.max(0,Math.min(round2(couponAmount),round2(tot.total)));
+  var total=round2(tot.total-amt);
+  var vat=tot.total>0?round2(tot.vat*total/tot.total):0;
+  return Object.assign({},tot,{couponDiscount:amt,total:total,vat:vat,netExVat:round2(total-vat)});
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -796,7 +857,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],transfers:[],transferSeq:0,cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],transfers:[],transferSeq:0,cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -811,6 +872,7 @@ if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
 if(!Array.isArray(state.cashMovements))state.cashMovements=[];
 if(!Array.isArray(state.transfers))state.transfers=[];
+if(!Array.isArray(state.coupons))state.coupons=[];state.coupons.forEach(function(c){if(!Array.isArray(c.usage))c.usage=[];if(typeof c.usedCount!=='number')c.usedCount=c.usage.length;if(c.active===undefined)c.active=true;});
 if(typeof state.transferSeq!=='number')state.transferSeq=state.transfers.length;
 if(!Array.isArray(state.outbox))state.outbox=[];
 if(!Array.isArray(state.deadLetter))state.deadLetter=[];
@@ -839,7 +901,7 @@ state.queue=[];
 var DataLayer={
   load:function(){try{return JSON.parse(localStorage.getItem(LS_KEY));}catch(e){return null;}},
   save:function(st){try{localStorage.setItem(LS_KEY,JSON.stringify(st));return true;}catch(e){return false;}},
-  clear:function(){try{DataLayer.clear();}catch(e){}},
+  clear:function(){try{localStorage.removeItem(LS_KEY);}catch(e){}},
   exportBackup:function(st){return makeBackup(st);},
   importBackup:function(text){
     var obj; try{obj=JSON.parse(text);}catch(e){return {ok:false,errors:['File is not valid JSON']}; }
@@ -868,7 +930,7 @@ function emitEvent(type,entityId,payload,baseVersion){
   state.outbox=enqueueEvent(state.outbox,ev);
   return ev;
 }
-var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales';
+var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales',appliedCouponCode='';
 var I18N={
  bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
@@ -1084,7 +1146,18 @@ function addToCart(id,qty){
   if(line)line.qty=next;else cart.push({productId:id,nameBn:p.nameBn,nameEn:p.nameEn,price:p.price,cost:p.cost,vatRate:p.vatRate,qty:qty});
   renderCart();
 }
-function cartTotals(){return calcTotals(cart,Number($('pos-discount').value)||0);}
+function currentCoupon(){var code=normalizeCouponCode(appliedCouponCode);
+  return code?(state.coupons||[]).find(function(c){return normalizeCouponCode(c.code)===code;})||null:null;}
+function couponForCart(baseTot){
+  var c=currentCoupon(); if(!c)return {ok:false,amount:0,errors:appliedCouponCode?['Coupon not found']:[]};
+  var cust=state.customers.find(function(x){return x.id===$('pos-customer').value;});
+  return couponCheck(c,baseTot.total,new Date().toISOString().slice(0,10),cust&&!cust.walkIn?cust.id:'');
+}
+function cartTotals(){var base=calcTotals(cart,Number($('pos-discount').value)||0);
+  var chk=couponForCart(base);
+  var tot=totalsWithCoupon(base,chk.ok?chk.amount:0);
+  tot.couponCode=chk.ok?chk.code:'';tot.couponError=appliedCouponCode&&!chk.ok?chk.errors.join('; '):'';
+  return tot;}
 function renderCart(){
   var cust=state.customers.find(function(c){return c.id===$('pos-customer').value;})||state.customers[0];
   $('baki-chip').textContent=cust?('Baki: '+money(cust.balance)+' / limit '+money(cust.limit)+' · ⭐ '+(cust.points||0)+' pts'):'';
@@ -1114,9 +1187,14 @@ function renderCart(){
   var tot=cartTotals();
   if(document.activeElement!==$('pos-discount-amt'))$('pos-discount-amt').value=tot.discount||'';
   if(document.activeElement!==$('pos-payable'))$('pos-payable').value=tot.total||'';
+  var cs=$('coupon-status');
+  if(cs)cs.textContent=tot.couponCode?('🎟 '+tot.couponCode+' applied: −'+money(tot.couponDiscount))
+    :(tot.couponError?('🎟 '+tot.couponError):'');
+  if(cs)cs.className=tot.couponError?'danger':'muted';
   $('cart-totals').innerHTML=
     '<div><span>'+t('subtotal')+'</span><b>'+money(tot.subtotal)+'</b></div>'+
     '<div><span>'+t('discount')+'</span><b>−'+money(tot.discount)+'</b></div>'+
+    (tot.couponDiscount?'<div><span>🎟 Coupon '+esc(tot.couponCode)+'</span><b>−'+money(tot.couponDiscount)+'</b></div>':'')+
     '<div><span>'+t('vat')+'</span><b>'+money(tot.vat)+'</b></div>'+
     '<div class="grand"><span>'+t('total')+'</span><b>'+money(tot.total)+'</b></div>';
   $('hold-list').innerHTML=state.holds.map(function(h,i){
@@ -1197,6 +1275,7 @@ function confirmCheckout(){
   // A quotation is not a payment: no split-payment validation, nothing owed yet.
   var v=isQuotation?{ok:true,balance:{change:0}}:validatePayments(tot.total,payments,existingTxnIds());
   if(!v.ok){$('pay-error').textContent=v.errors.join(' · ');return;}
+  if(appliedCouponCode&&!tot.couponCode){$('pay-error').textContent=tot.couponError||'Coupon is not valid on this bill — remove it or fix the bill';return;}
   var bakiPay=payments.find(function(p){return p.method==='baki';});
   var loyaltyPay=payments.find(function(p){return p.method==='loyalty';});
   if(!isQuotation&&loyaltyRedeemPoints()>0){
@@ -1213,9 +1292,9 @@ function confirmCheckout(){
     customerId:cust?cust.id:'',customerName:cust?cust.name:'Walk-in',customerPhone:cust?cust.phone||'':'',
     items:JSON.parse(JSON.stringify(cart)),discountPct:tot.discountPct,
     subtotal:tot.subtotal,discount:tot.discount,vat:tot.vat,netExVat:tot.netExVat,total:tot.total,
-    payments:payments,change:v.balance.change,quotation:isQuotation,
+    payments:payments,change:v.balance.change,quotation:isQuotation,coupon:tot.couponCode?{code:tot.couponCode,amount:tot.couponDiscount}:null,
     soldBy:currentUser?currentUser.name+' ('+currentUser.role+')':'',
-    profit:round2(cart.reduce(function(a,l){return a+(l.price-l.cost)*l.qty;},0)-tot.discount)};
+    profit:round2(cart.reduce(function(a,l){return a+(l.price-l.cost)*l.qty;},0)-tot.discount-(tot.couponDiscount||0))};
   if(isQuotation){
     state.products=quotationStockEffect(state.products,cart); // explicitly no stock change
     // Bug fix: quotations were never saved and reused the next sale's invoice
@@ -1245,6 +1324,11 @@ function confirmCheckout(){
     }
     if(bakiPay&&cust){cust.balance=round2(cust.balance+bakiPay.amount);
       cust.ledger.push({date:sale.date,type:'baki',amount:bakiPay.amount,note:sale.invoice});}
+    if(sale.coupon){
+      var ci=state.coupons.findIndex(function(c){return normalizeCouponCode(c.code)===sale.coupon.code;});
+      if(ci>=0){state.coupons[ci]=applyCouponUsage(state.coupons[ci],sale.invoice,cust&&!cust.walkIn?cust.id:'',sale.date,sale.coupon.amount);
+        emitEvent('COUPON_REDEEMED',sale.invoice,{code:sale.coupon.code,amount:sale.coupon.amount,customerId:cust?cust.id:'',usedCount:state.coupons[ci].usedCount});
+        audit('coupon_redeemed',sale.coupon.code+' −'+money(sale.coupon.amount)+' · '+sale.invoice);}}
     state.sales.unshift(sale);
     emitEvent('SALE_CREATED',sale.invoice,sale);
     if(pendingQuoteId){
@@ -1258,7 +1342,7 @@ function confirmCheckout(){
     }
     audit(isOnline()?'sale':'sale_queued_offline',sale.invoice+' '+money(sale.total)+' · outbox '+state.outbox.length);
   }
-  lastSale=sale;cart=[];$('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
+  lastSale=sale;cart=[];appliedCouponCode='';var ci2=$('coupon-code');if(ci2)ci2.value='';$('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
   $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
   toast((isQuotation?'Quotation ':'Sale ')+sale.invoice+' saved · '+money(sale.total)+(sale.change?' · Change '+money(sale.change):''));
   $('last-sale').innerHTML='<button class="mini-btn" id="print-thermal">Print 80mm Receipt</button> '+
@@ -1353,7 +1437,7 @@ function printReceipt(sale,a4){
     '<h2 class="c">'+(a4?'কর চালানপত্র (Mushak 6.3-style) / Tax Invoice':'রসিদ / Receipt')+(sale.quotation?' — QUOTATION':'')+'</h2>'+
     '<div>Invoice: '+esc(sale.invoice)+' · Date: '+esc(sale.date)+'<br>Customer: '+esc(sale.customerName)+'</div>'+
     '<table><tr><th>পণ্য / Item</th><th>Qty</th><th>Rate</th><th>VAT%</th><th>VAT</th><th>Amount</th></tr>'+rows+'</table>'+
-    '<div class="tot">Subtotal: '+money(sale.subtotal)+'<br>Discount: −'+money(sale.discount)+
+    '<div class="tot">Subtotal: '+money(sale.subtotal)+'<br>Discount: −'+money(sale.discount)+(sale.coupon?'<br>🎟 Coupon '+esc(sale.coupon.code)+': −'+money(sale.coupon.amount):'')+
     '<br>Net (ex-VAT): '+money(sale.netExVat)+'<br>VAT (inclusive split): '+money(sale.vat)+
     '<br><strong>Total: '+money(sale.total)+'</strong>'+(sale.change?'<br>Change: '+money(sale.change):'')+'</div>'+
     '<div style="margin-top:8px"><strong>Payments</strong>'+pays+'</div>'+
@@ -1671,6 +1755,9 @@ function renderReports(){
         r.items.map(function(l){return esc(l.nameEn)+' ×'+l.qty+(l.restock?'':' (no restock)');}).join(', ')+'</td><td>'+money(r.refundTotal)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.reason||'—')+'</td></tr>';}).join('')+'</table>'
       :'<p class="muted">No returns yet — POS screen থেকে invoice নম্বর দিয়ে ফেরত নিন।</p>')+'</div>'+
     '<div class="panel"><h3>⭐ Loyalty points liability</h3><p>'+state.customers.reduce(function(a,c){return a+(c.points||0);},0)+' pts outstanding = '+money(state.customers.reduce(function(a,c){return a+(c.points||0);},0)*loyaltyCfg(state.settings).pointValue)+' · earn '+loyaltyCfg(state.settings).earnPer100+' pts/৳100 · min redeem '+loyaltyCfg(state.settings).minRedeem+' · max '+loyaltyCfg(state.settings).maxPct+'% of bill</p><p>'+state.customers.filter(function(c){return (c.points||0)>0;}).map(function(c){return esc(c.name)+' '+(c.points||0)+' pts';}).join(', ')+'</p></div>'+
+    '<div class="panel"><h3>🎟 Coupons / কুপন</h3>'+((state.coupons||[]).length?'<table class="table dense"><tr><th>Code</th><th>Offer</th><th>Min bill</th><th>Used</th><th>Given</th><th>Status</th></tr>'+
+      state.coupons.map(function(c){return '<tr><td><b>'+esc(c.code)+'</b></td><td>'+(c.type==='flat'?money(c.value)+' off':c.value+'% off'+(c.maxDiscount?' (max '+money(c.maxDiscount)+')':''))+'</td><td>'+money(c.minBill)+'</td><td>'+(c.usedCount||0)+(c.usageLimit?'/'+c.usageLimit:'')+'</td><td>'+money((c.usage||[]).reduce(function(a,u){return a+(u.amount||0);},0))+'</td><td>'+(c.active===false?'Inactive':'Active')+(c.endDate?' · till '+esc(c.endDate):'')+'</td></tr>';}).join('')+'</table>'
+      :'<p class="muted">No coupons yet — Settings থেকে কুপন বানান।</p>')+'</div>'+
     '<div class="panel"><h3>Audit log</h3><div class="audit">'+state.audit.slice(0,30).map(function(a){
       return '<div><small>'+esc(a.at.slice(0,19).replace('T',' '))+'</small> <b>'+esc(a.action)+'</b> '+esc(a.detail)+(a.by?' <small>— '+esc(a.by)+'</small>':'')+'</div>';}).join('')+'</div></div>';
 }
@@ -1689,6 +1776,20 @@ function exportCSV(){
 }
 
 /* settings + sync */
+function renderCoupons(){
+  var box=$('coupons-list'); if(!box)return;
+  box.innerHTML=(state.coupons||[]).length?'<table class="table dense"><tr><th>Code</th><th>Offer</th><th>শর্ত</th><th>Used</th><th></th></tr>'+
+    state.coupons.map(function(c,i){return '<tr><td><b>'+esc(c.code)+'</b>'+(c.active===false?' <span class="chip chip-off">off</span>':'')+'</td>'+
+      '<td>'+(c.type==='flat'?money(c.value)+' off':c.value+'% off'+(c.maxDiscount?' · max '+money(c.maxDiscount):''))+'</td>'+
+      '<td>min '+money(c.minBill)+(c.startDate||c.endDate?' · '+esc(c.startDate||'…')+' → '+esc(c.endDate||'…'):'')+(c.perCustomerLimit?' · per customer '+c.perCustomerLimit:'')+'</td>'+
+      '<td>'+(c.usedCount||0)+(c.usageLimit?'/'+c.usageLimit:'')+'</td>'+
+      '<td><button class="mini-btn" type="button" data-coupon-toggle="'+i+'">'+(c.active===false?'চালু করুন':'বন্ধ করুন')+'</button></td></tr>';}).join('')+'</table>'
+    :'<p class="muted">এখনো কোনো কুপন নেই — নিচে বানান (demo: WELCOME10, FLAT50)।</p>';
+  box.querySelectorAll('[data-coupon-toggle]').forEach(function(b){b.onclick=function(){
+    var c=state.coupons[+b.dataset.couponToggle];c.active=c.active===false;
+    audit(c.active?'coupon_activated':'coupon_deactivated',c.code);save();renderCoupons();
+    toast(c.code+(c.active?' চালু হয়েছে':' বন্ধ হয়েছে'));};});
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -1714,6 +1815,7 @@ function renderSettings(){
   var ps=$('pull-status'); if(ps)ps.textContent=state.settings.lastPullAt?('Last catalog pull: '+state.settings.lastPullAt):'এখনো catalog pull হয়নি।';
   updateLogoPreview();
   renderUsers();
+  renderCoupons();
   renderStatus();
 }
 var syncAttempt=0;
@@ -1884,6 +1986,28 @@ document.addEventListener('DOMContentLoaded',function(){
       $('pur-qty').value=r.qty||'';$('pur-cost').value=r.unitCost||'';
       $('pur-total').value=r.total||'';$('pur-paid').value=r.paid||'';$('pur-due').value=r.due||'';});});
   $('export-csv').onclick=exportCSV;
+  var applyCouponBtn=$('coupon-apply');
+  if(applyCouponBtn)applyCouponBtn.onclick=function(){
+    appliedCouponCode=normalizeCouponCode($('coupon-code').value);
+    if(!appliedCouponCode){toast('Coupon code লিখুন');return;}
+    var tot=cartTotals();
+    if(tot.couponCode)toast('🎟 '+tot.couponCode+' applied: −'+money(tot.couponDiscount));
+    else toast(tot.couponError||'Coupon চলবে না এই বিলে');
+    renderCart();};
+  var removeCouponBtn=$('coupon-remove');
+  if(removeCouponBtn)removeCouponBtn.onclick=function(){
+    appliedCouponCode='';$('coupon-code').value='';renderCart();toast('Coupon সরানো হয়েছে');};
+  var couponForm=$('add-coupon-form');
+  if(couponForm)couponForm.onsubmit=function(e){e.preventDefault();
+    var r=makeCoupon({code:$('cp-code').value,type:$('cp-type').value,value:$('cp-value').value,
+      minBill:$('cp-min').value,maxDiscount:$('cp-cap').value,startDate:$('cp-start').value,
+      endDate:$('cp-end').value,usageLimit:$('cp-limit').value,perCustomerLimit:$('cp-per-customer').value},
+      state.coupons,'CPN-'+Date.now().toString(36).toUpperCase());
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    state.coupons.unshift(r.coupon);
+    emitEvent('COUPON_CREATED',r.coupon.code,r.coupon);
+    audit('coupon_created',r.coupon.code+' '+(r.coupon.type==='flat'?money(r.coupon.value):r.coupon.value+'%'));
+    save();e.target.reset();renderCoupons();toast('🎟 Coupon তৈরি: '+r.coupon.code);};
   $('set-logo-file').addEventListener('change',function(){
     var file=this.files&&this.files[0]; if(!file)return;
     if(['image/png','image/jpeg','image/webp','image/gif'].indexOf(file.type)<0){

@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <div class="layout">
@@ -77,6 +77,12 @@
             <label>দেয় মোট ৳<input id="pos-payable" type="number" step="any" min="0" placeholder="0"></label>
           </div>
           <p class="muted">যেকোনো একটা বদলালেই বাকি দুটো নিজে মিলে যাবে। Cart line-এও দাম × পরিমাণ = মোট — তিনটাই edit করা যায়।</p>
+          <div class="coupon-row">
+            <label>🎟 কুপন কোড / Coupon <input id="coupon-code" placeholder="e.g. WELCOME10" autocomplete="off" style="text-transform:uppercase"></label>
+            <button id="coupon-apply" class="btn btn-amber" type="button">Apply</button>
+            <button id="coupon-remove" class="btn btn-ghost" type="button">সরান</button>
+          </div>
+          <p id="coupon-status" class="muted" role="status"></p>
           <label class="check-row"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
           <div id="cart-totals" class="totals"></div>
           <div class="btn-row">
@@ -251,6 +257,23 @@
           <button class="btn btn-primary" type="submit">+ Staff যোগ করুন</button>
         </form>
       </div>
+      <div class="panel" id="coupons-panel">
+        <h3>🎟 Coupons / প্রমোশন কুপন</h3>
+        <p class="muted">Percent বা flat টাকার কুপন — minimum bill, সর্বোচ্চ ছাড়ের cap, মেয়াদ, মোট ও প্রতি-কাস্টমার ব্যবহারের limit সহ। POS-এ কোড বসালেই ছাড় cart total-এ দেখাবে; ব্যবহার শুধু সম্পূর্ণ sale-এ গুনবে, quotation-এ নয়। Demo: <b>WELCOME10</b> (10%, min ৳500, max ৳200), <b>FLAT50</b> (৳50, min ৳1,000, প্রতি কাস্টমার ১ বার)।</p>
+        <div id="coupons-list"></div>
+        <form id="add-coupon-form" class="form-grid">
+          <label>Code * <input id="cp-code" placeholder="e.g. EID15" autocomplete="off" style="text-transform:uppercase"></label>
+          <label>Type <select id="cp-type"><option value="percent">Percent %</option><option value="flat">Flat ৳</option></select></label>
+          <label>Value * <input id="cp-value" type="number" step="any" min="0" placeholder="e.g. 15"></label>
+          <label>Minimum bill ৳ <input id="cp-min" type="number" step="any" min="0" placeholder="0"></label>
+          <label>Max discount cap ৳ <input id="cp-cap" type="number" step="any" min="0" placeholder="0 = no cap"></label>
+          <label>Start date <input id="cp-start" type="date"></label>
+          <label>End date <input id="cp-end" type="date"></label>
+          <label>Total usage limit <input id="cp-limit" type="number" step="1" min="0" placeholder="0 = unlimited"></label>
+          <label>Per-customer limit <input id="cp-per-customer" type="number" step="1" min="0" placeholder="0 = unlimited"></label>
+          <button class="btn btn-primary" type="submit">+ কুপন তৈরি করুন</button>
+        </form>
+      </div>
       <div class="panel" id="backup-panel">
         <h3>Backup &amp; Restore / ব্যাকআপ</h3>
         <p id="backup-status" class="muted" role="status"></p>
@@ -371,6 +394,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

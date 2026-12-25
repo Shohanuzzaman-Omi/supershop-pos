@@ -145,6 +145,19 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (14) — Coupon / promotion engine (mega upgrade)
+- Percent or flat-৳ coupon codes with minimum bill, max-discount cap,
+  validity window, total + per-customer usage limits and active toggle.
+  Create/manage in Settings → 🎟 Coupons (demo `WELCOME10`, `FLAT50`);
+  apply/remove in POS cart — discount shows as its own totals line,
+  receipt (80mm/A4) prints the code, Reports shows usage + amount given.
+  Usage is consumed only by a completed sale (never a quotation),
+  invalid/expired/over-limit coupons block checkout with the reason,
+  `COUPON_CREATED`/`COUPON_REDEEMED` sync events + audit. Also fixed
+  `DataLayer.clear()` infinite recursion. 66 Node tests + 6 Apps Script
+  tests; jsdom E2E 25 checks. User manual (Bangla) §১৩ + backend manual
+  updated. Frontend otherwise as-is; data still flows through DataLayer.
+
 ### 2026-12-26 (13) — Loyalty points (mega upgrade)
 - Named customers earn points per sale (default 1 pt / ৳100, redeemed
   amount excluded) and redeem at checkout as a capped split-payment
