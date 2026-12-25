@@ -36,7 +36,11 @@ No build step, no server required:
   listed in Reports); search by Bangla/English name; type/scan a barcode and press **Enter**
   for exact match; category rail; product tiles with photos (initial-tile fallback
   if an image fails); cart quantity controls; customer picker with live baki/limit
-  chip; hold & recall carts; **quotation mode (stock does not change)**; discount %;
+  chip and **quick-add customer** (+ নতুন কাস্টমার beside the picker, also on
+  Customers screen: name/BD-mobile/address/baki-limit/opening-baki, phone
+  canonicalised +880→01…, duplicate phone blocked with one-tap select-existing,
+  opening baki manager-PIN gated, cart preserved, new customer auto-selected,
+  `CUSTOMER_CREATED` sync event + audit); hold & recall carts; **quotation mode (stock does not change)**; discount %;
   VAT-inclusive totals; split-payment modal (cash / bKash / Nagad / card / baki)
   with transaction ID required for bKash/Nagad/card and duplicate-Txn-ID blocking,
   change calculation, manager-PIN gates, audit log.
@@ -52,7 +56,8 @@ No build step, no server required:
   `QTN-<branch>-<seq>` number with 7-day validity, can be duplicated, cancelled
   (manager PIN) or **converted to a sale** (stock-shortage check, quoted prices
   honoured, price drift reported, quote marked converted with the sale invoice).
-- **Customers / Baki** — balance vs limit, recent ledger, receive baki payment.
+- **Customers / Baki** — add customer (same quick-add form), balance vs limit,
+  address, recent ledger, receive baki payment.
 - **Reports** — sales by payment method & category, profit estimate, low/expiry,
   baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report (expected drawer cash
   incl. cash refunds, baki cash and petty in/out), audit log, CSV export.
@@ -117,6 +122,20 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+- **2026-12-26 (5)** — **Quick-add customer** (step 1 of the enterprise order):
+  "+ নতুন কাস্টমার" beside the POS customer picker and on the Customers screen —
+  name, BD mobile (canonicalised, `+880…`/`01…` both accepted), address, baki
+  limit and opening baki (manager PIN, ledger entry, cannot exceed limit).
+  Duplicate phone is blocked and offers one-tap "select existing" instead of a
+  second baki account for the same person. Cart is preserved, the new customer
+  is auto-selected with the baki/limit chip live, and a `CUSTOMER_CREATED`
+  event joins the sync outbox with an audit entry. Bug fix: baki checkout no
+  longer hardcodes the demo walk-in ID (`walkIn` flag, migrated). Tests: 32 Node
+  + 6 mocked-Apps-Script + headless DOM E2E (30 checks: duplicate→select
+  existing, invalid phone, opening-baki PIN flow, auto-select, cart preserved,
+  part-baki sale → balance, all screens) + mobile/desktop CSS audit
+  (customer row stacks full-width ≤900px, modal form single-column).
 
 - **2026-12-26 (4)** — **Sales List + Quotation List** (new screen): quotations
   are now actually saved with their own `QTN-<branch>-<seq>` numbers, 7-day

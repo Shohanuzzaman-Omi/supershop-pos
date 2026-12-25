@@ -121,3 +121,9 @@ label{display:block;margin:8px 0;font-weight:500}
   .hist-filters label:first-child{grid-column:1/-1}
   .hist-acts{min-width:120px}
 }
+
+/* Quick-add customer */
+.customer-row{display:flex;gap:8px;align-items:stretch;margin:4px 0 8px}
+.customer-row select{flex:1;min-width:0}
+.customer-row .btn{white-space:nowrap;padding:9px 12px}
+@media (max-width:900px){.customer-row{flex-direction:column}.customer-row .btn{width:100%}}
