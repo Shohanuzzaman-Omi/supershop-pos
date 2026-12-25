@@ -483,4 +483,71 @@ test('restoreBackup refuses invalid staff/product rows', () => {
   assert.strictEqual(r.ok, false); assert.strictEqual(r.state, null);
 });
 
+
+// Branch transfer legs
+const trfProducts=[{id:'P01',nameBn:'চাল',nameEn:'Rice',stock:10,cost:420,price:495}];
+test('transfer out: id, in_transit, value; own-branch and over-stock refused', () => {
+  const r=L.makeTransfer({direction:'out',productId:'P01',qty:4,toBranch:'mirpur-02'},trfProducts,'MAIN',[],1,'2026-12-26T00:00:00Z');
+  assert.strictEqual(r.ok,true);
+  assert.deepStrictEqual([r.transfer.transferId,r.transfer.status,r.transfer.toBranch],['TRF-MAIN-000001','in_transit','MIRPUR-02']);
+  assert.strictEqual(L.transferValue(r.transfer),1680);
+  assert.strictEqual(L.makeTransfer({direction:'out',productId:'P01',qty:1,toBranch:'MAIN'},trfProducts,'MAIN',[],2).ok,false);
+  assert.strictEqual(L.makeTransfer({direction:'out',productId:'P01',qty:11,toBranch:'MIRPUR-02'},trfProducts,'MAIN',[],2).ok,false);
+  assert.strictEqual(L.makeTransfer({direction:'out',productId:'PX',qty:1,toBranch:'MIRPUR-02'},trfProducts,'MAIN',[],2).ok,false);
+});
+test('transfer in: needs sender ID, duplicate receive refused', () => {
+  const noId=L.makeTransfer({direction:'in',productId:'P01',qty:4,fromBranch:'MAIN'},trfProducts,'MIRPUR-02',[],0);
+  assert.strictEqual(noId.ok,false);
+  const ok=L.makeTransfer({direction:'in',productId:'P01',qty:4,fromBranch:'MAIN',transferId:'TRF-MAIN-000001'},trfProducts,'MIRPUR-02',[],0);
+  assert.deepStrictEqual([ok.ok,ok.transfer.status,ok.transfer.toBranch],[true,'received','MIRPUR-02']);
+  const dup=L.makeTransfer({direction:'in',productId:'P01',qty:4,fromBranch:'MAIN',transferId:'TRF-MAIN-000001'},trfProducts,'MIRPUR-02',[ok.transfer],0);
+  assert.strictEqual(dup.ok,false);
+});
+test('transfer legs pair in HQ replay; orphan in flagged', () => {
+  const out=L.makeEvent({branchId:'MAIN',deviceId:'D1',deviceSeq:1,type:'TRANSFER_OUT',entityId:'TRF-MAIN-000001',
+    payload:{transferId:'TRF-MAIN-000001',items:[{productId:'P01',qty:4}]}});
+  const inn=L.makeEvent({branchId:'MIRPUR-02',deviceId:'D2',deviceSeq:1,type:'TRANSFER_IN',entityId:'TRF-MAIN-000001',
+    payload:{transferId:'TRF-MAIN-000001',items:[{productId:'P01',qty:4}]}});
+  const rep=L.replayEvents([out,inn]);
+  assert.strictEqual(rep.transfers['TRF-MAIN-000001'].status,'received');
+  assert.deepStrictEqual([rep.stock.MAIN.P01,rep.stock['MIRPUR-02'].P01],[-4,4]);
+  const orphan=L.replayEvents([inn]);
+  assert.ok(orphan.flags.some(f=>f.kind==='orphan_transfer_in'));
+});
+
+// HQ catalog pull merge
+test('catalog pull: newer version updates price, stock/batches untouched', () => {
+  const local=[{id:'P01',nameBn:'চাল',nameEn:'Rice',barcode:'111',cost:420,price:495,wholesale:470,vatRate:0,stock:48,batches:[{id:'B1',qty:48}],catalogVersion:2}];
+  const r=L.mergeCatalog(local,[{productId:'P01',nameBn:'চাল',nameEn:'Rice',barcode:'111',category:'চাল ও ডাল',cost:430,price:510,wholesale:485,vatRate:0,version:3}]);
+  assert.deepStrictEqual([r.added,r.updated,r.skipped,r.rejected],[0,1,0,0]);
+  assert.deepStrictEqual([r.products[0].price,r.products[0].cost,r.products[0].stock,r.products[0].catalogVersion],[510,430,48,3]);
+  assert.strictEqual(r.products[0].batches.length,1);
+  assert.strictEqual(local[0].price,495); // input not mutated
+});
+test('catalog pull: stale/equal version skipped, new product stock 0, bad rows rejected', () => {
+  const local=[{id:'P01',price:495,cost:420,stock:5,catalogVersion:3}];
+  const r=L.mergeCatalog(local,[
+    {productId:'P01',price:100,cost:90,version:3},
+    {productId:'P99',nameBn:'নতুন',nameEn:'New',barcode:'999',cost:10,price:15,version:1},
+    {productId:'',price:10,cost:5,version:1},
+    {productId:'P98',price:-5,cost:5,version:1}]);
+  assert.deepStrictEqual([r.added,r.updated,r.skipped,r.rejected],[1,0,1,2]);
+  assert.strictEqual(r.products[0].price,495);
+  assert.deepStrictEqual([r.products[1].stock,r.products[1].batches.length],[0,0]);
+});
+test('catalog pull: match by barcode when HQ id differs', () => {
+  const local=[{id:'LOCAL1',barcode:'8801',price:50,cost:40,stock:7,catalogVersion:0}];
+  const r=L.mergeCatalog(local,[{productId:'HQ1',barcode:'8801',price:55,cost:42,version:1}]);
+  assert.deepStrictEqual([r.added,r.updated,r.products[0].id,r.products[0].price,r.products[0].stock],[0,1,'LOCAL1',55,7]);
+});
+test('pending inbound: already-received transfers filtered out', () => {
+  const inbound=[{transferId:'TRF-MAIN-000001',fromBranch:'MAIN',items:[{productId:'P01',qty:4}]},
+                 {transferId:'TRF-MAIN-000002',fromBranch:'MAIN',items:[]}];
+  const existing=[{transferId:'TRF-MAIN-000001',direction:'in',status:'received'}];
+  const r=L.pendingInbound(inbound,existing);
+  assert.deepStrictEqual(r.map(t=>t.transferId),['TRF-MAIN-000002']);
+  assert.deepStrictEqual(L.pendingInbound(null,null),[]);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
