@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super Shop POS — আল-মদিনা সুপার শপ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.5 9h-13z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="20" r="1.6" fill="currentColor"/><circle cx="17" cy="20" r="1.6" fill="currentColor"/><path d="M4 7L3 3H1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <div><strong id="shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS</small></div>
+    </div>
+    <nav class="side-nav">
+      <button data-nav="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="3" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="13" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="13" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="dashboard">ড্যাশবোর্ড</span></button>
+      <button data-nav="pos"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="pos">POS / বিক্রি</span></button>
+      <button data-nav="inventory"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 8l8 4 8-4M12 12v8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="inventory">ইনভেন্টরি</span></button>
+      <button data-nav="purchase"><svg viewBox="0 0 24 24"><path d="M3 17h13V6H3zM16 10h3l2 3v4h-5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="19" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/></svg><span data-i18n="purchase">ক্রয়</span></button>
+      <button data-nav="customers"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-3.5 3.5-5 7-5s6 1.5 7 5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="customers">কাস্টমার / বাকি</span></button>
+      <button data-nav="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="reports">রিপোর্ট</span></button>
+      <button data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="settings">সেটিংস</span></button>
+    </nav>
+    <div class="side-foot">
+      <span id="net-chip" class="chip chip-on">● Online</span>
+      <label class="switch-row"><input type="checkbox" id="offline-toggle" checked> Online mode</label>
+      <button id="lang-toggle" class="lang-btn">EN</button>
+      <small class="side-note">Local demo system of record.<br>Google Sheet = optional sync/mirror.</small>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- Dashboard -->
+    <section id="screen-dashboard" class="screen">
+      <h1 data-i18n="dashboard">ড্যাশবোর্ড</h1>
+      <div id="dash-cards" class="cards"></div>
+      <div class="panel"><h3>Last 7 days sales (৳)</h3><div id="dash-chart" class="chart"></div></div>
+      <div class="grid-2">
+        <div class="panel"><h3 data-i18n="lowStock">কম স্টক</h3><table class="table"><thead><tr><th>Product</th><th>Stock</th><th>Low at</th></tr></thead><tbody id="dash-low"></tbody></table></div>
+        <div class="panel"><h3 data-i18n="expiring">মেয়াদ শেষের পথে</h3><table class="table"><thead><tr><th>Product</th><th>Batch</th><th>Qty</th><th>Expiry</th></tr></thead><tbody id="dash-exp"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- POS -->
+    <section id="screen-pos" class="screen">
+      <h1 data-i18n="pos">POS / বিক্রি</h1>
+      <div class="pos-layout">
+        <div class="pos-left">
+          <input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off">
+          <div id="cat-rail" class="cat-rail"></div>
+          <div id="product-grid" class="product-grid"></div>
+        </div>
+        <div class="pos-cart panel">
+          <h3 data-i18n="cart">কার্ট</h3>
+          <label><span data-i18n="customer">কাস্টমার</span>
+            <select id="pos-customer"></select></label>
+          <span id="baki-chip" class="chip chip-amber"></span>
+          <div id="cart-lines"></div>
+          <label><span data-i18n="discount">ডিসকাউন্ট %</span>
+            <input id="pos-discount" type="number" min="0" max="100" value="0"></label>
+          <label class="check-row"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
+          <div id="cart-totals" class="totals"></div>
+          <div class="btn-row">
+            <button id="hold-btn" class="btn btn-ghost" data-i18n="hold">হোল্ড</button>
+            <button id="checkout-btn" class="btn btn-primary" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
+          </div>
+          <div id="hold-list" class="hold-list"></div>
+          <div id="last-sale" class="last-sale"></div>
+          <p class="muted">Manager PIN (demo): 1234 — void, discount &gt;10%, baki over limit.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Inventory -->
+    <section id="screen-inventory" class="screen">
+      <h1 data-i18n="inventory">ইনভেন্টরি</h1>
+      <div class="btn-row">
+        <button class="btn btn-ghost" data-invfilter="all">All</button>
+        <button class="btn btn-ghost" data-invfilter="low">Low stock</button>
+        <button class="btn btn-ghost" data-invfilter="expiry">Expiry ≤30d</button>
+      </div>
+      <form id="add-product-form" class="panel form-grid">
+        <h3 data-i18n="addProduct">পণ্য যোগ করুন</h3>
+        <input id="np-name-bn" placeholder="নাম (বাংলা) *" required>
+        <input id="np-name-en" placeholder="Name (English)">
+        <input id="np-barcode" placeholder="Barcode">
+        <input id="np-category" placeholder="Category" value="স্ন্যাকস">
+        <input id="np-cost" type="number" step="any" placeholder="Cost ৳">
+        <input id="np-price" type="number" step="any" placeholder="Price ৳ *" required>
+        <input id="np-wholesale" type="number" step="any" placeholder="Wholesale ৳">
+        <input id="np-vat" type="number" step="any" placeholder="VAT %" value="5">
+        <input id="np-stock" type="number" placeholder="Stock qty">
+        <input id="np-low" type="number" placeholder="Low at" value="10">
+        <input id="np-expiry" type="date">
+        <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
+      </form>
+      <div class="panel table-wrap"><table class="table dense">
+        <thead><tr><th>Product</th><th>Category</th><th>Cost</th><th>Price</th><th>VAT</th><th>Stock</th><th>Nearest batch (FEFO)</th><th>Adjust</th></tr></thead>
+        <tbody id="inv-table"></tbody></table></div>
+    </section>
+
+    <!-- Purchase -->
+    <section id="screen-purchase" class="screen">
+      <h1 data-i18n="purchase">ক্রয়</h1>
+      <form id="purchase-form" class="panel form-grid">
+        <h3>New purchase — updates stock + batch, supplier due</h3>
+        <label>Supplier <select id="pur-supplier"></select></label>
+        <label>Product <select id="pur-product"></select></label>
+        <input id="pur-qty" type="number" min="1" placeholder="Qty *" required>
+        <input id="pur-cost" type="number" step="any" placeholder="Unit cost ৳ *" required>
+        <input id="pur-paid" type="number" step="any" placeholder="Paid now ৳">
+        <label>Batch expiry <input id="pur-expiry" type="date" required></label>
+        <button class="btn btn-primary" type="submit">Save purchase</button>
+      </form>
+      <div class="grid-2">
+        <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
+        <div class="panel"><h3>Supplier due</h3><table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Customers -->
+    <section id="screen-customers" class="screen">
+      <h1 data-i18n="customers">কাস্টমার / বাকি</h1>
+      <div class="panel table-wrap"><table class="table dense">
+        <thead><tr><th>Customer</th><th>Baki balance</th><th>Limit</th><th>Ledger (recent)</th><th>Receive payment</th></tr></thead>
+        <tbody id="cust-table"></tbody></table></div>
+    </section>
+
+    <!-- Reports -->
+    <section id="screen-reports" class="screen">
+      <h1 data-i18n="reports">রিপোর্ট</h1>
+      <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
+      <div id="report-body"></div>
+    </section>
+
+    <!-- Settings -->
+    <section id="screen-settings" class="screen">
+      <h1 data-i18n="settings">সেটিংস</h1>
+      <form id="settings-form" class="panel form-grid">
+        <label>Shop name (বাংলা) <input id="set-shop"></label>
+        <label>Shop name (EN) <input id="set-shop-en"></label>
+        <label>Address <input id="set-address"></label>
+        <label>BIN <input id="set-bin"></label>
+        <label>Default VAT % <input id="set-vat" type="number" step="any"></label>
+        <label><span data-i18n="language">ভাষা</span>
+          <select id="set-lang"><option value="bn">বাংলা</option><option value="en">English</option></select></label>
+        <label class="span-2">Google Sheet sync URL (Apps Script Web App — optional mirror)
+          <input id="set-sheet" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <button class="btn btn-primary" type="submit">Save settings</button>
+      </form>
+      <div class="grid-2">
+        <div class="panel">
+          <h3 data-i18n="shift">শিফট</h3>
+          <p id="shift-status"></p>
+          <label>Opening float ৳ <input id="shift-float" type="number" value="2000"></label>
+          <button id="shift-open" class="btn btn-primary">Open shift</button>
+          <label>Counted cash at close ৳ <input id="shift-counted" type="number"></label>
+          <button id="shift-close" class="btn btn-amber">Close shift (variance)</button>
+        </div>
+        <div class="panel">
+          <h3>Offline queue &amp; sync</h3>
+          <p id="queue-status"></p>
+          <button id="sync-btn" class="btn btn-primary" data-i18n="sync">সিঙ্ক করুন</button>
+          <p class="muted">Sales made offline are queued with a UUID. Sync clears the queue idempotently — re-syncing never duplicates a sale. The Google Sheet is an optional sync/mirror; this browser's localStorage is the demo system of record.</p>
+          <p class="warn">⚠ EFD / Mushak compliance: the A4 print is Mushak 6.3-<em>style</em> only. Verify current NBR EFD/VAT requirements before legal/commercial use.</p>
+          <button id="reset-demo" class="btn btn-ghost">Reset demo data</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Split payment modal -->
+<div id="pay-modal" class="modal">
+  <div class="modal-box">
+    <h3>Split payment — <span id="pay-total"></span></h3>
+    <div class="pay-grid">
+      <label>Cash ৳ <input id="pay-cash" type="number" step="any" min="0"></label><span></span>
+      <label>bKash ৳ <input id="pay-bkash" type="number" step="any" min="0"></label>
+      <label>bKash Txn ID * <input id="txn-bkash" placeholder="e.g. BKX123456"></label>
+      <label>Nagad ৳ <input id="pay-nagad" type="number" step="any" min="0"></label>
+      <label>Nagad Txn ID * <input id="txn-nagad" placeholder="e.g. NGD123456"></label>
+      <label>Card ৳ <input id="pay-card" type="number" step="any" min="0"></label>
+      <label>Card Txn / Approval * <input id="txn-card" placeholder="approval code"></label>
+      <label>Baki (credit) ৳ <input id="pay-baki" type="number" step="any" min="0"></label><span class="muted">Named customer only</span>
+    </div>
+    <p id="pay-balance"></p>
+    <p id="pay-error" class="danger"></p>
+    <div class="btn-row">
+      <button id="pay-cancel" class="btn btn-ghost">Cancel</button>
+      <button id="pay-confirm" class="btn btn-primary">Confirm sale</button>
+    </div>
+  </div>
+</div>
+
+<nav class="bottom-nav">
+  <button data-nav="dashboard"><span data-i18n="dashboard">ড্যাশবোর্ড</span></button>
+  <button data-nav="pos"><span data-i18n="pos">POS</span></button>
+  <button data-nav="inventory"><span data-i18n="inventory">ইনভেন্টরি</span></button>
+  <button data-nav="customers"><span data-i18n="customers">বাকি</span></button>
+  <button data-nav="reports"><span data-i18n="reports">রিপোর্ট</span></button>
+  <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
+</nav>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

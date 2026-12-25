@@ -1,0 +1,622 @@
+'use strict';
+/* Super Shop POS — pure logic (testable) + browser UI. Local demo system of record; Google Sheet is optional sync/mirror only. */
+
+/* ---------- Pure logic ---------- */
+function round2(n){return Math.round((Number(n)||0)*100)/100;}
+function calcTotals(items,discountPct){
+  items=items||[]; var pct=Math.max(0,Math.min(100,Number(discountPct)||0));
+  var subtotal=0,vat=0,itemCount=0;
+  items.forEach(function(it){
+    var gross=(Number(it.price)||0)*(Number(it.qty)||0);
+    subtotal+=gross; itemCount+=Number(it.qty)||0;
+    var lineNet=gross*(1-pct/100);
+    var rate=Number(it.vatRate)||0;
+    vat+= rate>0 ? lineNet*rate/(100+rate) : 0; // VAT inclusive extraction
+  });
+  var discount=subtotal*pct/100;
+  var total=subtotal-discount;
+  return {subtotal:round2(subtotal),discountPct:pct,discount:round2(discount),total:round2(total),
+    vat:round2(vat),netExVat:round2(total-vat),itemCount:itemCount};
+}
+function fefoAllocate(batches,qty){
+  var sorted=(batches||[]).slice().sort(function(a,b){return String(a.expiry).localeCompare(String(b.expiry));});
+  var need=Number(qty)||0,allocations=[];
+  for(var i=0;i<sorted.length&&need>0;i++){
+    var avail=Number(sorted[i].qty)||0; if(avail<=0)continue;
+    var take=Math.min(avail,need);
+    allocations.push({batchId:sorted[i].id,expiry:sorted[i].expiry,qty:take});
+    need-=take;
+  }
+  return {allocations:allocations,shortage:need,fulfilled:need===0};
+}
+function applyFefoToBatches(batches,qty){
+  var res=fefoAllocate(batches,qty);
+  var map={}; res.allocations.forEach(function(a){map[a.batchId]=(map[a.batchId]||0)+a.qty;});
+  var next=(batches||[]).map(function(b){var c=Object.assign({},b);c.qty=(Number(b.qty)||0)-(map[b.id]||0);return c;});
+  return {batches:next,allocations:res.allocations,shortage:res.shortage};
+}
+function splitBalance(total,payments){
+  var paid=(payments||[]).reduce(function(s,p){return s+(Number(p.amount)||0);},0);
+  var remaining=round2((Number(total)||0)-paid);
+  return {paid:round2(paid),remaining:remaining,balanced:Math.abs(remaining)<0.01,
+    change:remaining<0?round2(-remaining):0,overpaid:remaining<0};
+}
+function checkDuplicateTxn(payments,existingTxnIds){
+  var seen={}; (existingTxnIds||[]).forEach(function(id){if(id)seen[String(id).trim().toLowerCase()]=1;});
+  var dups=[];
+  (payments||[]).forEach(function(p){
+    if(!p.txnId)return; var k=String(p.txnId).trim().toLowerCase();
+    if(seen[k])dups.push(p.txnId); seen[k]=1;
+  });
+  return {duplicate:dups.length>0,duplicates:dups};
+}
+function validatePayments(total,payments,existingTxnIds){
+  var errors=[]; var bal=splitBalance(total,payments);
+  (payments||[]).forEach(function(p){
+    if((Number(p.amount)||0)>0 && ['bkash','nagad','card'].indexOf(p.method)>=0 && !String(p.txnId||'').trim())
+      errors.push(p.method+' transaction ID required');
+  });
+  var dup=checkDuplicateTxn(payments,existingTxnIds);
+  if(dup.duplicate)errors.push('Duplicate transaction ID: '+dup.duplicates.join(', '));
+  if(!bal.balanced && !bal.overpaid)errors.push('Payment short by '+bal.remaining);
+  return {ok:errors.length===0,errors:errors,balance:bal};
+}
+function checkBakiLimit(customer,bakiAmount){
+  var bal=Number(customer&&customer.balance)||0, limit=Number(customer&&customer.limit)||0;
+  var amt=Number(bakiAmount)||0, next=round2(bal+amt);
+  return {allowed:next<=limit,newBalance:next,overBy:round2(Math.max(0,next-limit)),
+    requiresPin:next>limit,limit:limit,current:bal};
+}
+function quotationStockEffect(products,quoteItems){
+  // Quotation must NOT change stock — return deep-copied products unchanged.
+  return JSON.parse(JSON.stringify(products||[]));
+}
+function enqueueSale(queue,sale){
+  var q=(queue||[]).slice();
+  if(!sale||!sale.uuid)return q;
+  if(q.some(function(s){return s.uuid===sale.uuid;}))return q; // idempotent enqueue
+  q.push(sale); return q;
+}
+function syncQueue(queue,syncedUuids){
+  var synced={}; (syncedUuids||[]).forEach(function(u){synced[u]=1;});
+  var seen={},remaining=[],cleared=[];
+  (queue||[]).forEach(function(s){
+    if(seen[s.uuid])return; seen[s.uuid]=1; // dedupe
+    if(synced[s.uuid])cleared.push(s.uuid); else remaining.push(s);
+  });
+  return {queue:remaining,cleared:cleared};
+}
+function generateUUID(){
+  if(typeof crypto!=='undefined'&&crypto.randomUUID)return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){
+    var r=Math.random()*16|0,v=c==='x'?r:(r&0x3|0x8);return v.toString(16);});
+}
+var EN_ONES=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+var EN_TENS=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+function enBelow1000(n){var s='';if(n>=100){s+=EN_ONES[Math.floor(n/100)]+' Hundred ';n%=100;}
+  if(n>=20){s+=EN_TENS[Math.floor(n/10)]+' ';n%=10;} if(n>0)s+=EN_ONES[n]+' ';return s.trim();}
+function amountInWordsEn(amount){
+  var n=Math.floor(Math.abs(Number(amount)||0)); if(n===0)return 'Zero Taka Only';
+  var parts=[],crore=Math.floor(n/10000000);n%=10000000;
+  var lakh=Math.floor(n/100000);n%=100000;var thou=Math.floor(n/1000);n%=1000;
+  if(crore)parts.push(enBelow1000(crore)+' Crore');
+  if(lakh)parts.push(enBelow1000(lakh)+' Lakh');
+  if(thou)parts.push(enBelow1000(thou)+' Thousand');
+  if(n)parts.push(enBelow1000(n));
+  return parts.join(' ')+' Taka Only';
+}
+var BN_NUM=['শূন্য','এক','দুই','তিন','চার','পাঁচ','ছয়','সাত','আট','নয়','দশ','এগারো','বারো','তেরো','চৌদ্দ','পনেরো','ষোলো','সতেরো','আঠারো','উনিশ','বিশ','একুশ','বাইশ','তেইশ','চব্বিশ','পঁচিশ','ছাব্বিশ','সাতাশ','আটাশ','ঊনত্রিশ','ত্রিশ','একত্রিশ','বত্রিশ','তেত্রিশ','চৌত্রিশ','পঁয়ত্রিশ','ছত্রিশ','সাঁইত্রিশ','আটত্রিশ','ঊনচল্লিশ','চল্লিশ','একচল্লিশ','বিয়াল্লিশ','তেতাল্লিশ','চুয়াল্লিশ','পঁয়তাল্লিশ','ছেচল্লিশ','সাতচল্লিশ','আটচল্লিশ','ঊনপঞ্চাশ','পঞ্চাশ','একান্ন','বাহান্ন','তিপ্পান্ন','চুয়ান্ন','পঞ্চান্ন','ছাপ্পান্ন','সাতান্ন','আটান্ন','ঊনষাট','ষাট','একষট্টি','বাষট্টি','তেষট্টি','চৌষট্টি','পঁয়ষট্টি','ছেষট্টি','সাতষট্টি','আটষট্টি','ঊনসত্তর','সত্তর','একাত্তর','বাহাত্তর','তিয়াত্তর','চুয়াত্তর','পঁচাত্তর','ছিয়াত্তর','সাতাত্তর','আটাত্তর','ঊনআশি','আশি','একাশি','বিরাশি','তিরাশি','চুরাশি','পঁচাশি','ছিয়াশি','সাতাশি','আটাশি','ঊননব্বই','নব্বই','একানব্বই','বিরানব্বই','তিরানব্বই','চুরানব্বই','পঁচানব্বই','ছিয়ানব্বই','সাতানব্বই','আটানব্বই','নিরানব্বই'];
+function bnBelow1000(n){var s='';if(n>=100){s+=BN_NUM[Math.floor(n/100)]+' শত ';n%=100;}if(n>0)s+=BN_NUM[n];return s.trim();}
+function amountInWordsBn(amount){
+  var n=Math.floor(Math.abs(Number(amount)||0)); if(n===0)return 'শূন্য টাকা মাত্র';
+  var parts=[],crore=Math.floor(n/10000000);n%=10000000;
+  var lakh=Math.floor(n/100000);n%=100000;var thou=Math.floor(n/1000);n%=1000;
+  if(crore)parts.push(bnBelow1000(crore)+' কোটি');
+  if(lakh)parts.push(BN_NUM[lakh]+' লক্ষ');
+  if(thou)parts.push(BN_NUM[thou]+' হাজার');
+  if(n)parts.push(bnBelow1000(n));
+  return parts.join(' ')+' টাকা মাত্র';
+}
+var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
+  splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
+  checkBakiLimit:checkBakiLimit,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
+  syncQueue:syncQueue,generateUUID:generateUUID,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
+if(typeof window!=='undefined'){window.POSLogic=Pure;}
+
+/* ---------- Browser UI (skipped in Node) ---------- */
+if(typeof document!=='undefined'){
+var LS_KEY='supershop_pos_v1';
+var IMG=function(id){return 'https://images.unsplash.com/photo-'+id+'?auto=format&fit=crop&w=400&q=80';};
+function seed(){
+  var today=new Date(); function d(offset){var x=new Date(today);x.setDate(x.getDate()+offset);return x.toISOString().slice(0,10);}
+  var P=[
+   ['P01','মিনিকেট চাল ৫ কেজি','Miniket Rice 5kg','8801001000011','চাল ও ডাল',420,495,470,0,48,10,'1586201375761-83865001e31c',90],
+   ['P02','নাজিরশাইল চাল ১ কেজি','Nazirshail Rice 1kg','8801001000028','চাল ও ডাল',72,85,80,0,120,20,'1586201375761-83865001e31c',80],
+   ['P03','মসুর ডাল ১ কেজি','Red Lentil 1kg','8801001000035','চাল ও ডাল',118,140,132,0,65,15,'1515543904379-3d757afe72e4',120],
+   ['P04','সয়াবিন তেল ৫ লিটার','Soybean Oil 5L','8801001000042','তেল ও মসলা',780,895,860,5,36,8,'1474979266404-7eaacbcd87c5',180],
+   ['P05','সরিষার তেল ১ লিটার','Mustard Oil 1L','8801001000059','তেল ও মসলা',255,300,285,5,42,10,'1474979266404-7eaacbcd87c5',150],
+   ['P06','চিনি ১ কেজি','Sugar 1kg','8801001000066','তেল ও মসলা',108,125,118,0,8,20,'1581441363689-1790c1c5a2c8',200],
+   ['P07','লবণ ১ কেজি','Salt 1kg','8801001000073','তেল ও মসলা',32,42,38,0,90,20,'1626200419199-391ae4be7a41',300],
+   ['P08','হলুদ গুঁড়া ২০০ গ্রাম','Turmeric Powder 200g','8801001000080','তেল ও মসলা',58,75,68,5,55,12,'1615485500834-bc10199bc727',160],
+   ['P09','তরল দুধ ১ লিটার','Liquid Milk 1L','8801001000097','দুধ ও ডিম',82,95,90,0,28,10,'1550583724-b2692b85b150',4],
+   ['P10','ডিম ১২টি','Eggs 12 pcs','8801001000103','দুধ ও ডিম',132,155,145,0,40,10,'1582722872445-44dc5f7e3c8f',12],
+   ['P11','পাউরুটি বড়','White Bread Large','8801001000110','দুধ ও ডিম',48,60,55,5,22,8,'1509440159596-0249088772ff',3],
+   ['P12','দই ৫০০ গ্রাম','Yogurt 500g','8801001000127','দুধ ও ডিম',72,90,82,5,18,6,'1488477181946-6428a0291777',6],
+   ['P13','চানাচুর ৩০০ গ্রাম','Chanachur 300g','8801001000134','স্ন্যাকস',68,90,80,15,70,15,'1566478989037-eec170784d0b',60],
+   ['P14','বিস্কুট ফ্যামিলি প্যাক','Biscuit Family Pack','8801001000141','স্ন্যাকস',95,120,110,15,6,15,'1499636136210-6f4ee915583e',45],
+   ['P15','ইনস্ট্যান্ট নুডলস ৮ প্যাক','Instant Noodles 8pk','8801001000158','স্ন্যাকস',150,185,170,15,44,10,'1585032226651-759b368d7246',90],
+   ['P16','চা পাতা ৪০০ গ্রাম','Tea Leaves 400g','8801001000165','পানীয়',185,230,215,5,33,8,'1544787219-7f47ccb76574',240],
+   ['P17','কফি ১০০ গ্রাম','Coffee 100g','8801001000172','পানীয়',240,320,290,15,20,6,'1559056199-641a0ac8b55e',180],
+   ['P18','মিনারেল ওয়াটার ২ লিটার','Mineral Water 2L','8801001000189','পানীয়',28,40,35,15,110,24,'1548839140-29a749e1cf4d',365],
+   ['P19','কাপড় ধোয়ার পাউডার ১ কেজি','Detergent Powder 1kg','8801001000196','পরিষ্কার',165,210,195,15,38,8,'1610557892470-55d9e80cf0bce',365],
+   ['P20','বাসন ধোয়ার লিকুইড','Dishwash Liquid 500ml','8801001000202','পরিষ্কার',78,105,95,15,46,10,'1585421514738-01798e348b17',300],
+   ['P21','সাবান ১০০ গ্রাম','Bath Soap 100g','8801001000219','ব্যক্তিগত যত্ন',42,58,52,15,85,20,'1600857544200-b2f666a9a2ec',400],
+   ['P22','শ্যাম্পু ৩৪০ মিলি','Shampoo 340ml','8801001000226','ব্যক্তিগত যত্ন',210,285,260,15,26,8,'1556228720-195a672e8a03',400],
+   ['P23','টুথপেস্ট ২০০ গ্রাম','Toothpaste 200g','8801001000233','ব্যক্তিগত যত্ন',118,155,140,15,52,12,'1559591937-abc3a5f04e63',400],
+   ['P24','ফ্রোজেন পরোটা ১০টি','Frozen Paratha 10pcs','8801001000240','হিমায়িত',140,180,165,5,30,8,'1565557623262-b51c2513a641',30],
+   ['P25','মুরগি ১ কেজি (ফ্রোজেন)','Frozen Chicken 1kg','8801001000257','হিমায়িত',285,340,320,0,16,6,'1587593810167-a84920ea0781',20],
+   ['P26','আটা ২ কেজি','Atta Flour 2kg','8801001000264','চাল ও ডাল',105,128,120,0,58,12,'1509440159596-0249088772ff',60]
+  ];
+  var products=P.map(function(r,i){
+    var half=Math.floor(r[10]/2);
+    return {id:r[0],nameBn:r[1],nameEn:r[2],barcode:r[3],category:r[4],cost:r[5],price:r[6],wholesale:r[7],
+      vatRate:r[8],stock:r[10],lowAt:r[11],image:IMG(r[12]),
+      batches:[{id:r[0]+'-B1',qty:half,expiry:d(Math.min(r[13],14)),cost:r[5]},
+               {id:r[0]+'-B2',qty:r[10]-half,expiry:d(r[13]),cost:r[5]}]};
+  });
+  return {
+    products:products,
+    customers:[
+      {id:'C01',name:'রহিম উদ্দিন',phone:'01711000001',balance:1450,limit:5000,ledger:[{date:d(-6),type:'baki',amount:1450,note:'Opening baki'}]},
+      {id:'C02',name:'ফাতেমা বেগম',phone:'01822000002',balance:3200,limit:4000,ledger:[{date:d(-12),type:'baki',amount:3200,note:'Opening baki'}]},
+      {id:'C03',name:'করিম শেখ',phone:'01933000003',balance:0,limit:10000,ledger:[]},
+      {id:'C04',name:'নুসরাত জাহান',phone:'01644000004',balance:780,limit:3000,ledger:[{date:d(-3),type:'baki',amount:780,note:'Opening baki'}]},
+      {id:'C05',name:'Walk-in Customer',phone:'',balance:0,limit:0,ledger:[]}
+    ],
+    suppliers:[
+      {id:'S01',name:'ঢাকা হোলসেল ট্রেডার্স',phone:'01755000011',due:24500},
+      {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
+      {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
+    ],
+    sales:[],purchases:[],audit:[],queue:[],holds:[],syncedUuids:[],
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234'},
+    shift:{open:false,float:0,openedAt:null},
+    lang:'bn',onlineOverride:true
+  };
+}
+var state;
+try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();}
+if(!state.products||!state.products.length)state=seed();
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
+function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail});state.audit=state.audit.slice(0,200);}
+var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null;
+var I18N={
+ bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
+  todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
+  cart:'কার্ট',checkout:'চেকআউট / পেমেন্ট',hold:'হোল্ড',recall:'রিকল',quotation:'কোটেশন (স্টক কমবে না)',discount:'ডিসকাউন্ট %',
+  total:'সর্বমোট',subtotal:'সাবটোটাল',vat:'ভ্যাট (অন্তর্ভুক্ত)',online:'অনলাইন',offline:'অফলাইন',queued:'কিউতে',sync:'সিঙ্ক করুন',
+  addProduct:'পণ্য যোগ করুন',exportCsv:'CSV এক্সপোর্ট',shift:'শিফট',language:'ভাষা',customer:'কাস্টমার',baki:'বাকি'},
+ en:{dashboard:'Dashboard',pos:'POS / Sell',inventory:'Inventory',purchase:'Purchase',customers:'Customers / Baki',reports:'Reports',settings:'Settings',
+  todaySales:"Today's Sales",stockValue:'Stock Value',lowStock:'Low Stock',expiring:'Expiring Soon',search:'Search name / barcode… (Enter = barcode)',
+  cart:'Cart',checkout:'Checkout / Pay',hold:'Hold',recall:'Recall',quotation:'Quotation (no stock change)',discount:'Discount %',
+  total:'Total',subtotal:'Subtotal',vat:'VAT (inclusive)',online:'Online',offline:'Offline',queued:'queued',sync:'Sync Now',
+  addProduct:'Add Product',exportCsv:'Export CSV',shift:'Shift',language:'Language',customer:'Customer',baki:'Baki'}
+};
+function t(k){return (I18N[state.lang]||I18N.bn)[k]||k;}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function money(n){return '৳'+(Number(n)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function $(id){return document.getElementById(id);}
+function isOnline(){return state.onlineOverride!==false && navigator.onLine;}
+function daysTo(dateStr){return Math.ceil((new Date(dateStr)-new Date(new Date().toISOString().slice(0,10)))/86400000);}
+function productById(id){return state.products.find(function(p){return p.id===id;});}
+function toast(msg){var el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(function(){el.classList.remove('show');},3200);}
+function requirePin(reason){
+  var pin=window.prompt('Manager PIN required — '+reason+' (demo PIN: 1234)');
+  if(pin===state.settings.managerPin){audit('manager_pin_ok',reason);save();return true;}
+  audit('manager_pin_fail',reason);save();toast('Wrong PIN — action cancelled');return false;
+}
+
+/* navigation */
+function showScreen(name){
+  document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='screen-'+name);});
+  document.querySelectorAll('[data-nav]').forEach(function(b){b.classList.toggle('active',b.dataset.nav===name);});
+  if(name==='dashboard')renderDashboard();
+  if(name==='pos')renderPOS();
+  if(name==='inventory')renderInventory();
+  if(name==='purchase')renderPurchase();
+  if(name==='customers')renderCustomers();
+  if(name==='reports')renderReports();
+  if(name==='settings')renderSettings();
+}
+function applyLang(){
+  document.documentElement.lang=state.lang==='bn'?'bn':'en';
+  document.querySelectorAll('[data-i18n]').forEach(function(el){el.textContent=t(el.dataset.i18n);});
+  var s=$('pos-search'); if(s)s.placeholder=t('search');
+  $('lang-toggle').textContent=state.lang==='bn'?'EN':'বাংলা';
+  renderStatus();
+}
+function renderStatus(){
+  var on=isOnline();
+  $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.queue.length+' '+t('queued');
+  $('net-chip').className='chip '+(on?'chip-on':'chip-off');
+  $('offline-toggle').checked=state.onlineOverride!==false;
+  $('shop-title').textContent=state.lang==='bn'?state.settings.shopName:state.settings.shopNameEn;
+}
+
+/* dashboard */
+function renderDashboard(){
+  var today=new Date().toISOString().slice(0,10);
+  var todays=state.sales.filter(function(s){return s.date===today;});
+  var salesTotal=todays.reduce(function(a,s){return a+s.total;},0);
+  var stockVal=state.products.reduce(function(a,p){return a+p.stock*p.cost;},0);
+  var low=state.products.filter(function(p){return p.stock<=p.lowAt;});
+  var exp=[];state.products.forEach(function(p){p.batches.forEach(function(b){if(b.qty>0&&daysTo(b.expiry)<=7)exp.push({p:p,b:b});});});
+  var bakiTotal=state.customers.reduce(function(a,c){return a+c.balance;},0);
+  $('dash-cards').innerHTML=
+    card(t('todaySales'),money(salesTotal),todays.length+' invoices')+
+    card(t('stockValue'),money(stockVal),state.products.length+' products')+
+    card(t('lowStock'),low.length,low.slice(0,3).map(function(p){return esc(p.nameBn);}).join(', '))+
+    card(t('expiring'),exp.length,'≤ 7 days')+
+    card(t('baki')+' receivable',money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+' customers')+
+    card('Offline queue',state.queue.length+' sales',isOnline()?'Online':'Offline — will sync');
+  // 7-day bar chart
+  var days=[];for(var i=6;i>=0;i--){var dt=new Date();dt.setDate(dt.getDate()-i);var ds=dt.toISOString().slice(0,10);
+    days.push({label:ds.slice(5),value:state.sales.filter(function(s){return s.date===ds;}).reduce(function(a,s){return a+s.total;},0)});}
+  var max=Math.max.apply(null,days.map(function(d){return d.value;}).concat([1]));
+  $('dash-chart').innerHTML=days.map(function(d){
+    return '<div class="bar-col"><div class="bar" style="height:'+Math.max(4,Math.round(d.value/max*140))+'px" title="'+money(d.value)+'"></div><span>'+d.label+'</span><small>'+Math.round(d.value)+'</small></div>';
+  }).join('');
+  $('dash-low').innerHTML=low.length?low.map(function(p){return '<tr><td>'+esc(p.nameBn)+'</td><td>'+p.stock+'</td><td>'+p.lowAt+'</td></tr>';}).join(''):'<tr><td colspan="3">—</td></tr>';
+  $('dash-exp').innerHTML=exp.length?exp.map(function(x){return '<tr><td>'+esc(x.p.nameBn)+'</td><td>'+esc(x.b.id)+'</td><td>'+x.b.qty+'</td><td>'+x.b.expiry+' ('+daysTo(x.b.expiry)+'d)</td></tr>';}).join(''):'<tr><td colspan="4">—</td></tr>';
+  renderStatus();
+}
+function card(label,value,sub){return '<div class="stat-card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(sub||'')+'</small></div>';}
+
+/* POS */
+function categories(){var set=['সব'];state.products.forEach(function(p){if(set.indexOf(p.category)<0)set.push(p.category);});return set;}
+function renderPOS(){
+  $('cat-rail').innerHTML=categories().map(function(c){
+    return '<button class="cat-btn'+(c===activeCat?' active':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>';}).join('');
+  document.querySelectorAll('[data-cat]').forEach(function(b){b.onclick=function(){activeCat=b.dataset.cat;renderPOS();};});
+  var q=($('pos-search').value||'').trim().toLowerCase();
+  var list=state.products.filter(function(p){
+    if(activeCat!=='সব'&&p.category!==activeCat)return false;
+    if(!q)return true;
+    return (p.nameBn+' '+p.nameEn+' '+p.barcode).toLowerCase().indexOf(q)>=0;
+  });
+  $('product-grid').innerHTML=list.map(function(p){
+    var initial=esc((p.nameEn||'?').charAt(0));
+    return '<button class="tile" data-add="'+p.id+'">'+
+      '<span class="tile-img"><span class="tile-initial">'+initial+'</span>'+
+      '<img src="'+esc(p.image)+'" alt="" loading="lazy" onerror="this.remove()"></span>'+
+      '<span class="tile-name">'+esc(state.lang==='bn'?p.nameBn:p.nameEn)+'</span>'+
+      '<span class="tile-meta">'+money(p.price)+' · stock '+p.stock+(p.vatRate?' · VAT '+p.vatRate+'%':'')+'</span></button>';
+  }).join('')||'<p class="muted">No products found</p>';
+  document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){addToCart(b.dataset.add,1);};});
+  var custSel=$('pos-customer');
+  var cur=custSel.value;
+  custSel.innerHTML=state.customers.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+(c.phone?' · '+esc(c.phone):'')+'</option>';}).join('');
+  if(cur)custSel.value=cur;
+  renderCart();renderStatus();
+}
+function addToCart(id,qty){
+  var p=productById(id);if(!p)return;
+  var line=cart.find(function(l){return l.productId===id;});
+  if(line)line.qty+=qty;else cart.push({productId:id,nameBn:p.nameBn,nameEn:p.nameEn,price:p.price,cost:p.cost,vatRate:p.vatRate,qty:qty});
+  renderCart();
+}
+function cartTotals(){return calcTotals(cart,Number($('pos-discount').value)||0);}
+function renderCart(){
+  var cust=state.customers.find(function(c){return c.id===$('pos-customer').value;})||state.customers[0];
+  $('baki-chip').textContent=cust?('Baki: '+money(cust.balance)+' / limit '+money(cust.limit)):'';
+  $('baki-chip').className='chip '+((cust&&cust.balance>=cust.limit&&cust.limit>0)?'chip-off':'chip-amber');
+  $('cart-lines').innerHTML=cart.length?cart.map(function(l,i){
+    return '<div class="cart-line"><div><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong><small>'+money(l.price)+' × '+l.qty+' = '+money(l.price*l.qty)+'</small></div>'+
+    '<div class="qty-ctrl"><button data-dec="'+i+'">−</button><span>'+l.qty+'</span><button data-inc="'+i+'">+</button>'+
+    '<button class="void-btn" data-void="'+i+'" title="Void (PIN)">✕</button></div></div>';
+  }).join(''):'<p class="muted">Cart empty — tap a product or scan barcode.</p>';
+  document.querySelectorAll('[data-inc]').forEach(function(b){b.onclick=function(){cart[+b.dataset.inc].qty++;renderCart();};});
+  document.querySelectorAll('[data-dec]').forEach(function(b){b.onclick=function(){var l=cart[+b.dataset.dec];l.qty--;if(l.qty<=0)cart.splice(+b.dataset.dec,1);renderCart();};});
+  document.querySelectorAll('[data-void]').forEach(function(b){b.onclick=function(){
+    if(!requirePin('void cart line'))return;
+    audit('void_line',cart[+b.dataset.void].nameEn);cart.splice(+b.dataset.void,1);save();renderCart();};});
+  var tot=cartTotals();
+  $('cart-totals').innerHTML=
+    '<div><span>'+t('subtotal')+'</span><b>'+money(tot.subtotal)+'</b></div>'+
+    '<div><span>'+t('discount')+'</span><b>−'+money(tot.discount)+'</b></div>'+
+    '<div><span>'+t('vat')+'</span><b>'+money(tot.vat)+'</b></div>'+
+    '<div class="grand"><span>'+t('total')+'</span><b>'+money(tot.total)+'</b></div>';
+  $('hold-list').innerHTML=state.holds.map(function(h,i){
+    return '<button class="mini-btn" data-recall="'+i+'">'+t('recall')+' #'+(i+1)+' ('+h.cart.length+' items)</button>';}).join('');
+  document.querySelectorAll('[data-recall]').forEach(function(b){b.onclick=function(){
+    var h=state.holds.splice(+b.dataset.recall,1)[0];cart=h.cart;$('pos-discount').value=h.discount||0;save();renderCart();toast('Hold recalled');};});
+}
+
+/* checkout / split payment */
+function openCheckout(){
+  if(!cart.length){toast('Cart is empty');return;}
+  var disc=Number($('pos-discount').value)||0;
+  if(disc>10&&!requirePin('discount '+disc+'% > 10%'))return;
+  var tot=cartTotals();
+  $('pay-total').textContent=money(tot.total)+(isQuotation?' (Quotation — no stock change)':'');
+  ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).value='';var tx=$('txn-'+m);if(tx)tx.value='';});
+  $('pay-cash').value=tot.total;
+  $('pay-error').textContent='';updatePayBalance();
+  $('pay-modal').classList.add('open');
+}
+function readPayments(){
+  return ['cash','bkash','nagad','card','baki'].map(function(m){
+    var tx=$('txn-'+m);
+    return {method:m,amount:Number($('pay-'+m).value)||0,txnId:tx?tx.value.trim():''};
+  }).filter(function(p){return p.amount>0;});
+}
+function updatePayBalance(){
+  var tot=cartTotals();var bal=splitBalance(tot.total,readPayments());
+  $('pay-balance').textContent='Paid '+money(bal.paid)+' · Remaining '+money(Math.max(0,bal.remaining))+(bal.change?' · Change '+money(bal.change):'');
+}
+function existingTxnIds(){
+  var ids=[];state.sales.forEach(function(s){(s.payments||[]).forEach(function(p){if(p.txnId)ids.push(p.txnId);});});return ids;
+}
+function confirmCheckout(){
+  var tot=cartTotals();var payments=readPayments();
+  var cust=state.customers.find(function(c){return c.id===$('pos-customer').value;});
+  var v=validatePayments(tot.total,payments,existingTxnIds());
+  if(!v.ok){$('pay-error').textContent=v.errors.join(' · ');return;}
+  var bakiPay=payments.find(function(p){return p.method==='baki';});
+  if(bakiPay){
+    if(!cust||cust.id==='C05'){$('pay-error').textContent='Select a named customer for baki';return;}
+    var chk=checkBakiLimit(cust,bakiPay.amount);
+    if(chk.requiresPin&&!requirePin('baki over limit by '+money(chk.overBy))){$('pay-error').textContent='Baki over limit — manager PIN required';return;}
+  }
+  var sale={uuid:generateUUID(),invoice:'INV-'+Date.now().toString().slice(-8),
+    date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
+    customerId:cust?cust.id:'',customerName:cust?cust.name:'Walk-in',
+    items:JSON.parse(JSON.stringify(cart)),discountPct:tot.discountPct,
+    subtotal:tot.subtotal,discount:tot.discount,vat:tot.vat,netExVat:tot.netExVat,total:tot.total,
+    payments:payments,change:v.balance.change,quotation:isQuotation,
+    profit:round2(cart.reduce(function(a,l){return a+(l.price-l.cost)*l.qty;},0)-tot.discount)};
+  if(isQuotation){
+    state.products=quotationStockEffect(state.products,cart); // explicitly no stock change
+    audit('quotation',sale.invoice+' '+money(sale.total));
+  }else{
+    cart.forEach(function(l){
+      var p=productById(l.productId);if(!p)return;
+      var res=applyFefoToBatches(p.batches,l.qty);p.batches=res.batches;
+      p.stock=Math.max(0,p.stock-l.qty);
+    });
+    if(bakiPay&&cust){cust.balance=round2(cust.balance+bakiPay.amount);
+      cust.ledger.push({date:sale.date,type:'baki',amount:bakiPay.amount,note:sale.invoice});}
+    state.sales.unshift(sale);
+    if(!isOnline()){state.queue=enqueueSale(state.queue,sale);audit('sale_queued_offline',sale.invoice);}
+    else audit('sale',sale.invoice+' '+money(sale.total));
+  }
+  lastSale=sale;cart=[];$('pos-discount').value=0;
+  $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
+  toast((isQuotation?'Quotation ':'Sale ')+sale.invoice+' saved · '+money(sale.total)+(sale.change?' · Change '+money(sale.change):''));
+  $('last-sale').innerHTML='<button class="mini-btn" id="print-thermal">Print 80mm Receipt</button> '+
+    '<button class="mini-btn" id="print-mushak">Print A4 Mushak 6.3-style</button> <span>'+esc(sale.invoice)+' · '+money(sale.total)+'</span>';
+  $('print-thermal').onclick=function(){printReceipt(sale,false);};
+  $('print-mushak').onclick=function(){printReceipt(sale,true);};
+}
+
+/* print */
+function printReceipt(sale,a4){
+  var s=state.settings;
+  var rows=sale.items.map(function(l){
+    var lineVat=l.vatRate?round2(l.price*l.qty*(1-sale.discountPct/100)*l.vatRate/(100+l.vatRate)):0;
+    return '<tr><td>'+esc(l.nameBn)+' / '+esc(l.nameEn)+'</td><td>'+l.qty+'</td><td>'+money(l.price)+'</td><td>'+(l.vatRate||0)+'%</td><td>'+money(lineVat)+'</td><td>'+money(l.price*l.qty)+'</td></tr>';
+  }).join('');
+  var pays=sale.payments.map(function(p){return '<div>'+esc(p.method.toUpperCase())+': '+money(p.amount)+(p.txnId?' · Txn '+esc(p.txnId):'')+'</div>';}).join('');
+  var html='<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>'+esc(sale.invoice)+'</title><style>'+
+    '@page{size:'+(a4?'A4':'80mm auto')+';margin:'+(a4?'14mm':'4mm')+'}'+
+    'body{font-family:"Hind Siliguri",Inter,sans-serif;color:#111;font-size:'+(a4?'13px':'11px')+';'+(a4?'':'width:72mm')+'}'+
+    'h1{font-size:'+(a4?'20px':'15px')+';margin:0;text-align:center} .c{text-align:center} table{width:100%;border-collapse:collapse;margin:10px 0}'+
+    'th,td{border-bottom:1px solid #999;padding:4px;text-align:left} td:nth-child(n+2),th:nth-child(n+2){text-align:right}'+
+    '.tot{text-align:right} .sig{margin-top:44px;display:flex;justify-content:space-between} .line{border-top:1px solid #111;padding-top:4px;width:40%}'+
+    '</style></head><body>'+
+    '<h1>'+esc(s.shopName)+' / '+esc(s.shopNameEn)+'</h1><div class="c">'+esc(s.address)+'<br>BIN: '+esc(s.bin)+'</div>'+
+    '<h2 class="c">'+(a4?'কর চালানপত্র (Mushak 6.3-style) / Tax Invoice':'রসিদ / Receipt')+(sale.quotation?' — QUOTATION':'')+'</h2>'+
+    '<div>Invoice: '+esc(sale.invoice)+' · Date: '+esc(sale.date)+'<br>Customer: '+esc(sale.customerName)+'</div>'+
+    '<table><tr><th>পণ্য / Item</th><th>Qty</th><th>Rate</th><th>VAT%</th><th>VAT</th><th>Amount</th></tr>'+rows+'</table>'+
+    '<div class="tot">Subtotal: '+money(sale.subtotal)+'<br>Discount: −'+money(sale.discount)+
+    '<br>Net (ex-VAT): '+money(sale.netExVat)+'<br>VAT (inclusive split): '+money(sale.vat)+
+    '<br><strong>Total: '+money(sale.total)+'</strong>'+(sale.change?'<br>Change: '+money(sale.change):'')+'</div>'+
+    '<div style="margin-top:8px"><strong>Payments</strong>'+pays+'</div>'+
+    '<p>কথায়: '+esc(amountInWordsBn(sale.total))+'<br>In words: '+esc(amountInWordsEn(sale.total))+'</p>'+
+    (a4?'<div class="sig"><div class="line">ক্রেতার স্বাক্ষর / Buyer signature</div><div class="line">বিক্রেতার স্বাক্ষর / Seller signature</div></div>'+
+      '<p style="font-size:10px;color:#555">Mushak 6.3-style layout for demo — verify current NBR/EFD compliance before legal use.</p>':'<p class="c">ধন্যবাদ! আবার আসবেন।</p>')+
+    '<script>window.onload=function(){window.print();}<\/script></body></html>';
+  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  w.document.write(html);w.document.close();
+}
+
+/* inventory */
+function renderInventory(){
+  var list=state.products.filter(function(p){
+    if(invFilter==='low')return p.stock<=p.lowAt;
+    if(invFilter==='expiry')return p.batches.some(function(b){return b.qty>0&&daysTo(b.expiry)<=30;});
+    return true;});
+  $('inv-table').innerHTML=list.map(function(p){
+    var nearest=p.batches.filter(function(b){return b.qty>0;}).sort(function(a,b){return a.expiry.localeCompare(b.expiry);})[0];
+    return '<tr><td><strong>'+esc(p.nameBn)+'</strong><br><small>'+esc(p.nameEn)+' · '+esc(p.barcode)+'</small></td>'+
+    '<td>'+esc(p.category)+'</td><td>'+money(p.cost)+'</td><td>'+money(p.price)+'<br><small>WS '+money(p.wholesale)+'</small></td>'+
+    '<td>'+p.vatRate+'%</td><td class="'+(p.stock<=p.lowAt?'danger':'')+'">'+p.stock+'</td>'+
+    '<td>'+(nearest?esc(nearest.id)+' · '+nearest.expiry+' ('+daysTo(nearest.expiry)+'d)':'—')+'<br><small>FEFO first</small></td>'+
+    '<td><button class="mini-btn" data-adj="'+p.id+':1">+1</button> <button class="mini-btn" data-adj="'+p.id+':-1">−1</button></td></tr>';
+  }).join('');
+  document.querySelectorAll('[data-adj]').forEach(function(b){b.onclick=function(){
+    var parts=b.dataset.adj.split(':');var p=productById(parts[0]);var delta=+parts[1];
+    p.stock=Math.max(0,p.stock+delta);
+    if(delta>0){var last=p.batches[p.batches.length-1];if(last)last.qty+=delta;}
+    else{var res=applyFefoToBatches(p.batches,1);p.batches=res.batches;}
+    audit('stock_adjust',p.nameEn+' '+(delta>0?'+':'')+delta);save();renderInventory();};});
+}
+
+/* purchase */
+function renderPurchase(){
+  $('pur-supplier').innerHTML=state.suppliers.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+' (due '+money(s.due)+')</option>';}).join('');
+  $('pur-product').innerHTML=state.products.map(function(p){return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+p.stock+'</option>';}).join('');
+  $('pur-table').innerHTML=state.purchases.slice(0,30).map(function(x){
+    return '<tr><td>'+esc(x.date)+'</td><td>'+esc(x.supplierName)+'</td><td>'+esc(x.productName)+'</td><td>'+x.qty+'</td><td>'+money(x.cost)+'</td><td>'+money(x.qty*x.cost)+'</td><td>'+esc(x.batchId)+' · '+esc(x.expiry)+'</td></tr>';
+  }).join('')||'<tr><td colspan="7">No purchases yet</td></tr>';
+  $('supplier-table').innerHTML=state.suppliers.map(function(s){
+    return '<tr><td>'+esc(s.name)+'</td><td>'+esc(s.phone)+'</td><td>'+money(s.due)+'</td></tr>';}).join('');
+}
+
+/* customers */
+function renderCustomers(){
+  $('cust-table').innerHTML=state.customers.map(function(c){
+    var ledger=c.ledger.slice(-4).map(function(l){return esc(l.date)+' '+esc(l.type)+' '+money(l.amount)+' '+esc(l.note||'');}).join('<br>');
+    return '<tr><td><strong>'+esc(c.name)+'</strong><br><small>'+esc(c.phone)+'</small></td><td>'+money(c.balance)+'</td><td>'+money(c.limit)+'</td>'+
+    '<td><small>'+(ledger||'—')+'</small></td>'+
+    '<td><input type="number" min="0" placeholder="Pay ৳" id="paycust-'+c.id+'" style="width:90px"> <button class="mini-btn" data-custpay="'+c.id+'">Receive</button></td></tr>';
+  }).join('');
+  document.querySelectorAll('[data-custpay]').forEach(function(b){b.onclick=function(){
+    var c=state.customers.find(function(x){return x.id===b.dataset.custpay;});
+    var amt=Number($('paycust-'+c.id).value)||0;if(amt<=0){toast('Enter amount');return;}
+    c.balance=round2(Math.max(0,c.balance-amt));
+    c.ledger.push({date:new Date().toISOString().slice(0,10),type:'payment',amount:amt,note:'Baki payment'});
+    audit('baki_payment',c.name+' '+money(amt));save();renderCustomers();toast('Payment received from '+c.name);};});
+}
+
+/* reports */
+function renderReports(){
+  var byPay={},byCat={},profit=0;
+  state.sales.forEach(function(s){profit+=s.profit||0;
+    s.payments.forEach(function(p){byPay[p.method]=(byPay[p.method]||0)+p.amount;});
+    s.items.forEach(function(l){var p=productById(l.productId);var cat=p?p.category:'Other';byCat[cat]=(byCat[cat]||0)+l.price*l.qty;});});
+  var low=state.products.filter(function(p){return p.stock<=p.lowAt;});
+  var exp=[];state.products.forEach(function(p){p.batches.forEach(function(b){if(b.qty>0&&daysTo(b.expiry)<=30)exp.push(p.nameBn+' '+b.id+' '+b.expiry);});});
+  var ageing=state.customers.filter(function(c){return c.balance>0;}).map(function(c){
+    var oldest=c.ledger.filter(function(l){return l.type==='baki';})[0];
+    var age=oldest?Math.max(0,-daysTo(oldest.date)):0;
+    var bucket=age<=7?'0–7d':age<=30?'8–30d':'31d+';
+    return '<tr><td>'+esc(c.name)+'</td><td>'+money(c.balance)+'</td><td>'+age+' days</td><td>'+bucket+'</td></tr>';}).join('');
+  var today=new Date().toISOString().slice(0,10);
+  var zSales=state.sales.filter(function(s){return s.date===today;});
+  var zTotal=zSales.reduce(function(a,s){return a+s.total;},0);
+  var zCash=zSales.reduce(function(a,s){return a+s.payments.filter(function(p){return p.method==='cash';}).reduce(function(x,p){return x+p.amount;},0);},0);
+  $('report-body').innerHTML=
+    '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
+    '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
+    '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
+    '<div class="grid-2"><div class="panel"><h3>Low stock ('+low.length+')</h3><p>'+low.map(function(p){return esc(p.nameBn)+' ('+p.stock+')';}).join(', ')+'</p>'+
+    '<h3>Expiry ≤30d ('+exp.length+')</h3><p>'+exp.map(esc).join('<br>')+'</p></div>'+
+    '<div class="panel"><h3>Baki ageing</h3><table class="table"><tr><th>Customer</th><th>Balance</th><th>Age</th><th>Bucket</th></tr>'+(ageing||'<tr><td colspan="4">—</td></tr>')+'</table></div></div>'+
+    '<div class="panel"><h3>Shift Z report — '+today+'</h3><p>Invoices: '+zSales.length+' · Total: '+money(zTotal)+' · Cash: '+money(zCash)+
+    ' · Float: '+money(state.shift.float)+' · Expected cash in drawer: '+money(state.shift.float+zCash)+'</p></div>'+
+    '<div class="panel"><h3>Audit log</h3><div class="audit">'+state.audit.slice(0,30).map(function(a){
+      return '<div><small>'+esc(a.at.slice(0,19).replace('T',' '))+'</small> <b>'+esc(a.action)+'</b> '+esc(a.detail)+'</div>';}).join('')+'</div></div>';
+}
+function kvTable(obj){
+  var keys=Object.keys(obj);
+  if(!keys.length)return '<p class="muted">No sales yet — make a sale in POS.</p>';
+  return '<table class="table">'+keys.map(function(k){return '<tr><td>'+esc(k)+'</td><td>'+money(obj[k])+'</td></tr>';}).join('')+'</table>';
+}
+function exportCSV(){
+  var rows=[['invoice','date','customer','total','vat','discount','payments']];
+  state.sales.forEach(function(s){rows.push([s.invoice,s.date,s.customerName,s.total,s.vat,s.discount,
+    s.payments.map(function(p){return p.method+':'+p.amount+(p.txnId?'('+p.txnId+')':'');}).join(' | ')]);});
+  var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(',');}).join('\n');
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
+  a.download='supershop-sales.csv';a.click();URL.revokeObjectURL(a.href);
+}
+
+/* settings + sync */
+function renderSettings(){
+  $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
+  $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
+  $('set-vat').value=state.settings.vatDefault;$('set-sheet').value=state.settings.sheetUrl||'';
+  $('set-lang').value=state.lang;
+  $('shift-status').textContent=state.shift.open?('Open since '+state.shift.openedAt+' · float '+money(state.shift.float)):'Closed';
+  $('queue-status').textContent=state.queue.length+' sale(s) queued · '+(isOnline()?'Online':'Offline')+
+    ' · Sheet sync is optional mirror; localStorage is the demo system of record.';
+  renderStatus();
+}
+function syncNow(){
+  if(!isOnline()){toast('Offline — queue kept ('+state.queue.length+')');return;}
+  var uuids=state.queue.map(function(s){return s.uuid;});
+  var doClear=function(){
+    var res=syncQueue(state.queue,uuids);
+    state.syncedUuids=Array.from(new Set(state.syncedUuids.concat(res.cleared)));
+    state.queue=res.queue;audit('sync_cleared',res.cleared.length+' sales');save();
+    renderSettings();renderStatus();toast('Synced '+res.cleared.length+' queued sale(s) — idempotent by UUID');
+  };
+  var url=(state.settings.sheetUrl||'').trim();
+  if(url&&uuids.length){
+    var payload=state.queue.slice();
+    fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({type:'sales',sales:payload})})
+      .then(function(){doClear();}).catch(function(){toast('Sheet sync failed — queue kept for retry');});
+  }else doClear();
+}
+
+/* wire up */
+document.addEventListener('DOMContentLoaded',function(){
+  document.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
+  $('lang-toggle').onclick=function(){state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));};
+  $('offline-toggle').onchange=function(e){state.onlineOverride=e.target.checked;save();renderStatus();
+    toast(isOnline()?'Online':'Offline mode — sales will queue with UUID');};
+  window.addEventListener('online',renderStatus);window.addEventListener('offline',renderStatus);
+  $('pos-search').addEventListener('input',renderPOS);
+  $('pos-search').addEventListener('keydown',function(e){
+    if(e.key!=='Enter')return;
+    var q=e.target.value.trim();
+    var exact=state.products.find(function(p){return p.barcode===q;});
+    if(exact){addToCart(exact.id,1);e.target.value='';renderPOS();toast('Barcode: '+exact.nameBn);}
+    else toast('No exact barcode match: '+q);
+  });
+  $('pos-customer').onchange=renderCart;
+  $('pos-discount').addEventListener('input',renderCart);
+  $('quotation-toggle').onchange=function(e){isQuotation=e.target.checked;toast(isQuotation?'Quotation mode — stock will NOT change':'Sale mode');};
+  $('hold-btn').onclick=function(){if(!cart.length)return;state.holds.push({cart:cart,discount:Number($('pos-discount').value)||0});cart=[];save();renderCart();toast('Cart held');};
+  $('checkout-btn').onclick=openCheckout;
+  $('pay-cancel').onclick=function(){$('pay-modal').classList.remove('open');};
+  ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',updatePayBalance);});
+  $('pay-confirm').onclick=confirmCheckout;
+  document.querySelectorAll('[data-invfilter]').forEach(function(b){b.onclick=function(){invFilter=b.dataset.invfilter;renderInventory();};});
+  $('add-product-form').onsubmit=function(e){
+    e.preventDefault();
+    var id='P'+Date.now().toString().slice(-6);
+    var stock=Number($('np-stock').value)||0,cost=Number($('np-cost').value)||0;
+    state.products.unshift({id:id,nameBn:$('np-name-bn').value,nameEn:$('np-name-en').value||$('np-name-bn').value,
+      barcode:$('np-barcode').value||('880'+Date.now().toString().slice(-10)),category:$('np-category').value,
+      cost:cost,price:Number($('np-price').value)||0,wholesale:Number($('np-wholesale').value)||0,
+      vatRate:Number($('np-vat').value)||0,stock:stock,lowAt:Number($('np-low').value)||10,
+      image:'',batches:[{id:id+'-B1',qty:stock,expiry:$('np-expiry').value||new Date(Date.now()+90*864e5).toISOString().slice(0,10),cost:cost}]});
+    audit('add_product',$('np-name-en').value);save();e.target.reset();renderInventory();toast('Product added');};
+  $('purchase-form').onsubmit=function(e){
+    e.preventDefault();
+    var sup=state.suppliers.find(function(s){return s.id===$('pur-supplier').value;});
+    var p=productById($('pur-product').value);
+    var qty=Number($('pur-qty').value)||0,cost=Number($('pur-cost').value)||0;
+    var paid=Number($('pur-paid').value)||0,expiry=$('pur-expiry').value;
+    if(!p||qty<=0){toast('Enter quantity');return;}
+    var batchId=p.id+'-B'+Date.now().toString().slice(-5);
+    p.batches.push({id:batchId,qty:qty,expiry:expiry,cost:cost});p.stock+=qty;p.cost=cost;
+    var dueAdd=Math.max(0,qty*cost-paid);if(sup)sup.due=round2(sup.due+dueAdd);
+    state.purchases.unshift({date:new Date().toISOString().slice(0,10),supplierName:sup?sup.name:'',productName:p.nameBn,
+      qty:qty,cost:cost,paid:paid,batchId:batchId,expiry:expiry});
+    audit('purchase',p.nameEn+' ×'+qty);save();renderPurchase();toast('Purchase saved — stock & batch updated, supplier due +'+money(dueAdd));};
+  $('export-csv').onclick=exportCSV;
+  $('settings-form').onsubmit=function(e){e.preventDefault();
+    state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
+    state.settings.address=$('set-address').value;state.settings.bin=$('set-bin').value;
+    state.settings.vatDefault=Number($('set-vat').value)||0;state.settings.sheetUrl=$('set-sheet').value.trim();
+    state.lang=$('set-lang').value;save();applyLang();toast('Settings saved');};
+  $('shift-open').onclick=function(){state.shift={open:true,float:Number($('shift-float').value)||0,openedAt:new Date().toISOString()};
+    audit('shift_open','float '+state.shift.float);save();renderSettings();toast('Shift opened');};
+  $('shift-close').onclick=function(){
+    var counted=Number($('shift-counted').value)||0;
+    var today=new Date().toISOString().slice(0,10);
+    var cash=state.sales.filter(function(s){return s.date===today;}).reduce(function(a,s){
+      return a+s.payments.filter(function(p){return p.method==='cash';}).reduce(function(x,p){return x+p.amount;},0);},0);
+    var expected=state.shift.float+cash,variance=round2(counted-expected);
+    audit('shift_close','counted '+counted+' expected '+expected+' variance '+variance);
+    state.shift={open:false,float:0,openedAt:null};save();renderSettings();
+    toast('Shift closed · Expected '+money(expected)+' · Counted '+money(counted)+' · Variance '+money(variance));};
+  $('sync-btn').onclick=syncNow;
+  $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);location.reload();}};
+  applyLang();showScreen('dashboard');
+});
+}
