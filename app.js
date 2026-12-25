@@ -67,6 +67,35 @@ function checkBakiLimit(customer,bakiAmount){
   return {allowed:next<=limit,newBalance:next,overBy:round2(Math.max(0,next-limit)),
     requiresPin:next>limit,limit:limit,current:bal};
 }
+function calcReturn(sale,returnItems,priorReturns){
+  // Sales return against the ORIGINAL invoice (Square/Lightspeed pattern):
+  // refund at the price actually paid (after sale discount), qty capped at
+  // sold minus already-returned, restock is an explicit per-line choice
+  // (damaged/not-resalable items refund without going back on the shelf).
+  var errors=[],lines=[],refundTotal=0,vatTotal=0;
+  if(!sale||!sale.items)return {ok:false,errors:['Original sale not found'],lines:[],refundTotal:0,vatTotal:0};
+  var already={};
+  (priorReturns||[]).forEach(function(r){
+    if(r.invoice!==sale.invoice)return;
+    (r.items||[]).forEach(function(l){already[l.productId]=(already[l.productId]||0)+(Number(l.qty)||0);});
+  });
+  var disc=1-(Number(sale.discountPct)||0)/100;
+  (returnItems||[]).forEach(function(ri){
+    var qty=Number(ri.qty)||0; if(qty<=0)return;
+    var sold=sale.items.find(function(l){return l.productId===ri.productId;});
+    if(!sold){errors.push('Item not on invoice '+sale.invoice+': '+ri.productId);return;}
+    var maxQty=(Number(sold.qty)||0)-(already[ri.productId]||0);
+    if(qty>maxQty){errors.push('Return qty exceeds sold qty for '+(sold.nameEn||ri.productId)+' (max '+Math.max(0,maxQty)+')');return;}
+    var refund=round2((Number(sold.price)||0)*qty*disc);
+    var rate=Number(sold.vatRate)||0;
+    var vat=rate>0?round2(refund*rate/(100+rate)):0;
+    lines.push({productId:ri.productId,nameBn:sold.nameBn,nameEn:sold.nameEn,qty:qty,
+      restock:ri.restock!==false,unitPrice:Number(sold.price)||0,refund:refund,vat:vat});
+    refundTotal=round2(refundTotal+refund);vatTotal=round2(vatTotal+vat);
+  });
+  if(!lines.length&&!errors.length)errors.push('Enter a return quantity for at least one item');
+  return {ok:errors.length===0,errors:errors,lines:lines,refundTotal:refundTotal,vatTotal:vatTotal};
+}
 function quotationStockEffect(products,quoteItems){
   // Quotation must NOT change stock — return deep-copied products unchanged.
   return JSON.parse(JSON.stringify(products||[]));
@@ -119,7 +148,7 @@ function amountInWordsBn(amount){
 }
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
-  checkBakiLimit:checkBakiLimit,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
+  checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
@@ -180,7 +209,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    sales:[],purchases:[],audit:[],queue:[],holds:[],syncedUuids:[],
+    sales:[],purchases:[],returns:[],audit:[],queue:[],holds:[],syncedUuids:[],
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234'},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -189,6 +218,7 @@ function seed(){
 var state;
 try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();}
 if(!state.products||!state.products.length)state=seed();
+if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
 function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail});state.audit=state.audit.slice(0,200);}
 var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null;
@@ -197,12 +227,12 @@ var I18N={
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
   cart:'কার্ট',checkout:'চেকআউট / পেমেন্ট',hold:'হোল্ড',recall:'রিকল',quotation:'কোটেশন (স্টক কমবে না)',discount:'ডিসকাউন্ট %',
   total:'সর্বমোট',subtotal:'সাবটোটাল',vat:'ভ্যাট (অন্তর্ভুক্ত)',online:'অনলাইন',offline:'অফলাইন',queued:'কিউতে',sync:'সিঙ্ক করুন',
-  addProduct:'পণ্য যোগ করুন',exportCsv:'CSV এক্সপোর্ট',shift:'শিফট',language:'ভাষা',customer:'কাস্টমার',baki:'বাকি'},
+  addProduct:'পণ্য যোগ করুন',exportCsv:'CSV এক্সপোর্ট',shift:'শিফট',language:'ভাষা',customer:'কাস্টমার',baki:'বাকি',returns:'ফেরত / Return'},
  en:{dashboard:'Dashboard',pos:'POS / Sell',inventory:'Inventory',purchase:'Purchase',customers:'Customers / Baki',reports:'Reports',settings:'Settings',
   todaySales:"Today's Sales",stockValue:'Stock Value',lowStock:'Low Stock',expiring:'Expiring Soon',search:'Search name / barcode… (Enter = barcode)',
   cart:'Cart',checkout:'Checkout / Pay',hold:'Hold',recall:'Recall',quotation:'Quotation (no stock change)',discount:'Discount %',
   total:'Total',subtotal:'Subtotal',vat:'VAT (inclusive)',online:'Online',offline:'Offline',queued:'queued',sync:'Sync Now',
-  addProduct:'Add Product',exportCsv:'Export CSV',shift:'Shift',language:'Language',customer:'Customer',baki:'Baki'}
+  addProduct:'Add Product',exportCsv:'Export CSV',shift:'Shift',language:'Language',customer:'Customer',baki:'Baki',returns:'Sales Return'}
 };
 function t(k){return (I18N[state.lang]||I18N.bn)[k]||k;}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -304,7 +334,9 @@ function renderPOS(){
 function addToCart(id,qty){
   var p=productById(id);if(!p)return;
   var line=cart.find(function(l){return l.productId===id;});
-  if(line)line.qty+=qty;else cart.push({productId:id,nameBn:p.nameBn,nameEn:p.nameEn,price:p.price,cost:p.cost,vatRate:p.vatRate,qty:qty});
+  var next=(line?line.qty:0)+qty;
+  if(!isQuotation&&next>p.stock){toast('Stock মাত্র '+p.stock+'টি — এর বেশি বিক্রি করা যাবে না ('+p.nameBn+')');return;}
+  if(line)line.qty=next;else cart.push({productId:id,nameBn:p.nameBn,nameEn:p.nameEn,price:p.price,cost:p.cost,vatRate:p.vatRate,qty:qty});
   renderCart();
 }
 function cartTotals(){return calcTotals(cart,Number($('pos-discount').value)||0);}
@@ -317,7 +349,7 @@ function renderCart(){
     '<div class="qty-ctrl"><button data-dec="'+i+'">−</button><span>'+l.qty+'</span><button data-inc="'+i+'">+</button>'+
     '<button class="void-btn" data-void="'+i+'" title="Void (PIN)">✕</button></div></div>';
   }).join(''):'<p class="muted">Cart empty — tap a product or scan barcode.</p>';
-  document.querySelectorAll('[data-inc]').forEach(function(b){b.onclick=function(){cart[+b.dataset.inc].qty++;renderCart();};});
+  document.querySelectorAll('[data-inc]').forEach(function(b){b.onclick=function(){addToCart(cart[+b.dataset.inc].productId,1);};});
   document.querySelectorAll('[data-dec]').forEach(function(b){b.onclick=function(){var l=cart[+b.dataset.dec];l.qty--;if(l.qty<=0)cart.splice(+b.dataset.dec,1);renderCart();};});
   document.querySelectorAll('[data-void]').forEach(function(b){b.onclick=function(){
     if(!requirePin('void cart line'))return;
@@ -399,6 +431,70 @@ function confirmCheckout(){
     '<button class="mini-btn" id="print-mushak">Print A4 Mushak 6.3-style</button> <span>'+esc(sale.invoice)+' · '+money(sale.total)+'</span>';
   $('print-thermal').onclick=function(){printReceipt(sale,false);};
   $('print-mushak').onclick=function(){printReceipt(sale,true);};
+}
+
+/* sales return / refund against original invoice */
+var returnSale=null;
+function findReturnSale(){
+  var q=($('return-invoice').value||'').trim().toLowerCase();
+  returnSale=q?state.sales.find(function(s){return s.invoice.toLowerCase()===q;})||null:null;
+  var box=$('return-box');
+  if(!q){box.innerHTML='';return;}
+  if(!returnSale){box.innerHTML='<p class="danger">Invoice পাওয়া যায়নি — আগে একটি sale করুন, তারপর সেই invoice নম্বর দিন।</p>';return;}
+  var already={};
+  state.returns.filter(function(r){return r.invoice===returnSale.invoice;})
+    .forEach(function(r){r.items.forEach(function(l){already[l.productId]=(already[l.productId]||0)+l.qty;});});
+  box.innerHTML='<p class="muted">'+esc(returnSale.invoice)+' · '+esc(returnSale.customerName)+' · '+money(returnSale.total)+
+    (returnSale.discountPct?' · discount '+returnSale.discountPct+'%':'')+'</p>'+
+    returnSale.items.map(function(l,i){
+      var max=l.qty-(already[l.productId]||0);
+      return '<div class="cart-line"><div><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong>'+
+      '<small>sold '+l.qty+' · already returned '+(already[l.productId]||0)+' · '+money(l.price)+'</small></div>'+
+      '<div class="qty-ctrl"><input type="number" min="0" max="'+max+'" value="0" id="ret-qty-'+i+'" style="width:64px" aria-label="Return qty">'+
+      '<label class="check-row"><input type="checkbox" id="ret-restock-'+i+'" checked> Restock</label></div></div>';
+    }).join('')+
+    '<label>Refund method <select id="return-method">'+
+    '<option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option>'+
+    '<option value="baki-adjust">Baki থেকে কাটুন (credit adjust)</option></select></label>'+
+    '<label>কারণ / Reason <input id="return-reason" placeholder="e.g. damaged, wrong item"></label>'+
+    '<p id="return-error" class="danger"></p>'+
+    '<button class="btn btn-amber" id="return-confirm">Process return (Manager PIN)</button>';
+  $('return-confirm').onclick=processReturn;
+}
+function processReturn(){
+  if(!returnSale)return;
+  var items=returnSale.items.map(function(l,i){
+    return {productId:l.productId,qty:Number($('ret-qty-'+i).value)||0,restock:$('ret-restock-'+i).checked};
+  });
+  var res=calcReturn(returnSale,items,state.returns);
+  if(!res.ok){$('return-error').textContent=res.errors.join(' · ');return;}
+  var method=$('return-method').value;
+  var cust=state.customers.find(function(c){return c.id===returnSale.customerId;});
+  if(method==='baki-adjust'&&(!cust||cust.id==='C05')){
+    $('return-error').textContent='Baki adjust-এর জন্য named customer-এর sale লাগবে';return;}
+  if(!requirePin('sales return '+returnSale.invoice+' refund '+money(res.refundTotal)))return;
+  res.lines.forEach(function(l){
+    if(!l.restock)return; // damaged / not resalable: refund only, no shelf stock
+    var p=productById(l.productId);if(!p)return;
+    p.stock+=l.qty;
+    var batch=p.batches.filter(function(b){return b.qty>0;})
+      .sort(function(a,b){return a.expiry.localeCompare(b.expiry);})[0]||p.batches[0];
+    if(batch)batch.qty+=l.qty;
+    else p.batches.push({id:p.id+'-RET'+Date.now().toString().slice(-5),qty:l.qty,
+      expiry:new Date(Date.now()+90*864e5).toISOString().slice(0,10),cost:p.cost});
+  });
+  if(method==='baki-adjust'&&cust){
+    cust.balance=round2(Math.max(0,cust.balance-res.refundTotal));
+    cust.ledger.push({date:new Date().toISOString().slice(0,10),type:'return',amount:res.refundTotal,note:returnSale.invoice});
+  }
+  var rec={id:'RET-'+Date.now().toString().slice(-8),invoice:returnSale.invoice,
+    date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
+    customerName:returnSale.customerName,items:res.lines,refundTotal:res.refundTotal,
+    vatTotal:res.vatTotal,method:method,reason:($('return-reason').value||'').trim()};
+  state.returns.unshift(rec);
+  audit('sales_return',rec.id+' vs '+rec.invoice+' refund '+money(rec.refundTotal)+' via '+method+(rec.reason?' — '+rec.reason:''));
+  save();returnSale=null;$('return-invoice').value='';$('return-box').innerHTML='';
+  renderPOS();toast('Return '+rec.id+' saved · Refund '+money(rec.refundTotal)+' ('+method+')');
 }
 
 /* print */
@@ -507,6 +603,11 @@ function renderReports(){
     '<div class="panel"><h3>Baki ageing</h3><table class="table"><tr><th>Customer</th><th>Balance</th><th>Age</th><th>Bucket</th></tr>'+(ageing||'<tr><td colspan="4">—</td></tr>')+'</table></div></div>'+
     '<div class="panel"><h3>Shift Z report — '+today+'</h3><p>Invoices: '+zSales.length+' · Total: '+money(zTotal)+' · Cash: '+money(zCash)+
     ' · Float: '+money(state.shift.float)+' · Expected cash in drawer: '+money(state.shift.float+zCash)+'</p></div>'+
+    '<div class="panel"><h3>Sales returns / ফেরত ('+state.returns.length+') — refunded '+money(state.returns.reduce(function(a,r){return a+r.refundTotal;},0))+'</h3>'+
+    (state.returns.length?'<table class="table dense"><tr><th>Return</th><th>Invoice</th><th>Date</th><th>Items</th><th>Refund</th><th>Method</th><th>Reason</th></tr>'+
+      state.returns.slice(0,20).map(function(r){return '<tr><td>'+esc(r.id)+'</td><td>'+esc(r.invoice)+'</td><td>'+esc(r.date)+'</td><td>'+
+        r.items.map(function(l){return esc(l.nameEn)+' ×'+l.qty+(l.restock?'':' (no restock)');}).join(', ')+'</td><td>'+money(r.refundTotal)+'</td><td>'+esc(r.method)+'</td><td>'+esc(r.reason||'—')+'</td></tr>';}).join('')+'</table>'
+      :'<p class="muted">No returns yet — POS screen থেকে invoice নম্বর দিয়ে ফেরত নিন।</p>')+'</div>'+
     '<div class="panel"><h3>Audit log</h3><div class="audit">'+state.audit.slice(0,30).map(function(a){
       return '<div><small>'+esc(a.at.slice(0,19).replace('T',' '))+'</small> <b>'+esc(a.action)+'</b> '+esc(a.detail)+'</div>';}).join('')+'</div></div>';
 }
@@ -572,6 +673,8 @@ document.addEventListener('DOMContentLoaded',function(){
   $('quotation-toggle').onchange=function(e){isQuotation=e.target.checked;toast(isQuotation?'Quotation mode — stock will NOT change':'Sale mode');};
   $('hold-btn').onclick=function(){if(!cart.length)return;state.holds.push({cart:cart,discount:Number($('pos-discount').value)||0});cart=[];save();renderCart();toast('Cart held');};
   $('checkout-btn').onclick=openCheckout;
+  $('return-find').onclick=findReturnSale;
+  $('return-invoice').addEventListener('keydown',function(e){if(e.key==='Enter')findReturnSale();});
   $('pay-cancel').onclick=function(){$('pay-modal').classList.remove('open');};
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',updatePayBalance);});
   $('pay-confirm').onclick=confirmCheckout;
