@@ -61,7 +61,11 @@ No build step, no server required:
 - **Reports** — sales by payment method & category, profit estimate, low/expiry,
   baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report (expected drawer cash
   incl. cash refunds, baki cash and petty in/out), audit log, CSV export.
-- **Settings** — branch ID/name + sync token + device ID, shop name/address/BIN, default VAT, Bangla/English language,
+- **Settings** — **shop logo upload + remove** (PNG/JPG/WebP/GIF, auto-resized
+  to max 512px, preview before saving; Save applies it to the sidebar header,
+  mobile header and both 80mm/A4 memo-receipt prints, Remove + Save clears it
+  everywhere back to name-only; audit-logged), branch ID/name + sync token +
+  device ID, shop name/address/BIN, default VAT, Bangla/English language,
   shift open (float) / close (counted cash → variance), **petty-cash drawer
   movements** (in/out with required reason, audit-logged, manager PIN for
   cash-out over ৳1,000, live expected-drawer-cash breakdown), sync outbox
@@ -123,6 +127,22 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+- **2026-12-26 (7)** — **Shop branding logo** (enterprise order step 3):
+  Settings now has logo upload (PNG/JPG/WebP/GIF, max 5MB input, auto-resized
+  to ≤512px in-browser with JPEG fallback so localStorage stays light) with
+  live preview and a **Remove logo** option. Nothing changes until **Save
+  settings** — then the logo shows in the sidebar header, a new mobile header
+  bar (sidebar is hidden on phones) and centred on both the 80mm receipt and
+  A4 Mushak-style memo; Remove + Save clears it from all of them, back to
+  shop-name-only with the fallback cart icon. Only raster data URLs are
+  accepted/stored (SVG/HTML/remote URLs rejected, oversize rejected, invalid
+  stored values migrated away), set/remove are audit-logged, and a full
+  browser storage now reports instead of silently losing the save. Tests: 41
+  Node + 6 mocked-Apps-Script + headless DOM E2E (30 checks: upload→preview→
+  pending→Save→header/mobile/80mm/A4, Remove→Save→gone everywhere incl.
+  reprint, all 8 screens) + mobile/desktop CSS audit (logo row stacks
+  full-width ≤900px, mobile brand bar). No pixel screenshots (no headless
+  Chrome in VM).
 - **2026-12-26 (6)** — **Auto-connected fields** (step 1 of the enterprise
   order completed): every money field now edits from any side and the rest
   follow — cart line দাম × পরিমাণ = মোট (all three editable; line-total edit

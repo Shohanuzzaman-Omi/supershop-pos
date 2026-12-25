@@ -451,12 +451,33 @@ function purchaseSync(qty,unitCost,paid,field,value){
   return {qty:qty,unitCost:unitCost,total:total,paid:round2(paid),due:round2(total-paid)};
 }
 
+/* Shop branding logo: stored as a small raster data URL in settings (resized
+   in the browser before saving, so localStorage stays light). Only raster
+   types are accepted — never SVG/HTML — so the value is safe to drop into an
+   <img src> in the header and on printed memo/receipt. Empty string = no
+   logo anywhere (name-only branding). */
+var LOGO_MAX_CHARS=350000; // ~262KB binary; well inside localStorage quota
+function validateLogoDataUrl(dataUrl){
+  if(!dataUrl)return {ok:true,empty:true,errors:[]};
+  var s=String(dataUrl);
+  if(s.length>LOGO_MAX_CHARS)return {ok:false,errors:['Logo is too large after resizing — use a simpler/smaller image']};
+  if(!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(s))
+    return {ok:false,errors:['Logo must be a PNG, JPG, WebP or GIF image']};
+  return {ok:true,empty:false,errors:[]};
+}
+function logoImgHtml(dataUrl,cls,alt){
+  if(!dataUrl||!validateLogoDataUrl(dataUrl).ok)return '';
+  var a=String(alt==null?'':alt).replace(/[&<>"]/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});
+  return '<img class="'+(cls||'shop-logo-print')+'" src="'+dataUrl+'" alt="'+a+'">';
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -517,7 +538,7 @@ function seed(){
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
     sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:''},
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:''},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
   };
@@ -537,6 +558,7 @@ state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
+if(typeof state.settings.logo!=='string'||!validateLogoDataUrl(state.settings.logo).ok)state.settings.logo='';
 // migrate legacy offline sale queue into the event outbox (nothing is lost)
 (state.queue||[]).forEach(function(sale){
   state.deviceSeq++;
@@ -545,7 +567,7 @@ if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(
     entityId:sale.invoice,payload:sale}));
 });
 state.queue=[];
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));}catch(e){}}
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(state));return true;}catch(e){return false;}}
 function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail});state.audit=state.audit.slice(0,200);}
 function emitEvent(type,entityId,payload,baseVersion){
   state.deviceSeq=(state.deviceSeq||0)+1;
@@ -592,7 +614,7 @@ function showScreen(name){
   if(name==='customers')renderCustomers();
   if(name==='history')renderHistory();
   if(name==='reports')renderReports();
-  if(name==='settings')renderSettings();
+  if(name==='settings'){logoDirty=false;pendingLogo='';renderSettings();}
 }
 function applyLang(){
   document.documentElement.lang=state.lang==='bn'?'bn':'en';
@@ -606,7 +628,35 @@ function renderStatus(){
   $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.outbox.length+' '+t('queued');
   $('net-chip').className='chip '+(on?'chip-on':'chip-off');
   $('offline-toggle').checked=state.onlineOverride!==false;
-  $('shop-title').textContent=state.lang==='bn'?state.settings.shopName:state.settings.shopNameEn;
+  applyBranding();
+}
+/* Shop logo: pendingLogo/logoDirty hold an unsaved upload or removal from
+   Settings; nothing changes in the header or on prints until Save. */
+var pendingLogo='',logoDirty=false;
+function applyBranding(){
+  var name=state.lang==='bn'?state.settings.shopName:state.settings.shopNameEn;
+  $('shop-title').textContent=name;
+  var mob=$('mobile-shop-title'); if(mob)mob.textContent=name;
+  document.title=name+' — Super Shop POS';
+  var logo=validateLogoDataUrl(state.settings.logo).ok?state.settings.logo:'';
+  [['shop-logo','brand-icon'],['shop-logo-mobile',null]].forEach(function(pair){
+    var img=$(pair[0]); if(!img)return;
+    if(logo){img.src=logo;img.alt=name;img.style.display='';}
+    else{img.removeAttribute('src');img.style.display='none';}
+    if(pair[1])$(pair[1]).style.display=logo?'none':'';
+  });
+}
+function updateLogoPreview(){
+  var effective=logoDirty?pendingLogo:(state.settings.logo||'');
+  var img=$('set-logo-preview'); if(!img)return;
+  if(effective){img.src=effective;img.style.display='';}
+  else{img.removeAttribute('src');img.style.display='none';}
+  $('set-logo-status').textContent=logoDirty
+    ?(pendingLogo?'নতুন লোগো বেছে নেওয়া হয়েছে — Save settings চাপলেই header ও memo/receipt-এ বসবে।'
+                 :'লোগো সরানো হবে — Save settings চাপলেই header ও memo/receipt থেকে উঠে যাবে।')
+    :(effective?'বর্তমান লোগো — header ও memo/receipt-এ দেখাচ্ছে।'
+               :'কোনো লোগো নেই — header ও memo/receipt-এ শুধু দোকানের নাম দেখায়।');
+  $('set-logo-remove').disabled=!effective;
 }
 
 /* dashboard */
@@ -915,7 +965,9 @@ function printReceipt(sale,a4){
     'h1{font-size:'+(a4?'20px':'15px')+';margin:0;text-align:center} .c{text-align:center} table{width:100%;border-collapse:collapse;margin:10px 0}'+
     'th,td{border-bottom:1px solid #999;padding:4px;text-align:left} td:nth-child(n+2),th:nth-child(n+2){text-align:right}'+
     '.tot{text-align:right} .sig{margin-top:44px;display:flex;justify-content:space-between} .line{border-top:1px solid #111;padding-top:4px;width:40%}'+
+    '.shop-logo-print{display:block;margin:0 auto 6px;max-width:'+(a4?'170px':'48mm')+';max-height:'+(a4?'90px':'24mm')+';object-fit:contain}'+
     '</style></head><body>'+
+    logoImgHtml(s.logo,'shop-logo-print',s.shopName)+
     '<h1>'+esc(s.shopName)+' / '+esc(s.shopNameEn)+'</h1><div class="c">'+esc(s.address)+'<br>BIN: '+esc(s.bin)+'</div>'+
     '<h2 class="c">'+(a4?'কর চালানপত্র (Mushak 6.3-style) / Tax Invoice':'রসিদ / Receipt')+(sale.quotation?' — QUOTATION':'')+'</h2>'+
     '<div>Invoice: '+esc(sale.invoice)+' · Date: '+esc(sale.date)+'<br>Customer: '+esc(sale.customerName)+'</div>'+
@@ -1224,6 +1276,7 @@ function renderSettings(){
         return '<p class="danger">'+esc(d.event.type)+' '+esc(d.event.entityId)+' — '+esc(d.status)+': '+esc(d.reason)+'</p>';}).join('')
     : '<p class="muted">No sync conflicts.</p>';
   renderCashMovements();
+  updateLogoPreview();
   renderStatus();
 }
 var syncAttempt=0;
@@ -1350,6 +1403,42 @@ document.addEventListener('DOMContentLoaded',function(){
       $('pur-qty').value=r.qty||'';$('pur-cost').value=r.unitCost||'';
       $('pur-total').value=r.total||'';$('pur-paid').value=r.paid||'';$('pur-due').value=r.due||'';});});
   $('export-csv').onclick=exportCSV;
+  $('set-logo-file').addEventListener('change',function(){
+    var file=this.files&&this.files[0]; if(!file)return;
+    if(['image/png','image/jpeg','image/webp','image/gif'].indexOf(file.type)<0){
+      toast('Logo must be a PNG, JPG, WebP or GIF image');this.value='';return;}
+    if(file.size>5*1024*1024){toast('Logo file is over 5MB — use a smaller image');this.value='';return;}
+    var reader=new FileReader();
+    reader.onload=function(){
+      var img=new Image();
+      img.onload=function(){
+        // Downscale to max 512px so the saved logo stays light in
+        // localStorage and prints crisply on 80mm + A4.
+        var scale=Math.min(1,512/Math.max(img.width,img.height));
+        var canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(img.width*scale));
+        canvas.height=Math.max(1,Math.round(img.height*scale));
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        var dataUrl=canvas.toDataURL('image/png');
+        if(!validateLogoDataUrl(dataUrl).ok){ // photo-like logo: JPEG on white is far smaller
+          var c2=document.createElement('canvas');c2.width=canvas.width;c2.height=canvas.height;
+          var ctx=c2.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c2.width,c2.height);
+          ctx.drawImage(canvas,0,0);dataUrl=c2.toDataURL('image/jpeg',0.85);
+        }
+        var v=validateLogoDataUrl(dataUrl);
+        if(!v.ok){toast(v.errors.join('; '));return;}
+        pendingLogo=dataUrl;logoDirty=true;updateLogoPreview();
+        toast('Logo selected — press Save settings to apply');
+      };
+      img.onerror=function(){toast('Could not read that image file');};
+      img.src=reader.result;
+    };
+    reader.onerror=function(){toast('Could not read that image file');};
+    reader.readAsDataURL(file);
+  });
+  $('set-logo-remove').onclick=function(){
+    pendingLogo='';logoDirty=true;$('set-logo-file').value='';updateLogoPreview();
+    toast('Logo will be removed — press Save settings to apply');};
   $('settings-form').onsubmit=function(e){e.preventDefault();
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
     state.settings.address=$('set-address').value;state.settings.bin=$('set-bin').value;
@@ -1357,7 +1446,18 @@ document.addEventListener('DOMContentLoaded',function(){
     state.settings.branchId=sanitizeBranchId($('set-branch-id').value);
     state.settings.branchName=$('set-branch-name').value.trim();
     state.settings.branchToken=$('set-branch-token').value.trim();
-    state.lang=$('set-lang').value;save();applyLang();toast('Settings saved');};
+    state.lang=$('set-lang').value;
+    if(logoDirty){
+      var previousLogo=state.settings.logo||'';
+      state.settings.logo=pendingLogo;
+      if(!save()){state.settings.logo=previousLogo;
+        toast('Could not save — browser storage is full. Sync/export, then try a smaller logo.');return;}
+      audit(pendingLogo?'logo_set':'logo_removed',
+        pendingLogo?'Shop logo updated ('+Math.round(pendingLogo.length*3/4/1024)+'KB)':'Shop logo removed');
+      logoDirty=false;pendingLogo='';$('set-logo-file').value='';
+    }
+    if(!save()){toast('Could not save — browser storage is full');return;}
+    applyLang();updateLogoPreview();toast('Settings saved');};
   $('shift-open').onclick=function(){state.shift={open:true,float:Number($('shift-float').value)||0,openedAt:new Date().toISOString()};
     audit('shift_open','float '+state.shift.float);save();renderSettings();toast('Shift opened');};
   $('shift-close').onclick=function(){

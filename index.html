@@ -6,13 +6,14 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <div class="layout">
   <aside class="sidebar">
     <div class="brand">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.5 9h-13z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="20" r="1.6" fill="currentColor"/><circle cx="17" cy="20" r="1.6" fill="currentColor"/><path d="M4 7L3 3H1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <img id="shop-logo" class="shop-logo" alt="" style="display:none">
+      <svg id="brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.5 9h-13z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="20" r="1.6" fill="currentColor"/><circle cx="17" cy="20" r="1.6" fill="currentColor"/><path d="M4 7L3 3H1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       <div><strong id="shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS</small></div>
     </div>
     <nav class="side-nav">
@@ -34,6 +35,10 @@
   </aside>
 
   <main class="main">
+    <div class="mobile-brand">
+      <img id="shop-logo-mobile" class="shop-logo" alt="" style="display:none">
+      <div><strong id="mobile-shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS</small></div>
+    </div>
     <!-- Dashboard -->
     <section id="screen-dashboard" class="screen active">
       <h1 data-i18n="dashboard">ড্যাশবোর্ড</h1>
@@ -185,6 +190,18 @@
       <form id="settings-form" class="panel form-grid">
         <label>Shop name (বাংলা) <input id="set-shop"></label>
         <label>Shop name (EN) <input id="set-shop-en"></label>
+        <div class="logo-field span-2">
+          <span class="logo-field-label">দোকানের লোগো / Shop logo</span>
+          <div class="logo-row">
+            <img id="set-logo-preview" class="logo-preview" alt="Shop logo preview" style="display:none">
+            <div class="logo-controls">
+              <input id="set-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Upload shop logo">
+              <button id="set-logo-remove" class="btn btn-ghost" type="button">Remove logo / লোগো সরান</button>
+            </div>
+          </div>
+          <p id="set-logo-status" class="muted" role="status"></p>
+          <p class="muted">PNG / JPG / WebP / GIF — ছবি নিজে ছোট (সর্বোচ্চ 512px) হয়ে save হবে। Save settings চাপলেই logo header, mobile header ও 80mm/A4 memo-receipt-এ বসবে; Remove করে Save করলে সব জায়গা থেকে উঠে যাবে, শুধু দোকানের নাম থাকবে।</p>
+        </div>
         <label>Address <input id="set-address"></label>
         <label>BIN <input id="set-bin"></label>
         <label>Default VAT % <input id="set-vat" type="number" step="any"></label>
@@ -291,6 +308,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
