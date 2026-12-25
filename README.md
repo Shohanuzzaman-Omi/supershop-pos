@@ -151,6 +151,23 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (16) — Barcode label print (mega upgrade)
+- Inventory → 🏷 Barcode Label Print: own offline Code 128 encoder
+  (subset B/C switching, checksum — no external library), label sizes
+  50×25 / 38×25 / 60×40 mm roll + A4 sheet (3×7), shop-name/price
+  toggles, live preview, multi-product queue (qty 1–500 per product,
+  max 1000 per print), per-row 🏷 Label button pre-fills qty from
+  stock. Products without a barcode get a unique internal EAN-13
+  (valid check digit) via **Barcode তৈরি করুন** or automatically on
+  add-product; duplicate barcodes are now refused (scan would raise
+  the wrong product). `PRODUCT_BARCODE_GENERATED` / `LABELS_PRINTED`
+  sync events + audit; printing moves no stock or money. 76 Node
+  tests + 6 Apps Script tests; jsdom E2E 28 checks (queue merge,
+  over-qty block, roll/A4 print HTML, internal barcode, duplicate
+  block, all screens). User manual (Bangla) §১৫ + backend manual
+  updated. Frontend otherwise as-is; data still flows through
+  DataLayer.
+
 ### 2026-12-26 (15) — Purchase Orders + supplier payments (mega upgrade)
 - Multi-line purchase orders (`PO-<branch>-<seq>`) with expected-date/
   overdue flag: creating a PO moves neither stock nor supplier due;

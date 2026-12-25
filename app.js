@@ -877,12 +877,101 @@ function applySupplierPayment(supplier,input,dateStr,existingTxnIds){
   return {ok:true,errors:[],supplier:next,payment:payment};
 }
 
+/* Barcode labels: own Code 128 encoder (no external library, works
+   offline) with subset B/C switching so numeric EAN-style codes stay
+   narrow on small labels, plus EAN-13 check-digit helpers and internal
+   barcode generation for loose/unbranded goods. A generated code is
+   unique against the catalogue; printing never changes stock or price. */
+var CODE128_PATTERNS=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
+function ean13CheckDigit(digits12){
+  var s=String(digits12||''); if(!/^\d{12}$/.test(s))return null;
+  var sum=0; for(var i=0;i<12;i++)sum+=Number(s[i])*(i%2?3:1);
+  return String((10-(sum%10))%10);
+}
+function isValidEan13(code){
+  var s=String(code||''); return /^\d{13}$/.test(s)&&ean13CheckDigit(s.slice(0,12))===s[12];
+}
+function makeInternalBarcode(existingCodes,startSeq){
+  var taken={}; (existingCodes||[]).forEach(function(c){taken[String(c)]=1;});
+  var seq=Math.max(1,Math.floor(Number(startSeq)||1));
+  for(var tries=0;tries<1000000;tries++,seq++){
+    var body='880'+String(seq).padStart(9,'0');
+    if(body.length>12)break;
+    var code=body+ean13CheckDigit(body);
+    if(!taken[code])return code;
+  }
+  return '';
+}
+function encodeCode128(text){
+  var s=String(text==null?'':text);
+  if(!s||s.length>48||/[^\x20-\x7E]/.test(s))
+    return {ok:false,errors:['Barcode must be 1-48 printable ASCII characters'],codes:[],modules:'',checksum:null};
+  var codes=[],mode=null,i=0;
+  while(i<s.length){
+    var run=0; while(i+run<s.length&&s[i+run]>='0'&&s[i+run]<='9')run++;
+    if(run>=4||(mode===null&&run===s.length&&run>=2)){
+      if(mode!=='C'){codes.push(mode===null?105:99);mode='C';}
+      var pairs=Math.floor(run/2);
+      for(var k=0;k<pairs;k++){codes.push(Number(s.slice(i,i+2)));i+=2;}
+    }else{
+      if(mode!=='B'){codes.push(mode===null?104:100);mode='B';}
+      codes.push(s.charCodeAt(i)-32);i++;
+    }
+  }
+  var sum=codes[0]; for(var j=1;j<codes.length;j++)sum+=codes[j]*j;
+  var checksum=sum%103; codes.push(checksum); codes.push(106);
+  var modules=codes.map(function(c){
+    var pat=CODE128_PATTERNS[c],out='';
+    for(var m=0;m<pat.length;m++)out+=(m%2?'0':'1').repeat(Number(pat[m]));
+    return out;
+  }).join('');
+  return {ok:true,errors:[],codes:codes,modules:modules,checksum:checksum};
+}
+function barcodeSvg(text,height){
+  var enc=encodeCode128(text); if(!enc.ok)return '';
+  var h=Math.max(20,Number(height)||44),quiet=10,total=enc.modules.length+quiet*2;
+  var rects='',x=quiet,i=0;
+  while(i<enc.modules.length){
+    if(enc.modules[i]==='1'){var w=1;while(i+w<enc.modules.length&&enc.modules[i+w]==='1')w++;
+      rects+='<rect x="'+(x)+'" y="0" width="'+w+'" height="'+h+'"/>';x+=w;i+=w;}
+    else{x++;i++;}
+  }
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+total+' '+h+'" width="100%" height="'+h+'" preserveAspectRatio="none" role="img" aria-label="barcode"><rect width="'+total+'" height="'+h+'" fill="#fff"/><g fill="#000">'+rects+'</g></svg>';
+}
+var LABEL_SIZES={
+  roll50:{key:'roll50',label:'50 x 25 mm roll',w:50,h:25,cols:1,perPage:1,page:'50mm 25mm',margin:'1mm'},
+  roll38:{key:'roll38',label:'38 x 25 mm roll',w:38,h:25,cols:1,perPage:1,page:'38mm 25mm',margin:'1mm'},
+  roll60:{key:'roll60',label:'60 x 40 mm roll',w:60,h:40,cols:1,perPage:1,page:'60mm 40mm',margin:'2mm'},
+  a4:{key:'a4',label:'A4 sheet 3 x 7 (63.5 x 38.1 mm)',w:63.5,h:38.1,cols:3,perPage:21,page:'A4',margin:'8mm'}
+};
+function labelPlan(items,sizeKey){
+  var size=LABEL_SIZES[sizeKey]||LABEL_SIZES.roll50,errors=[],total=0,clean=[];
+  (items||[]).forEach(function(it){
+    var qty=Math.floor(Number(it&&it.qty)||0);
+    if(!it||!it.productId)errors.push('Label line is missing a product');
+    else if(qty<1||qty>500)errors.push('Label quantity per product must be 1-500');
+    else{clean.push({productId:it.productId,qty:qty});total+=qty;}
+  });
+  if(!clean.length&&!errors.length)errors.push('Add at least one product label');
+  if(total>1000)errors.push('Too many labels at once: '+total+' (max 1000)');
+  return {ok:errors.length===0,errors:errors,items:clean,total:total,size:size,
+    pages:total?Math.ceil(total/size.perPage):0};
+}
+function duplicateBarcodes(products){
+  var seen={},dups={};
+  (products||[]).forEach(function(p){
+    var code=String((p&&p.barcode)||'').trim(); if(!code)return;
+    if(seen[code])dups[code]=1; seen[code]=1;
+  });
+  return Object.keys(dups);
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1020,7 +1109,7 @@ function emitEvent(type,entityId,payload,baseVersion){
   state.outbox=enqueueEvent(state.outbox,ev);
   return ev;
 }
-var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales',appliedCouponCode='';
+var labelQueue=[];var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales',appliedCouponCode='';
 var I18N={
  bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
@@ -1655,7 +1744,7 @@ function duplicateQuotation(q){
 }
 
 /* inventory */
-function renderInventory(){renderTransfers();
+function renderInventory(){renderTransfers();renderLabels();
   var list=state.products.filter(function(p){
     if(invFilter==='low')return p.stock<=p.lowAt;
     if(invFilter==='expiry')return p.batches.some(function(b){return b.qty>0&&daysTo(b.expiry)<=30;});
@@ -1666,7 +1755,7 @@ function renderInventory(){renderTransfers();
     '<td>'+esc(p.category)+'</td><td>'+money(p.cost)+'</td><td>'+money(p.price)+'<br><small>WS '+money(p.wholesale)+'</small></td>'+
     '<td>'+p.vatRate+'%</td><td class="'+(p.stock<=p.lowAt?'danger':'')+'">'+p.stock+'</td>'+
     '<td>'+(nearest?esc(nearest.id)+' · '+nearest.expiry+' ('+daysTo(nearest.expiry)+'d)':'—')+'<br><small>FEFO first</small></td>'+
-    '<td><button class="mini-btn" data-adj="'+p.id+':1">+1</button> <button class="mini-btn" data-adj="'+p.id+':-1">−1</button></td></tr>';
+    '<td><button class="mini-btn" data-adj="'+p.id+':1">+1</button> <button class="mini-btn" data-adj="'+p.id+':-1">−1</button> <button class="mini-btn" data-label="'+p.id+'">🏷 Label</button></td></tr>';
   }).join('');
   document.querySelectorAll('[data-adj]').forEach(function(b){b.onclick=function(){
     var parts=b.dataset.adj.split(':');var p=productById(parts[0]);var delta=+parts[1];
@@ -1674,6 +1763,116 @@ function renderInventory(){renderTransfers();
     if(delta>0){var last=p.batches[p.batches.length-1];if(last)last.qty+=delta;}
     else{var res=applyFefoToBatches(p.batches,1);p.batches=res.batches;}
     audit('stock_adjust',p.nameEn+' '+(delta>0?'+':'')+delta);save();renderInventory();};});
+  document.querySelectorAll('[data-label]').forEach(function(b){b.onclick=function(){
+    var p=productById(b.dataset.label); if(!p)return;
+    $('lbl-product').value=p.id;
+    $('lbl-qty').value=Math.min(500,Math.max(1,Number(p.stock)||1));
+    renderLabels();
+    var panel=$('label-panel'); if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:'smooth'});
+  };});
+}
+
+
+/* Barcode label print (Inventory): queue products, preview, print roll
+   or A4 labels with shop/name/price + Code 128 bars. Generating a code
+   for a product without one assigns a unique internal EAN-13 and emits
+   PRODUCT_BARCODE_GENERATED; printing itself moves no stock or money. */
+function labelHtml(p,opts){
+  opts=opts||{};
+  var code=String(p.barcode||'');
+  return '<div class="lbl">'+
+    (opts.shop?'<div class="lbl-shop">'+esc(state.settings.shopNameEn||state.settings.shopName)+'</div>':'')+
+    '<div class="lbl-name">'+esc(p.nameBn)+'</div>'+
+    '<div class="lbl-name-en">'+esc(p.nameEn)+'</div>'+
+    barcodeSvg(code,opts.barHeight||40)+
+    '<div class="lbl-code">'+esc(code)+'</div>'+
+    (opts.price?'<div class="lbl-price">'+money(p.price)+'</div>':'')+
+  '</div>';
+}
+function renderLabels(){
+  var sel=$('lbl-product'); if(!sel)return;
+  var cur=sel.value;
+  sel.innerHTML=state.products.map(function(p){
+    return '<option value="'+p.id+'">'+esc(p.nameBn)+' · '+esc(p.barcode||'no barcode')+' · stock '+p.stock+'</option>';}).join('');
+  if(cur&&productById(cur))sel.value=cur;
+  var p=productById(sel.value);
+  var dups=duplicateBarcodes(state.products);
+  var warn=[];
+  if(p&&!String(p.barcode||'').trim())warn.push('এই পণ্যের barcode নেই — “Barcode তৈরি করুন” চাপুন।');
+  if(p&&dups.indexOf(String(p.barcode))>=0)warn.push('⚠ এই barcode অন্য পণ্যেও আছে — স্ক্যানে ভুল পণ্য উঠবে, আগে ঠিক করুন।');
+  if(p&&/^\d{13}$/.test(String(p.barcode))&&!isValidEan13(p.barcode))
+    warn.push('⚠ 13-digit code-এর check digit মিলছে না (আসল EAN-13 নয়) — label Code 128 হিসেবে ছাপা হবে, স্ক্যানার পড়বে।');
+  $('lbl-status').textContent=warn.join(' ')||(p?('Barcode: '+p.barcode+' · দাম '+money(p.price)+' · স্টক '+p.stock):'');
+  $('lbl-preview').innerHTML=p?labelHtml(p,{shop:$('lbl-shop').checked,price:$('lbl-price').checked}):'';
+  var plan=labelPlan(labelQueue,$('lbl-size').value);
+  $('lbl-queue').innerHTML=labelQueue.length?labelQueue.map(function(it,idx){
+    var q=productById(it.productId);
+    return '<tr><td>'+esc(q?q.nameBn:it.productId)+'</td><td>'+esc(q?q.barcode:'')+'</td><td>'+it.qty+'</td>'+
+      '<td><button class="mini-btn" data-lbl-remove="'+idx+'">সরান</button></td></tr>';}).join('')
+    :'<tr><td colspan="4">Queue খালি — উপরে পণ্য বেছে “Queue-তে যোগ করুন”, অথবা সরাসরি Print চাপলে বেছে নেওয়া পণ্যের label ছাপা হবে।</td></tr>';
+  $('lbl-total').textContent=labelQueue.length?('মোট label: '+plan.total+' · '+plan.size.label+' · পৃষ্ঠা/roll label: '+plan.pages):'';
+  document.querySelectorAll('[data-lbl-remove]').forEach(function(b){b.onclick=function(){
+    labelQueue.splice(Number(b.dataset.lblRemove),1);renderLabels();};});
+}
+function addLabelToQueue(){
+  var p=productById($('lbl-product').value); if(!p){toast('Select a product');return;}
+  if(!String(p.barcode||'').trim()){toast('আগে এই পণ্যের barcode তৈরি করুন');return;}
+  var qty=Math.floor(Number($('lbl-qty').value)||0);
+  var existing=labelQueue.find(function(it){return it.productId===p.id;});
+  var next=labelQueue.map(function(it){return {productId:it.productId,qty:it.qty};});
+  if(existing)next.find(function(it){return it.productId===p.id;}).qty+=qty;
+  else next.push({productId:p.id,qty:qty});
+  var plan=labelPlan(next,$('lbl-size').value);
+  if(!plan.ok){toast(plan.errors.join(' · '));return;}
+  labelQueue=next;renderLabels();toast('Queue-তে যোগ হয়েছে: '+p.nameBn+' x'+qty);
+}
+function generateBarcodeForSelected(){
+  var p=productById($('lbl-product').value); if(!p){toast('Select a product');return;}
+  if(String(p.barcode||'').trim()&&duplicateBarcodes(state.products).indexOf(String(p.barcode))<0){
+    toast('Barcode আগেই আছে: '+p.barcode);return;}
+  var codes=state.products.filter(function(x){return x.id!==p.id;}).map(function(x){return x.barcode;});
+  var code=makeInternalBarcode(codes,state.products.length+1);
+  if(!code){toast('Barcode তৈরি করা গেল না');return;}
+  var old=p.barcode||''; p.barcode=code;
+  emitEvent('PRODUCT_BARCODE_GENERATED',p.id,{productId:p.id,barcode:code,previousBarcode:old});
+  audit('barcode_generated',p.nameEn+' -> '+code+(old?' (was '+old+')':''));
+  save();renderInventory();toast('নতুন barcode: '+code+' — label ছাপিয়ে পণ্যে লাগান');
+}
+function printLabels(){
+  var items=labelQueue.length?labelQueue.slice()
+    :[{productId:$('lbl-product').value,qty:Math.floor(Number($('lbl-qty').value)||0)}];
+  var plan=labelPlan(items,$('lbl-size').value);
+  if(!plan.ok){toast(plan.errors.join(' · '));return;}
+  var missing=plan.items.filter(function(it){var p=productById(it.productId);
+    return !p||!String(p.barcode||'').trim()||!encodeCode128(p.barcode).ok;});
+  if(missing.length){toast('Barcode ছাড়া পণ্য আছে — আগে barcode তৈরি করুন');return;}
+  var opts={shop:$('lbl-shop').checked,price:$('lbl-price').checked,
+    barHeight:plan.size.h<=25?34:52};
+  var labels='';
+  plan.items.forEach(function(it){var p=productById(it.productId);
+    for(var i=0;i<it.qty;i++)labels+=labelHtml(p,opts);});
+  var s=plan.size;
+  var html='<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>Barcode labels</title><style>'+
+    '@page{size:'+s.page+';margin:'+s.margin+'}'+
+    '*{box-sizing:border-box}body{margin:0;font-family:"Hind Siliguri",Inter,sans-serif;color:#111}'+
+    '.sheet{display:grid;grid-template-columns:repeat('+s.cols+','+s.w+'mm);gap:0}'+
+    '.lbl{width:'+s.w+'mm;height:'+s.h+'mm;padding:1.2mm 2mm;overflow:hidden;text-align:center;'+
+    'page-break-inside:avoid;display:flex;flex-direction:column;justify-content:center}'+
+    '.lbl-shop{font-size:8px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}'+
+    '.lbl-name{font-size:10px;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+    '.lbl-name-en{font-size:8px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+    '.lbl svg{display:block;width:100%}'+
+    '.lbl-code{font-size:9px;letter-spacing:.18em;line-height:1.2}'+
+    '.lbl-price{font-size:12px;font-weight:800;line-height:1.15}'+
+    '</style></head><body><div class="sheet">'+labels+'</div>'+
+    '<script>window.onload=function(){window.print();}<\/script></body></html>';
+  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print labels');return;}
+  w.document.write(html);w.document.close();
+  emitEvent('LABELS_PRINTED',s.key,{size:s.key,total:plan.total,
+    items:plan.items.map(function(it){var p=productById(it.productId);
+      return {productId:it.productId,barcode:p?p.barcode:'',qty:it.qty};})});
+  audit('labels_printed',plan.total+' labels · '+s.label);
+  save();toast(plan.total+'টি label print-এ পাঠানো হয়েছে');
 }
 
 /* branch transfer (Inventory screen): send deducts FEFO stock here and
@@ -2108,6 +2307,12 @@ document.addEventListener('DOMContentLoaded',function(){
   $('hold-btn').onclick=function(){if(!cart.length)return;state.holds.push({cart:cart,discount:Number($('pos-discount').value)||0});cart=[];save();renderCart();toast('Cart held');};
   $('checkout-btn').onclick=openCheckout;
   $('return-find').onclick=findReturnSale;
+  if($('lbl-add'))$('lbl-add').onclick=addLabelToQueue;
+  if($('lbl-generate'))$('lbl-generate').onclick=generateBarcodeForSelected;
+  if($('lbl-print'))$('lbl-print').onclick=printLabels;
+  if($('lbl-clear'))$('lbl-clear').onclick=function(){labelQueue=[];renderLabels();};
+  ['lbl-product','lbl-size','lbl-shop','lbl-price'].forEach(function(id){
+    if($(id))$(id).addEventListener('change',renderLabels);});
   if($('trf-send'))$('trf-send').onclick=sendTransfer;
   if($('trf-receive'))$('trf-receive').onclick=receiveTransfer;
   $('return-invoice').addEventListener('keydown',function(e){if(e.key==='Enter')findReturnSale();});
@@ -2121,10 +2326,13 @@ document.addEventListener('DOMContentLoaded',function(){
   document.querySelectorAll('[data-invfilter]').forEach(function(b){b.onclick=function(){invFilter=b.dataset.invfilter;renderInventory();};});
   $('add-product-form').onsubmit=function(e){
     e.preventDefault();
+    var enteredBarcode=String($('np-barcode').value||'').trim();
+    if(enteredBarcode&&state.products.some(function(x){return String(x.barcode)===enteredBarcode;})){
+      toast('এই barcode অন্য পণ্যে আছে — duplicate barcode চলবে না');return;}
     var id='P'+Date.now().toString().slice(-6);
     var stock=Number($('np-stock').value)||0,cost=Number($('np-cost').value)||0;
     state.products.unshift({id:id,nameBn:$('np-name-bn').value,nameEn:$('np-name-en').value||$('np-name-bn').value,
-      barcode:$('np-barcode').value||('880'+Date.now().toString().slice(-10)),category:$('np-category').value,
+      barcode:enteredBarcode||makeInternalBarcode(state.products.map(function(x){return x.barcode;}),state.products.length+1),category:$('np-category').value,
       cost:cost,price:Number($('np-price').value)||0,wholesale:Number($('np-wholesale').value)||0,
       vatRate:Number($('np-vat').value)||0,stock:stock,lowAt:Number($('np-low').value)||10,
       image:'',batches:[{id:id+'-B1',qty:stock,expiry:$('np-expiry').value||new Date(Date.now()+90*864e5).toISOString().slice(0,10),cost:cost}]});

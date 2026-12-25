@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <div class="layout">
@@ -125,6 +125,34 @@
         <input id="np-expiry" type="date">
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
+      <div class="panel" id="label-panel">
+        <h3>🏷 Barcode Label Print — বারকোড লেবেল ছাপান</h3>
+        <p class="muted">খোলা/নিজের প্যাকেট করা পণ্যে label লাগান — POS-এ scan করলেই পণ্য উঠবে। Barcode না থাকলে তৈরি করে নিন, একই barcode দুই পণ্যে চলবে না।</p>
+        <p id="lbl-status"></p>
+        <div class="form-grid">
+          <label>Product <select id="lbl-product"></select></label>
+          <label>Label qty <input id="lbl-qty" type="number" min="1" max="500" value="10"></label>
+          <label>Label size <select id="lbl-size">
+            <option value="roll50">50 × 25 mm roll</option>
+            <option value="roll38">38 × 25 mm roll</option>
+            <option value="roll60">60 × 40 mm roll</option>
+            <option value="a4">A4 sheet 3 × 7 (63.5 × 38.1 mm)</option>
+          </select></label>
+          <label class="check-row"><input type="checkbox" id="lbl-shop" checked> দোকানের নাম ছাপান</label>
+          <label class="check-row"><input type="checkbox" id="lbl-price" checked> দাম ছাপান</label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="lbl-add" type="button">Queue-তে যোগ করুন</button>
+          <button class="btn btn-ghost" id="lbl-generate" type="button">Barcode তৈরি করুন</button>
+          <button class="btn btn-primary" id="lbl-print" type="button">🖨 Label Print</button>
+          <button class="btn btn-ghost" id="lbl-clear" type="button">Queue খালি করুন</button>
+        </div>
+        <p id="lbl-total" class="muted"></p>
+        <div class="label-preview-wrap"><div id="lbl-preview" class="label-preview"></div></div>
+        <div class="table-wrap"><table class="table dense">
+          <thead><tr><th>Product</th><th>Barcode</th><th>Qty</th><th></th></tr></thead>
+          <tbody id="lbl-queue"></tbody></table></div>
+      </div>
       <div class="panel">
         <h3>Branch Transfer — শাখায় পাঠানো / শাখা থেকে গ্রহণ</h3>
         <p id="trf-status"></p>
@@ -421,6 +449,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

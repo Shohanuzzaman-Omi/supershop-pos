@@ -255,3 +255,32 @@ total supplier payments. Also fixed: demo coupons now seed when
 install; an owner-emptied coupon list stays empty. Frontend
 otherwise unchanged; all data still flows through the DataLayer
 boundary.
+
+## Barcode labels
+
+No new collections. Pure logic in `app.js`: `encodeCode128()` (own
+Code 128 encoder, subset B/C switching for digit runs, mod-103
+checksum, stop pattern; 1-48 printable ASCII), `barcodeSvg()`
+(inline SVG bars with 10-module quiet zones — no external library,
+works offline), `ean13CheckDigit()` / `isValidEan13()`,
+`makeInternalBarcode(existingCodes, startSeq)` (unique internal
+13-digit code, `880` + 9-digit sequence + EAN-13 check digit — an
+in-store code, not a GS1-registered GTIN), `LABEL_SIZES`
+(roll50 50x25mm, roll38 38x25mm, roll60 60x40mm, a4 3x7 sheet),
+`labelPlan(items, sizeKey)` (qty 1-500 per product, max 1000 labels
+per print, page count), `duplicateBarcodes(products)`. UI
+(Inventory): label panel with product/qty/size, shop-name and price
+toggles, live preview, multi-product queue, print window with
+`@page` size per label stock; per-row 🏷 Label button pre-fills qty
+from stock. Generating a code for a product without one (or fixing
+a duplicate) assigns an internal barcode, emits
+`PRODUCT_BARCODE_GENERATED` `{productId,barcode,previousBarcode}`
+and audits `barcode_generated`; printing emits `LABELS_PRINTED`
+`{size,total,items:[{productId,barcode,qty}]}` and audits
+`labels_printed`. Add-product now refuses a duplicate barcode and
+auto-generates a valid internal EAN-13 when the field is blank
+(previously a timestamp code with an unchecked final digit).
+Printing moves no stock or money. A future server can enforce
+barcode uniqueness per tenant and sync `PRODUCT_BARCODE_GENERATED`
+like other master-data events. Frontend otherwise unchanged; data
+still flows through the DataLayer boundary.
