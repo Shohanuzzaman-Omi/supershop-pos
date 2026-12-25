@@ -237,4 +237,52 @@ test('replay flags negative stock and in-transit/orphan transfers instead of rej
   assert.strictEqual(r.transfers.TR3.status, 'orphan_in');
 });
 
+
+// Sales List + Quotation List logic
+test('quotation numbers never collide with sale invoices', () => {
+  assert.strictEqual(L.quotationNumber('MIRPUR-01', 1), 'QTN-MIRPUR-01-000001');
+  assert.strictEqual(L.quotationNumber('main', 42), 'QTN-MAIN-000042');
+  assert.notStrictEqual(L.quotationNumber('MAIN', 1), L.branchInvoice('MAIN', 1));
+});
+test('docPaymentSummary paid / partial / full baki', () => {
+  assert.strictEqual(L.docPaymentSummary({ total: 500, payments: [{ method: 'cash', amount: 500 }] }).status, 'paid');
+  const part = L.docPaymentSummary({ total: 500, payments: [{ method: 'cash', amount: 300 }, { method: 'baki', amount: 200 }] });
+  assert.deepStrictEqual([part.status, part.paidNow, part.baki], ['partial', 300, 200]);
+  assert.strictEqual(L.docPaymentSummary({ total: 500, payments: [{ method: 'baki', amount: 500 }] }).status, 'baki');
+});
+test('quotationStatus open/expired/converted/cancelled', () => {
+  assert.strictEqual(L.quotationStatus({ status: 'open', validUntil: '2026-12-30' }, '2026-12-26'), 'open');
+  assert.strictEqual(L.quotationStatus({ status: 'open', validUntil: '2026-12-25' }, '2026-12-26'), 'expired');
+  assert.strictEqual(L.quotationStatus({ status: 'converted', validUntil: '2026-12-25' }, '2026-12-26'), 'converted');
+  assert.strictEqual(L.quotationStatus({ status: 'cancelled' }, '2026-12-26'), 'cancelled');
+});
+test('searchDocuments text/date/status/method filters, newest first', () => {
+  const docs = [
+    { invoice: 'MAIN-000001', date: '2026-12-20', at: '2026-12-20T10:00:00Z', customerName: 'রহিম উদ্দিন', customerPhone: '01711000001', total: 500, payments: [{ method: 'bkash', amount: 300, txnId: 'BKX9' }, { method: 'baki', amount: 200 }], items: [{ nameBn: 'মিনিকেট চাল', nameEn: 'Rice' }] },
+    { invoice: 'MAIN-000002', date: '2026-12-26', at: '2026-12-26T10:00:00Z', customerName: 'Walk-in', total: 100, payments: [{ method: 'cash', amount: 100 }], items: [{ nameBn: 'লবণ', nameEn: 'Salt' }] },
+  ];
+  assert.strictEqual(L.searchDocuments(docs, {})[0].invoice, 'MAIN-000002');
+  assert.strictEqual(L.searchDocuments(docs, { query: 'রহিম bkash' }).length, 1);
+  assert.strictEqual(L.searchDocuments(docs, { query: '01711000001' }).length, 1);
+  assert.strictEqual(L.searchDocuments(docs, { query: 'BKX9' }).length, 1);
+  assert.strictEqual(L.searchDocuments(docs, { from: '2026-12-21' }).length, 1);
+  assert.strictEqual(L.searchDocuments(docs, { status: 'partial' }).length, 1);
+  assert.strictEqual(L.searchDocuments(docs, { method: 'cash' }).length, 1);
+  assert.strictEqual(L.searchDocuments(docs, { query: 'nonexistent' }).length, 0);
+});
+test('summarizeDocuments totals', () => {
+  const s = L.summarizeDocuments([
+    { total: 500, vat: 20, discount: 10, profit: 80, payments: [{ method: 'cash', amount: 300 }, { method: 'baki', amount: 200 }] },
+    { total: 100, vat: 5, discount: 0, profit: 15, payments: [{ method: 'cash', amount: 100 }] }]);
+  assert.deepStrictEqual([s.count, s.total, s.paidNow, s.baki, s.vat], [2, 600, 400, 200, 25]);
+});
+test('quotationConversionCheck shortage + price drift', () => {
+  const q = { items: [{ productId: 'P1', nameEn: 'Rice', qty: 10, price: 100 }, { productId: 'P2', nameEn: 'Oil', qty: 2, price: 50 }] };
+  const bad = L.quotationConversionCheck(q, [{ id: 'P1', stock: 4, price: 110 }, { id: 'P2', stock: 9, price: 50 }]);
+  assert.strictEqual(bad.ok, false);
+  assert.strictEqual(bad.shortages[0].shortage, 6);
+  assert.strictEqual(bad.priceChanges.length, 1);
+  assert.strictEqual(L.quotationConversionCheck(q, [{ id: 'P1', stock: 10, price: 100 }, { id: 'P2', stock: 2, price: 50 }]).ok, true);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
