@@ -108,3 +108,16 @@ label{display:block;margin:8px 0;font-weight:500}
   .bottom-nav button{flex:1;background:transparent;border:0;color:#cfe5d4;padding:12px 6px;font-size:12.5px;font-weight:600;white-space:nowrap}
   .bottom-nav button.active{color:#fff;border-top:3px solid var(--amber)}
 }
+
+/* Sales / Quotation List */
+.hist-tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.hist-filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:12px;align-items:end}
+.hist-filters label{margin:0}
+.hist-acts{white-space:normal;min-width:150px}
+.hist-acts .mini-btn{margin:2px 2px 2px 0}
+#hist-detail:empty{display:none}
+@media (max-width:900px){
+  .hist-filters{grid-template-columns:1fr 1fr}
+  .hist-filters label:first-child{grid-column:1/-1}
+  .hist-acts{min-width:120px}
+}

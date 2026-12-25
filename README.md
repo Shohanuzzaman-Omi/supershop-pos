@@ -44,6 +44,14 @@ No build step, no server required:
   batch), add product, +1/−1 stock adjust (FEFO on removal), low-stock & expiry filters.
 - **Purchase** — supplier + product + qty/cost/expiry; updates stock, adds a batch,
   increases supplier due by the unpaid amount; supplier due table.
+- **Sales / Quotations** — saved **Sales List + Quotation List**: search by
+  invoice/quote number, customer name/phone, item or transaction ID; date-range,
+  status (paid / partial-baki / full baki; open / converted / expired / cancelled)
+  and payment-method filters; filtered totals (received vs baki due, open-quote
+  value); view detail, reprint 80mm/A4, jump to Return; quotations get their own
+  `QTN-<branch>-<seq>` number with 7-day validity, can be duplicated, cancelled
+  (manager PIN) or **converted to a sale** (stock-shortage check, quoted prices
+  honoured, price drift reported, quote marked converted with the sale invoice).
 - **Customers / Baki** — balance vs limit, recent ledger, receive baki payment.
 - **Reports** — sales by payment method & category, profit estimate, low/expiry,
   baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report (expected drawer cash
@@ -109,6 +117,18 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+- **2026-12-26 (4)** — **Sales List + Quotation List** (new screen): quotations
+  are now actually saved with their own `QTN-<branch>-<seq>` numbers, 7-day
+  validity and open/converted/expired/cancelled status; both lists are
+  searchable (invoice, customer, phone, item, txn ID) with date/status/method
+  filters, filtered totals, detail view, reprint, return shortcut, quotation
+  duplicate/cancel (PIN) and convert-to-sale with stock + price-drift checks.
+  Bug fixes: quotations previously vanished after printing, reused the next
+  sale's invoice number, and wrongly demanded full split payment. Quotation
+  create/convert/cancel emit sync events. Tests: 28 Node + 6 mocked-Apps-Script
+  + headless DOM E2E (35 checks: quote→list→search→duplicate→cancel→convert→
+  partial-baki sale→return shortcut, all screens) + mobile/desktop CSS audit.
 
 - **2026-12-26 (3)** — **Multi-branch Google Sheet sync (BranchLedger v2)**:
   append-only event log partitioned per branch (`Events_<BRANCH>`), UUID

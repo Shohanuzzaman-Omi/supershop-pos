@@ -299,12 +299,85 @@ function replayEvents(events){
     flags:flags,applied:applied,duplicatesSkipped:duplicatesSkipped};
 }
 
+
+function quotationNumber(branchId,seq){
+  var s=String(Math.max(1,Number(seq)||1));
+  while(s.length<6)s='0'+s;
+  return 'QTN-'+sanitizeBranchId(branchId)+'-'+s;
+}
+function docPaymentSummary(doc){
+  // Split a saved sale into money actually received vs baki still owed, so the
+  // Sales List can show Paid / Partial (baki) without re-reading the ledger.
+  var paidNow=0,baki=0;
+  ((doc&&doc.payments)||[]).forEach(function(p){
+    if(p.method==='baki')baki+=Number(p.amount)||0; else paidNow+=Number(p.amount)||0;});
+  var total=Number(doc&&doc.total)||0;
+  return {total:round2(total),paidNow:round2(paidNow),baki:round2(baki),
+    status:baki<=0.005?'paid':(paidNow<=0.005?'baki':'partial')};
+}
+function quotationStatus(q,today){
+  if(!q)return 'open';
+  if(q.status==='cancelled')return 'cancelled';
+  if(q.status==='converted'||q.convertedInvoice)return 'converted';
+  var t=today||new Date().toISOString().slice(0,10);
+  if(q.validUntil&&q.validUntil<t)return 'expired';
+  return 'open';
+}
+function searchDocuments(docs,opts){
+  // One search for Sales List + Quotation List: free text hits invoice/quote
+  // number, customer name/phone, item names and payment methods; plus date
+  // range, status and payment-method filters. Newest first.
+  opts=opts||{}; var q=String(opts.query||'').trim().toLowerCase();
+  var out=(docs||[]).filter(function(d){
+    if(opts.from&&String(d.date||'')<opts.from)return false;
+    if(opts.to&&String(d.date||'')>opts.to)return false;
+    if(opts.method&&!(d.payments||[]).some(function(p){return p.method===opts.method;}))return false;
+    if(opts.status){
+      var st=d.quotation?quotationStatus(d,opts.today):docPaymentSummary(d).status;
+      if(st!==opts.status)return false;
+    }
+    if(!q)return true;
+    var hay=[d.invoice,d.customerName,d.customerPhone,d.convertedInvoice,
+      (d.items||[]).map(function(l){return l.nameBn+' '+l.nameEn;}).join(' '),
+      (d.payments||[]).map(function(p){return p.method+' '+(p.txnId||'');}).join(' ')
+    ].join(' ').toLowerCase();
+    return q.split(/\s+/).every(function(w){return hay.indexOf(w)>=0;});
+  });
+  return out.sort(function(a,b){return String(b.at||b.date).localeCompare(String(a.at||a.date));});
+}
+function summarizeDocuments(docs){
+  var s={count:0,total:0,vat:0,discount:0,paidNow:0,baki:0,profit:0};
+  (docs||[]).forEach(function(d){
+    var p=docPaymentSummary(d);
+    s.count++; s.total+=Number(d.total)||0; s.vat+=Number(d.vat)||0;
+    s.discount+=Number(d.discount)||0; s.paidNow+=p.paidNow; s.baki+=p.baki;
+    s.profit+=Number(d.profit)||0;
+  });
+  ['total','vat','discount','paidNow','baki','profit'].forEach(function(k){s[k]=round2(s[k]);});
+  return s;
+}
+function quotationConversionCheck(q,products){
+  // Before a quotation becomes a sale: every line must still be in stock, and
+  // price drift since the quote is reported (the quoted price is honoured).
+  var lines=((q&&q.items)||[]).map(function(l){
+    var p=(products||[]).find(function(x){return x.id===l.productId;});
+    var stock=p?Number(p.stock)||0:0, qty=Number(l.qty)||0;
+    return {productId:l.productId,nameBn:l.nameBn,nameEn:l.nameEn,qty:qty,stock:stock,
+      shortage:Math.max(0,qty-stock),quotedPrice:Number(l.price)||0,
+      currentPrice:p?Number(p.price)||0:null,
+      priceChanged:!!p&&Math.abs((Number(p.price)||0)-(Number(l.price)||0))>0.005};
+  });
+  return {ok:lines.length>0&&lines.every(function(l){return l.shortage===0;}),lines:lines,
+    shortages:lines.filter(function(l){return l.shortage>0;}),
+    priceChanges:lines.filter(function(l){return l.priceChanged;})};
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -364,7 +437,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    sales:[],purchases:[],returns:[],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],
+    sales:[],quotations:[],quoteSeq:0,purchases:[],returns:[],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:''},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -373,6 +446,8 @@ function seed(){
 var state;
 try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();}
 if(!state.products||!state.products.length)state=seed();
+if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
+if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
 if(!Array.isArray(state.cashMovements))state.cashMovements=[];
 if(!Array.isArray(state.outbox))state.outbox=[];
@@ -399,14 +474,14 @@ function emitEvent(type,entityId,payload,baseVersion){
   state.outbox=enqueueEvent(state.outbox,ev);
   return ev;
 }
-var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null;
+var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales';
 var I18N={
- bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
+ bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
   cart:'কার্ট',checkout:'চেকআউট / পেমেন্ট',hold:'হোল্ড',recall:'রিকল',quotation:'কোটেশন (স্টক কমবে না)',discount:'ডিসকাউন্ট %',
   total:'সর্বমোট',subtotal:'সাবটোটাল',vat:'ভ্যাট (অন্তর্ভুক্ত)',online:'অনলাইন',offline:'অফলাইন',queued:'কিউতে',sync:'সিঙ্ক করুন',
   addProduct:'পণ্য যোগ করুন',exportCsv:'CSV এক্সপোর্ট',shift:'শিফট',language:'ভাষা',customer:'কাস্টমার',baki:'বাকি',returns:'ফেরত / Return'},
- en:{dashboard:'Dashboard',pos:'POS / Sell',inventory:'Inventory',purchase:'Purchase',customers:'Customers / Baki',reports:'Reports',settings:'Settings',
+ en:{dashboard:'Dashboard',pos:'POS / Sell',history:'Sales / Quotations',inventory:'Inventory',purchase:'Purchase',customers:'Customers / Baki',reports:'Reports',settings:'Settings',
   todaySales:"Today's Sales",stockValue:'Stock Value',lowStock:'Low Stock',expiring:'Expiring Soon',search:'Search name / barcode… (Enter = barcode)',
   cart:'Cart',checkout:'Checkout / Pay',hold:'Hold',recall:'Recall',quotation:'Quotation (no stock change)',discount:'Discount %',
   total:'Total',subtotal:'Subtotal',vat:'VAT (inclusive)',online:'Online',offline:'Offline',queued:'queued',sync:'Sync Now',
@@ -435,6 +510,7 @@ function showScreen(name){
   if(name==='inventory')renderInventory();
   if(name==='purchase')renderPurchase();
   if(name==='customers')renderCustomers();
+  if(name==='history')renderHistory();
   if(name==='reports')renderReports();
   if(name==='settings')renderSettings();
 }
@@ -552,7 +628,8 @@ function openCheckout(){
   var tot=cartTotals();
   $('pay-total').textContent=money(tot.total)+(isQuotation?' (Quotation — no stock change)':'');
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).value='';var tx=$('txn-'+m);if(tx)tx.value='';});
-  $('pay-cash').value=tot.total;
+  $('pay-cash').value=isQuotation?'':tot.total;
+  $('pay-confirm').textContent=isQuotation?'Save quotation (no payment)':'Confirm sale';
   $('pay-error').textContent='';updatePayBalance();
   $('pay-modal').classList.add('open');
 }
@@ -570,9 +647,10 @@ function existingTxnIds(){
   var ids=[];state.sales.forEach(function(s){(s.payments||[]).forEach(function(p){if(p.txnId)ids.push(p.txnId);});});return ids;
 }
 function confirmCheckout(){
-  var tot=cartTotals();var payments=readPayments();
+  var tot=cartTotals();var payments=isQuotation?[]:readPayments();
   var cust=state.customers.find(function(c){return c.id===$('pos-customer').value;});
-  var v=validatePayments(tot.total,payments,existingTxnIds());
+  // A quotation is not a payment: no split-payment validation, nothing owed yet.
+  var v=isQuotation?{ok:true,balance:{change:0}}:validatePayments(tot.total,payments,existingTxnIds());
   if(!v.ok){$('pay-error').textContent=v.errors.join(' · ');return;}
   var bakiPay=payments.find(function(p){return p.method==='baki';});
   if(bakiPay){
@@ -582,14 +660,23 @@ function confirmCheckout(){
   }
   var sale={uuid:generateUUID(),branchId:sanitizeBranchId(state.settings.branchId),invoice:branchInvoice(state.settings.branchId,(state.deviceSeq||0)+1),
     date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
-    customerId:cust?cust.id:'',customerName:cust?cust.name:'Walk-in',
+    customerId:cust?cust.id:'',customerName:cust?cust.name:'Walk-in',customerPhone:cust?cust.phone||'':'',
     items:JSON.parse(JSON.stringify(cart)),discountPct:tot.discountPct,
     subtotal:tot.subtotal,discount:tot.discount,vat:tot.vat,netExVat:tot.netExVat,total:tot.total,
     payments:payments,change:v.balance.change,quotation:isQuotation,
     profit:round2(cart.reduce(function(a,l){return a+(l.price-l.cost)*l.qty;},0)-tot.discount)};
   if(isQuotation){
     state.products=quotationStockEffect(state.products,cart); // explicitly no stock change
-    audit('quotation',sale.invoice+' '+money(sale.total));
+    // Bug fix: quotations were never saved and reused the next sale's invoice
+    // number. They now get their own QTN-<branch>-<seq> number, a 7-day
+    // validity, a saved record for the Quotation List, and a sync event.
+    state.quoteSeq=(state.quoteSeq||0)+1;
+    sale.invoice=quotationNumber(state.settings.branchId,state.quoteSeq);
+    sale.status='open';
+    sale.validUntil=new Date(Date.now()+7*864e5).toISOString().slice(0,10);
+    state.quotations.unshift(sale);
+    emitEvent('QUOTATION_CREATED',sale.invoice,sale);
+    audit('quotation',sale.invoice+' '+money(sale.total)+' valid till '+sale.validUntil);
   }else{
     cart.forEach(function(l){
       var p=productById(l.productId);if(!p)return;
@@ -600,6 +687,15 @@ function confirmCheckout(){
       cust.ledger.push({date:sale.date,type:'baki',amount:bakiPay.amount,note:sale.invoice});}
     state.sales.unshift(sale);
     emitEvent('SALE_CREATED',sale.invoice,sale);
+    if(pendingQuoteId){
+      var pq=state.quotations.find(function(q){return q.invoice===pendingQuoteId;});
+      if(pq&&quotationStatus(pq)==='open'){
+        pq.status='converted';pq.convertedInvoice=sale.invoice;
+        emitEvent('QUOTATION_CONVERTED',pq.invoice,{quotation:pq.invoice,invoice:sale.invoice});
+        audit('quotation_converted',pq.invoice+' -> '+sale.invoice);
+      }
+      pendingQuoteId=null;
+    }
     audit(isOnline()?'sale':'sale_queued_offline',sale.invoice+' '+money(sale.total)+' · outbox '+state.outbox.length);
   }
   lastSale=sale;cart=[];$('pos-discount').value=0;
@@ -705,6 +801,121 @@ function printReceipt(sale,a4){
     '<script>window.onload=function(){window.print();}<\/script></body></html>';
   var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
   w.document.write(html);w.document.close();
+}
+
+
+/* Sales List + Quotation List (saved, searchable, view/print/convert) */
+function histDocs(){return histTab==='sales'?state.sales:state.quotations;}
+function renderHistory(){
+  document.querySelectorAll('[data-histtab]').forEach(function(b){
+    b.classList.toggle('active',b.dataset.histtab===histTab);
+    b.textContent=(b.dataset.histtab==='sales'?'Sales List / বিক্রির তালিকা':'Quotation List / কোটেশনের তালিকা')+
+      ' ('+(b.dataset.histtab==='sales'?state.sales.length:state.quotations.length)+')';});
+  var statusSel=$('hist-status'), curStatus=statusSel.value;
+  var opts=histTab==='sales'
+    ?[['','All statuses'],['paid','Paid'],['partial','Partial — baki due'],['baki','Full baki']]
+    :[['','All statuses'],['open','Open'],['converted','Converted'],['expired','Expired'],['cancelled','Cancelled']];
+  statusSel.innerHTML=opts.map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join('');
+  statusSel.value=opts.some(function(o){return o[0]===curStatus;})?curStatus:'';
+  $('hist-method-wrap').style.display=histTab==='sales'?'':'none';
+  var docs=searchDocuments(histDocs(),{query:$('hist-search').value,from:$('hist-from').value,
+    to:$('hist-to').value,status:statusSel.value,
+    method:histTab==='sales'?$('hist-method').value:''});
+  var sum=summarizeDocuments(docs);
+  $('hist-summary').innerHTML=
+    card(histTab==='sales'?'Invoices':'Quotations',sum.count,'matching filters')+
+    card('Total',money(sum.total),'VAT '+money(sum.vat)+' · discount '+money(sum.discount))+
+    (histTab==='sales'
+      ?card('Received / Baki due',money(sum.paidNow),money(sum.baki)+' still owed as baki')
+      :card('Open value',money(summarizeDocuments(state.quotations.filter(function(q){
+          return quotationStatus(q)==='open';})).total),'open quotations, not yet sales'));
+  $('hist-head').innerHTML='<tr><th>'+(histTab==='sales'?'Invoice':'Quotation')+'</th><th>Date</th><th>Customer</th>'+
+    '<th>Items</th><th>Total</th><th>'+(histTab==='sales'?'Paid / Baki':'Valid till')+'</th><th>Status</th><th>Actions</th></tr>';
+  $('hist-table').innerHTML=docs.map(function(d){
+    var st=d.quotation?quotationStatus(d):docPaymentSummary(d).status;
+    var pay=docPaymentSummary(d);
+    var chipCls=(st==='paid'||st==='open')?'chip-on':(st==='partial'||st==='expired')?'chip-amber':'chip-off';
+    var acts='<button class="mini-btn" data-hview="'+esc(d.invoice)+'">View</button> '+
+      '<button class="mini-btn" data-hprint="'+esc(d.invoice)+'">Print</button> ';
+    if(histTab==='sales')acts+='<button class="mini-btn" data-hreturn="'+esc(d.invoice)+'">Return</button>';
+    else{
+      if(st==='open'||st==='expired')acts+='<button class="mini-btn" data-hconvert="'+esc(d.invoice)+'">Convert to sale</button> ';
+      acts+='<button class="mini-btn" data-hdup="'+esc(d.invoice)+'">Duplicate</button> ';
+      if(st==='open')acts+='<button class="mini-btn" data-hcancel="'+esc(d.invoice)+'">Cancel</button>';
+    }
+    return '<tr><td><strong>'+esc(d.invoice)+'</strong>'+(d.convertedInvoice?'<br><small>→ '+esc(d.convertedInvoice)+'</small>':'')+
+      '</td><td>'+esc(d.date)+'</td><td>'+esc(d.customerName)+(d.customerPhone?'<br><small>'+esc(d.customerPhone)+'</small>':'')+
+      '</td><td>'+(d.items||[]).reduce(function(a,l){return a+(Number(l.qty)||0);},0)+'</td><td>'+money(d.total)+'</td><td>'+
+      (histTab==='sales'?money(pay.paidNow)+(pay.baki?' / <span class="danger">'+money(pay.baki)+' baki</span>':''):esc(d.validUntil||'—'))+
+      '</td><td><span class="chip '+chipCls+'">'+esc(st)+'</span></td><td class="hist-acts">'+acts+'</td></tr>';
+  }).join('')||'<tr><td colspan="8" class="muted">No '+(histTab==='sales'?'sales':'quotations')+
+    ' match — '+(histDocs().length?'try clearing the filters.':'make one from the POS screen first.')+'</td></tr>';
+  function findDoc(inv){return histDocs().find(function(d){return d.invoice===inv;});}
+  document.querySelectorAll('[data-hview]').forEach(function(b){b.onclick=function(){viewDocument(findDoc(b.dataset.hview));};});
+  document.querySelectorAll('[data-hprint]').forEach(function(b){b.onclick=function(){var d=findDoc(b.dataset.hprint);if(d)printReceipt(d,true);};});
+  document.querySelectorAll('[data-hreturn]').forEach(function(b){b.onclick=function(){
+    showScreen('pos');$('return-invoice').value=b.dataset.hreturn;findReturnSale();};});
+  document.querySelectorAll('[data-hconvert]').forEach(function(b){b.onclick=function(){convertQuotation(findDoc(b.dataset.hconvert));};});
+  document.querySelectorAll('[data-hdup]').forEach(function(b){b.onclick=function(){duplicateQuotation(findDoc(b.dataset.hdup));};});
+  document.querySelectorAll('[data-hcancel]').forEach(function(b){b.onclick=function(){
+    var q=findDoc(b.dataset.hcancel);if(!q)return;
+    if(!requirePin('cancel quotation '+q.invoice))return;
+    q.status='cancelled';emitEvent('QUOTATION_CANCELLED',q.invoice,{quotation:q.invoice});
+    audit('quotation_cancelled',q.invoice);save();renderHistory();toast('Quotation '+q.invoice+' cancelled');};});
+  renderStatus();
+}
+function viewDocument(d){
+  if(!d)return;
+  var pay=docPaymentSummary(d);
+  $('hist-detail').innerHTML='<h3>'+esc(d.invoice)+' · '+esc(d.customerName)+
+    (d.customerPhone?' · '+esc(d.customerPhone):'')+' · '+esc(d.date)+
+    (d.quotation?' · '+esc(quotationStatus(d))+(d.validUntil?' · valid till '+esc(d.validUntil):''):'')+'</h3>'+
+    '<div class="table-wrap"><table class="table dense"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>'+
+    (d.items||[]).map(function(l){return '<tr><td>'+esc(l.nameBn)+' / '+esc(l.nameEn)+'</td><td>'+l.qty+'</td><td>'+
+      money(l.price)+'</td><td>'+money(l.price*l.qty)+'</td></tr>';}).join('')+'</tbody></table></div>'+
+    '<p>Subtotal '+money(d.subtotal)+' · Discount −'+money(d.discount)+' ('+(d.discountPct||0)+'%) · VAT (inclusive) '+
+    money(d.vat)+' · <strong>Total '+money(d.total)+'</strong>'+
+    (d.quotation?'':'<br>Received '+money(pay.paidNow)+(pay.baki?' · Baki due '+money(pay.baki):'')+
+      ' · Payments: '+((d.payments||[]).map(function(p){return esc(p.method)+' '+money(p.amount)+
+        (p.txnId?' ('+esc(p.txnId)+')':'');}).join(', ')||'—'))+'</p>'+
+    '<div class="btn-row"><button class="mini-btn" id="hd-print80">Print 80mm</button>'+
+    '<button class="mini-btn" id="hd-printa4">Print A4</button></div>';
+  $('hd-print80').onclick=function(){printReceipt(d,false);};
+  $('hd-printa4').onclick=function(){printReceipt(d,true);};
+  $('hist-detail').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function convertQuotation(q){
+  if(!q)return;
+  var chk=quotationConversionCheck(q,state.products);
+  if(!chk.ok){
+    toast('Stock কম: '+chk.shortages.map(function(l){
+      return (state.lang==='bn'?l.nameBn:l.nameEn)+' need '+l.qty+', have '+l.stock;}).join('; ')+
+      ' — purchase first, then convert');
+    viewDocument(q);return;
+  }
+  cart=JSON.parse(JSON.stringify(q.items));
+  pendingQuoteId=q.invoice;isQuotation=false;$('quotation-toggle').checked=false;
+  showScreen('pos');
+  if(q.customerId)$('pos-customer').value=q.customerId;
+  $('pos-discount').value=q.discountPct||0;
+  renderCart();
+  toast(q.invoice+' loaded in cart at quoted prices'+
+    (chk.priceChanges.length?' (price changed since quote: '+chk.priceChanges.map(function(l){
+      return l.nameEn+' '+money(l.quotedPrice)+'→'+money(l.currentPrice);}).join(', ')+')':'')+
+    ' — checkout to complete the sale');
+}
+function duplicateQuotation(q){
+  if(!q)return;
+  var copy=JSON.parse(JSON.stringify(q));
+  state.quoteSeq=(state.quoteSeq||0)+1;
+  copy.uuid=generateUUID();copy.invoice=quotationNumber(state.settings.branchId,state.quoteSeq);
+  copy.date=new Date().toISOString().slice(0,10);copy.at=new Date().toISOString();
+  copy.status='open';delete copy.convertedInvoice;
+  copy.validUntil=new Date(Date.now()+7*864e5).toISOString().slice(0,10);
+  state.quotations.unshift(copy);
+  emitEvent('QUOTATION_CREATED',copy.invoice,copy);
+  audit('quotation_duplicated',q.invoice+' -> '+copy.invoice);
+  save();renderHistory();toast('Duplicated as '+copy.invoice+' (valid till '+copy.validUntil+')');
 }
 
 /* inventory */
@@ -947,6 +1158,13 @@ document.addEventListener('DOMContentLoaded',function(){
       qty:qty,cost:cost,paid:paid,batchId:batchId,expiry:expiry});
     emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid});
     audit('purchase',p.nameEn+' ×'+qty);save();renderPurchase();toast('Purchase saved — stock & batch updated, supplier due +'+money(dueAdd));};
+  document.querySelectorAll('[data-histtab]').forEach(function(b){b.onclick=function(){
+    histTab=b.dataset.histtab;$('hist-detail').innerHTML='';renderHistory();};});
+  ['hist-search','hist-from','hist-to','hist-status','hist-method'].forEach(function(id){
+    $(id).addEventListener('input',renderHistory);$(id).addEventListener('change',renderHistory);});
+  $('hist-clear').onclick=function(){
+    ['hist-search','hist-from','hist-to'].forEach(function(id){$(id).value='';});
+    $('hist-status').value='';$('hist-method').value='';renderHistory();};
   $('export-csv').onclick=exportCSV;
   $('settings-form').onsubmit=function(e){e.preventDefault();
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
