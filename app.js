@@ -563,7 +563,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -611,7 +611,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -4047,6 +4047,169 @@ function advanceCsv(list){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+/* Bank & MFS accounts (ব্যাংক ও মোবাইল ব্যাংকিং হিসাব): named bank /
+   bKash / Nagad / card-settlement accounts with opening balance.
+   Book balance = opening + manual account transactions (cash deposit
+   from drawer, withdrawal to drawer, account-to-account transfer,
+   interest; fees debit the source) + derived method flows from the
+   day-book (sales, refunds, baki collected, purchases, supplier
+   payments, expenses, gift cards) and non-cash staff advances, but
+   ONLY from the account opening date and ONLY when it is the single
+   active account of its type — with two bKash accounts the app cannot
+   know which wallet a sale hit, so it refuses to guess and flags it.
+   Deposits/withdrawals also write the matching drawer cash movement,
+   so drawer, day-book and account balance agree; a transfer is not
+   income or expense. Fees/interest move the account balance only
+   (not P&L) until a server posts them to the ledger. A server maps
+   this 1:1 to money_accounts + account_txns tables. */
+var ACCOUNT_TYPES={bank:'ব্যাংক / Bank',bkash:'bKash',nagad:'Nagad',card:'কার্ড সেটেলমেন্ট / Card'};
+var ACCOUNT_TXN_TYPES={deposit:'জমা / Deposit (drawer → account)',
+  withdraw:'তোলা / Withdraw (account → drawer)',
+  transfer:'স্থানান্তর / Transfer (account → account)',
+  interest:'মুনাফা/সুদ / Interest credited'};
+function accountNumber(branchId,seq){return 'ACC-'+sanitizeBranchId(branchId)+'-'+String(Math.max(1,Math.floor(Number(seq)||1))).padStart(6,'0');}
+function accountTxnNumber(branchId,seq){return 'ATX-'+sanitizeBranchId(branchId)+'-'+String(Math.max(1,Math.floor(Number(seq)||1))).padStart(6,'0');}
+function maskAccountNo(no){var s=String(no||'').replace(/\s+/g,'');
+  if(!s)return ''; if(s.length<=4)return '••'+s;
+  return '••'+s.slice(-4);}
+function makeMoneyAccount(input,existing,seq,branchId){
+  input=input||{};var errors=[];
+  var name=String(input.name||'').trim();
+  var type=String(input.type||'').trim().toLowerCase();
+  var opening=round2(Number(input.openingBalance)||0);
+  if(!name)errors.push('অ্যাকাউন্টের নাম লাগবে / Account name required');
+  if(!ACCOUNT_TYPES[type])errors.push('অ্যাকাউন্টের ধরন ঠিক নয় / Invalid account type');
+  if(opening<0)errors.push('শুরুর ব্যালান্স ঋণাত্মক নয় / Opening balance cannot be negative');
+  if(!validDateStr(input.openingDate))errors.push('শুরুর তারিখ ঠিক নয় / Invalid opening date');
+  var dup=(existing||[]).some(function(a){return a.active!==false&&a.type===type&&
+    String(a.name||'').trim().toLowerCase()===name.toLowerCase();});
+  if(dup)errors.push('একই নামের এই ধরনের অ্যাকাউন্ট আগেই আছে / Account already exists');
+  if(errors.length)return {ok:false,errors:errors};
+  return {ok:true,account:{id:accountNumber(branchId,seq),
+    branchId:sanitizeBranchId(branchId),name:name,type:type,
+    accountNo:String(input.accountNo||'').trim(),
+    openingBalance:opening,openingDate:input.openingDate,active:true,
+    lastStatement:null,by:String(input.by||''),createdAt:input.createdAt||''}};}
+function accountTxnEffect(t){
+  /* Signed effect per account id for one manual transaction. */
+  var out={},amt=round2(t&&t.amount),fee=round2(t&&t.fee);
+  if(!t||t.voided||!(amt>0))return out;
+  if(t.type==='deposit'&&t.toAccountId)out[t.toAccountId]=round2(amt-fee);
+  else if(t.type==='withdraw'&&t.fromAccountId)out[t.fromAccountId]=round2(-(amt+fee));
+  else if(t.type==='transfer'){
+    if(t.fromAccountId)out[t.fromAccountId]=round2(-(amt+fee));
+    if(t.toAccountId)out[t.toAccountId]=round2((out[t.toAccountId]||0)+amt);}
+  else if(t.type==='interest'&&t.toAccountId)out[t.toAccountId]=amt;
+  return out;}
+function accountBalances(accounts,txns,data){
+  accounts=(accounts||[]).filter(Boolean);data=data||{};
+  var typeCount={};accounts.forEach(function(a){
+    if(a.active!==false)typeCount[a.type]=(typeCount[a.type]||0)+1;});
+  var book=buildDayBook(data,'','');
+  return accounts.map(function(a){
+    var manual=0,manualIn=0,manualOut=0;
+    (txns||[]).forEach(function(t){var e=accountTxnEffect(t)[a.id];
+      if(e){manual=round2(manual+e);
+        if(e>0)manualIn=round2(manualIn+e);else manualOut=round2(manualOut-e);}});
+    var derived=0,derivedIn=0,derivedOut=0;
+    var autoAllocated=a.active!==false&&typeCount[a.type]===1;
+    if(autoAllocated){
+      book.entries.forEach(function(e){
+        if(e.nonCash||e.method!==a.type)return;
+        if(String(e.date||'').slice(0,10)<String(a.openingDate||''))return;
+        derivedIn=round2(derivedIn+(Number(e.in)||0));
+        derivedOut=round2(derivedOut+(Number(e.out)||0));});
+      (data.staffAdvances||[]).forEach(function(x){
+        if(x.voided||x.method!==a.type)return;
+        if(String(x.date||'').slice(0,10)<String(a.openingDate||''))return;
+        derivedOut=round2(derivedOut+(Number(x.amount)||0));});
+      derived=round2(derivedIn-derivedOut);}
+    var opening=round2(a.openingBalance);
+    return {id:a.id,name:a.name,type:a.type,accountNo:a.accountNo||'',
+      maskedNo:maskAccountNo(a.accountNo),openingBalance:opening,
+      openingDate:a.openingDate,active:a.active!==false,
+      manualNet:manual,manualIn:manualIn,manualOut:manualOut,
+      derivedNet:derived,derivedIn:derivedIn,derivedOut:derivedOut,
+      autoAllocated:autoAllocated,
+      balance:round2(opening+manual+derived),
+      lastStatement:a.lastStatement||null};});}
+function makeAccountTxn(input,accounts,txns,balances,seq,branchId){
+  input=input||{};var errors=[];
+  var type=String(input.type||'').trim().toLowerCase();
+  var amount=round2(Number(input.amount)||0);
+  var fee=round2(Number(input.fee)||0);
+  var fromId=String(input.fromAccountId||''),toId=String(input.toAccountId||'');
+  var ref=String(input.ref||'').trim();
+  function find(id){return (accounts||[]).find(function(a){return a.id===id&&a.active!==false;});}
+  if(!ACCOUNT_TXN_TYPES[type])errors.push('লেনদেনের ধরন ঠিক নয় / Invalid transaction type');
+  if(!(amount>0))errors.push('পরিমাণ ০-এর বেশি হতে হবে / Amount must be over 0');
+  if(fee<0)errors.push('ফি ঋণাত্মক নয় / Fee cannot be negative');
+  if(type==='deposit'&&fee>=amount&&amount>0)
+    errors.push('ফি জমার পরিমাণের সমান/বেশি হতে পারে না / Fee must be under deposit amount');
+  if(type==='interest'&&fee>0)errors.push('মুনাফায় ফি বসবে না / No fee on interest');
+  if(!validDateStr(input.date))errors.push('তারিখ ঠিক নয় / Invalid date');
+  if((type==='deposit'||type==='interest')&&!find(toId))
+    errors.push('কোন অ্যাকাউন্টে জমা হবে বাছুন / Choose destination account');
+  if((type==='withdraw'||type==='transfer')&&!find(fromId))
+    errors.push('কোন অ্যাকাউন্ট থেকে যাবে বাছুন / Choose source account');
+  if(type==='transfer'){if(!find(toId))errors.push('কোন অ্যাকাউন্টে যাবে বাছুন / Choose destination account');
+    if(fromId&&fromId===toId)errors.push('একই অ্যাকাউন্টে স্থানান্তর হবে না / Same-account transfer');}
+  if(ref&&(txns||[]).some(function(t){return !t.voided&&
+      String(t.ref||'').trim().toLowerCase()===ref.toLowerCase();}))
+    errors.push('এই slip/Txn ref আগেই লেখা হয়েছে / Duplicate slip/Txn ref');
+  if((type==='withdraw'||type==='transfer')&&balances){
+    var bal=(balances||[]).find(function(b){return b.id===fromId;});
+    if(bal&&round2(amount+fee)>bal.balance)
+      errors.push('অ্যাকাউন্টে যথেষ্ট ব্যালান্স নেই (আছে '+bal.balance+') / Insufficient account balance');}
+  if(errors.length)return {ok:false,errors:errors};
+  return {ok:true,txn:{id:accountTxnNumber(branchId,seq),
+    branchId:sanitizeBranchId(branchId),type:type,amount:amount,fee:fee,
+    fromAccountId:(type==='withdraw'||type==='transfer')?fromId:'',
+    toAccountId:(type==='deposit'||type==='transfer'||type==='interest')?toId:'',
+    date:input.date,ref:ref,note:String(input.note||'').trim(),
+    voided:false,voidReason:'',by:String(input.by||''),
+    createdAt:input.createdAt||''}};}
+function voidAccountTxn(t,reason){
+  if(!t)return {ok:false,errors:['লেনদেন পাওয়া যায়নি / Transaction not found']};
+  if(t.voided)return {ok:false,errors:['আগেই বাতিল / Already voided']};
+  if(!String(reason||'').trim())return {ok:false,errors:['বাতিলের কারণ লাগবে / Void reason required']};
+  return {ok:true,txn:Object.assign({},t,{voided:true,
+    voidReason:String(reason).trim()})};}
+function reconcileAccount(bookBalance,statementBalance){
+  var book=round2(bookBalance),stmt=round2(statementBalance);
+  var diff=round2(stmt-book);
+  return {bookBalance:book,statementBalance:stmt,diff:diff,
+    status:diff===0?'matched':(diff>0?'statement_higher':'statement_lower')};}
+function summarizeAccounts(rows){
+  var s={count:0,totalBalance:0,byType:{},unallocated:0,negative:0};
+  (rows||[]).forEach(function(r){if(!r.active)return;s.count++;
+    s.totalBalance=round2(s.totalBalance+r.balance);
+    s.byType[r.type]=round2((s.byType[r.type]||0)+r.balance);
+    if(!r.autoAllocated)s.unallocated++;
+    if(r.balance<0)s.negative++;});
+  return s;}
+function moneyAccountsCsv(rows){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var out=[['Account ID','Name','Type','Account No (masked)','Opening Date',
+    'Opening Balance','Manual Net','Derived Method Net','Book Balance',
+    'Auto Allocated','Statement Balance','Statement Diff']];
+  (rows||[]).forEach(function(r){out.push([r.id,r.name,r.type,r.maskedNo,
+    r.openingDate,r.openingBalance,r.manualNet,r.derivedNet,r.balance,
+    r.autoAllocated?'yes':'no',
+    r.lastStatement?r.lastStatement.statementBalance:'',
+    r.lastStatement?r.lastStatement.diff:'']);});
+  return out.map(function(r){return r.map(q).join(',');}).join('\n');}
+function accountTxnsCsv(list,accounts){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  function nm(id){var a=(accounts||[]).find(function(x){return x.id===id;});
+    return a?a.name+' ('+a.type+')':(id||'');}
+  var out=[['Txn ID','Date','Type','From','To','Amount','Fee','Ref','Status','Note','By']];
+  (list||[]).forEach(function(t){out.push([t.id,t.date,t.type,
+    nm(t.fromAccountId),nm(t.toAccountId),t.amount,t.fee||0,t.ref||'',
+    t.voided?'voided':'posted',t.note||'',t.by||'']);});
+  return out.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -4091,7 +4254,14 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   advanceBalance:advanceBalance,openAdvanceFor:openAdvanceFor,makeAdvance:makeAdvance,
   applyAdvanceRecovery:applyAdvanceRecovery,reverseAdvanceRecovery:reverseAdvanceRecovery,
   makePayroll:makePayroll,voidPayroll:voidPayroll,summarizePayroll:summarizePayroll,
-  payrollCsv:payrollCsv,advanceCsv:advanceCsv};
+  payrollCsv:payrollCsv,advanceCsv:advanceCsv,
+  ACCOUNT_TYPES:ACCOUNT_TYPES,ACCOUNT_TXN_TYPES:ACCOUNT_TXN_TYPES,
+  accountNumber:accountNumber,accountTxnNumber:accountTxnNumber,
+  maskAccountNo:maskAccountNo,makeMoneyAccount:makeMoneyAccount,
+  accountTxnEffect:accountTxnEffect,accountBalances:accountBalances,
+  makeAccountTxn:makeAccountTxn,voidAccountTxn:voidAccountTxn,
+  reconcileAccount:reconcileAccount,summarizeAccounts:summarizeAccounts,
+  moneyAccountsCsv:moneyAccountsCsv,accountTxnsCsv:accountTxnsCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -4157,7 +4327,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200,creditBalance:0,ledger:[]},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -4208,6 +4378,10 @@ if(!Array.isArray(state.payrolls))state.payrolls=[]; // payroll starts empty, ne
 if(typeof state.payrollSeq!=='number'||state.payrollSeq<state.payrolls.length)state.payrollSeq=state.payrolls.length;
 if(!Array.isArray(state.staffAdvances))state.staffAdvances=[];
 if(typeof state.advanceSeq!=='number'||state.advanceSeq<state.staffAdvances.length)state.advanceSeq=state.staffAdvances.length;
+if(!Array.isArray(state.moneyAccounts))state.moneyAccounts=[]; // bank/MFS accounts start empty, never invented
+if(typeof state.accountSeq!=='number'||state.accountSeq<state.moneyAccounts.length)state.accountSeq=state.moneyAccounts.length;
+if(!Array.isArray(state.accountTxns))state.accountTxns=[];
+if(typeof state.accountTxnSeq!=='number'||state.accountTxnSeq<state.accountTxns.length)state.accountTxnSeq=state.accountTxns.length;
 if(!Array.isArray(state.lockOverrides))state.lockOverrides=[]; // closed-date overrides start empty
 state.plan=normalizePlan(state.plan); // membership scaffold: existing shops default enterprise trial, enforcement off
 state.settings=state.settings||{};
@@ -6450,6 +6624,94 @@ function renderPayroll(){
       save();renderReports();renderStatus();toast('অগ্রিম বাতিল হয়েছে');};});
 }
 
+
+function renderMoneyAccounts(){
+  var box=$('acct-body');if(!box)return;
+  var today=new Date().toISOString().slice(0,10);
+  ['acct-open-date','atx-date','acct-stmt-date'].forEach(function(id){
+    var el=$(id);if(el&&!el.value)el.value=today;});
+  var rows=accountBalances(state.moneyAccounts,state.accountTxns,state);
+  var sum=summarizeAccounts(rows);
+  /* Populate account selects, preserving the cashier's current choice. */
+  ['atx-from','atx-to','acct-stmt-account'].forEach(function(id){
+    var el=$(id);if(!el)return;var cur=el.value;
+    el.innerHTML='<option value="">— বাছুন / Choose —</option>'+
+      rows.filter(function(r){return r.active;}).map(function(r){
+        return '<option value="'+esc(r.id)+'">'+esc(r.name)+' ('+
+          esc(ACCOUNT_TYPES[r.type]||r.type)+') · '+money(r.balance)+'</option>';}).join('');
+    if(cur)el.value=cur;});
+  var chips='<div class="abc-chips acct-chips">'+
+    '<span class="chip chip-on">🏦 মোট ব্যালান্স '+money(sum.totalBalance)+
+    ' · '+sum.count+'টি অ্যাকাউন্ট</span>'+
+    Object.keys(sum.byType).sort().map(function(t){
+      return '<span class="chip">'+esc(ACCOUNT_TYPES[t]||t)+' '+money(sum.byType[t])+'</span>';}).join('')+
+    (sum.unallocated?'<span class="chip chip-amber">⚠️ '+sum.unallocated+
+      'টি অ্যাকাউন্টে বিক্রির টাকা auto যোগ হয়নি — একই ধরনের একাধিক অ্যাকাউন্ট</span>':'')+
+    (sum.negative?'<span class="chip chip-off">🔴 '+sum.negative+'টি অ্যাকাউন্ট ঋণাত্মক</span>':'')+
+    '</div>';
+  if(!rows.length){box.innerHTML=chips+
+    '<p class="muted acct-empty">🏦 এখনো কোনো ব্যাংক/bKash/Nagad অ্যাকাউন্ট যোগ হয়নি — উপরে দোকানের আসল অ্যাকাউন্ট যোগ করুন (আজকের ব্যালান্স শুরুর ব্যালান্স হিসেবে)। তারপর ওই মাধ্যমে বিক্রি/খরচের টাকা নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে, ড্রয়ার থেকে ব্যাংকে জমা দিলেও হিসাব মিলবে।</p>';return;}
+  var html=chips+'<div class="table-wrap"><table class="table dense acct-table"><thead><tr>'+
+    '<th>অ্যাকাউন্ট</th><th class="num">শুরুর ব্যালান্স</th><th class="num">জমা/তোলা (manual)</th>'+
+    '<th class="num">বিক্রি-খরচ (auto)</th><th class="num">বর্তমান ব্যালান্স</th><th>Statement মিল</th></tr></thead><tbody>'+
+    rows.map(function(r){
+      var st=r.lastStatement;
+      var stHtml=!st?'<span class="muted">মেলানো হয়নি</span>':
+        (st.diff===0?'<span class="chip chip-on">✅ মিলেছে '+esc(st.date)+'</span>':
+        '<span class="chip chip-amber">⚠️ গরমিল '+(st.diff>0?'+':'−')+
+          money(Math.abs(st.diff))+' · '+esc(st.date)+'</span>');
+      return '<tr><td><span class="acct-pill acct-'+esc(r.type)+'">'+
+        esc(ACCOUNT_TYPES[r.type]||r.type)+'</span> <b>'+esc(r.name)+'</b>'+
+        (r.maskedNo?'<br><small>'+esc(r.maskedNo)+'</small>':'')+
+        (r.autoAllocated?'':'<br><small class="acct-warn">auto যোগ বন্ধ (একই ধরনের একাধিক)</small>')+'</td>'+
+        '<td class="num">'+money(r.openingBalance)+'<br><small>'+esc(r.openingDate)+'</small></td>'+
+        '<td class="num">'+(r.manualNet?(r.manualNet>0?'+':'−')+money(Math.abs(r.manualNet)):'—')+'</td>'+
+        '<td class="num">'+(r.autoAllocated?
+          ((r.derivedNet>0?'+':r.derivedNet<0?'−':'')+money(Math.abs(r.derivedNet))+
+          '<br><small>ঢুকেছে '+money(r.derivedIn)+' · বেরিয়েছে '+money(r.derivedOut)+'</small>'):'—')+'</td>'+
+        '<td class="num acct-bal'+(r.balance<0?' acct-neg':'')+'"><b>'+money(r.balance)+'</b></td>'+
+        '<td>'+stHtml+'</td></tr>';}).join('')+'</tbody></table></div>';
+  var txns=(state.accountTxns||[]).slice(0,50);
+  if(txns.length){
+    function nm(id){var a=(state.moneyAccounts||[]).find(function(x){return x.id===id;});
+      return a?a.name:(id||'ড্রয়ার');}
+    html+='<h4 class="pay-sub">🏦 জমা / তোলা / স্থানান্তর</h4><div class="table-wrap">'+
+      '<table class="table dense acct-table"><thead><tr><th>তারিখ · ধরন</th><th>কোথা থেকে → কোথায়</th>'+
+      '<th class="num">পরিমাণ</th><th>Ref / Note</th><th>কাজ</th></tr></thead><tbody>'+
+      txns.map(function(t){
+        return '<tr class="'+(t.voided?'pay-void':'')+'"><td><b>'+
+          esc(ACCOUNT_TXN_TYPES[t.type]||t.type)+'</b><br><small>'+esc(t.date)+' · '+esc(t.id)+'</small></td>'+
+          '<td>'+esc(t.type==='deposit'||t.type==='interest'?'ড্রয়ার/বাইরে':nm(t.fromAccountId))+
+          ' → '+esc(t.type==='withdraw'?'ড্রয়ার':nm(t.toAccountId))+'</td>'+
+          '<td class="num"><b>'+money(t.amount)+'</b>'+
+          (t.fee?'<br><small>ফি −'+money(t.fee)+'</small>':'')+'</td>'+
+          '<td>'+esc(t.ref||'')+(t.note?'<br><small>'+esc(t.note)+'</small>':'')+
+          (t.voided?'<br><span class="chip chip-off">বাতিল: '+esc(t.voidReason)+'</span>':'')+'</td>'+
+          '<td>'+(t.voided?'—':'<button class="mini-btn" type="button" data-atx-void="'+
+            esc(t.id)+'">বাতিল</button>')+'</td></tr>';}).join('')+
+      '</tbody></table></div>';}
+  box.innerHTML=html;
+  box.querySelectorAll('[data-atx-void]').forEach(function(btn){
+    btn.onclick=function(){
+      var t=(state.accountTxns||[]).find(function(x){
+        return x.id===btn.getAttribute('data-atx-void');});if(!t)return;
+      if(!requirePin('void account txn '+t.id))return;
+      var reason=window.prompt('বাতিলের কারণ লিখুন')||'';
+      var r=voidAccountTxn(t,reason);
+      if(!r.ok){toast(r.errors.join(' · '));return;}
+      state.accountTxns[state.accountTxns.indexOf(t)]=r.txn;
+      /* Reverse the drawer leg so the till count agrees again. */
+      if(t.type==='deposit'||t.type==='withdraw'){
+        var m={id:'CM'+Date.now().toString().slice(-6),
+          type:t.type==='deposit'?'in':'out',amount:t.amount,
+          reason:'অ্যাকাউন্ট লেনদেন বাতিল ফেরত '+t.id,
+          date:new Date().toISOString().slice(0,10),at:new Date().toISOString()};
+        state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);}
+      audit('account_txn_void',t.id+' '+t.type+' '+money(t.amount)+' — '+reason);
+      save();renderReports();renderStatus();
+      toast('লেনদেন বাতিল হয়েছে — ড্রয়ার ও ব্যালান্স ফেরত গেছে');};});
+}
+
 function renderReports(){
   var byPay={},byCat={},profit=0;
   state.sales.forEach(function(s){profit+=s.profit||0;
@@ -6489,7 +6751,7 @@ function renderReports(){
       book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
       (book.entries.length>100?'<p class="muted">শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।</p>':'')
       :'')+'</div>';
-  renderExpenses();renderDayEnd();renderCheques();renderPayroll();
+  renderExpenses();renderDayEnd();renderCheques();renderPayroll();renderMoneyAccounts();
   var abcWinEl=$('abc-window'),abcFilterEl=$('abc-filter');
   var abcWin=abcWinEl?Number(abcWinEl.value)||90:90;
   var abcFilter=abcFilterEl?abcFilterEl.value:'all';
@@ -7299,6 +7561,76 @@ document.addEventListener('DOMContentLoaded',function(){
     toast('👥 Payroll CSV download হয়েছে');};
   var payMonthEl=$('pay-month');
   if(payMonthEl)payMonthEl.addEventListener('change',renderPayroll);
+
+  var acctForm=$('account-form');
+  if(acctForm)acctForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var r=makeMoneyAccount({name:$('acct-name').value,type:$('acct-type').value,
+      accountNo:$('acct-no').value,openingBalance:$('acct-opening').value,
+      openingDate:$('acct-open-date').value,by:currentUser?currentUser.name:'',
+      createdAt:new Date().toISOString()},state.moneyAccounts,
+      state.accountSeq+1,state.settings.branchId);
+    if(!r.ok){toast(r.errors.join(' · '));return;}
+    if(!requirePin('add money account '+r.account.name))return;
+    state.accountSeq++;state.moneyAccounts.unshift(r.account);
+    emitEvent('MONEY_ACCOUNT_ADDED',r.account.id,r.account);
+    audit('money_account_added',r.account.id+' '+r.account.name+' ('+r.account.type+
+      ') opening '+money(r.account.openingBalance)+' @ '+r.account.openingDate);
+    save();acctForm.reset();renderReports();renderStatus();
+    toast('🏦 অ্যাকাউন্ট যোগ হয়েছে: '+r.account.name);});
+  var atxForm=$('account-txn-form');
+  if(atxForm)atxForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var balances=accountBalances(state.moneyAccounts,state.accountTxns,state);
+    var r=makeAccountTxn({type:$('atx-type').value,fromAccountId:$('atx-from').value,
+      toAccountId:$('atx-to').value,amount:$('atx-amount').value,fee:$('atx-fee').value,
+      date:$('atx-date').value,ref:$('atx-ref').value,note:$('atx-note').value,
+      by:currentUser?currentUser.name:'',createdAt:new Date().toISOString()},
+      state.moneyAccounts,state.accountTxns,balances,
+      state.accountTxnSeq+1,state.settings.branchId);
+    if(!r.ok){toast(r.errors.join(' · '));return;}
+    var t=r.txn;
+    if(t.amount>5000&&!requirePin('account txn '+t.type+' '+money(t.amount)+' > ৳5,000'))return;
+    if(!guardClosedDate(t.date,'account txn '+t.id))return;
+    state.accountTxnSeq++;state.accountTxns.unshift(t);
+    if(t.type==='deposit'||t.type==='withdraw'){
+      var m={id:'CM'+Date.now().toString().slice(-6),
+        type:t.type==='deposit'?'out':'in',amount:t.amount,
+        reason:(t.type==='deposit'?'ব্যাংক/MFS জমা ':'অ্যাকাউন্ট থেকে তোলা ')+t.id,
+        date:t.date,at:new Date().toISOString()};
+      state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);}
+    emitEvent('ACCOUNT_TXN',t.id,t);
+    audit('account_txn',t.id+' '+t.type+' '+money(t.amount)+
+      (t.fee?' fee '+money(t.fee):'')+(t.ref?' ref '+t.ref:''));
+    save();atxForm.reset();renderReports();renderStatus();
+    toast('🏦 লেখা হয়েছে: '+t.id+' '+money(t.amount));});
+  var stmtForm=$('account-stmt-form');
+  if(stmtForm)stmtForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var id=$('acct-stmt-account').value;
+    var acct=(state.moneyAccounts||[]).find(function(a){return a.id===id;});
+    if(!acct){toast('অ্যাকাউন্ট বাছুন');return;}
+    var stmtBal=Number($('acct-stmt-balance').value);
+    if(!isFinite(stmtBal)||$('acct-stmt-balance').value===''){toast('Statement ব্যালান্স লিখুন');return;}
+    var date=$('acct-stmt-date').value||new Date().toISOString().slice(0,10);
+    var row=accountBalances(state.moneyAccounts,state.accountTxns,state)
+      .find(function(x){return x.id===id;});
+    var rec=reconcileAccount(row?row.balance:0,stmtBal);
+    acct.lastStatement={date:date,statementBalance:rec.statementBalance,
+      bookBalance:rec.bookBalance,diff:rec.diff,status:rec.status,
+      by:currentUser?currentUser.name:''};
+    audit('account_reconciled',acct.id+' '+acct.name+' book '+money(rec.bookBalance)+
+      ' statement '+money(rec.statementBalance)+' diff '+money(rec.diff));
+    save();renderReports();renderStatus();
+    toast(rec.diff===0?'✅ Statement মিলেছে: '+acct.name:
+      '⚠️ গরমিল '+(rec.diff>0?'+':'−')+money(Math.abs(rec.diff))+' — '+acct.name);});
+  if($('acct-csv'))$('acct-csv').onclick=function(){
+    downloadTextFile('money-accounts-'+new Date().toISOString().slice(0,10)+'.csv',
+      moneyAccountsCsv(accountBalances(state.moneyAccounts,state.accountTxns,state)));
+    audit('money_accounts_csv',(state.moneyAccounts||[]).length+' accounts');save();
+    toast('🏦 Account CSV download হয়েছে');};
+  if($('atx-csv'))$('atx-csv').onclick=function(){
+    downloadTextFile('account-txns-'+new Date().toISOString().slice(0,10)+'.csv',
+      accountTxnsCsv(state.accountTxns,state.moneyAccounts));
+    audit('account_txns_csv',(state.accountTxns||[]).length+' txns');save();
+    toast('🏦 Account txn CSV download হয়েছে');};
   var expForm=$('expense-form');
   if(expForm){var ed=$('exp-date'); if(ed&&!ed.value)ed.value=new Date().toISOString().slice(0,10);
     expForm.onsubmit=function(e){e.preventDefault();

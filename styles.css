@@ -307,3 +307,17 @@ textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inheri
 .pay-empty{padding:14px 4px}
 .pay-form{margin-top:14px;padding-top:14px;border-top:1px dashed var(--border,#ddd)}
 @media (max-width:900px){.pay-table .mini-btn{min-height:44px;padding:10px 12px}}
+
+/* Bank/MFS accounts increment: balance is the hero number, type pills
+   carry the state colour (never colour alone — label inside), negative
+   and unallocated states are explicit, 44px mobile actions. */
+.acct-table td.num,.acct-table th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acct-table td.acct-bal b{font-size:17px}
+.acct-table td.acct-neg{color:#b42318}
+.acct-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line)}
+.acct-bank{background:#e8f0fe;color:#174ea6}.acct-bkash{background:#fde8f3;color:#a4136b}
+.acct-nagad{background:#fff1e5;color:#9a4a00}.acct-card{background:#e9f7ee;color:#0e6b3a}
+.acct-warn{color:#9a4a00}
+.acct-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;line-height:1.6}
+@media(max-width:900px){.acct-chips .chip{flex:1 1 45%;text-align:center}
+  .acct-table .mini-btn{min-height:44px;padding:10px 12px}}

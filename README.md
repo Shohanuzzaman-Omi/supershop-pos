@@ -189,6 +189,40 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (42) — Bank & MFS accounts + reconciliation (mega upgrade)
+
+- **🏦 ব্যাংক ও মোবাইল ব্যাংকিং (Reports)**: named bank / bKash /
+  Nagad / card-settlement accounts with opening balance/date
+  (account number shown masked, last 4). Book balance =
+  opening + manual transactions + derived day-book method
+  flows (sales, refunds, baki collected, purchases, supplier
+  payments, expenses, gift cards) and non-cash staff advances
+  — only from the opening date and only when it is the single
+  active account of its type; with two bKash accounts the app
+  refuses to guess and warns instead of misallocating.
+- **Cash deposit / withdrawal / transfer / interest** with
+  fees: deposit writes the drawer cash-out leg, withdrawal
+  the cash-in leg (void reverses it), so drawer, day-book
+  and account balance agree; transfers are neither income
+  nor expense. Insufficient balance, same-account transfer,
+  duplicate slip/Txn ref and fee ≥ deposit are refused;
+  > ৳5,000 and void are manager-PIN gated, audit-logged.
+- **Statement reconciliation**: enter the bank/MFS statement
+  balance, get matched / ±diff status stored on the account
+  (never auto-adjusts the book). Account + Txn CSV export.
+- Pure `makeMoneyAccount` / `makeAccountTxn` /
+  `accountBalances` / `reconcileAccount` / CSVs;
+  `state.moneyAccounts` + `state.accountTxns`
+  seed/migration/backup. Frontend/DataLayer unchanged —
+  server maps 1:1 to `money_accounts` + `account_txns`.
+- UI/UX increment: balance as hero tabular number, labelled
+  type pills (bank/bKash/Nagad/card), negative-balance and
+  unallocated warnings, Bangla empty state with next action,
+  44px mobile actions.
+- Manuals: USER-MANUAL-BN.md §৪১, BACKEND-MANUAL.md
+  accounts contract. `app.js?v=44`, `styles.css?v=24`.
+  Tests: 194 Node + 6 Apps Script + mobile/desktop CSS audit.
+
 ### 2026-12-26 (41) — Payroll & staff advance (mega upgrade)
 
 - **👥 বেতন ও অগ্রিম (Reports)**: staff advances (cash

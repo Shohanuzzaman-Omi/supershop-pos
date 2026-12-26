@@ -1326,3 +1326,41 @@ COGS stable after price changes — keep it on the server too.
 - UI: Reports panel (advance form + payroll form + chips +
   tables + A5 payslip print + CSVs); pay/void PIN-gated,
   audit-logged. Membership: core reporting, every tier.
+
+## Bank & MFS accounts contract (2026-12-26)
+
+- `state.moneyAccounts[]` + `accountSeq`, `state.accountTxns[]`
+  + `accountTxnSeq` (seed empty, migration, backup counts).
+  IDs `ACC-<branch>-<seq>` / `ATX-<branch>-<seq>`. Account
+  types `bank|bkash|nagad|card`; account number stored as
+  entered, displayed masked (`maskAccountNo`, last 4).
+- Pure `makeMoneyAccount` (duplicate name+type refused) /
+  `makeAccountTxn` (deposit/withdraw/transfer/interest; fee
+  rules; duplicate slip/Txn ref refused; withdraw/transfer
+  capped at book balance incl. fee) / `accountTxnEffect` /
+  `accountBalances` / `voidAccountTxn` / `reconcileAccount` /
+  `summarizeAccounts` / `moneyAccountsCsv` / `accountTxnsCsv`.
+- **Balance derivation:** opening + manual txn effects +
+  derived day-book method flows (sales, refunds, baki
+  collected, purchases, supplier payments, expenses, gift
+  cards) + non-cash staff advances — only on/after
+  `openingDate` and only when the account is the single active
+  account of its type (`autoAllocated`); otherwise derived is
+  0 and the UI warns instead of guessing which wallet a sale
+  hit. Deposit/withdraw write the matching drawer
+  `cashMovements` leg (void writes the reverse), so drawer,
+  day-book and account balance agree; transfers are neither
+  income nor expense. Fees/interest move the account balance
+  only, not P&L, until a server posts them to the ledger.
+- Statement reconciliation stores `lastStatement`
+  {date, statementBalance, bookBalance, diff, status} on the
+  account; it never adjusts the book balance by itself.
+- UI: Reports panel (account form + txn form + reconcile form
+  + balance table + txn table + CSVs); add-account PIN-gated,
+  txn > ৳5,000 PIN-gated, void PIN + reason, audit-logged
+  (`money_account_added/account_txn/account_txn_void/
+  account_reconciled/*_csv`), events `MONEY_ACCOUNT_ADDED` /
+  `ACCOUNT_TXN`. Server maps 1:1 to `money_accounts` +
+  `account_txns` tables; per-payment account allocation is
+  the server-era replacement for the single-type derivation.
+  Membership: core reporting, every tier.
