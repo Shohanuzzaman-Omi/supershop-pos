@@ -1,0 +1,85 @@
+'use strict';
+const assert = require('assert');
+const M = require('../membership.js');
+let n = 0;
+function eq(a, b, label) { assert.deepStrictEqual(a, b, label); n++; }
+function ok(v, label) { assert.ok(v, label); n++; }
+
+/* Shop code + plan durations 1/3/6/12/24 */
+eq(M.normalizeShopCode(' dhk 001! '), 'DHK001');
+ok(M.validShopCode('DHK-001')); ok(!M.validShopCode('x'));
+eq(M.PLAN_MONTHS, [1, 3, 6, 12, 24]);
+eq(M.addMonths('2026-01-31', 1), '2026-02-28');
+eq(M.addMonths('2026-12-26', 12), '2027-12-26');
+eq(M.addMonths('2026-12-26', 24), '2028-12-26');
+const sub = M.makeSubscription({ shopCode: 'dhk-001', planMonths: 3, startsAt: '2026-12-26', amount: 3600, method: 'bKash', txnId: 'T1' });
+ok(sub.ok); eq(sub.subscription.expiresAt, '2027-03-26');
+ok(!M.makeSubscription({ shopCode: 'DHK-001', planMonths: 2 }).ok, '2m plan rejected');
+/* Early renewal keeps paid days; late renewal starts today */
+eq(M.extendSubscription(sub.subscription, 1, '2027-03-01').subscription.expiresAt, '2027-04-26');
+eq(M.extendSubscription(sub.subscription, 1, '2027-05-10').subscription.expiresAt, '2027-06-10');
+
+/* Expiry: active -> 7-day read-only grace -> blocked; suspended wins */
+eq(M.subscriptionStatus({ expiresAt: '2027-03-26', status: 'active' }, '2027-03-26').code, 'expiring');
+ok(M.subscriptionStatus({ expiresAt: '2027-03-26', status: 'active' }, '2027-03-01').canWrite);
+const grace = M.subscriptionStatus({ expiresAt: '2027-03-26', status: 'active' }, '2027-04-02');
+eq(grace.code, 'grace'); ok(grace.readOnly && grace.canRead && !grace.canWrite);
+ok(grace.labelBn.includes('গ্রেস') && grace.labelEn.includes('read-only'), 'BN+EN grace labels');
+eq(M.subscriptionStatus({ expiresAt: '2027-03-26', status: 'active' }, '2027-04-03').code, 'expired');
+eq(M.subscriptionStatus({ expiresAt: '2027-03-26', status: 'suspended' }, '2027-03-01').code, 'suspended');
+
+/* Client login: first only Owner; then Owner/Manager/Salesman dropdown */
+const first = M.loginOptions({ shopCode: 'DHK-001' }, []);
+ok(first.firstLogin); eq(first.options, [{ id: '', name: 'Owner', role: 'owner' }]);
+const later = M.loginOptions({ shopCode: 'DHK-001' }, [
+  { id: '3', name: 'Rahim', role: 'salesman', shopCode: 'DHK-001', active: true },
+  { id: '1', name: 'Omi Shop Owner', role: 'owner', shopCode: 'DHK-001', active: true },
+  { id: '2', name: 'Karim', role: 'manager', shopCode: 'DHK-001', active: true },
+  { id: '9', name: 'Gone', role: 'manager', shopCode: 'DHK-001', active: false },
+  { id: '8', name: 'Other', role: 'owner', shopCode: 'XXX-999', active: true }
+]);
+eq(later.options.map(o => o.role), ['owner', 'manager', 'salesman']);
+ok(M.ownerCanAddStaff({ role: 'owner' }, 'salesman'));
+ok(!M.ownerCanAddStaff({ role: 'manager' }, 'salesman'));
+
+/* Sync: demo default OFF/manual, real always auto, no toggle */
+eq(M.syncPolicy('demo').autoSync, false);
+eq(M.syncPolicy('demo', true).autoSync, true);
+eq(M.syncPolicy('real', false), { mode: 'real', autoSync: true, toggleVisible: false,
+  labelBn: 'অটো সিঙ্ক সবসময় চালু', labelEn: 'Auto-sync always on' });
+
+/* EXIT POINT export: all tables, staff metadata only, secrets stripped */
+const exp = M.exportAll({
+  admin: {
+    shops: [{ shopCode: 'DHK-001', shopName: 'Test Shop' }],
+    subscriptions: [sub.subscription],
+    payments: [{ id: 'PAY-1', shopCode: 'DHK-001', amount: 3600, method: 'bKash', txnId: 'T1' }],
+    staff: [{ id: '1', shopCode: 'DHK-001', name: 'Owner', role: 'owner', pin: '1234', pinHash: 'h', salt: 's' }]
+  },
+  pos: {
+    settings: { shopName: 'Test Shop', branchId: 'MAIN', branchToken: 'SECRET', managerPin: '1234' },
+    products: [{ id: 'P1', barcode: '123', nameEn: 'Rice', stock: 10 }],
+    customers: [{ id: 'C1', name: 'A', balance: 50 }],
+    sales: [{ id: 'S1', total: 100, items: [{ productId: 'P1', qty: 1 }] }],
+    users: [{ id: 'u1', name: 'Old', role: 'cashier', pinHash: 'h', salt: 's' }],
+    giftCards: [{ code: 'GC1', balance: 20 }]
+  }
+}, '2026-12-26T00:00:00Z');
+eq(exp.schemaVersion, 1);
+['shops', 'subscriptions', 'payments', 'products', 'customers', 'sales', 'stock', 'staff']
+  .forEach(t => ok(Array.isArray(exp.tables[t]) && exp.tables[t].length >= 1, t + ' exported'));
+eq(exp.tables.stock[0].qty, 10);
+eq(exp.extra.giftCards.length, 1, 'extra collections preserved');
+const flat = JSON.stringify(exp);
+ok(!flat.includes('SECRET') && !flat.includes('pinHash') && !flat.includes('"pin"') && !flat.includes('"salt"'),
+  'no PIN/hash/salt/token anywhere in export');
+const csvs = M.exportCsvBundle(exp);
+ok(csvs['shops.csv'].includes('DHK-001') && csvs['sales.csv'].includes('S1') &&
+   csvs['staff.csv'].includes('owner') && !csvs['staff.csv'].includes('1234'), 'CSV bundle');
+
+/* Regular backup due logic */
+ok(M.backupDue('', Date.now()).due);
+ok(!M.backupDue(new Date(Date.now() - 3600000).toISOString(), Date.now()).due);
+ok(M.backupDue(new Date(Date.now() - 25 * 3600000).toISOString(), Date.now()).due);
+
+console.log('membership tests: ' + n + ' passed');

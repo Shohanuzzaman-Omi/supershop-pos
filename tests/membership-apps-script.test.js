@@ -1,0 +1,148 @@
+'use strict';
+/* Mocked Apps Script harness for apps-script/Membership.gs — admin auth,
+   shop/subscription/payment, first-Owner login, owner adds staff,
+   suspend, and PIN-free export, without a live Google account.
+   Run: node tests/membership-apps-script.test.js */
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+let passed = 0;
+function test(name, fn) { fn(); passed++; console.log('ok -', name); }
+
+function makeSheet() {
+  return { rows: [],
+    getLastRow() { return this.rows.length; },
+    appendRow(r) { this.rows.push(r.slice()); },
+    setFrozenRows() {},
+    getRange(row, col, numRows, numCols) {
+      const sheet = this;
+      return {
+        getValues() {
+          const out = [];
+          for (let i = 0; i < (numRows || 1); i++) {
+            const r = [];
+            for (let j = 0; j < (numCols || 1); j++)
+              r.push((sheet.rows[row - 1 + i] || [])[col - 1 + j] ?? '');
+            out.push(r);
+          }
+          return out;
+        },
+        setValues(vals) {
+          vals.forEach((r, i) => {
+            while (sheet.rows.length < row + i) sheet.rows.push([]);
+            r.forEach((v, j) => { sheet.rows[row - 1 + i][col - 1 + j] = v; });
+          });
+        },
+        setNumberFormat() {}
+      };
+    } };
+}
+const sheets = {};
+const props = {
+  ADMIN_KEY_HASH: crypto.createHash('sha256').update('test-admin-key-long').digest('hex'),
+  ADMIN_SIGNING_SECRET: 'test-signing-secret',
+  BACKUP_FOLDER_ID: ''
+};
+const cache = {};
+let uuidSeq = 0;
+const sandbox = {
+  console,
+  SpreadsheetApp: { getActiveSpreadsheet: () => ({
+    getSheetByName: n => sheets[n] || null,
+    insertSheet: n => (sheets[n] = makeSheet()),
+    getId: () => 'sheet-1'
+  }) },
+  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  ContentService: { MimeType: { JSON: 'json' },
+    createTextOutput: t => ({ text: t, setMimeType() { return this; } }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || '' }) },
+  CacheService: { getScriptCache: () => ({
+    get: k => cache[k] || null,
+    put: (k, v) => { cache[k] = v; },
+    remove: k => { delete cache[k]; } }) },
+  Utilities: {
+    DigestAlgorithm: { SHA_256: 'SHA-256' }, Charset: { UTF_8: 'UTF-8' },
+    computeDigest: (algo, s) => [...crypto.createHash('sha256').update(String(s)).digest()]
+      .map(b => b > 127 ? b - 256 : b),
+    computeHmacSha256Signature: (msg, secret) =>
+      [...crypto.createHmac('sha256', String(secret)).update(String(msg)).digest()]
+        .map(b => b > 127 ? b - 256 : b),
+    formatDate: (d, tz, fmt) => new Date(d).toISOString().slice(0, 10),
+    getUuid: () => 'uuid-' + (++uuidSeq) + '-abcdef'
+  },
+  DriveApp: { getFileById: () => ({ makeCopy: n => ({ name: n }) }),
+    getFolderById: () => ({ addFile() {} }) },
+  ScriptApp: { getProjectTriggers: () => [],
+    newTrigger: () => ({ timeBased: () => ({ everyDays: () => ({ atHour: () => ({ create() {} }) }) }) }),
+    deleteTrigger() {} }
+};
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Membership.gs'), 'utf8'), sandbox);
+function call(body) {
+  const out = sandbox.doPost({ postData: { contents: JSON.stringify(body) } });
+  return JSON.parse(out.text);
+}
+let token = '';
+test('admin auth: wrong key rejected, right key gets 30-min token, no token no admin', () => {
+  assert.strictEqual(call({ action: 'adminLogin', adminKey: 'wrong' }).ok, false);
+  const r = call({ action: 'adminLogin', adminKey: 'test-admin-key-long' });
+  assert.strictEqual(r.ok, true); token = r.token;
+  assert.ok(r.expiresAt > Date.now());
+  assert.strictEqual(call({ action: 'adminList' }).ok, false);
+});
+test('admin creates shop with first Owner only + 12m subscription + payment', () => {
+  assert.strictEqual(call({ action: 'adminUpsertShop', token, shopCode: 'dhk-001',
+    shopName: 'Test Shop', ownerName: 'Owner One', ownerPin: '1234' }).ok, true);
+  const sub = call({ action: 'adminAddSubscription', token, shopCode: 'DHK-001',
+    planMonths: 12, amount: 12000, method: 'bKash', txnId: 'TXN1' });
+  assert.strictEqual(sub.ok, true);
+  assert.strictEqual(sub.statusNow.canWrite, true);
+  assert.strictEqual(call({ action: 'adminAddSubscription', token, shopCode: 'DHK-001',
+    planMonths: 2, amount: 1 }).ok, false); // only 1/3/6/12/24
+  const list = call({ action: 'adminList', token });
+  assert.strictEqual(list.shops.length, 1);
+  assert.strictEqual(list.subscriptions.length, 1);
+  assert.strictEqual(list.payments.length, 1);
+  assert.strictEqual(list.staff.length, 1);
+  assert.strictEqual(list.staff[0].role, 'owner');
+});
+test('client: verifyShop dropdown, verifyPin server-side, owner adds salesman', () => {
+  const v = call({ action: 'verifyShop', shopCode: 'DHK-001' });
+  assert.strictEqual(v.ok, true);
+  assert.strictEqual(v.staff.length, 1);
+  assert.strictEqual(v.staff[0].role, 'owner');
+  assert.strictEqual(call({ action: 'verifyShop', shopCode: 'NOPE-99' }).ok, false);
+  const ownerId = v.staff[0].id;
+  assert.strictEqual(call({ action: 'verifyPin', shopCode: 'DHK-001', staffId: ownerId, pin: '9999' }).ok, false);
+  const good = call({ action: 'verifyPin', shopCode: 'DHK-001', staffId: ownerId, pin: '1234' });
+  assert.strictEqual(good.ok, true);
+  assert.strictEqual(good.subscription.canWrite, true);
+  assert.strictEqual(call({ action: 'addStaff', shopCode: 'DHK-001', ownerPin: '0000',
+    name: 'Rahim', role: 'salesman', pin: '1111' }).ok, false);
+  assert.strictEqual(call({ action: 'addStaff', shopCode: 'DHK-001', ownerPin: '1234',
+    name: 'Rahim', role: 'salesman', pin: '1111' }).ok, true);
+  const v2 = call({ action: 'verifyShop', shopCode: 'DHK-001' });
+  assert.deepStrictEqual(v2.staff.map(s => s.role).sort(), ['owner', 'salesman']);
+});
+test('extend keeps paid days, payment-only, suspend blocks, export has no PIN/hash', () => {
+  const before = call({ action: 'adminList', token }).subscriptions[0];
+  const ext = call({ action: 'adminExtend', token, shopCode: 'DHK-001',
+    planMonths: 1, amount: 1000, method: 'Cash' });
+  assert.strictEqual(ext.ok, true);
+  assert.ok(ext.subscription.startsAt >= before.expiresAt.slice(0, 10));
+  assert.strictEqual(call({ action: 'adminRecordPayment', token, shopCode: 'DHK-001',
+    amount: 500, method: 'Nagad', txnId: 'TXN2' }).ok, true);
+  const exp = call({ action: 'adminExport', token });
+  assert.strictEqual(exp.ok, true);
+  const flat = JSON.stringify(exp.export);
+  assert.ok(!flat.includes('pinHash') && !flat.includes('pinSalt') && !flat.includes('"pin"'));
+  assert.strictEqual(exp.export.tables.staff.length, 2);
+  const subId = call({ action: 'adminList', token }).subscriptions
+    .sort((a, b) => String(b.expiresAt).localeCompare(String(a.expiresAt)))[0].id;
+  assert.strictEqual(call({ action: 'adminSetStatus', token, subscriptionId: subId, status: 'suspended' }).ok, true);
+  assert.strictEqual(call({ action: 'verifyShop', shopCode: 'DHK-001' }).subscription.code, 'suspended');
+  assert.strictEqual(call({ action: 'adminSetStatus', token, subscriptionId: subId, status: 'active' }).ok, true);
+});
+console.log('\nAll ' + passed + ' membership Apps Script tests passed.');
