@@ -502,3 +502,79 @@ details.exp-sec[open] summary .exp-head::after{content:"▴"}
   .rep-toggle{padding:8px 12px}
 }
 @media (prefers-reduced-motion:reduce){.rep-chip,.rep-chev{transition:none}}
+
+/* Run 51: dynamic POS/quotation — clear sections, totals strip, strong actions.
+   DHM-inspired (cart left, one-screen till) but own styling; no feature removed. */
+.pos-cart{padding:0;overflow:hidden}
+.pos-cart-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;
+  padding:14px 16px;background:var(--sidebar);color:#fff;font-size:18px}
+.pos-sec{padding:12px 16px 14px;border-top:2px solid var(--line)}
+.pos-sec:first-of-type{border-top:0}
+.pos-sec-customer{background:#fbf7ec}
+.pos-sec-items{background:#fff}
+.pos-sec-charges{background:#f2f7f3}
+.pos-sec-actions{background:#eef3fb}
+.pos-sec-head{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;
+  letter-spacing:.04em;text-transform:uppercase;color:var(--sidebar);margin:0 0 10px}
+.pos-sec-head::after{content:"";flex:1;border-top:1px solid var(--line)}
+.pos-sec-icon{font-size:17px;line-height:1}
+.pos-kbd-hint{margin-left:auto;font-size:11.5px;font-weight:700;letter-spacing:0;
+  text-transform:none;color:#41504a;background:#fff;border:1px solid var(--line);
+  border-bottom-width:2px;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.pos-sec-head .pos-kbd-hint{order:2}
+.pos-sec-head::after{order:1}
+.pos-products-head{background:#fff;border:1px solid var(--line);border-top:4px solid var(--amber);
+  border-radius:10px;padding:14px 16px 4px;margin-bottom:14px;box-shadow:0 1px 3px rgba(23,33,26,.06)}
+.pos-products-head .search{border:2px solid var(--primary);border-radius:10px}
+.pos-products-head .search:focus{outline:3px solid rgba(14,107,58,.25);outline-offset:1px}
+.pos-sec-products{color:#7a5200}
+.cat-btn{min-height:40px;transition:background .15s,border-color .15s,transform .1s}
+.cat-btn:hover{border-color:var(--primary);background:#eef6f0}
+.cat-btn:active{transform:scale(.97)}
+.tile{transition:border-color .15s,box-shadow .15s,transform .1s}
+.tile:hover{box-shadow:0 4px 14px rgba(23,33,26,.12)}
+.tile:active{transform:scale(.98)}
+/* highlighted totals strip: qty / gross / discount / net at a glance */
+.totals{border-top:0;padding-top:0}
+.totals-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 10px}
+.totals .strip-cell{display:block;background:#fff;border:1px solid var(--line);
+  border-radius:8px;padding:8px 10px;text-align:right;font-variant-numeric:tabular-nums}
+.strip-cell span{display:block;font-size:11px;font-weight:700;letter-spacing:.03em;
+  text-transform:uppercase;color:var(--muted)}
+.strip-cell b{font-size:16px;white-space:nowrap}
+.strip-disc b{color:var(--danger)}
+.totals .strip-net{background:var(--sidebar);border-color:var(--sidebar)}
+.strip-net span{color:#bcd6c2}
+.strip-net b{color:#fff;font-size:19px}
+.totals .grand{font-size:24px;font-weight:800;border-top:2px solid var(--primary);
+  padding-top:10px;font-variant-numeric:tabular-nums}
+.totals div b{font-variant-numeric:tabular-nums;white-space:nowrap}
+/* stronger, distinct action buttons */
+.pos-actions{display:flex;gap:10px}
+.pos-actions .btn{flex:1;min-height:56px;font-size:16px;border-radius:10px;
+  transition:filter .15s,transform .1s,box-shadow .15s}
+.btn-checkout{flex:1.6;background:var(--primary);color:#fff;
+  box-shadow:0 3px 10px rgba(14,107,58,.35)}
+.btn-checkout::before{content:"🧾 "}
+.btn-hold{background:#fff4dd;border:2px solid var(--amber);color:#7a5200}
+.btn-hold::before{content:"⏸ "}
+#quick-add-customer{min-height:48px;border-radius:10px}
+.coupon-row .btn{min-height:44px}
+.pos-cart .btn:hover,.pos-left .btn:hover{filter:brightness(1.06)}
+.pos-cart .btn:active,.pos-left .btn:active{transform:scale(.98)}
+.pos-cart .btn:focus-visible,.pos-left .btn:focus-visible,.cat-btn:focus-visible,
+.tile:focus-visible,.pos-cart input:focus-visible,.pos-cart select:focus-visible{
+  outline:3px solid var(--amber);outline-offset:2px}
+.discount-row label{font-size:12.5px;font-weight:700}
+.discount-row input{font-variant-numeric:tabular-nums;font-weight:700}
+@media (max-width:900px){
+  .pos-sec{padding:12px 14px}
+  .totals-strip{grid-template-columns:1fr 1fr}
+  .pos-actions .btn{min-height:60px}
+  .pos-cart .btn-row.pos-actions{position:sticky;bottom:64px;background:#eef3fb;
+    padding:8px 0;z-index:5}
+  .pos-kbd-hint{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .cat-btn,.tile,.pos-actions .btn{transition:none}
+}

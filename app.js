@@ -7012,7 +7012,13 @@ function renderCart(){
   if(cs)cs.textContent=tot.couponCode?('🎟 '+tot.couponCode+LB(' বসেছে: −',' applied: −')+money(tot.couponDiscount))
     :(tot.couponError?('🎟 '+tot.couponError):'');
   if(cs)cs.className=tot.couponError?'danger':'muted';
+  var stripQty=cart.reduce(function(a,l){return a+(Number(l.qty)||0);},0);
   $('cart-totals').innerHTML=
+    '<div class="totals-strip" role="group" aria-label="'+LB('মোটের সারাংশ','Totals summary')+'">'+
+    '<div class="strip-cell"><span>'+LB('পরিমাণ','Qty')+'</span><b>'+(Math.round(stripQty*1000)/1000)+'</b></div>'+
+    '<div class="strip-cell"><span>'+LB('মোট দাম','Gross')+'</span><b>'+money(tot.subtotal)+'</b></div>'+
+    '<div class="strip-cell strip-disc"><span>'+LB('ছাড়','Discount')+'</span><b>−'+money((tot.discount||0)+(tot.couponDiscount||0))+'</b></div>'+
+    '<div class="strip-cell strip-net"><span>'+LB('দেয়','Net')+'</span><b>'+money(tot.total)+'</b></div></div>'+
     '<div><span>'+t('subtotal')+'</span><b>'+money(tot.subtotal)+'</b></div>'+
     '<div><span>'+t('discount')+'</span><b>−'+money(tot.discount)+'</b></div>'+
     (tot.couponDiscount?'<div><span>🎟 '+LB('কুপন','Coupon')+' '+esc(tot.couponCode)+'</span><b>−'+money(tot.couponDiscount)+'</b></div>':'')+
@@ -7601,9 +7607,10 @@ function renderStockAdjust(){
   show('adj-qty-wrap',mode==='writeoff');show('adj-reason-wrap',mode==='writeoff');
   show('adj-counted-wrap',mode==='count');show('adj-expiry-wrap',mode==='count');
   var p=productById(sel.value);
-  $('adj-status').textContent=p?('সিস্টেমে স্টক: '+fmtQty(p.stock,p.unit)+' · cost '+money(p.cost)+'/'+unitLabel(p.unit)+
-    ' · স্টকের মূল্য '+money(p.stock*p.cost)+
-    (mode==='count'?' · তাকে গুনে আসল সংখ্যাটা বসান':' · বাদ দিলে FEFO (আগের মেয়াদের batch) থেকে কমবে')):'';
+  $('adj-status').textContent=p?(LB('সিস্টেমে স্টক: ','Stock in system: ')+fmtQty(p.stock,p.unit,state.lang)+' · '+LB('ক্রয়মূল্য ','cost ')+money(p.cost)+'/'+unitLabel(p.unit)+
+    LB(' · স্টকের মূল্য ',' · stock value ')+money(p.stock*p.cost)+
+    (mode==='count'?LB(' · তাকে গুনে আসল সংখ্যাটা বসান',' · count the shelf and enter the actual quantity')
+      :LB(' · বাদ দিলে FEFO (আগের মেয়াদের ব্যাচ) থেকে কমবে',' · if removed, it will be deducted from FEFO (earliest-expiry batch)'))):'';
   var month=new Date().toISOString().slice(0,7);
   var sum=summarizeStockAdjustments(state.stockAdjustments,month+'-01',month+'-31');
   $('adj-summary').textContent=LB('এই মাসে: write-off ','This month: write-off ')+sum.writeOffQty+LB('টি · ক্ষতি ',' · loss ')+money(sum.totalLoss)+
@@ -7685,7 +7692,7 @@ function renderLabels(){
     var q=productById(it.productId);
     return '<tr><td>'+esc(q?q.nameBn:it.productId)+'</td><td>'+esc(q?q.barcode:'')+'</td><td>'+it.qty+'</td>'+
       '<td><button class="mini-btn" data-lbl-remove="'+idx+'">সরান</button></td></tr>';}).join('')
-    :'<tr><td colspan="4">Queue খালি — উপরে পণ্য বেছে “Queue-তে যোগ করুন”, অথবা সরাসরি Print চাপলে বেছে নেওয়া পণ্যের label ছাপা হবে।</td></tr>';
+    :'<tr><td colspan="4">'+LB('সারি খালি — উপরে পণ্য বেছে “সারিতে যোগ করুন”, অথবা সরাসরি ছাপুন চাপলে বেছে নেওয়া পণ্যের লেবেল ছাপা হবে।','Queue is empty — select a product above and choose “Add to queue”, or press Print directly to print the selected product label.')+'</td></tr>';
   $('lbl-total').textContent=labelQueue.length?('মোট label: '+plan.total+' · '+plan.size.label+' · পৃষ্ঠা/roll label: '+plan.pages):'';
   document.querySelectorAll('[data-lbl-remove]').forEach(function(b){b.onclick=function(){
     labelQueue.splice(Number(b.dataset.lblRemove),1);renderLabels();};});
@@ -7765,7 +7772,7 @@ function renderTransfers(){
     '<td>'+esc(t.status)+'</td></tr>';}).join('');
   $('trf-table').innerHTML=rows||'<tr><td colspan="6">এখনো কোনো branch transfer হয়নি</td></tr>';
   var pending=state.transfers.filter(function(t){return t.direction==='out'&&t.status==='in_transit';}).length;
-  $('trf-status').textContent='আপনার branch: '+state.settings.branchId+' · পথে আছে (in transit): '+pending+'টি transfer';
+  $('trf-status').textContent=LB('আপনার শাখা: ','Your branch: ')+state.settings.branchId+LB(' · পথে আছে: ',' · in transit: ')+pending+LB('টি স্থানান্তর',' transfers');
 }
 function sendTransfer(){
   var input={direction:'out',productId:$('trf-product').value,qty:Number($('trf-qty').value)||0,
@@ -7809,18 +7816,20 @@ function updatePurVatHint(){
   if(vatEl&&p&&vatEl.dataset.touched!=='1')vatEl.value=p.vatRate||0;
   var qty=Number(($('pur-qty')||{}).value)||0,cost=Number(($('pur-cost')||{}).value)||0;
   var c=inputVatCalc(qty*cost,vatEl?vatEl.value:0);
-  hint.innerHTML='🧾 <b>Input VAT:</b> unit cost <b>VATসহ</b> ধরুন (সাপ্লায়ারকে যা দেবেন)। '+
-    (qty>0&&cost>0?('মোট '+money(c.totalInclVat)+' = VAT ছাড়া '+money(c.baseExVat)+
-      ' + input VAT <b>'+money(c.vatAmount)+'</b> ('+c.rate+'%) — এই VAT বিক্রির VAT থেকে বাদ যাবে।')
-      :'পরিমাণ ও দাম বসালে input VAT এখানে দেখাবে।')+
-    ' সাপ্লায়ারের invoice/challan নম্বর দিলে প্রমাণ হিসেবে থাকবে।';}
+  hint.innerHTML=LB('🧾 <b>ইনপুট ভ্যাট:</b> একক ক্রয়মূল্য <b>ভ্যাটসহ</b> ধরুন (সরবরাহকারীকে যা দেবেন)। ',
+      '🧾 <b>Input VAT:</b> enter the unit cost <b>including VAT</b> (what you will pay the supplier). ')+
+    (qty>0&&cost>0?(LB('মোট ','Total ')+money(c.totalInclVat)+LB(' = ভ্যাট ছাড়া ',' = excluding VAT ')+money(c.baseExVat)+
+      LB(' + ইনপুট ভ্যাট <b>',' + input VAT <b>')+money(c.vatAmount)+'</b> ('+c.rate+'%)'+
+      LB(' — এই ভ্যাট বিক্রির ভ্যাট থেকে বাদ যাবে।',' — this VAT will be deducted from sales VAT.'))
+      :LB('পরিমাণ ও দাম বসালে ইনপুট ভ্যাট এখানে দেখাবে।','Enter quantity and price and the input VAT will show here.'))+
+    LB(' সরবরাহকারীর চালান/ইনভয়েস নম্বর দিলে প্রমাণ হিসেবে থাকবে।',' Adding the supplier invoice/challan number keeps it as proof.');}
 function renderPurchase(){
   $('pur-supplier').innerHTML=state.suppliers.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+' (due '+money(s.due)+')</option>';}).join('');
   $('pur-product').innerHTML=state.products.map(function(p){return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+fmtQty(p.stock,p.unit)+'</option>';}).join('');
   $('pur-table').innerHTML=state.purchases.slice(0,30).map(function(x){
     var iv=purchaseInputVat(x);
     return '<tr><td>'+esc(x.date)+(x.supplierInvoice?'<br><small>🧾 '+esc(x.supplierInvoice)+'</small>':'')+'</td><td>'+esc(x.supplierName)+'</td><td>'+esc(x.productName)+'</td><td class="num">'+x.qty+'</td><td class="num">'+money(x.cost)+'</td><td class="num">'+money(x.qty*x.cost)+'</td><td class="num">'+(iv.tracked?(money(iv.vatAmount)+'<br><small>'+iv.rate+'%</small>'):'<span class="muted">—</span>')+'</td><td>'+esc(x.batchId)+' · '+esc(x.expiry)+'</td></tr>';
-  }).join('')||'<tr><td colspan="8">এখনো ক্রয় নেই — উপরে supplier ও পণ্য বেছে প্রথম ক্রয় সেভ করুন।</td></tr>';
+  }).join('')||'<tr><td colspan="8">'+LB('এখনো কেনাকাটা নেই — উপরে সরবরাহকারী ও পণ্য বেছে প্রথম কেনাকাটা সেভ করুন।','No purchases yet — choose a supplier and products above and save the first purchase.')+'</td></tr>';
   updatePurVatHint();
   $('supplier-table').innerHTML=state.suppliers.map(function(s){
     return '<tr><td>'+esc(s.name)+'</td><td>'+esc(s.phone)+'</td><td>'+money(s.due)+
@@ -7939,16 +7948,16 @@ function renderPurchaseReturns(){
   if(keepP)$('prt-product').value=keepP;
   $('prt-reason').innerHTML='<option value="">'+LB('কারণ বেছে দিন','Choose a reason')+' *</option>'+
     PURCHASE_RETURN_REASONS.map(function(r){
-      return '<option value="'+r.id+'">'+esc(r.bn)+' / '+esc(r.en)+'</option>';}).join('');
+      return '<option value="'+r.id+'">'+esc(LB(r.bn,r.en))+'</option>';}).join('');
   if(keepR)$('prt-reason').value=keepR;
   var sum=summarizePurchaseReturns(state.purchaseReturns);
   var creditTotal=state.suppliers.reduce(function(a,x){return a+(Number(x.creditBalance)||0);},0);
   $('prt-summary').innerHTML=sum.count?
-    ('মোট <b>'+sum.count+'</b>টি debit note · মূল্য <b>'+money(sum.totalValue)+'</b>'+
-     ' · due কমেছে '+money(sum.dueReduced)+' · credit হয়েছে '+money(sum.creditAdded)+
-     ' · refund ফেরত এসেছে '+money(sum.refundAmount)+
-     (creditTotal>0?' · এখন supplier credit জমা <b>'+money(creditTotal)+'</b> (পরের ক্রয়ে due থেকে আগে কাটবে)':''))
-    :'এখনো কোনো supplier return নেই — নষ্ট/মেয়াদ শেষ/ভুল মাল ফেরত দিলে এখানে debit note হবে।';
+    (LB('মোট <b>','Total <b>')+sum.count+LB('</b>টি ডেবিট নোট · মূল্য <b>','</b> debit notes · value <b>')+money(sum.totalValue)+'</b>'+
+     LB(' · বাকি কমেছে ',' · due reduced ')+money(sum.dueReduced)+LB(' · জমা হয়েছে ',' · credit added ')+money(sum.creditAdded)+
+     LB(' · ফেরত টাকা এসেছে ',' · refund received ')+money(sum.refundAmount)+
+     (creditTotal>0?LB(' · এখন সরবরাহকারীর জমা আছে <b>',' · supplier credit now <b>')+money(creditTotal)+LB('</b> (পরের কেনাকাটায় বাকি থেকে আগে কাটবে)','</b> (deducted from due first on the next purchase)'):''))
+    :LB('এখনো কোনো সরবরাহকারী ফেরত নেই — নষ্ট/মেয়াদ শেষ/ভুল মাল ফেরত দিলে এখানে ডেবিট নোট হবে।','No supplier returns yet — returning damaged, expired or wrong goods will create a debit note here.');
   $('prt-list').innerHTML=(state.purchaseReturns||[]).length?
     '<table class="table dense"><tr><th>Debit note</th><th>তারিখ</th><th>Supplier</th><th>পণ্য</th><th>Qty</th><th>মূল্য</th><th>কারণ</th><th>Settlement</th><th>Due − / Credit + / Refund</th></tr>'+
     state.purchaseReturns.slice(0,20).map(function(r){
@@ -8064,7 +8073,7 @@ function renderPriceControl(){
   if(keep&&productById(keep))sel.value=keep;
   var rs=$('prc-reason'),keepR=rs.value;
   rs.innerHTML='<option value="">'+LB('কারণ বেছে দিন','Choose a reason')+' *</option>'+PRICE_CHANGE_REASONS.map(function(r){
-    return '<option value="'+r.id+'">'+esc(r.bn)+' / '+esc(r.en)+'</option>';}).join('');
+    return '<option value="'+r.id+'">'+esc(LB(r.bn,r.en))+'</option>';}).join('');
   if(keepR)rs.value=keepR;
   var bc=$('prc-bulk-category'),keepC=bc.value;
   bc.innerHTML='<option value="">সব category / All</option>'+categories().filter(function(c){return c!=='সব';})
@@ -8073,10 +8082,10 @@ function renderPriceControl(){
   fillPriceControl(); renderBulkPreview();
   var sum=summarizePriceChanges(state.priceChanges);
   $('prc-summary').innerHTML=sum.count?
-    ('মোট <b>'+sum.count+'</b>টি দাম বদল · বেড়েছে '+sum.up+' · কমেছে '+sum.down+
-     (sum.belowCost?' · ⚠️ cost-এর নিচে '+sum.belowCost+'টি':'')+
-     ' · স্টকের খুচরা মূল্যে প্রভাব '+money(sum.retailValueImpact))
-    :'এখনো কোনো দাম বদলের record নেই — দাম বদলালে কারণসহ এখানে ইতিহাস থাকবে।';
+    (LB('মোট <b>','Total <b>')+sum.count+LB('</b>টি দাম বদল · বেড়েছে ','</b> price changes · up ')+sum.up+LB(' · কমেছে ',' · down ')+sum.down+
+     (sum.belowCost?LB(' · ⚠️ ক্রয়মূল্যের নিচে ',' · ⚠️ below cost ')+sum.belowCost+LB('টি',''):'')+
+     LB(' · স্টকের খুচরা মূল্যে প্রভাব ',' · retail stock value impact ')+money(sum.retailValueImpact))
+    :LB('এখনো কোনো দাম বদলের নথি নেই — দাম বদলালে কারণসহ এখানে ইতিহাস থাকবে।','No price-change records yet — when a price changes, its history with the reason will appear here.');
   $('prc-table').innerHTML=(state.priceChanges||[]).length?
     state.priceChanges.slice(0,30).map(function(r){
       return '<tr><td>'+esc(r.id)+'<br><small>'+esc(r.date)+'</small></td><td>'+esc(r.productName)+
@@ -8113,11 +8122,11 @@ function bulkPlanFromUi(){
 function renderBulkPreview(){
   var box=$('prc-bulk-preview'); if(!box)return;
   var pct=Number(($('prc-bulk-pct')||{}).value)||0;
-  if(!pct){box.innerHTML='<p class="muted">Bulk: category বেছে % বসালে preview দেখাবে — apply না করা পর্যন্ত কোনো দাম বদলাবে না।</p>';return;}
+  if(!pct){box.innerHTML='<p class="muted">'+LB('একসঙ্গে: শ্রেণি বেছে % বসালে আগাম ফল দেখাবে — প্রয়োগ না করা পর্যন্ত কোনো দাম বদলাবে না।','Bulk: choose a category and enter % to see a preview — no price changes until you apply.')+'</p>';return;}
   var plan=bulkPlanFromUi();
   if(!plan.ok){box.innerHTML='<p class="muted">⚠️ '+esc(plan.errors.join('; '))+'</p>';return;}
-  box.innerHTML='<p>Preview: <b>'+plan.count+'</b> পণ্যের দাম বদলবে ('+(plan.pct>0?'+':'')+plan.pct+'%)'+
-    (plan.belowCostCount?' · ⚠️ '+plan.belowCostCount+'টি cost-এর নিচে যাবে':'')+
+  box.innerHTML='<p>'+LB('আগাম ফল: <b>','Preview: <b>')+plan.count+LB('</b> পণ্যের দাম বদলবে (','</b> product prices will change (')+(plan.pct>0?'+':'')+plan.pct+'%)'+
+    (plan.belowCostCount?LB(' · ⚠️ ',' · ⚠️ ')+plan.belowCostCount+LB('টি ক্রয়মূল্যের নিচে যাবে',' will go below cost'):'')+
     ' · স্টকের খুচরা মূল্যে প্রভাব '+money(plan.retailValueImpact)+'</p>'+
     '<div class="table-wrap"><table class="table dense"><tr><th>পণ্য</th><th>আগে → পরে</th><th>Margin</th></tr>'+
     plan.rows.slice(0,15).map(function(r){return '<tr><td>'+esc(r.productName)+'</td><td>'+
@@ -8195,10 +8204,10 @@ function renderReorder(){
   var rows=reorderFromUi(),groups=reorderGroups(rows,state.suppliers);
   var need=rows.filter(function(r){return r.suggested>0;});
   var est=need.reduce(function(a,r){return a+r.estCost;},0);
-  $('reorder-summary').innerHTML='<b>'+need.length+'</b> পণ্যে অর্ডার দরকার · আনুমানিক খরচ <b>'+
-    money(est)+'</b> · '+groups.length+' supplier · '+
-    rows.filter(function(r){return r.status==='out'||r.status==='critical';}).length+' জরুরি/শেষ · '+
-    rows.filter(function(r){return r.status==='dead'||r.status==='overstock';}).length+' dead/বেশি স্টক';
+  $('reorder-summary').innerHTML='<b>'+need.length+'</b>'+LB(' পণ্যে অর্ডার দরকার · আনুমানিক খরচ <b>',' products need ordering · estimated cost <b>')+
+    money(est)+'</b> · '+groups.length+LB(' সরবরাহকারী · ',' suppliers · ')+
+    rows.filter(function(r){return r.status==='out'||r.status==='critical';}).length+LB(' জরুরি/শেষ · ',' urgent/out · ')+
+    rows.filter(function(r){return r.status==='dead'||r.status==='overstock';}).length+LB(' মৃত/বেশি মজুদ',' dead/excess stock');
   box.innerHTML=rows.map(function(r){
     return '<tr><td>'+esc(r.nameBn)+'<br><small>'+esc(r.supplierId||'supplier নেই')+'</small></td>'+
     '<td>'+(REORDER_STATUS[r.status]||r.status)+'</td>'+
@@ -9886,11 +9895,11 @@ function pullNow(){
 function renderInbound(){
   var el=$('inbound-list'); if(!el)return;
   var list=pendingInbound(state.inboundTransfers||[],state.transfers);
-  el.innerHTML=list.length?('<h4>আসন্ন transfer / Inbound waiting ('+list.length+')</h4>'+list.map(function(t,i){
+  el.innerHTML=list.length?('<h4>'+LB('আসন্ন স্থানান্তর','Inbound waiting')+' ('+list.length+')</h4>'+list.map(function(t,i){
     var items=(t.items||[]).map(function(x){return esc(x.nameBn||x.nameEn||x.productId)+' × '+esc(x.qty);}).join(', ');
     return '<p>'+esc(t.transferId)+' · '+esc(t.fromBranch||'')+' থেকে · '+items+
       ' <button class="btn btn-ghost" type="button" data-inbound="'+i+'">গ্রহণে যান</button></p>';}).join(''))
-    :'<p class="muted">কোনো আসন্ন transfer অপেক্ষায় নেই। Pull catalog চাপলে HQ থেকে আসন্ন transfer দেখাবে।</p>';
+    :'<p class="muted">'+LB('কোনো আসন্ন স্থানান্তর অপেক্ষায় নেই। তালিকা টানুন চাপলে প্রধান কার্যালয় থেকে আসন্ন স্থানান্তর দেখাবে।','No incoming transfer waiting. Press Pull catalog to show incoming transfers from HQ.')+'</p>';
   el.querySelectorAll('[data-inbound]').forEach(function(b){b.onclick=function(){
     var t=list[Number(b.dataset.inbound)]; if(!t)return;
     showScreen('inventory');

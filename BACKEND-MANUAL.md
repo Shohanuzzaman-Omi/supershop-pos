@@ -1618,3 +1618,29 @@ COGS stable after price changes — keep it on the server too.
   balance line hide in quotation mode; confirm button bilingual.
   Product cards already show price + stock; empty-cart hint
   already present; cart LEFT / grid RIGHT unchanged.
+
+## POS sections, totals strip & i18n completion contract (2026-12-26)
+
+- **No data/API change.** Run 51 is presentation + rendering
+  only: POS cart markup gains section wrappers
+  (`.pos-sec-customer/-items/-charges/-actions/-returns`,
+  `.pos-products-head`) around the same ids/handlers; section
+  headers are static `data-bn`/`data-en` spans (self-translating,
+  walker-exempt). A future server frontend must keep the same
+  ids or update the wiring in one place (`init()` bindings).
+- **Totals strip is derived, never stored:** `renderCart()`
+  prepends `.totals-strip` (qty = Σ line qty, gross =
+  `tot.subtotal`, discount = `tot.discount + tot.couponDiscount`,
+  net = `tot.total`) from the existing `cartTotals()` result —
+  the same numbers the breakdown, checkout modal and saved
+  invoice use. No new persisted field; server re-validation of
+  totals is unchanged.
+- **i18n source rule (enforced by scan + tests):** composed
+  dynamic strings must render through `LB(bn,en)` and static
+  help text through `data-bn`/`data-en`; mixed-language source
+  strings are a defect. Reason dropdowns render one language
+  (`LB(r.bn,r.en)`); stored `reasonLabel` on price-change
+  records is unchanged (historical records keep their label).
+  Rendered scan after run 51: EN-mode Bangla leftovers 0,
+  BN-mode English-only 37 (codes/proper nouns exempt).
+  No compliance behaviour changed or promised.

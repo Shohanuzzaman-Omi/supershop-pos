@@ -204,6 +204,33 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (51) — English-mode leftovers finished, dynamic POS/quotation sections
+
+- **🌐 Language complete:** the last 15 EN-mode Bangla leftovers
+  (inventory bulk/queue/price-history, purchase empty states +
+  input-VAT hint, settings sync paragraphs, transfer status,
+  stock-adjust summary, reorder summary, reason dropdowns) now
+  render via `LB(bn,en)` / `data-bn`/`data-en` at source instead
+  of mixed strings. Rendered scan (jsdom, active screen,
+  product/customer names exempt): EN-mode Bangla leftovers
+  15 → 0 unique, BN-mode English-only unchanged at 37 (codes /
+  proper nouns / coupon names).
+- **🧾 Dynamic POS (DHM-inspired, own styling):** cart panel
+  split into clear colour-banded sections with icon + bilingual
+  headers — 👤 Customer, 🧺 Items, 🧾 Charges & payment,
+  ⚡ Actions, ↩️ Returns — with dividers; product panel gets its
+  own header card (search + category rail, real "Enter = barcode"
+  hint). Highlighted totals strip (Qty / Gross / Discount / Net,
+  tabular numbers, net cell dark) above the breakdown, grand
+  total largest (24px). Checkout is a big primary button, Hold a
+  distinct amber-outline button, hover/active/focus-visible
+  states throughout; only real Enter shortcuts are hinted (no
+  invented F-keys). Cart LEFT 380px / products RIGHT on desktop,
+  grid-first + sticky actions on mobile; quotation mode chip,
+  terms and hidden payment grid unchanged. No feature or id
+  removed.
+- Tests: 218 Node + 6 Apps Script; app.js?v=51, styles.css?v=31.
+
 ### 2026-12-26 (50) — Reports tab organised into five groups, language leftovers cut, quotation mode clarity
 
 - **📊 Reports tab organised (priority fix):** the long panel

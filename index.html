@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=30">
+<link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body>
 <div class="layout">
@@ -32,7 +32,7 @@
       <button id="lang-toggle" class="lang-btn">EN</button>
       <span id="user-chip" class="chip"></span>
       <button id="lock-btn" class="lang-btn" type="button">🔒 Lock / লক করুন</button>
-      <small class="side-note">Local demo system of record.<br>Google Sheet = optional sync/mirror.</small>
+      <small class="side-note"><span data-bn="স্থানীয় ডেমোই মূল রেকর্ড।" data-en="Local demo system of record.">Local demo system of record.</span><br><span data-bn="Google Sheet = ঐচ্ছিক সিঙ্ক/মিরর।" data-en="Google Sheet = optional sync/mirror.">Google Sheet = optional sync/mirror.</span></small>
     </div>
   </aside>
 
@@ -58,19 +58,30 @@
       <h1 data-i18n="pos">POS / বিক্রি</h1>
       <div class="pos-layout">
         <div class="pos-left">
-          <input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off">
-          <div id="cat-rail" class="cat-rail"></div>
+          <div class="pos-products-head">
+            <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span class="pos-kbd-hint" data-bn="Enter = বারকোড" data-en="Enter = barcode">Enter = বারকোড</span></div>
+            <input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off">
+            <div id="cat-rail" class="cat-rail"></div>
+          </div>
           <div id="product-grid" class="product-grid"></div>
         </div>
         <div class="pos-cart panel">
-          <h3><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span></h3>
+          <h3 class="pos-cart-title"><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span></h3>
+          <div class="pos-sec pos-sec-customer">
+          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">👤</span><span data-bn="কাস্টমার" data-en="Customer">কাস্টমার</span></div>
           <label><span data-i18n="customer">কাস্টমার</span></label>
           <div class="customer-row">
             <select id="pos-customer" aria-label="Customer"></select>
             <button id="quick-add-customer" class="btn btn-amber" type="button">+ নতুন কাস্টমার</button>
           </div>
           <span id="baki-chip" class="chip chip-amber"></span>
+          </div>
+          <div class="pos-sec pos-sec-items">
+          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">🧺</span><span data-bn="পণ্যের তালিকা" data-en="Items">পণ্যের তালিকা</span></div>
           <div id="cart-lines"></div>
+          </div>
+          <div class="pos-sec pos-sec-charges">
+          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">🧾</span><span data-bn="ছাড় ও পেমেন্ট" data-en="Charges &amp; payment">ছাড় ও পেমেন্ট</span></div>
           <div class="discount-row">
             <label>ডিসকাউন্ট %<input id="pos-discount" type="number" step="any" min="0" max="100" value="0"></label>
             <label>ডিসকাউন্ট ৳<input id="pos-discount-amt" type="number" step="any" min="0" placeholder="0"></label>
@@ -85,24 +96,30 @@
           <p id="coupon-status" class="muted" role="status"></p>
           <label class="check-row"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
           <div id="cart-totals" class="totals"></div>
+          </div>
+          <div class="pos-sec pos-sec-actions">
+          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">⚡</span><span data-bn="কাজ" data-en="Actions">কাজ</span><span class="pos-kbd-hint" data-bn="হোল্ড নামে Enter = হোল্ড" data-en="Enter in hold name = hold">হোল্ড নামে Enter = হোল্ড</span></div>
           <div class="hold-form">
             <label>⏸ Hold নাম / Name <input id="hold-name" placeholder="যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার" autocomplete="off" maxlength="60"></label>
             <label>Note <input id="hold-note" placeholder="যেমন: টাকা আনতে গেছেন" autocomplete="off" maxlength="120"></label>
           </div>
-          <div class="btn-row">
-            <button id="hold-btn" class="btn btn-ghost" data-i18n="hold">হোল্ড</button>
-            <button id="checkout-btn" class="btn btn-primary" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
+          <div class="btn-row pos-actions">
+            <button id="hold-btn" class="btn btn-hold" data-i18n="hold">হোল্ড</button>
+            <button id="checkout-btn" class="btn btn-primary btn-checkout" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
           </div>
           <label class="hold-search-wrap">🔎 Held cart খুঁজুন <input id="hold-search" type="search" placeholder="নাম / ফোন / HOLD নম্বর" autocomplete="off"></label>
           <div id="hold-list" class="hold-list"></div>
           <div id="last-sale" class="last-sale"></div>
-          <hr>
+          </div>
+          <div class="pos-sec pos-sec-returns">
+          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">↩️</span><span data-bn="ফেরত" data-en="Returns">ফেরত</span></div>
           <h3 data-i18n="returns">ফেরত / Return</h3>
           <label>Original invoice নম্বর
             <input id="return-invoice" placeholder="e.g. INV-12345678" autocomplete="off"></label>
           <button id="return-find" class="btn btn-ghost">Invoice খুঁজুন</button>
           <div id="return-box"></div>
           <p class="muted">Void, discount &gt;10%, baki over limit, return — manager/owner role লাগবে; cashier হলে supervisor PIN চাইবে।</p>
+          </div>
         </div>
       </div>
     </section>
@@ -750,7 +767,7 @@
         <label>Branch name <input id="set-branch-name" placeholder="e.g. Mirpur 10 Branch"></label>
         <label>Branch sync token <input id="set-branch-token" type="password" placeholder="from HQ (Apps Script BRANCH_TOKENS)"></label>
         <label>Device <span id="device-id" class="muted"></span></label>
-        <label class="span-2">Google Sheet sync URL (Apps Script Web App — multi-branch event log, see SETUP-SHEET.md)
+        <label class="span-2"><span data-bn="Google Sheet সিঙ্কের ঠিকানা (অ্যাপস স্ক্রিপ্ট ওয়েব অ্যাপ — বহু শাখার ইভেন্ট লগ, SETUP-SHEET.md দেখুন)" data-en="Google Sheet sync URL (Apps Script Web App — multi-branch event log, see SETUP-SHEET.md)">Google Sheet sync URL (Apps Script Web App — multi-branch event log, see SETUP-SHEET.md)</span>
           <input id="set-sheet" placeholder="https://script.google.com/macros/s/…/exec"></label>
         <button class="btn btn-primary" type="submit">Save settings</button>
       </form>
@@ -831,7 +848,7 @@
           <button id="pull-btn" class="btn btn-ghost" type="button">HQ থেকে Catalog Pull করুন</button>
           <p id="pull-status" class="muted"></p>
           <div id="inbound-list"></div>
-          <p class="muted">Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition (<code>Events_&lt;BRANCH&gt;</code>); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture: <code>ARCHITECTURE.md</code>.</p>
+          <p class="muted"><span data-bn="প্রতিটি বিক্রি, ফেরত, কেনাকাটা ও নগদ চলাচল এই শাখার আউটবক্সে শুধু-যোগ-হওয়া ইভেন্ট হয় (অনলাইন বা অফলাইন)। সিঙ্ক ইভেন্টগুলো এই শাখার নিজের Sheet অংশে পাঠায় (" data-en="Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition (">Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition (</span><code>Events_&lt;BRANCH&gt;</code><span data-bn="); কোনো ইভেন্ট তখনই শেষ হবে যখন Sheet সেটি গ্রহণ নিশ্চিত করবে, UUID দিয়ে ডুপ্লিকেট উপেক্ষা করা হয়, এবং দ্বন্দ্বগুলো প্রধান কার্যালয়ের পর্যালোচনার জন্য নিচের ডেড-লেটারে যাবে — বিলিং কখনো আটকায় না। কাঠামো: " data-en="); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture: ">); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture: </span><code>ARCHITECTURE.md</code>.</p>
           <div id="dead-letter"></div>
           <p class="warn">⚠ EFD / Mushak compliance: the A4 print is Mushak 6.3-<em>style</em> only. Verify current NBR EFD/VAT requirements before legal/commercial use.</p>
           <button id="reset-demo" class="btn btn-ghost">Reset demo data</button>
@@ -924,6 +941,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=50"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>
