@@ -2831,4 +2831,49 @@ test('product profitability: VAT/discount/coupon allocation, unknown cost, empty
 });
 
 
+// Language toggle: automated rendered-string scan (static HTML, both modes)
+test('language: every static HTML string has pure Bangla + pure English', () => {
+  const fs = require('fs');
+  let html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  // elements carrying data-bn/data-en translate themselves; drop their text
+  html = html.replace(/<(\w+)[^>]*\bdata-bn="[^"]*"[^>]*>[^<]*<\/\1>/g, '');
+  html = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '');
+  const unesc = t => t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const found = new Set();
+  for (const m of html.matchAll(/>([^<]+)</g)) { const t = unesc(m[1]).trim(); if (t && /[A-Za-z\u0980-\u09FF]/.test(t)) found.add(t); }
+  for (const m of html.matchAll(/(?:placeholder|title|aria-label)="([^"]+)"/g)) { const t = unesc(m[1]).trim(); if (t && /[A-Za-z\u0980-\u09FF]/.test(t)) found.add(t); }
+  const dictKeys = new Set(L.TR_PAIRS.map(r => r[0]));
+  const exempt = new Set(['Super Shop POS','bKash','Nagad','EN','বাংলা','POS','CSV','VAT','WhatsApp','Google Sheet','Mushak 6.1/6.2','EXP-','INV-','barcode,name,cost,price,wholesale,packSize&#10;8801001000011,Miniket Rice,450,495,470,12']);
+  const missing = [...found].filter(t => !dictKeys.has(t) && !exempt.has(t));
+  assert.deepStrictEqual(missing, [], 'static strings missing from TR_PAIRS: ' + missing.slice(0, 10).join(' | '));
+  const allow = new Set(['POS','CSV','bKash','Nagad','VAT','PIN','ID','WhatsApp','Google','Sheet','Mushak','EXP','INV','SKU','OK','SMS','OTP','QR','PDF','Excel','Facebook','YouTube','baki','Baki','Super','Shop','AI','USB','WiFi','kg','g','ml','L','pcs','MRP','PDC','ABC','RFM','Z','X','e','g','mm','px','barcode','name','cost','price','wholesale','packSize','Miniket','Rice','Dutch','Bangla','Bank','Dutch-Bangla','Al-Madina','Fresh','Foods','pcs','x','Apps','Script','Events','BRANCH','TOKENS','script','google','com','ARCHITECTURE','md','SETUP','SHEET','PNG','JPG','WebP','GIF','UUID','FEFO','EFD','JSON','RBAC','BIN','NBR','MFS','IPS','HQ','PRC','QTN','TRF','PO','WELCOME','FLAT','EID','MIRPUR','BKX','NGD','GC','MAIN','XXXX','XXXXXXXXX','A4','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','Y']);
+  for (const [orig, bn, en] of L.TR_PAIRS) {
+    assert.ok(!/[\u0980-\u09F2\u09F4-\u09FF]/.test(en), 'Bangla left in English: ' + orig + ' -> ' + en);
+    const words = (bn.replace(/https?:\/\/\S+/g, '').replace(/[A-Za-z0-9_-]+\.(md|png|jpg|jpeg|webp|gif|csv|json)/gi, '').match(/[A-Za-z][A-Za-z'-]*/g) || []).map(w => w.replace(/[-']+$/, ''));
+    const bad = words.filter(w => !allow.has(w) && !/^[A-Z][A-Z-]*$/.test(w));
+    assert.deepStrictEqual(bad, [], 'English left in Bangla: ' + orig + ' -> ' + bn);
+  }
+  assert.strictEqual(L.translateString('কার্ট', 'en'), 'Cart');
+  assert.strictEqual(L.translateString('Cart', 'bn'), 'কার্ট');
+  assert.strictEqual(L.expenseHeadLabelLang('rent', 'en'), L.EXPENSE_HEADS.rent.en);
+  assert.ok(!L.expenseHeadLabelLang('rent', 'bn').includes('/'));
+});
+
+// POS layout swap + expense page organisation (structure contract)
+test('layout: cart left / grid right on desktop, grid first on mobile; expense sections', () => {
+  const fs = require('fs');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  assert.ok(/\.pos-layout\{display:grid;grid-template-columns:380px/.test(css), 'desktop cart column first');
+  assert.ok(/\.pos-cart\{order:1\}/.test(css) && /\.pos-left\{order:2/.test(css), 'desktop order cart<grid');
+  const mobile = css.slice(css.indexOf('@media (max-width:900px)'));
+  assert.ok(/\.pos-left\{order:1\}/.test(mobile) && /\.pos-cart\{order:2/.test(mobile), 'mobile grid first, cart after');
+  for (const cls of ['exp-add','exp-recurring','exp-budget']) assert.ok(html.includes(cls), cls + ' section present');
+  for (const id of ['expense-form','recurring-expense-form','expense-budget-form','expense-body'])
+    assert.ok(html.includes('id="' + id + '"'), id + ' preserved');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  for (const cls of ['exp-summary','exp-budget','exp-recurring','exp-list'])
+    assert.ok(app.includes(cls), 'rendered ' + cls + ' section');
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
