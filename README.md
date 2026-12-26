@@ -97,7 +97,15 @@ No build step, no server required:
   aging CSV, dashboard overdue card) with **WhatsApp/SMS reminder
   drafts** (polite Bangla, wa.me link / copy — the app never sends,
   logs opened/copied only, 3-day cooldown warning).
-- **Reports** — **⚖️ Balance Sheet snapshot** (assets = liabilities +
+- **Reports** — **💧 Cash Flow statement** (direct method on the
+  P&L period: sales receipts, baki collected, gift-card issues and
+  supplier-return refunds against refunds, purchase/supplier
+  payments, expenses incl. salary vouchers and staff advances;
+  petty/owner, account interest and fees as other; baki given,
+  supplier due, depreciation and drawer↔account principal excluded
+  as non-cash/internal, asset purchases/disposals memo only;
+  in/out bar, per-method chips, daily net bars with cumulative,
+  CSV), **⚖️ Balance Sheet snapshot** (assets = liabilities +
   owner equity, live from existing collections: inventory at cost,
   baki receivable, bank/MFS + drawer cash, supplier credit, staff
   advances, fixed-asset book value vs supplier due, gift-card and
@@ -195,6 +203,38 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (46) — Cash Flow statement (mega upgrade)
+
+- **💧 নগদ প্রবাহ / Cash Flow (Reports)**: the third statement
+  beside P&L and Balance Sheet — direct method on the same
+  P&L period, from recorded cash legs only (day-book entries,
+  staff advances, account interest/fees). Operating: sales
+  receipts, baki collected, gift-card issues (liability, not
+  revenue), supplier-return refunds, less customer refunds,
+  paid-at-purchase, supplier payments, expenses including
+  salary vouchers, staff advances paid. Other: petty/owner
+  in-out, account interest, account fees.
+- **No double-counting**: baki given, supplier due added,
+  gift/loyalty redemption, depreciation and stock loss are
+  non-cash and excluded; drawer↔account deposit/withdraw
+  principal is internal — the matching petty leg is consumed
+  so gross in/out and net both stay honest, only the fee
+  counts. Fixed-asset purchases/disposal proceeds have no
+  payment leg in the register, so they are memo lines with a
+  warning (record the cash in petty/account to include it).
+  Per-method net, daily net + cumulative, best/worst day,
+  positive/negative day counts, CSV. Pure `buildCashFlow` /
+  `cashFlowCsv`; read-only, no new collection or sync event.
+  Frontend/DataLayer unchanged — server aggregates the same
+  ledger legs.
+- UI/UX increment: in/out proportion bar with labelled legend
+  (never colour alone), diverging daily net bars with date +
+  cumulative in the title, per-method chips, tabular
+  right-aligned money, Bangla empty state with next action.
+- Manuals: USER-MANUAL-BN.md §৪৫, BACKEND-MANUAL.md cash-flow
+  contract. `app.js?v=48`, `styles.css?v=28`.
+  Tests: 206 Node + 6 Apps Script + jsdom E2E + mobile/desktop audit.
 
 ### 2026-12-26 (45) — Balance Sheet snapshot (mega upgrade)
 

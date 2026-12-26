@@ -366,3 +366,26 @@ textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inheri
   padding:10px 12px;line-height:1.6}
 @media(max-width:900px){.bs-grid{grid-template-columns:1fr}
   .bs-legend span{flex:1 1 40%}}
+
+/* Cash flow increment: in/out proportion bar + diverging daily bars
+   (value in title/legend, never colour alone), tabular money,
+   quiet empty state, phone-safe day strip. */
+.cf-bar{display:flex;height:14px;border-radius:99px;overflow:hidden;
+  border:1px solid var(--line);margin:4px 0 8px}
+.cf-bar .cf-in{background:#0e6b3a;display:block;height:100%}
+.cf-bar .cf-out{background:#c0392b;display:block;height:100%}
+.cf-table td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.cf-days{display:flex;align-items:flex-end;gap:3px;height:96px;
+  margin-top:12px;padding:8px 4px 0;border-top:1px solid var(--line);
+  overflow-x:auto}
+.cf-day{flex:1 0 18px;display:flex;flex-direction:column;
+  align-items:center;justify-content:flex-end;height:100%;gap:3px}
+.cf-day i{display:block;width:100%;max-width:22px;border-radius:4px 4px 0 0;
+  min-height:6px}
+.cf-day i.cf-pos{background:#0e6b3a}
+.cf-day i.cf-neg{background:#c0392b}
+.cf-day small{font-size:10px;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.cf-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;
+  line-height:1.6}
+@media(max-width:900px){.cf-day{flex-basis:22px;min-height:44px}}

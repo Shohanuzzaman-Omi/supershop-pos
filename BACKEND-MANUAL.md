@@ -1448,3 +1448,35 @@ COGS stable after price changes — keep it on the server too.
 - Server path: same snapshot computed from server tables per
   branch/company; frontend unchanged. Membership: core
   reporting, every tier.
+
+## Cash flow statement contract (2026-12-26)
+
+- Read-only report; no new collection, no sync event, no state
+  change. Pure `buildCashFlow(data,{from,to})` + `cashFlowCsv`.
+  The UI reuses the P&L period inputs so P&L, Mushak registers
+  and cash flow always cover the same window.
+- Direct method from recorded cash legs: `buildDayBook`
+  entries (non-cash legs skipped), non-voided staff advances
+  (operating out; the payroll net already rides its salary
+  expense voucher, the advance-deduction voucher is method
+  `advance` = non-cash in the day-book), account interest
+  (other in) and account fees (other out, typed by the source
+  account).
+- Internal principal: a deposit/withdraw writes a matching
+  petty movement of the same amount/date; `buildCashFlow`
+  consumes those petty legs per date before aggregating, so
+  gross in/out, daily bars, per-method rows and net all
+  exclude the internal move while the fee remains. Transfer
+  principal never enters the day-book and is likewise absent.
+- Memo only (excluded from net): baki given, supplier due
+  added, gift redeemed, internal principal total, fixed-asset
+  purchases/disposal proceeds in period (the register has no
+  payment leg — cash recorded in petty/account is what enters
+  the net), voided advances (with warning).
+- Outputs: signed lines by section, operating/other/net,
+  total in/out, per-method rows, daily in/out/net/cumulative,
+  best/worst day, positive/negative day counts, warnings
+  (negative operating, voided advances, asset memo present).
+- Server path: same aggregation over the ledger tables per
+  branch/company; frontend unchanged. Membership: core
+  reporting, every tier.

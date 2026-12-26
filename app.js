@@ -4595,6 +4595,178 @@ function balanceSheetCsv(bs){
       'NBR payments not recorded yet']);}
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
+/* ---------- Cash flow statement (read-only, direct method) ----------
+   নগদ প্রবাহ: where the money actually moved in the period, from
+   the cash legs the shop already records (day-book entries, staff
+   advances, account interest/fees). Honesty rules: baki given,
+   supplier due added, gift/loyalty redemption, depreciation and
+   stock loss are non-cash and stay out; account deposit/withdraw
+   principal is an internal drawer<->account move (the matching
+   petty movement is removed, only the fee is real money out);
+   fixed-asset purchases/disposal proceeds have no payment leg in
+   the register, so they are memo only — recording them again in
+   petty cash/account is what puts them in the net. */
+function buildCashFlow(data,opts){
+  data=data||{};opts=opts||{};
+  var f=String(opts.from||''),t=String(opts.to||'');
+  if(f&&t&&f>t){var tmp=f;f=t;t=tmp;}
+  function inRange(d){d=String(d||'').slice(0,10);
+    return d&&(!f||d>=f)&&(!t||d<=t);}
+  var book=buildDayBook(data,f,t);
+  var flows=[]; /* {date,section,key,method,amount signed} */
+  function flow(date,section,key,method,amount){
+    amount=round2(amount);if(!amount)return;
+    flows.push({date:String(date||'').slice(0,10),section:section,
+      key:key,method:String(method||'cash').toLowerCase(),amount:amount});}
+  var typeMap={sale:['operating','salesReceipts'],
+    baki_collected:['operating','bakiCollected'],
+    gift_issued:['operating','giftIssued'],
+    purchase_return_refund:['operating','purchaseReturnRefund'],
+    refund:['operating','refunds'],
+    purchase_paid:['operating','purchasePaid'],
+    supplier_payment:['operating','supplierPaid'],
+    expense:['operating','expenses'],
+    petty_in:['other','pettyIn'],petty_out:['other','pettyOut']};
+  /* Internal drawer<->account principal: deposit wrote a petty_out,
+     withdraw a petty_in of the same amount/date — consume those
+     petty legs so gross in/out and net both stay honest. */
+  var internalByDate={},internalPrincipal=0;
+  (data.accountTxns||[]).forEach(function(x){
+    if(!x||x.voided||!inRange(x.date))return;
+    if(x.type!=='deposit'&&x.type!=='withdraw')return;
+    var d=String(x.date).slice(0,10),amt=round2(x.amount);
+    internalPrincipal=round2(internalPrincipal+amt);
+    var slot=internalByDate[d]||(internalByDate[d]={in:0,out:0});
+    if(x.type==='withdraw')slot.in=round2(slot.in+amt);
+    else slot.out=round2(slot.out+amt);});
+  book.entries.forEach(function(e){
+    if(e.nonCash)return;
+    var amt=(e.in||0)-(e.out||0);
+    var slot=internalByDate[String(e.date||'').slice(0,10)];
+    if(slot&&e.type==='petty_in'&&slot.in>0){
+      var takeIn=Math.min(slot.in,amt);slot.in=round2(slot.in-takeIn);
+      amt=round2(amt-takeIn);}
+    if(slot&&e.type==='petty_out'&&slot.out>0){
+      var takeOut=Math.min(slot.out,-amt);slot.out=round2(slot.out-takeOut);
+      amt=round2(amt+takeOut);}
+    var m=typeMap[e.type]||['other',amt>=0?'otherIn':'otherOut'];
+    flow(e.date,m[0],m[1],e.method,amt);});
+  var voidedAdvances=0;
+  (data.staffAdvances||[]).forEach(function(a){
+    if(!a||!inRange(a.date))return;
+    if(a.voided){voidedAdvances=round2(voidedAdvances+(Number(a.amount)||0));return;}
+    flow(a.date,'operating','staffAdvances',a.method,-(Number(a.amount)||0));});
+  var acctType={};(data.moneyAccounts||[]).forEach(function(a){
+    if(a&&a.id)acctType[a.id]=a.type;});
+  (data.accountTxns||[]).forEach(function(x){
+    if(!x||x.voided||!inRange(x.date))return;
+    var amt=round2(x.amount),fee=round2(x.fee);
+    if(x.type==='interest')
+      flow(x.date,'other','interest',acctType[x.toAccountId]||'bank',amt);
+    if(fee>0)flow(x.date,'other','accountFees',
+      acctType[x.fromAccountId]||acctType[x.toAccountId]||'bank',-fee);});
+  var lineDefs=[
+    ['operating','salesReceipts','বিক্রির টাকা পেয়েছেন','Sales receipts (cash/digital)'],
+    ['operating','bakiCollected','বাকি আদায়','Baki collected'],
+    ['operating','giftIssued','গিফট কার্ড বিক্রি (দায়)','Gift cards issued (liability)'],
+    ['operating','purchaseReturnRefund','সাপ্লায়ার ফেরতের টাকা','Supplier return refunds'],
+    ['operating','refunds','কাস্টমার ফেরত','Customer refunds'],
+    ['operating','purchasePaid','ক্রয়ে পরিশোধ','Paid at purchase'],
+    ['operating','supplierPaid','সাপ্লায়ার বাকি পরিশোধ','Supplier payments'],
+    ['operating','expenses','খরচ (বেতনসহ voucher)','Expenses incl. salary vouchers'],
+    ['operating','staffAdvances','কর্মীর অগ্রিম দেওয়া','Staff advances paid'],
+    ['other','pettyIn','পেটি ক্যাশ জমা (মালিক/অন্যান্য)','Petty cash in (owner/other)'],
+    ['other','pettyOut','পেটি ক্যাশ বের','Petty cash out'],
+    ['other','interest','অ্যাকাউন্ট মুনাফা/সুদ','Account interest'],
+    ['other','accountFees','অ্যাকাউন্ট ফি','Account fees'],
+    ['other','otherIn','অন্যান্য ঢুকেছে','Other money in'],
+    ['other','otherOut','অন্যান্য বেরিয়েছে','Other money out']];
+  var lines=lineDefs.map(function(d){
+    var amt=round2(flows.filter(function(x){
+      return x.section===d[0]&&x.key===d[1];})
+      .reduce(function(a,x){return a+x.amount;},0));
+    return {section:d[0],key:d[1],bn:d[2],en:d[3],amount:amt};});
+  function secNet(sec){return round2(lines.filter(function(l){
+    return l.section===sec;}).reduce(function(a,l){return a+l.amount;},0));}
+  var operatingNet=secNet('operating'),otherNet=secNet('other');
+  var totalIn=round2(flows.filter(function(x){return x.amount>0;})
+    .reduce(function(a,x){return a+x.amount;},0));
+  var totalOut=round2(-flows.filter(function(x){return x.amount<0;})
+    .reduce(function(a,x){return a+x.amount;},0));
+  var byMethod={};
+  flows.forEach(function(x){var r=byMethod[x.method]||
+    (byMethod[x.method]={method:x.method,in:0,out:0,net:0});
+    if(x.amount>0)r.in=round2(r.in+x.amount);
+    else r.out=round2(r.out-x.amount);r.net=round2(r.in-r.out);});
+  var methodRows=Object.keys(byMethod).sort().map(function(k){
+    return byMethod[k];}).filter(function(r){return r.in||r.out;});
+  var dayMap={};
+  flows.forEach(function(x){if(!x.date)return;
+    var d=dayMap[x.date]||(dayMap[x.date]={date:x.date,in:0,out:0,net:0});
+    if(x.amount>0)d.in=round2(d.in+x.amount);
+    else d.out=round2(d.out-x.amount);d.net=round2(d.in-d.out);});
+  var cum=0;
+  var daily=Object.keys(dayMap).sort().map(function(k){
+    var d=dayMap[k];cum=round2(cum+d.net);d.cumulative=cum;return d;});
+  var spanDays=(f&&t)?Math.round((Date.parse(t+'T00:00:00Z')-
+    Date.parse(f+'T00:00:00Z'))/864e5)+1:null;
+  var assetPurchases=0,disposalProceeds=0;
+  (data.fixedAssets||[]).forEach(function(a){if(!a)return;
+    if(inRange(a.purchaseDate))
+      assetPurchases=round2(assetPurchases+(Number(a.cost)||0));
+    if(a.status==='disposed'&&inRange(a.disposedDate))
+      disposalProceeds=round2(disposalProceeds+
+        (Number(a.disposalProceeds)||0));});
+  var bt=book.totals;
+  var warnings=[];
+  if(operatingNet<0)warnings.push('পরিচালন নগদ প্রবাহ ঋণাত্মক — '+
+    'বিক্রি/আদায়ের চেয়ে ক্রয়, সাপ্লায়ার পরিশোধ ও খরচে বেশি টাকা '+
+    'বেরিয়েছে। বাকি আদায় ও ক্রয়ের গতি আগে দেখুন।');
+  if(voidedAdvances>0)warnings.push('বাতিল অগ্রিম '+voidedAdvances+
+    ' টাকা এই সময়ে আছে — ফেরতের টাকা পেটি ক্যাশে লেখা থাকলে '+
+    'নিটে সেটা ঢুকেছে, মূল অগ্রিম ধরা হয়নি।');
+  if(assetPurchases>0||disposalProceeds>0)
+    warnings.push('সম্পদ কেনা/বিক্রির টাকা memo লাইনে — register-এ '+
+      'payment লেখা থাকে না; পেটি ক্যাশ/অ্যাকাউন্টে লিখলেই নিটে ঢুকবে।');
+  return {from:f,to:t,spanDays:spanDays,lines:lines,
+    operatingNet:operatingNet,otherNet:otherNet,
+    netChange:round2(operatingNet+otherNet),
+    totalIn:totalIn,totalOut:totalOut,
+    avgDailyNet:spanDays?round2((operatingNet+otherNet)/spanDays):null,
+    methodRows:methodRows,daily:daily,
+    positiveDays:daily.filter(function(d){return d.net>0;}).length,
+    negativeDays:daily.filter(function(d){return d.net<0;}).length,
+    bestDay:daily.slice().sort(function(a,b){return b.net-a.net;})[0]||null,
+    worstDay:daily.slice().sort(function(a,b){return a.net-b.net;})[0]||null,
+    memo:{bakiGiven:bt.bakiGiven,supplierDueAdded:bt.supplierDueAdded,
+      giftRedeemed:bt.giftRedeemed,internalPrincipal:internalPrincipal,
+      assetPurchases:assetPurchases,disposalProceeds:disposalProceeds,
+      voidedAdvances:voidedAdvances},
+    warnings:warnings};}
+function cashFlowCsv(cf){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  cf=cf||{};
+  var rows=[['Cash Flow / নগদ প্রবাহ','From',cf.from||'','To',cf.to||''],
+    ['Section','Item (Bangla)','Item','Amount (BDT)']];
+  (cf.lines||[]).forEach(function(l){rows.push([l.section,l.bn,l.en,l.amount]);});
+  rows.push(['operating','পরিচালন নিট','Net operating cash flow',cf.operatingNet||0],
+    ['other','অন্যান্য নিট','Net other cash flow',cf.otherNet||0],
+    ['total','মোট নগদ পরিবর্তন','Net change in recorded money',cf.netChange||0],
+    ['total','মোট ঢুকেছে / বেরিয়েছে','Total in / out',
+      (cf.totalIn||0)+' / '+(cf.totalOut||0)]);
+  (cf.methodRows||[]).forEach(function(m){rows.push(['method',m.method,
+    'in '+m.in+' out '+m.out,m.net]);});
+  if(cf.memo){rows.push(
+    ['Memo (not in net)','বাকি দেওয়া (non-cash)','Baki given',cf.memo.bakiGiven],
+    ['Memo (not in net)','সাপ্লায়ার বাকি বেড়েছে','Supplier due added',cf.memo.supplierDueAdded],
+    ['Memo (not in net)','ড্রয়ার↔অ্যাকাউন্ট অভ্যন্তরীণ','Internal principal excluded',cf.memo.internalPrincipal],
+    ['Memo (not in net)','সম্পদ কেনা (register)','Asset purchases',cf.memo.assetPurchases],
+    ['Memo (not in net)','সম্পদ বিক্রির টাকা','Disposal proceeds',cf.memo.disposalProceeds]);}
+  (cf.daily||[]).forEach(function(d){rows.push(['daily',d.date,
+    'in '+d.in+' out '+d.out+' cumulative '+d.cumulative,d.net]);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -4654,7 +4826,8 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   fixedAssetsCsv:fixedAssetsCsv,
   HEAT_WEEKDAYS:HEAT_WEEKDAYS,heatHourLabel:heatHourLabel,
   salesHeatmap:salesHeatmap,salesHeatmapCsv:salesHeatmapCsv,
-  buildBalanceSheet:buildBalanceSheet,balanceSheetCsv:balanceSheetCsv};
+  buildBalanceSheet:buildBalanceSheet,balanceSheetCsv:balanceSheetCsv,
+  buildCashFlow:buildCashFlow,cashFlowCsv:cashFlowCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -7543,7 +7716,77 @@ function renderReports(){
     ' (NBR-এ পরিশোধ লেখার ব্যবস্থা এলে দায়ে ঢুকবে)</p>'+
     bs.warnings.map(function(w){return '<p class="bs-warn">⚠️ '+esc(w)+'</p>';}).join('')+
     '</div>';
-  $('report-body').innerHTML=pnlHtml+regHtml+bsHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
+
+  var cfFlow=buildCashFlow(state,{from:pfEl?pfEl.value:'',to:ptEl?ptEl.value:''});
+  function cfAmt(v){return v<0?'−'+money(-v):money(v);}
+  var cfMaxDay=Math.max.apply(null,[1].concat(cfFlow.daily.map(function(d){
+    return Math.abs(d.net);})));
+  var cfHtml='<div class="panel"><h3>💧 নগদ প্রবাহ / Cash Flow — '+
+    esc(cfFlow.from||'…')+' → '+esc(cfFlow.to||'…')+'</h3>'+
+    '<p class="muted">লাভ আর নগদ এক নয়: এই প্যানেলে <b>আসলে টাকা '+
+    'কোথা থেকে এলো, কোথায় গেল</b> (লাভ-ক্ষতির একই তারিখ)। বাকি দেওয়া, '+
+    'সাপ্লায়ার বাকি, অবচয় — non-cash, এখানে নেই। ড্রয়ার↔ব্যাংক জমা/তোলা '+
+    'অভ্যন্তরীণ সরানো, নিটে ধরা হয়নি (শুধু ফি)।</p>'+
+    '<div class="cards pl-cards">'+
+    '<div class="stat-card'+(cfFlow.operatingNet<0?' pl-loss':'')+
+      '"><span>পরিচালন নিট / Operating</span><strong>'+
+      cfAmt(cfFlow.operatingNet)+'</strong><small>বিক্রি+আদায় − ক্রয়/খরচ/ফেরত</small></div>'+
+    '<div class="stat-card'+(cfFlow.netChange<0?' pl-loss':'')+
+      '"><span>মোট নগদ পরিবর্তন / Net change</span><strong>'+
+      cfAmt(cfFlow.netChange)+'</strong><small>ঢুকেছে '+money(cfFlow.totalIn)+
+      ' · বেরিয়েছে '+money(cfFlow.totalOut)+'</small></div>'+
+    '<div class="stat-card"><span>দিনে গড় নিট</span><strong>'+
+      (cfFlow.avgDailyNet==null?'—':cfAmt(cfFlow.avgDailyNet))+
+      '</strong><small>'+cfFlow.positiveDays+' দিন ধনাত্মক · '+
+      cfFlow.negativeDays+' দিন ঋণাত্মক</small></div>'+
+    '<div class="stat-card"><span>সেরা / খারাপ দিন</span><strong>'+
+      (cfFlow.bestDay?cfAmt(cfFlow.bestDay.net):'—')+'</strong><small>'+
+      (cfFlow.bestDay?esc(cfFlow.bestDay.date):'')+
+      (cfFlow.worstDay?' · খারাপ '+esc(cfFlow.worstDay.date)+' '+
+        cfAmt(cfFlow.worstDay.net):'')+'</small></div></div>'+
+    (cfFlow.totalIn||cfFlow.totalOut?
+    '<div class="cf-bar" role="img" aria-label="ঢুকেছে '+money(cfFlow.totalIn)+
+      ', বেরিয়েছে '+money(cfFlow.totalOut)+'"><span class="cf-in" style="width:'+
+      Math.max(2,cfFlow.totalIn/Math.max(1,cfFlow.totalIn+cfFlow.totalOut)*100)+
+      '%"></span><span class="cf-out" style="width:'+
+      Math.max(2,cfFlow.totalOut/Math.max(1,cfFlow.totalIn+cfFlow.totalOut)*100)+
+      '%"></span></div><div class="bs-legend"><span><i style="background:#0e6b3a"></i>ঢুকেছে '+
+      money(cfFlow.totalIn)+'</span><span><i style="background:#c0392b"></i>বেরিয়েছে '+
+      money(cfFlow.totalOut)+'</span></div>'+
+    '<div class="table-wrap"><table class="table dense pl-table cf-table">'+
+    '<tr><th>খাত / Item</th><th class="num">টাকা</th></tr>'+
+    cfFlow.lines.filter(function(l){return l.amount;}).map(function(l){
+      return '<tr><td>'+esc(l.bn)+' <small class="muted">'+esc(l.en)+
+        '</small></td><td class="num">'+cfAmt(l.amount)+'</td></tr>';}).join('')+
+    '<tr class="pl-sub"><td>পরিচালন নিট / Operating net</td><td class="num">'+
+      cfAmt(cfFlow.operatingNet)+'</td></tr>'+
+    '<tr class="pl-total"><td>মোট নগদ পরিবর্তন / Net change</td><td class="num">'+
+      cfAmt(cfFlow.netChange)+'</td></tr></table></div>'+
+    (cfFlow.methodRows.length?'<div class="abc-chips">'+cfFlow.methodRows.map(
+      function(m){return '<span class="chip">'+esc(m.method)+': <b>'+
+        cfAmt(m.net)+'</b> <small>(+'+money(m.in)+' / −'+money(m.out)+
+        ')</small></span>';}).join('')+'</div>':'')+
+    (cfFlow.daily.length?'<div class="cf-days" role="img" aria-label="দিন অনুযায়ী নিট নগদ">'+
+      cfFlow.daily.slice(-31).map(function(d){
+        return '<span class="cf-day" title="'+esc(d.date)+' নিট '+cfAmt(d.net)+
+          ' · জমা '+cfAmt(d.cumulative)+'"><i class="'+
+          (d.net<0?'cf-neg':'cf-pos')+'" style="height:'+
+          Math.max(8,Math.abs(d.net)/cfMaxDay*100)+'%"></i><small>'+
+          esc(d.date.slice(8))+'</small></span>';}).join('')+
+      '</div><p class="muted">শেষ '+Math.min(31,cfFlow.daily.length)+
+      ' লেনদেনের দিনের নিট (সবুজ ধনাত্মক, লাল ঋণাত্মক) — বারে চাপ/hover করলে তারিখ ও জমা নিট দেখাবে।</p>':'')
+    :'<p class="cf-empty">💧 এই সময়ে নগদ লেনদেন নেই — বিক্রি, বাকি আদায় বা খরচ লিখলেই প্রবাহের ছবি তৈরি হবে। তারিখ বদলে দেখুন।</p>')+
+    '<p class="muted">Memo (নিটে ধরা হয়নি): বাকি দেওয়া '+
+    money(cfFlow.memo.bakiGiven)+' · সাপ্লায়ার বাকি বেড়েছে '+
+    money(cfFlow.memo.supplierDueAdded)+' · ড্রয়ার↔অ্যাকাউন্ট অভ্যন্তরীণ '+
+    money(cfFlow.memo.internalPrincipal)+
+    (cfFlow.memo.assetPurchases?' · সম্পদ কেনা (register) '+
+      money(cfFlow.memo.assetPurchases):'')+
+    (cfFlow.memo.disposalProceeds?' · সম্পদ বিক্রি '+
+      money(cfFlow.memo.disposalProceeds):'')+'</p>'+
+    cfFlow.warnings.map(function(w){return '<p class="bs-warn">⚠️ '+
+      esc(w)+'</p>';}).join('')+'</div>';
+  $('report-body').innerHTML=pnlHtml+regHtml+bsHtml+cfHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -7791,6 +8034,14 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('balance_sheet_csv','assets '+rep.totalAssets+
       ' · liabilities '+rep.totalLiabilities+' · equity '+rep.equity);
     save();toast('⚖️ Balance Sheet CSV download হয়েছে');};
+  if($('cf-csv'))$('cf-csv').onclick=function(){
+    var pf=$('pnl-from'),pt=$('pnl-to');
+    var rep=buildCashFlow(state,{from:pf?pf.value:'',to:pt?pt.value:''});
+    downloadTextFile('cash-flow-'+(rep.from||'all')+'-'+(rep.to||'all')+'.csv',
+      cashFlowCsv(rep));
+    audit('cash_flow_csv',(rep.from||'all')+' -> '+(rep.to||'all')+
+      ' · operating '+rep.operatingNet+' · net '+rep.netChange);
+    save();toast('💧 Cash Flow CSV download হয়েছে');};
   if($('heat-csv'))$('heat-csv').onclick=function(){
     var hf=$('heat-from'),ht=$('heat-to');
     var rep=salesHeatmap(state,{from:hf?hf.value:'',to:ht?ht.value:'',
