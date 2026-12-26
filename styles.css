@@ -2019,3 +2019,13 @@ tr.inv-exact td{background:#eaf5ec}
 .dh-info{flex:1 1 220px;min-width:0}
 .dh-count{display:inline-block;min-width:26px;text-align:center;padding:1px 7px;border-radius:99px;background:#e3eee5;font-weight:700;font-variant-numeric:tabular-nums}
 .dh-row .mini-btn{min-height:40px}
+
+/* run91 shift handover */
+.ho-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.ho-card{background:#f4faf5;border:1px solid var(--border,#d8e2d8);border-radius:10px;padding:9px 12px;display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
+.ho-card b{font-size:19px;color:#0b3d22}
+.ho-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:6px 0;border:1px solid var(--border,#d8e2d8);border-radius:10px;background:var(--surface,#fff)}
+.ho-info{flex:1 1 220px;min-width:0}
+.ho-row .mini-btn{min-height:40px}
+.ho-var-ok{color:#1c7a43;font-weight:700}.ho-var-warn{color:#b97a00;font-weight:700}.ho-var-bad{color:#c22;font-weight:700}
+.ho-accepted{color:#1c7a43;font-weight:600}

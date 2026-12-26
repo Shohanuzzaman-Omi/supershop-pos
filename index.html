@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=74">
+<link rel="stylesheet" href="styles.css?v=75">
 </head>
 <body>
 <div class="layout">
@@ -1110,6 +1110,14 @@
           <button id="shift-open" class="btn btn-primary">Open shift</button>
           <label>Counted cash at close ৳ <input id="shift-counted" type="number"></label>
           <button id="shift-close" class="btn btn-amber">Close shift (variance)</button>
+          <h4><span data-bn="🤝 শিফট হ্যান্ডওভার (ক্যাশ বুঝিয়ে দেওয়া)" data-en="🤝 Shift handover (passing the drawer)">🤝 শিফট হ্যান্ডওভার (ক্যাশ বুঝিয়ে দেওয়া)</span></h4>
+          <p class="muted"><span data-bn="কর্মী বদল হলে ড্রয়ার গুনে পরের জনকে বুঝিয়ে দিন — শিফট বন্ধ হবে না, গোনা টাকাই নতুন float হবে। পরের জন ✅ গ্রহণ করুন চাপলে সম্পূর্ণ হবে।" data-en="When staff change, count the drawer and pass it to the next person — the shift stays open and the counted cash becomes the new float. Complete when they tap ✅ Accept.">কর্মী বদল হলে ড্রয়ার গুনে পরের জনকে বুঝিয়ে দিন — শিফট বন্ধ হবে না, গোনা টাকাই নতুন float হবে। পরের জন ✅ গ্রহণ করুন চাপলে সম্পূর্ণ হবে।</span></p>
+          <div id="handover-box"></div>
+          <label><span data-bn="গোনা ক্যাশ ৳" data-en="Counted cash ৳">গোনা ক্যাশ ৳</span> <input id="handover-counted" type="number" step="any" min="0"></label>
+          <label><span data-bn="পরের জনের নাম *" data-en="Next person name *">পরের জনের নাম *</span> <input id="handover-to" type="text" maxlength="60"></label>
+          <label><span data-bn="নোট (গরমিল ৳500-এর বেশি হলে অবশ্যই)" data-en="Note (required if variance over ৳500)">নোট (গরমিল ৳500-এর বেশি হলে অবশ্যই)</span> <input id="handover-note" type="text"></label>
+          <div class="btn-row"><button id="handover-btn" class="btn btn-primary" type="button"><span data-bn="🤝 হ্যান্ডওভার করুন" data-en="🤝 Hand over">🤝 হ্যান্ডওভার করুন</span></button>
+          <button id="handover-csv" class="btn btn-ghost" type="button"><span data-bn="⬇ CSV" data-en="⬇ CSV">⬇ CSV</span></button></div>
           <h4>Petty cash / খুচরা খরচ (drawer in–out)</h4>
           <label>Type <select id="cash-move-type"><option value="out">Out — খরচ / bank deposit</option><option value="in">In — change top-up / owner cash</option></select></label>
           <label>Amount ৳ <input id="cash-move-amount" type="number" step="any" min="0" placeholder="e.g. 200"></label>
@@ -1329,6 +1337,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=97"></script>
+<script src="app.js?v=98"></script>
 </body>
 </html>

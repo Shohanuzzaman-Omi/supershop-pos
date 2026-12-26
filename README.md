@@ -1626,3 +1626,14 @@ closing stock value; monthly adds sales by day. CSV included.
   (15 topics) + PDF manual rebuilt with flow diagram. Nothing removed;
   demo auto-sync stays default OFF, real always auto.
   `app.js?v=97`, `styles.css?v=74`.
+
+## Run91 — Shift handover
+- Settings → Shift → 🤝 Shift handover: summary cards (today's sales,
+  expected drawer cash, pending holds/sync/low-stock), counted cash +
+  next person name, note required when variance > ৳500. The shift does
+  NOT close — counted cash becomes the new float, so the shop keeps
+  running; the next person taps ✅ Accept to complete the record
+  (who/when/how much kept, audit + sync event, CSV export).
+- Help topic `handover` added (16 topics) + PDF manual rebuilt with
+  flow diagram. Nothing removed; demo auto-sync stays default OFF,
+  real always auto. `app.js?v=98`, `styles.css?v=75`.

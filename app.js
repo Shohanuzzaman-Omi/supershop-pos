@@ -714,7 +714,7 @@ function pageWindow(page,pages){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -762,7 +762,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -776,6 +776,7 @@ function restoreBackup(obj){
   if(typeof data.prtSeq!=='number')data.prtSeq=data.purchaseReturns.length;
   if(typeof data.priceSeq!=='number')data.priceSeq=data.priceChanges.length;
   if(typeof data.closingSeq!=='number')data.closingSeq=data.dayClosings.length;
+  if(typeof data.handoverSeq!=='number')data.handoverSeq=data.handovers.length;
   (data.suppliers||[]).forEach(function(x){if(typeof x.creditBalance!=='number')x.creditBalance=0;if(!Array.isArray(x.ledger))x.ledger=[];});
   data.holds=data.holds.map(function(h,i){return migrateHold(h,i,data.settings&&data.settings.branchId);});
   if(!data.settings.expenseBudgets||typeof data.settings.expenseBudgets!=='object')data.settings.expenseBudgets={};
@@ -972,6 +973,103 @@ function dataHealth(input,nowMs){
     issues:issues,counts:counts,checkedAt:today,
     totals:{products:products.length,customers:customers.length,sales:sales.length}};
 }
+
+
+/* Shift handover (run91): one staff hands the drawer to the next without
+   closing the shop. Pure: summary reads state-like data for the shift's
+   day, makeShiftHandover validates counted cash + next person (note
+   required when variance is over ৳500, same bar as day-end) and returns
+   the record + the continuing shift (float = counted cash). The next
+   person accepts, so responsibility is never in limbo. */
+var HANDOVER_VARIANCE_NOTE=500;
+function handoverNumber(branchId,seq){
+  var n=String(Math.max(1,Number(seq)||1)); while(n.length<6)n='0'+n;
+  return 'HO-'+sanitizeBranchId(branchId)+'-'+n;}
+function shiftHandoverSummary(data,nowMs){
+  data=data||{}; var shift=data.shift||{};
+  var openedAt=shift.openedAt||'';
+  var day=String(openedAt).slice(0,10)||snapshotDateKey(nowMs==null?Date.now():nowMs);
+  var sales=(data.sales||[]).filter(function(s){return s&&s.date===day;});
+  var pay={cash:0,bkash:0,nagad:0,card:0,baki:0,other:0},salesTotal=0;
+  sales.forEach(function(s){salesTotal+=Number(s.total)||0;
+    (s.payments||[]).forEach(function(x){
+      var m=String(x.method||'other').toLowerCase();
+      if(!pay.hasOwnProperty(m))m='other';
+      pay[m]=round2(pay[m]+(Number(x.amount)||0));});});
+  var returns=(data.returns||[]).filter(function(r){return r&&r.date===day;});
+  var cashRefunds=returns.filter(function(r){return r.method==='cash';})
+    .reduce(function(a,r){return a+(Number(r.refundTotal)||0);},0);
+  var bakiCash=0;(data.customers||[]).forEach(function(c){(c.ledger||[]).forEach(function(l){
+    if(l.date===day&&l.type==='payment'&&(!l.method||l.method==='cash'))
+      bakiCash+=Number(l.amount)||0;});});
+  var movements=(data.cashMovements||[]).filter(function(m){return m&&m.date===day;});
+  var cashExpenses=(data.expenses||[]).filter(function(x){
+    return x&&x.date===day&&!x.voided&&x.method==='cash';})
+    .reduce(function(a,x){return a+(Number(x.amount)||0);},0);
+  var giftCash=(data.giftCards||[]).filter(function(g){
+    return g&&g.issuedDate===day&&g.method==='cash';})
+    .reduce(function(a,g){return a+(Number(g.amount)||0);},0);
+  var prtCash=(data.purchaseReturns||[]).filter(function(r){
+    return r&&r.date===day&&r.settlement==='cash';})
+    .reduce(function(a,r){return a+(Number(r.refundAmount)||0);},0);
+  var drawer=drawerExpected({float:shift.float,cashSales:pay.cash,
+    cashRefunds:cashRefunds,bakiCash:bakiCash,movements:movements,
+    cashExpenses:cashExpenses,giftCash:giftCash,purchaseReturnCash:prtCash});
+  var holds=(data.holds||[]).filter(function(h){return h&&h.status!=='recalled'&&h.status!=='cancelled';});
+  var lowStock=(data.products||[]).filter(function(p){
+    return p&&(Number(p.stock)||0)<=(Number(p.lowAt)||0);}).length;
+  return {day:day,shiftOpen:!!shift.open,openedAt:openedAt,
+    openedBy:shift.openedBy||'',float:round2(shift.float),
+    invoices:sales.length,salesTotal:round2(salesTotal),payments:pay,
+    returns:returns.length,cashRefunds:round2(cashRefunds),
+    bakiCash:round2(bakiCash),cashExpenses:round2(cashExpenses),
+    drawer:drawer,expected:drawer.expected,
+    holds:holds.length,lowStock:lowStock,
+    outbox:(data.outbox||[]).length,deadLetter:(data.deadLetter||[]).length};}
+function makeShiftHandover(data,input,seq,at){
+  data=data||{}; input=input||{};
+  var sum=shiftHandoverSummary(data,at?Date.parse(at):Date.now());
+  var errors=[];
+  if(!sum.shiftOpen)errors.push('Shift is not open — open the shift first');
+  var counted=input.counted===''||input.counted==null?NaN:Number(input.counted);
+  if(!isFinite(counted)||counted<0)errors.push('Counted cash is required (0 or more)');
+  var toName=String(input.toName||'').trim();
+  if(!toName)errors.push('Next person name is required (who takes the drawer?)');
+  if(toName.length>60)errors.push('Next person name is too long (max 60 characters)');
+  var note=String(input.note||'').trim();
+  var variance=isFinite(counted)?round2(counted-sum.expected):0;
+  if(Math.abs(variance)>HANDOVER_VARIANCE_NOTE&&!note)
+    errors.push('Variance is over ৳'+HANDOVER_VARIANCE_NOTE+' — a note explaining it is required');
+  if(errors.length)return {ok:false,errors:errors,record:null,newShift:null,summary:sum};
+  var branchId=(data.settings&&data.settings.branchId)||'MAIN';
+  var when=at||new Date().toISOString();
+  var record={id:handoverNumber(branchId,seq),at:when,date:sum.day,branchId:branchId,
+    fromName:String(input.fromName||sum.openedBy||'').trim(),
+    fromRole:String(input.fromRole||'').trim(),toName:toName,
+    openedAt:sum.openedAt,float:sum.float,invoices:sum.invoices,
+    salesTotal:sum.salesTotal,payments:sum.payments,returns:sum.returns,
+    expected:sum.expected,counted:round2(counted),variance:variance,
+    holds:sum.holds,lowStock:sum.lowStock,outbox:sum.outbox,
+    note:note,status:'pending-accept',acceptedBy:'',acceptedAt:''};
+  return {ok:true,errors:[],record:record,summary:sum,
+    newShift:{open:true,float:round2(counted),openedAt:when,openedBy:toName}};}
+function acceptShiftHandover(record,byName,at){
+  if(!record)return {ok:false,errors:['Handover not found'],record:null};
+  if(record.status==='accepted')
+    return {ok:false,errors:['Already accepted by '+(record.acceptedBy||'')],record:null};
+  var r=JSON.parse(JSON.stringify(record));
+  r.status='accepted';
+  r.acceptedBy=String(byName||r.toName||'').trim();
+  r.acceptedAt=at||new Date().toISOString();
+  return {ok:true,errors:[],record:r};}
+function handoversCsv(rows){
+  var head='id,date,at,from,to,float,invoices,sales_total,expected,counted,variance,holds,low_stock,outbox,status,accepted_by,note';
+  var escCsv=function(v){v=String(v==null?'':v);
+    return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+  return [head].concat((rows||[]).map(function(r){
+    return [r.id,r.date,r.at,r.fromName,r.toName,r.float,r.invoices,r.salesTotal,
+      r.expected,r.counted,r.variance,r.holds,r.lowStock,r.outbox,r.status,
+      r.acceptedBy,r.note].map(escCsv).join(',');})).join('\n');}
 
 /* Branch stock transfer: two legs, one transferId. Out leg deducts at the
    sending branch (FEFO batches), in leg adds at the receiving branch.
@@ -1862,7 +1960,19 @@ var HELP_TOPICS=[
  ['এই চেক শুধু দেখে, কিছু বদলায় বা মোছে না — নিশ্চিন্তে যেকোনো সময় চালানো যায়।','This check only reads; it changes and deletes nothing — safe to run anytime.']],
  tipBn:'সপ্তাহে একবার, বিশেষ করে দিন শেষের আগে, ডেটা হেলথ দেখে নিন — ছোট ভুল বড় হওয়ার আগেই ধরা পড়বে।',
  tipEn:'Check data health once a week, ideally before day-end — small mistakes get caught before they grow.',
- kw:'data health check score problem error ডেটা হেলথ চেক সমস্যা ভুল স্কোর'}];
+ kw:'data health check score problem error ডেটা হেলথ চেক সমস্যা ভুল স্কোর'},
+{id:'handover',icon:'🤝',bn:'শিফট হ্যান্ডওভার (ক্যাশ বুঝিয়ে দেওয়া)',en:'Shift handover (passing the cash drawer)',
+ purposeBn:'একজন কর্মী গিয়ে আরেকজন এলে ড্রয়ারের টাকা, আজকের বিক্রি আর বাকি কাজ লিখিতভাবে বুঝিয়ে দেওয়া — পরে গরমিল হলে দায় কার, পরিষ্কার থাকে।',
+ purposeEn:'When one staff member leaves and another takes over, the drawer cash, today\u2019s sales and pending work pass over in writing — so any later mismatch has a clear owner.',
+ steps:[
+ ['সেটিংস → শিফটে যান। শিফট খোলা না থাকলে আগে Opening float বসিয়ে শিফট খুলুন।','Go to Settings → Shift. If the shift is not open, enter the opening float and open it first.'],
+ ['🤝 হ্যান্ডওভার ঘরে দেখবেন আজকের বিক্রি, ড্রয়ারে থাকার কথা টাকা (expected), hold করা কার্ট, কম স্টক আর সিঙ্ক বাকি কয়টা।','The 🤝 Handover box shows today\u2019s sales, expected drawer cash, held carts, low stock and pending sync.'],
+ ['ড্রয়ার গুনে Counted cash বসান, পরের জনের নাম লিখুন। গরমিল ৳500-এর বেশি হলে কারণ note-এ লিখতেই হবে।','Count the drawer, enter the counted cash and the next person\u2019s name. If the variance is over ৳500, a note explaining it is required.'],
+ ['🤝 হ্যান্ডওভার করুন চাপুন — রেকর্ড তৈরি হবে, আর শিফট বন্ধ না হয়ে গোনা টাকাই নতুন float হয়ে চলতে থাকবে।','Tap 🤝 Hand over — a record is created and the shift keeps running with the counted cash as the new float.'],
+ ['পরের জন এসে তালিকা থেকে ✅ গ্রহণ করুন চাপবেন। তখনই হ্যান্ডওভার সম্পূর্ণ — কে, কখন, কত টাকা সব থেকে যাবে।','The next person taps ✅ Accept in the list. Only then is the handover complete — who, when and how much all stay recorded.']],
+ tipBn:'হ্যান্ডওভার মানে শিফট বন্ধ নয় — দোকান চলতেই থাকে, শুধু দায়িত্ব বদলায়। দিন শেষে আগের মতোই দিন বন্ধ করুন।',
+ tipEn:'Handover does not close the shift — the shop keeps running, only responsibility changes. Close the day as usual at night.',
+ kw:'shift handover cash drawer counted variance accept শিফট হ্যান্ডওভার ক্যাশ বুঝিয়ে গরমিল'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -7578,7 +7688,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -7699,7 +7809,7 @@ function seed(){
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
     coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
-    fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
+    handovers:[],handoverSeq:0,fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',receiptSize:'',setupDoneAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -7757,6 +7867,8 @@ if(typeof state.accountTxnSeq!=='number'||state.accountTxnSeq<state.accountTxns.
 if(!Array.isArray(state.fixedAssets))state.fixedAssets=[]; // asset register starts empty, never invented
 if(typeof state.assetSeq!=='number'||state.assetSeq<state.fixedAssets.length)state.assetSeq=state.fixedAssets.length;
 if(!Array.isArray(state.lockOverrides))state.lockOverrides=[]; // closed-date overrides start empty
+if(!Array.isArray(state.handovers))state.handovers=[]; // handover history starts empty, never invented
+if(typeof state.handoverSeq!=='number'||state.handoverSeq<state.handovers.length)state.handoverSeq=state.handovers.length;
 state.plan=normalizePlan(state.plan); // membership scaffold: existing shops default enterprise trial, enforcement off
 state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
@@ -7986,7 +8098,7 @@ function applyLang(){
    real screen when the role may open it. */
 var HELP_GO={sale:'pos',barcode:'pos','product-add':'inventory',import:'inventory',
   stock:'inventory',baki:'customers',reports:'reports','day-end':'reports',
-  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings','data-health':'settings'};
+  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings','data-health':'settings',handover:'settings'};
 var helpOpenId='';
 function renderHelp(){
   var box=$('help-list'); if(!box)return;
@@ -12216,6 +12328,51 @@ function renderDataHealth(){
   list.querySelectorAll('[data-dh-go]').forEach(function(b){b.onclick=function(){
     showScreen(b.dataset.dhGo);};});
 }
+/* Run91 shift handover panel: summary cards + hand-over form + history
+   with accept. Lives inside the existing Shift panel (nothing removed). */
+function renderHandover(){
+  var box=$('handover-box'); if(!box||typeof state==='undefined'||!state)return;
+  var sum=shiftHandoverSummary(state,Date.now());
+  var num=function(n){return state.lang==='en'?String(n):bnDigits(n);};
+  var rows=(state.handovers||[]).slice(0,10).map(function(r){
+    var varCls=Math.abs(r.variance)>HANDOVER_VARIANCE_NOTE?'ho-var-bad':
+      (r.variance?'ho-var-warn':'ho-var-ok');
+    var accept=r.status==='accepted'
+      ?'<span class="ho-accepted">✅ '+LB('গ্রহণ করেছেন ','Accepted by ')+esc(r.acceptedBy)+'</span>'
+      :'<button class="mini-btn" type="button" data-ho-accept="'+esc(r.id)+'">✅ '+
+        LB('গ্রহণ করুন','Accept')+'</button>';
+    return '<div class="ho-row"><div class="ho-info"><strong>'+esc(r.id)+'</strong> '+
+      esc(r.fromName||'—')+' → '+esc(r.toName)+
+      '<div class="muted">'+LB('গোনা ','Counted ')+money(r.counted)+' · '+
+      LB('থাকার কথা ','Expected ')+money(r.expected)+' · '+
+      '<span class="'+varCls+'">'+LB('গরমিল ','Variance ')+money(r.variance)+'</span>'+
+      (r.note?' · '+esc(r.note):'')+'</div></div>'+accept+'</div>';}).join('');
+  box.innerHTML=
+    '<div class="ho-cards">'+
+    '<div class="ho-card"><small>'+LB('আজকের বিক্রি','Sales today')+'</small><b>'+money(sum.salesTotal)+
+      '</b><small>'+num(sum.invoices)+' '+LB('টি মেমো','invoices')+'</small></div>'+
+    '<div class="ho-card"><small>'+LB('ড্রয়ারে থাকার কথা','Expected in drawer')+'</small><b>'+
+      money(sum.expected)+'</b><small>float '+money(sum.float)+'</small></div>'+
+    '<div class="ho-card"><small>'+LB('বাকি কাজ','Pending work')+'</small><b>'+
+      num(sum.holds+sum.outbox)+'</b><small>'+LB('hold ','holds ')+num(sum.holds)+' · '+
+      LB('সিঙ্ক ','sync ')+num(sum.outbox)+' · '+LB('কম স্টক ','low stock ')+num(sum.lowStock)+
+      '</small></div></div>'+
+    (sum.shiftOpen?'':'<p class="muted">'+LB('শিফট খোলা নেই — আগে উপরে float বসিয়ে শিফট খুলুন, তারপর হ্যান্ডওভার করা যাবে।',
+      'Shift is not open — open it above with a float first, then hand over.')+'</p>')+
+    (rows?'<h4>'+LB('সাম্প্রতিক হ্যান্ডওভার','Recent handovers')+'</h4>'+rows:
+      '<p class="muted">'+LB('এখনো কোনো হ্যান্ডওভার হয়নি।','No handovers yet.')+'</p>');
+  box.querySelectorAll('[data-ho-accept]').forEach(function(b){b.onclick=function(){
+    var i=(state.handovers||[]).findIndex(function(r){return r.id===b.dataset.hoAccept;});
+    if(i<0)return;
+    var r=acceptShiftHandover(state.handovers[i],
+      currentUser?currentUser.name:'',new Date().toISOString());
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    state.handovers[i]=r.record;
+    emitEvent('SHIFT_HANDOVER_ACCEPTED',r.record.id,r.record);
+    audit('shift_handover_accept',r.record.id+' accepted by '+r.record.acceptedBy);
+    save();renderSettings();
+    toast(LB('✅ হ্যান্ডওভার গ্রহণ হয়েছে: ','✅ Handover accepted: ')+r.record.id);};});
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -12242,6 +12399,7 @@ function renderSettings(){
   renderAutoSyncStatus();
   renderSnapshots();
   renderDataHealth();
+  renderHandover();
   renderSetupPanel();
   renderMembershipSettings();renderMembershipBanner();
   renderCashMovements();
@@ -13248,7 +13406,7 @@ document.addEventListener('DOMContentLoaded',function(){
     }
     if(!save()){toast('Could not save — browser storage is full');return;}
     applyLang();updateLogoPreview();toast('Settings saved');};
-  $('shift-open').onclick=function(){state.shift={open:true,float:Number($('shift-float').value)||0,openedAt:new Date().toISOString()};
+  $('shift-open').onclick=function(){state.shift={open:true,float:Number($('shift-float').value)||0,openedAt:new Date().toISOString(),openedBy:currentUser?currentUser.name:''};
     audit('shift_open','float '+state.shift.float);save();renderSettings();toast('Shift opened');};
   $('shift-close').onclick=function(){
     var counted=Number($('shift-counted').value)||0;
@@ -13256,6 +13414,29 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('shift_close','counted '+counted+' expected '+expected+' variance '+variance);
     state.shift={open:false,float:0,openedAt:null};save();renderSettings();
     toast('Shift closed · Expected '+money(expected)+' · Counted '+money(counted)+' · Variance '+money(variance));};
+
+  $('handover-btn').onclick=function(){
+    var r=makeShiftHandover(state,{counted:$('handover-counted').value,
+      toName:$('handover-to').value,note:$('handover-note').value,
+      fromName:currentUser?currentUser.name:'',fromRole:currentUser?currentUser.role:''},
+      (state.handoverSeq||0)+1,new Date().toISOString());
+    if(!r.ok){toast(r.errors.join(' · '));return;}
+    state.handoverSeq=(state.handoverSeq||0)+1;
+    state.handovers.unshift(r.record);
+    state.shift=r.newShift; // shop keeps running; counted cash = new float
+    emitEvent('SHIFT_HANDOVER',r.record.id,r.record);
+    audit('shift_handover',r.record.id+' '+r.record.fromName+' → '+r.record.toName+
+      ' counted '+r.record.counted+' expected '+r.record.expected+' variance '+r.record.variance);
+    save();renderSettings();
+    $('handover-counted').value='';$('handover-to').value='';$('handover-note').value='';
+    toast(LB('🤝 হ্যান্ডওভার হয়েছে: ','🤝 Handed over: ')+r.record.id+' → '+r.record.toName+
+      LB(' · গরমিল ',' · variance ')+money(r.record.variance));};
+  $('handover-csv').onclick=function(){
+    if(!(state.handovers||[]).length){toast(LB('কোনো হ্যান্ডওভার নেই','No handovers yet'));return;}
+    var blob=new Blob([handoversCsv(state.handovers)],{type:'text/csv'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='shift-handovers.csv';a.click();URL.revokeObjectURL(a.href);
+    audit('shift_handover_csv',state.handovers.length+' handovers');save();};
   $('cash-move-add').onclick=function(){
     var m={type:$('cash-move-type').value,amount:round2($('cash-move-amount').value),reason:$('cash-move-reason').value.trim()};
     var v=validateCashMovement(m); if(!v.ok){toast(v.errors.join('; '));return;}
