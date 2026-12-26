@@ -567,6 +567,22 @@
           <button class="btn btn-primary" type="submit">+ কুপন তৈরি করুন</button>
         </form>
       </div>
+      <div class="panel" id="plan-panel">
+        <h3>💎 মেম্বারশিপ প্ল্যান / Membership plan</h3>
+        <p class="muted">প্রস্তাবিত প্যাকেজ (চূড়ান্ত দাম মালিক ঠিক করবেন): <b>বেসিক ৳500/মাস</b> · <b>প্রো ৳1,200/মাস</b> · <b>এন্টারপ্রাইজ ৳2,500/মাস</b> — বছরে নিলে ২ মাস ফ্রি (১০ মাসের দাম)। এখন এটা demo/preview: enforcement বন্ধ থাকলে কোনো ফিচার আটকাবে না; server/database এলে এই একই প্ল্যান-তথ্য দিয়ে login, bKash/Nagad পেমেন্ট ও আসল gating চালু হবে, frontend বদলাতে হবে না।</p>
+        <div id="plan-summary"></div>
+        <form id="plan-form" class="form-grid" onsubmit="return false">
+          <label>প্ল্যান / Plan <select id="plan-tier"><option value="basic">বেসিক / Basic — ৳500</option><option value="pro">প্রো / Pro — ৳1,200</option><option value="enterprise">এন্টারপ্রাইজ / Enterprise — ৳2,500</option></select></label>
+          <label>স্ট্যাটাস / Status <select id="plan-status"><option value="trial">Trial</option><option value="active">Active</option><option value="past_due">Past due</option><option value="cancelled">Cancelled</option></select></label>
+          <label>বিলিং / Billing <select id="plan-cycle"><option value="monthly">মাসিক / Monthly</option><option value="yearly">বাৎসরিক / Yearly (২ মাস ফ্রি)</option></select></label>
+          <label>Renew তারিখ <input id="plan-renews" type="date"></label>
+          <label><input id="plan-enforcement" type="checkbox"> Enforcement preview চালু (server এলে আসল gating; এখন শুধু সতর্কতা)</label>
+        </form>
+        <div class="btn-row">
+          <button id="plan-save" class="btn btn-primary" type="button">প্ল্যান save করুন (PIN লাগবে)</button>
+          <button id="plan-csv" class="btn btn-ghost" type="button">⬇ Plan CSV</button>
+        </div>
+      </div>
       <div class="panel" id="backup-panel">
         <h3>Backup &amp; Restore / ব্যাকআপ</h3>
         <p id="backup-status" class="muted" role="status"></p>
@@ -690,6 +706,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=35"></script>
+<script src="app.js?v=36"></script>
 </body>
 </html>

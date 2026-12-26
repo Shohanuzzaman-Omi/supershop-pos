@@ -598,6 +598,8 @@ function validateBackup(obj){
       errors.push('Backup data.priceChanges must be a list');
     if(d.dayClosings!==undefined&&!Array.isArray(d.dayClosings))
       errors.push('Backup data.dayClosings must be a list');
+    if(d.plan!==undefined&&(!d.plan||typeof d.plan!=='object'||PLAN_TIERS.indexOf(d.plan.tier)<0))
+      errors.push('Backup data.plan is invalid');
     if(d.settings&&d.settings.logo&&!validateLogoDataUrl(d.settings.logo).ok)
       errors.push('Backup shop logo is invalid');
     if(obj.checksum&&obj.checksum!==fnv1a(JSON.stringify(d)))
@@ -3165,6 +3167,139 @@ function lockOverridesCsv(records){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+/* Membership / plan scaffold (মেম্বারশিপ প্ল্যান): the frontend stays
+   exactly as-is; this is the data contract a future server/database +
+   bKash/Nagad billing will enforce. Prices are PROPOSED demo figures
+   (owner has not finalised them) and enforcement defaults OFF, so no
+   existing feature is ever blocked in the demo — planCheck reports
+   included vs required tier, and only an owner-enabled enforcement
+   flag turns a missing feature into a refusal. Pure: the server can
+   run the same checks against its subscriptions table. */
+var PLAN_TIERS=['basic','pro','enterprise'];
+var PLANS={
+  basic:{tier:'basic',labelBn:'বেসিক',labelEn:'Basic',monthly:500,
+    limits:{products:500,customers:1000,staff:3,branches:1,invoicesPerMonth:2000}},
+  pro:{tier:'pro',labelBn:'প্রো',labelEn:'Pro',monthly:1200,
+    limits:{products:5000,customers:10000,staff:10,branches:3,invoicesPerMonth:10000}},
+  enterprise:{tier:'enterprise',labelBn:'এন্টারপ্রাইজ',labelEn:'Enterprise',monthly:2500,
+    limits:{products:0,customers:0,staff:0,branches:0,invoicesPerMonth:0}}};
+var PLAN_FEATURES=[
+  {key:'pos_billing',labelBn:'POS বিলিং ও বারকোড',labelEn:'POS billing & barcode',minTier:'basic'},
+  {key:'inventory',labelBn:'ইনভেন্টরি ও ব্যাচ/মেয়াদ',labelEn:'Inventory & batch/expiry',minTier:'basic'},
+  {key:'baki',labelBn:'বাকি খাতা',labelEn:'Baki khata (credit)',minTier:'basic'},
+  {key:'quotation',labelBn:'কোটেশন',labelEn:'Quotation',minTier:'basic'},
+  {key:'reports',labelBn:'বেসিক রিপোর্ট ও ডে-বুক',labelEn:'Reports & day-book',minTier:'basic'},
+  {key:'loyalty_coupon',labelBn:'লয়্যালটি ও কুপন',labelEn:'Loyalty & coupons',minTier:'pro'},
+  {key:'gift_cards',labelBn:'গিফট কার্ড / স্টোর ক্রেডিট',labelEn:'Gift cards / store credit',minTier:'pro'},
+  {key:'price_control',labelBn:'দাম নিয়ন্ত্রণ ও ইতিহাস',labelEn:'Price control & history',minTier:'pro'},
+  {key:'day_end',labelBn:'দিন-শেষ ক্লোজিং (Z)',labelEn:'Day-end closing',minTier:'pro'},
+  {key:'staff_rbac',labelBn:'স্টাফ PIN ও রোল',labelEn:'Staff PIN & roles',minTier:'pro'},
+  {key:'abc_dead_stock',labelBn:'ABC / ডেড-স্টক বিশ্লেষণ',labelEn:'ABC / dead-stock',minTier:'pro'},
+  {key:'supplier_import',labelBn:'সাপ্লায়ার প্রাইস-লিস্ট ইমপোর্ট',labelEn:'Supplier price-list import',minTier:'pro'},
+  {key:'multi_branch',labelBn:'মাল্টি-ব্রাঞ্চ সিঙ্ক ও ট্রান্সফার',labelEn:'Multi-branch sync & transfer',minTier:'enterprise'},
+  {key:'period_lock',labelBn:'বন্ধ তারিখের তালা',labelEn:'Period lock',minTier:'enterprise'},
+  {key:'cashier_performance',labelBn:'ক্যাশিয়ার পারফরম্যান্স',labelEn:'Cashier performance',minTier:'enterprise'},
+  {key:'customer_insights',labelBn:'টপ কাস্টমার ও হিস্ট্রি',labelEn:'Top customers & history',minTier:'enterprise'}];
+function planRank(tier){var i=PLAN_TIERS.indexOf(String(tier||''));return i<0?2:i;}
+function planDef(tier){return PLANS[PLAN_TIERS[planRank(tier)]];}
+function normalizePlan(plan){
+  plan=(plan&&typeof plan==='object')?plan:{};
+  var tier=PLAN_TIERS.indexOf(plan.tier)>=0?plan.tier:'enterprise';
+  var status=['trial','active','past_due','cancelled'].indexOf(plan.status)>=0?plan.status:'trial';
+  function dt(v){v=String(v||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';}
+  return {tier:tier,status:status,billingCycle:plan.billingCycle==='yearly'?'yearly':'monthly',
+    startedAt:dt(plan.startedAt),renewsAt:dt(plan.renewsAt),
+    enforcement:plan.enforcement===true};}
+function planFeature(key){for(var i=0;i<PLAN_FEATURES.length;i++)
+  if(PLAN_FEATURES[i].key===key)return PLAN_FEATURES[i];return null;}
+function planCheck(plan,featureKey){
+  var p=normalizePlan(plan),f=planFeature(featureKey);
+  if(!f)return {ok:false,allowed:false,included:false,unknownFeature:true,
+    tier:p.tier,requiredTier:'',enforcement:p.enforcement,
+    reasonBn:'অজানা ফিচার: '+featureKey,reasonEn:'Unknown feature: '+featureKey};
+  var included=planRank(p.tier)>=planRank(f.minTier);
+  var allowed=included||!p.enforcement;
+  return {ok:allowed,allowed:allowed,included:included,unknownFeature:false,
+    tier:p.tier,requiredTier:f.minTier,enforcement:p.enforcement,
+    reasonBn:included?('✅ '+f.labelBn+' — '+planDef(p.tier).labelBn+' প্ল্যানে আছে')
+      :('🔒 '+f.labelBn+' — '+planDef(f.minTier).labelBn+' প্ল্যান লাগবে'+(p.enforcement?'':' (preview: enforcement বন্ধ, তাই এখন আটকানো হচ্ছে না)')),
+    reasonEn:included?(f.labelEn+' included in '+planDef(p.tier).labelEn)
+      :(f.labelEn+' requires '+planDef(f.minTier).labelEn+(p.enforcement?'':' (preview only, not blocked)'))};}
+function planUsage(data,today){
+  data=data||{};today=String(today||'').slice(0,10);
+  var month=today.slice(0,7),branches={};
+  if(data.settings&&data.settings.branchId)branches[data.settings.branchId]=1;
+  (data.sales||[]).forEach(function(x){if(x&&x.branchId)branches[x.branchId]=1;});
+  (data.transfers||[]).forEach(function(x){if(!x)return;
+    if(x.fromBranch)branches[x.fromBranch]=1;if(x.toBranch)branches[x.toBranch]=1;});
+  return {products:(data.products||[]).length,
+    customers:(data.customers||[]).filter(function(c){return c&&!c.walkIn;}).length,
+    staff:(data.users||[]).filter(function(u){return u&&u.active!==false;}).length,
+    branches:Math.max(1,Object.keys(branches).length),
+    invoicesPerMonth:(data.sales||[]).filter(function(x){
+      return x&&!x.quotation&&String(x.date||'').slice(0,7)===month;}).length,
+    month:month};}
+var PLAN_RESOURCES=[['products','পণ্য','Products'],['customers','কাস্টমার','Customers'],
+  ['staff','স্টাফ','Staff'],['branches','শাখা','Branches'],
+  ['invoicesPerMonth','এই মাসের ইনভয়েস','Invoices this month']];
+function planLimitStatus(data,today){
+  var p=normalizePlan(data&&data.plan),def=planDef(p.tier),usage=planUsage(data,today);
+  return PLAN_RESOURCES.map(function(r){
+    var used=usage[r[0]],limit=def.limits[r[0]]||0;
+    var pct=limit?Math.round(used/limit*1000)/10:0;
+    return {resource:r[0],labelBn:r[1],labelEn:r[2],used:used,limit:limit,
+      unlimited:!limit,pct:pct,
+      status:!limit?'unlimited':(used>limit?'over':(pct>=80?'warn':'ok'))};});}
+function recommendedPlan(data,today){
+  var usage=planUsage(data,today);
+  for(var i=0;i<PLAN_TIERS.length;i++){var def=PLANS[PLAN_TIERS[i]],fits=true;
+    PLAN_RESOURCES.forEach(function(r){var lim=def.limits[r[0]];
+      if(lim&&usage[r[0]]>lim)fits=false;});
+    if(fits)return def.tier;}
+  return 'enterprise';}
+function planSummary(data,today){
+  data=data||{};today=String(today||'').slice(0,10);
+  var p=normalizePlan(data.plan),def=planDef(p.tier);
+  var limits=planLimitStatus(data,today);
+  var daysLeft=null,expiryStatus='none';
+  if(p.renewsAt&&/^\d{4}-\d{2}-\d{2}$/.test(today)){
+    daysLeft=Math.round((Date.parse(p.renewsAt+'T00:00:00Z')-
+      Date.parse(today+'T00:00:00Z'))/86400000);
+    expiryStatus=daysLeft<0?'expired':(daysLeft<=7?'expiring':'active');}
+  return {plan:p,def:def,usage:planUsage(data,today),limits:limits,
+    overLimits:limits.filter(function(x){return x.status==='over';}),
+    warnLimits:limits.filter(function(x){return x.status==='warn';}),
+    recommendedTier:recommendedPlan(data,today),
+    monthlyPrice:def.monthly,yearlyPrice:def.monthly*10,
+    price: p.billingCycle==='yearly'?def.monthly*10:def.monthly,
+    daysLeft:daysLeft,expiryStatus:expiryStatus,
+    features:PLAN_FEATURES.map(function(f){var c=planCheck(p,f.key);
+      return {key:f.key,labelBn:f.labelBn,labelEn:f.labelEn,
+        minTier:f.minTier,included:c.included};})};}
+function validatePlanChange(input){
+  input=input||{};var errors=[];
+  if(PLAN_TIERS.indexOf(input.tier)<0)errors.push('প্ল্যান বেছে নিন (basic/pro/enterprise)');
+  if(['trial','active','past_due','cancelled'].indexOf(input.status)<0)
+    errors.push('স্ট্যাটাস ঠিক নয়');
+  if(['monthly','yearly'].indexOf(input.billingCycle)<0)errors.push('বিলিং সাইকেল ঠিক নয়');
+  var renews=String(input.renewsAt||'').slice(0,10);
+  if(renews&&!/^\d{4}-\d{2}-\d{2}$/.test(renews))errors.push('Renew তারিখ ঠিক নয়');
+  return {ok:errors.length===0,errors:errors,
+    plan:errors.length?null:normalizePlan(input)};}
+function planCsv(summary){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Plan','Status','Billing cycle','Price (proposed BDT)','Renews at','Recommended tier'],
+    [summary.def.tier,summary.plan.status,summary.plan.billingCycle,
+     summary.price,summary.plan.renewsAt,summary.recommendedTier],
+    [],['Resource','Used','Limit','Used %','Status']];
+  (summary.limits||[]).forEach(function(x){rows.push([x.labelEn,x.used,
+    x.unlimited?'unlimited':x.limit,x.unlimited?'':x.pct,x.status]);});
+  rows.push([],['Feature','Minimum tier','Included in current plan']);
+  (summary.features||[]).forEach(function(f){
+    rows.push([f.labelEn,f.minTier,f.included?'yes':'no']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -3193,7 +3328,12 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   customerInsightsCsv:customerInsightsCsv,
   latestClosedDate:latestClosedDate,closedDateLock:closedDateLock,
   lockOverrideCheck:lockOverrideCheck,makeLockOverride:makeLockOverride,
-  pendingReclose:pendingReclose,lockOverridesCsv:lockOverridesCsv};
+  pendingReclose:pendingReclose,lockOverridesCsv:lockOverridesCsv,
+  PLANS:PLANS,PLAN_TIERS:PLAN_TIERS,PLAN_FEATURES:PLAN_FEATURES,
+  planRank:planRank,planDef:planDef,normalizePlan:normalizePlan,
+  planCheck:planCheck,planUsage:planUsage,planLimitStatus:planLimitStatus,
+  recommendedPlan:recommendedPlan,planSummary:planSummary,
+  validatePlanChange:validatePlanChange,planCsv:planCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -3259,7 +3399,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200,creditBalance:0,ledger:[]},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,lockOverrides:[],syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -3305,6 +3445,7 @@ if(typeof state.priceSeq!=='number'||state.priceSeq<state.priceChanges.length)st
 if(!Array.isArray(state.dayClosings))state.dayClosings=[]; // closing history starts empty, never invented
 if(typeof state.closingSeq!=='number'||state.closingSeq<state.dayClosings.length)state.closingSeq=state.dayClosings.length;
 if(!Array.isArray(state.lockOverrides))state.lockOverrides=[]; // closed-date overrides start empty
+state.plan=normalizePlan(state.plan); // membership scaffold: existing shops default enterprise trial, enforcement off
 state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
@@ -3554,6 +3695,11 @@ function renderDashboard(){
       return card('💾 Backup / ডেটা সুরক্ষা',bh.labelBn,
         bh.status==='never'?'Settings → Backup export আজই করুন':
         ('শেষ backup '+bh.ageHours+' ঘণ্টা আগে'+(bh.due?' · Settings থেকে export করুন':' · ঠিক আছে')));})()+
+    (function(){var ps=planSummary(state,today);
+      return card('💎 প্ল্যান / Plan',ps.def.labelBn+' · '+ps.plan.status,
+        (ps.expiryStatus==='expired'?'⚠️ renew তারিখ পেরিয়ে গেছে · ':ps.expiryStatus==='expiring'?'⚠️ '+ps.daysLeft+' দিনে renew · ':'')+
+        (ps.overLimits.length?'⚠️ limit ছাড়িয়েছে: '+ps.overLimits.map(function(x){return x.labelBn;}).join(', ')+' · ':'')+
+        'প্রস্তাবিত ৳'+ps.price+'/'+(ps.plan.billingCycle==='yearly'?'বছর':'মাস')+' · Settings-এ বিস্তারিত');})()+
     card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync')+
     (function(){var hs=holdSummary(state.holds,Date.now());return card('⏸ Held carts',hs.count+' · '+money(hs.value),(hs.expired?hs.expired+' expired (>1 day) · ':'')+(hs.stale?hs.stale+' stale (>4h)':'POS-এ recall করুন'));})();
   // 7-day bar chart
@@ -5484,6 +5630,33 @@ function renderCoupons(){
     audit(c.active?'coupon_activated':'coupon_deactivated',c.code);save();renderCoupons();
     toast(c.code+(c.active?' চালু হয়েছে':' বন্ধ হয়েছে'));};});
 }
+
+function renderPlan(){
+  var box=$('plan-summary'); if(!box)return;
+  var today=new Date().toISOString().slice(0,10);
+  var ps=planSummary(state,today);
+  if($('plan-tier'))$('plan-tier').value=ps.plan.tier;
+  if($('plan-status'))$('plan-status').value=ps.plan.status;
+  if($('plan-cycle'))$('plan-cycle').value=ps.plan.billingCycle;
+  if($('plan-renews'))$('plan-renews').value=ps.plan.renewsAt;
+  if($('plan-enforcement'))$('plan-enforcement').checked=ps.plan.enforcement;
+  var warn=ps.expiryStatus==='expired'?'⚠️ Renew তারিখ পেরিয়ে গেছে ('+esc(ps.plan.renewsAt)+') — পেমেন্ট/renew ঠিক করুন।':
+    ps.expiryStatus==='expiring'?'⚠️ আর '+ps.daysLeft+' দিনে renew ('+esc(ps.plan.renewsAt)+')।':
+    ps.plan.renewsAt?'Renew: '+esc(ps.plan.renewsAt)+' ('+ps.daysLeft+' দিন বাকি)':'Renew তারিখ বসানো নেই।';
+  box.innerHTML='<p><b>বর্তমান প্ল্যান:</b> '+esc(ps.def.labelBn)+' ('+esc(ps.def.labelEn)+') · '+esc(ps.plan.status)+
+    ' · প্রস্তাবিত দাম ৳'+ps.price.toLocaleString('en-IN')+'/'+(ps.plan.billingCycle==='yearly'?'বছর (২ মাস ফ্রি)':'মাস')+
+    ' · ব্যবহার অনুযায়ী সাজেস্টেড: <b>'+esc(planDef(ps.recommendedTier).labelBn)+'</b></p>'+
+    '<p class="'+(ps.expiryStatus==='expired'||ps.expiryStatus==='expiring'?'warn':'muted')+'">'+warn+'</p>'+
+    '<div class="table-wrap"><table><thead><tr><th>ব্যবহার / Usage</th><th>ব্যবহৃত</th><th>Limit</th><th>%</th><th>অবস্থা</th></tr></thead><tbody>'+
+    ps.limits.map(function(x){return '<tr><td>'+esc(x.labelBn)+' / '+esc(x.labelEn)+'</td><td>'+x.used+'</td><td>'+
+      (x.unlimited?'সীমাহীন':x.limit)+'</td><td>'+(x.unlimited?'—':x.pct+'%')+'</td><td>'+
+      (x.status==='over'?'🔴 limit ছাড়িয়েছে':x.status==='warn'?'🟠 limit-এর কাছে':x.status==='unlimited'?'সীমাহীন':'✅ ঠিক আছে')+'</td></tr>';}).join('')+
+    '</tbody></table></div>'+
+    '<h4>ফিচার ম্যাট্রিক্স / Feature matrix</h4><div class="table-wrap"><table><thead><tr><th>ফিচার</th><th>কোন প্ল্যান থেকে</th><th>বর্তমান প্ল্যানে</th></tr></thead><tbody>'+
+    ps.features.map(function(f){return '<tr><td>'+esc(f.labelBn)+' / '+esc(f.labelEn)+'</td><td>'+
+      esc(planDef(f.minTier).labelBn)+'</td><td>'+(f.included?'✅ আছে':'🔒 নেই')+'</td></tr>';}).join('')+
+    '</tbody></table></div>';
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -5513,6 +5686,7 @@ function renderSettings(){
   updateLogoPreview();
   renderUsers();
   renderCoupons();
+  renderPlan();
   renderStatus();
 }
 var syncAttempt=0;
@@ -6046,6 +6220,20 @@ document.addEventListener('DOMContentLoaded',function(){
       toast('Backup restored — reloading, PIN দিয়ে login করুন');
       setTimeout(function(){location.reload();},600);};
     reader.readAsText(f);};
+  if($('plan-save'))$('plan-save').onclick=function(){
+    var v=validatePlanChange({tier:$('plan-tier').value,status:$('plan-status').value,
+      billingCycle:$('plan-cycle').value,renewsAt:$('plan-renews').value,
+      enforcement:$('plan-enforcement').checked,startedAt:state.plan.startedAt});
+    if(!v.ok){toast(v.errors.join('; '));return;}
+    if(!requirePin('membership plan change'))return;
+    state.plan=v.plan;
+    audit('plan_changed',v.plan.tier+' '+v.plan.status+' '+v.plan.billingCycle+
+      ' renews '+(v.plan.renewsAt||'-')+' enforcement '+(v.plan.enforcement?'on':'off'));
+    save();renderPlan();toast('প্ল্যান save হয়েছে: '+planDef(v.plan.tier).labelBn+' ('+v.plan.status+')');};
+  if($('plan-csv'))$('plan-csv').onclick=function(){
+    downloadTextFile('membership-plan.csv',
+      planCsv(planSummary(state,new Date().toISOString().slice(0,10))));
+    audit('plan_csv',state.plan.tier);save();};
   $('sync-btn').onclick=syncNow;
   if($('pull-btn'))$('pull-btn').onclick=pullNow;
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);

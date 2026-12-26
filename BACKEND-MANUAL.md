@@ -1014,3 +1014,51 @@ credential; store the override row in `lock_overrides` and flag
 the closing `needs_reclose` until superseded. Client guard is
 UX only; the database rule is the real lock. Membership plans
 can gate who may override (owner-only on higher tiers).
+
+## Membership / plan scaffold contract (2026-12-26 mega)
+
+Frontend unchanged in shape; this is the data contract the future
+server/database + bKash/Nagad billing enforces. Prices are
+PROPOSED demo figures (owner has not finalised): basic ৳500/mo,
+pro ৳1,200/mo, enterprise ৳2,500/mo, yearly = 10× monthly
+(2 months free). Enforcement defaults OFF — nothing is blocked
+in the demo; existing shops migrate to enterprise/trial.
+
+State: `state.plan = {tier, status: trial|active|past_due|cancelled,
+billingCycle: monthly|yearly, startedAt, renewsAt, enforcement}`.
+Seeded enterprise/trial +30d renew; carried in backup (validated:
+tier must be known), never invented for existing shops beyond the
+default.
+
+Pure functions in `app.js` (exported via `Pure`):
+
+- `PLANS` / `PLAN_TIERS` / `PLAN_FEATURES` — tier limits
+  (products/customers/staff/branches/invoicesPerMonth, 0 =
+  unlimited) and feature→minimum-tier matrix (basic: POS,
+  inventory, baki, quotation, reports; pro: loyalty/coupon,
+  gift cards, price control, day-end, RBAC, ABC, supplier
+  import; enterprise: multi-branch, period lock, cashier
+  performance, customer insights).
+- `normalizePlan(plan)` — junk-safe defaults.
+- `planCheck(plan, feature)` → `{allowed, included, requiredTier,
+  enforcement, reasonBn/En}`; `allowed = included || !enforcement`
+  (soft preview), unknown feature refused.
+- `planUsage(data, today)` — products, named customers (walk-in
+  excluded), active staff, distinct branches (settings + sales +
+  transfers), non-quotation invoices in today's month.
+- `planLimitStatus` (ok/warn ≥80%/over/unlimited),
+  `recommendedPlan` (smallest tier fitting usage),
+  `planSummary` (price, expiry none/active/expiring ≤7d/expired,
+  over/warn limits, feature matrix), `validatePlanChange`,
+  `planCsv`.
+
+UI: Settings 💎 panel (tier/status/cycle/renews/enforcement,
+PIN-gated save, audit `plan_changed`, CSV) + dashboard plan card
+with renew/over-limit warnings. No payment is taken or faked.
+
+Server migration: `subscriptions(shop_id, tier, status, cycle,
+renews_at)` + `payments(txn_id UNIQUE, method bkash/nagad, amount,
+period)`; enforce `planCheck` + limit counts server-side on
+writes (client check is UX only), grace period on `past_due`
+before read-only, never delete shop data on downgrade — over-limit
+resources become read-only until upgraded or trimmed.

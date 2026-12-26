@@ -185,6 +185,26 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (34) — Membership / plan scaffold (mega upgrade)
+
+- **💎 Membership plan (Settings panel + dashboard card)**:
+  proposed tiers Basic ৳500 / Pro ৳1,200 / Enterprise ৳2,500
+  per month (yearly = 10 months, 2 free; prices not finalised
+  by owner), live usage vs limits (products, named customers,
+  active staff, branches, invoices this month) with warn/over
+  states, smallest-fitting-plan recommendation, 16-feature
+  tier matrix, renew-date warnings (≤7 days / expired), PIN-gated
+  plan change + audit + CSV. Enforcement defaults OFF (preview
+  only — no existing feature blocked); existing shops migrate
+  to enterprise/trial, plan carried+validated in backup.
+- Pure `normalizePlan` / `planCheck` / `planUsage` /
+  `planLimitStatus` / `recommendedPlan` / `planSummary` /
+  `validatePlanChange` / `planCsv` — the exact contract a future
+  server/database + bKash/Nagad billing enforces; frontend and
+  DataLayer boundary otherwise unchanged.
+- Manuals: USER-MANUAL-BN.md §৩৩, BACKEND-MANUAL.md membership
+  contract. `app.js?v=36`. Tests: 174 Node + 6 Apps Script.
+
 ### 2026-12-26 (33) — Backdating / period lock after day close (mega upgrade)
 
 - **🔒 Period lock**: once a day is closed (CLS record), any
