@@ -95,6 +95,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-a
 'use strict';
 var lang='bn', token='', lastList=null;
 try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
+document.getElementById('api-url').addEventListener('input',function(e){try{localStorage.setItem('posMembershipApiUrl',e.target.value.trim());}catch(err){}});
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'err';}

@@ -7519,7 +7519,7 @@ function applyLang(){
 function renderStatus(){
   var on=isOnline();
   $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.outbox.length+' '+t('queued')+
-    ' · '+LB('অটো সিঙ্ক ','Auto-sync ')+(state.settings.autoSync===true?'ON':'OFF');
+    ' · '+LB('অটো সিঙ্ক ','Auto-sync ')+((membershipMode()==='real'||state.settings.autoSync===true)?'ON':'OFF');
   $('net-chip').className='chip '+(on?'chip-on':'chip-off');
   $('offline-toggle').checked=state.onlineOverride!==false;
   var pp=$('pos-online-pill');
@@ -7628,7 +7628,7 @@ function verifyShopCode(){
         '❌ Demo shop code is DEMO — switch to Real mode in Settings for a real shop'),false);
       return Promise.resolve(false);}
     membershipVerified={shopCode:'DEMO',shopName:state.settings.shopName,subscription:null,
-      firstLogin:false,staff:state.users.filter(function(u){return u.active;})};
+      firstLogin:false,staff:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})};
     fillLoginStaffOptions(membershipVerified.staff);
     setLoginShopStatus(LB('✅ ডেমো দোকান যাচাই হয়েছে — Owner/Manager/Salesman বেছে PIN দিন',
       '✅ Demo shop verified — pick Owner/Manager/Salesman and enter PIN'),true);
@@ -7696,9 +7696,10 @@ function doRealLogin(){
     var user=state.users.find(function(u){return u.id===j.staff.id;});
     if(!user){user=makeUser(j.staff.id,j.staff.name,role,pin,'salt-'+j.staff.id);
       state.users.push(user);}
-    else{user.name=j.staff.name;user.role=role;user.active=true;
-      user.salt='salt-'+user.id;user.pinHash=pinHash(pin,user.salt);
-      user.fails=0;user.lockedUntil=0;}
+    user.membershipShopCode=membershipVerified.shopCode;
+    user.name=j.staff.name;user.role=role;user.active=true;
+    user.salt='salt-'+user.id;user.pinHash=pinHash(pin,user.salt);
+    user.fails=0;user.lockedUntil=0;
     save();finishLogin(user,'membership '+membershipVerified.shopCode);
   }).catch(function(e){
     if(btn)btn.disabled=false;
