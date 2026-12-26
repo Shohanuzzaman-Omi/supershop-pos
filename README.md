@@ -1428,3 +1428,4 @@ conflict, rollup, legacy v1 payload).
 - Prices/VAT rates in seed data are realistic examples, not live market data.
 
 - Run 55: premium sidebar gold active bar + focus rings, language toggle on the login card itself (works while locked, BN/EN), Reports jump chips scroll horizontally on phones. Nothing removed. app.js?v=56, styles.css?v=40.
+- Run 56: short-window sidebar fix — lock button + foot notes no longer clipped below the fold (sidebar scrolls internally, compact nav/foot ≤840px height). Nothing removed. styles.css?v=41.
