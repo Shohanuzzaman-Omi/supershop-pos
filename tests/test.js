@@ -1557,4 +1557,72 @@ test('prt: backup carries purchaseReturns/prtSeq and supplier creditBalance', ()
 });
 
 
+
+// --- Price control + backup health ---
+test('price: single change records margin, impact, PIN flag', () => {
+  const prod={id:'P1',nameBn:'চাল',nameEn:'Rice',category:'চাল',unit:'pcs',price:100,cost:80,wholesale:90,stock:10};
+  const r=L.makePriceChange({newPrice:110,reason:'market'},prod,'MAIN',1,'2026-12-26','Owner');
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.record.id,'PRC-MAIN-000001');
+  assert.strictEqual(r.record.changePct,10); assert.strictEqual(r.requiresPin,true); // 10% jump
+  assert.strictEqual(r.record.marginAfterPct,27.27);
+  assert.strictEqual(r.record.retailValueImpact,100);
+  const small=L.makePriceChange({newPrice:105,reason:'market'},prod,'MAIN',2,'2026-12-26');
+  assert.strictEqual(small.requiresPin,false);
+  const applied=L.applyPriceChange(prod,r.record);
+  assert.strictEqual(applied.price,110); assert.strictEqual(prod.price,100); // original untouched
+  assert.strictEqual(applied.lastPriceChangeId,'PRC-MAIN-000001');
+});
+test('price: guards — no-change, no reason, wholesale>retail, other needs note, below cost PIN', () => {
+  const prod={id:'P1',nameBn:'তেল',price:100,cost:80,wholesale:90,stock:5};
+  assert.strictEqual(L.makePriceChange({newPrice:100,reason:'market'},prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePriceChange({newPrice:110},prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePriceChange({newPrice:95,newWholesale:96,reason:'market'},prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePriceChange({newPrice:95,reason:'other'},prod,'MAIN',1,'2026-12-26').ok,false);
+  const bc=L.makePriceChange({newPrice:75,reason:'clearance'},prod,'MAIN',1,'2026-12-26');
+  assert.strictEqual(bc.ok,true); assert.strictEqual(bc.record.belowCost,true);
+  assert.strictEqual(bc.requiresPin,true); assert.strictEqual(bc.record.marginAfterPct,-6.67);
+  assert.strictEqual(L.marginPct(0,10),null);
+});
+test('price: bulk plan preview with rounding, category filter, below-cost count', () => {
+  const prods=[
+    {id:'A',nameBn:'a',category:'স্ন্যাকস',price:102,cost:90,wholesale:95,stock:10},
+    {id:'B',nameBn:'b',category:'স্ন্যাকস',price:50,cost:48,wholesale:49,stock:4},
+    {id:'C',nameBn:'c',category:'পানীয়',price:200,cost:100,wholesale:150,stock:2}];
+  const plan=L.bulkPricePlan(prods,{category:'স্ন্যাকস',pct:-10,roundTo:5});
+  assert.strictEqual(plan.ok,true); assert.strictEqual(plan.count,2);
+  assert.strictEqual(plan.rows[0].newPrice,90); // 91.8 -> 90
+  assert.strictEqual(plan.rows[1].newPrice,45); assert.strictEqual(plan.belowCostCount,1);
+  assert.strictEqual(L.bulkPricePlan(prods,{pct:0}).ok,false);
+  assert.strictEqual(L.bulkPricePlan(prods,{pct:101}).ok,false);
+  assert.strictEqual(prods[0].price,102); // preview never mutates
+});
+test('price: summary + CSV + backup carry priceChanges', () => {
+  const prod={id:'P1',nameBn:'চাল, দেশি',category:'চাল',price:100,cost:80,wholesale:90,stock:10};
+  const a=L.makePriceChange({newPrice:110,reason:'market'},prod,'MAIN',1,'2026-12-26','Owner').record;
+  const b=L.makePriceChange({newPrice:70,reason:'clearance',bulkId:'BULK-1'},prod,'MAIN',2,'2026-12-26').record;
+  const sum=L.summarizePriceChanges([a,b]);
+  assert.strictEqual(sum.count,2); assert.strictEqual(sum.up,1); assert.strictEqual(sum.down,1);
+  assert.strictEqual(sum.belowCost,1); assert.strictEqual(sum.bulk,1);
+  assert.ok(L.priceHistoryCsv([a]).includes('"PRC-MAIN-000001"'));
+  assert.ok(L.priceHistoryCsv([a]).includes('"চাল, দেশি"'));
+  const state={products:[{id:'P1',price:110}],customers:[{id:'C1'}],
+    users:[{id:'U1',role:'owner',pinHash:'x'}],settings:{branchId:'MAIN'},
+    priceChanges:[a],priceSeq:1};
+  const bk=L.makeBackup(state); assert.strictEqual(bk.counts.priceChanges,1);
+  const rs=L.restoreBackup(JSON.parse(JSON.stringify(bk)));
+  assert.strictEqual(rs.ok,true); assert.strictEqual(rs.state.priceSeq,1);
+  const old=JSON.parse(JSON.stringify(state)); delete old.priceChanges; delete old.priceSeq;
+  const rs2=L.restoreBackup(L.makeBackup(old));
+  assert.deepStrictEqual(rs2.state.priceChanges,[]); assert.strictEqual(rs2.state.priceSeq,0);
+});
+test('backup health: never / ok / due / overdue', () => {
+  const now=Date.parse('2026-12-26T12:00:00Z');
+  assert.strictEqual(L.backupHealth('',now).status,'never');
+  assert.strictEqual(L.backupHealth('garbage',now).due,true);
+  assert.strictEqual(L.backupHealth('2026-12-26T06:00:00Z',now).status,'ok');
+  assert.strictEqual(L.backupHealth('2026-12-25T06:00:00Z',now).status,'due'); // 30h
+  const od=L.backupHealth('2026-12-20T12:00:00Z',now);
+  assert.strictEqual(od.status,'overdue'); assert.strictEqual(od.ageHours,144);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
