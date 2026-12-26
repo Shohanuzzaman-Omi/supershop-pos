@@ -2299,4 +2299,53 @@ test('purchase return: input VAT reversal stamped from product rate', () => {
   assert.strictEqual(bad.ok,false);
 });
 
+
+test('mushak registers: 6.1/6.2 rows, debit/credit notes negative, payable agrees with P&L', () => {
+  const data={sales:[{invoice:'INV-1',date:'2026-12-05',customerName:'Rahim',
+      subtotal:1150,discount:0,total:1150,vat:150,
+      items:[{productId:'P1',price:115,qty:10,cost:70,vatRate:15}]},
+    {invoice:'QTN-1',date:'2026-12-05',quotation:true,total:999,vat:99,items:[]}],
+    returns:[{id:'RET-1',invoice:'INV-1',date:'2026-12-07',refundTotal:230,
+      vatTotal:30,items:[{productId:'P1',qty:2,refund:230,vat:30,restock:true}]}],
+    expenses:[],
+    purchases:[{date:'2026-12-03',supplierName:'Sup A',productName:'Rice',
+        qty:10,cost:115,vatRate:15,vatAmount:150,supplierInvoice:'S-9'},
+      {date:'2026-12-04',supplierName:'Sup B',productName:'Oil',qty:5,cost:100}],
+    purchaseReturns:[{id:'PRT-1',date:'2026-12-06',supplierName:'Sup A',
+      productName:'Rice',qty:2,value:230,vatRate:15,vatAmount:30}]};
+  const reg=L.vatRegisters(data,{from:'2026-12-01',to:'2026-12-31'});
+  // purchase register: 1150 tracked + 500 untracked - 230 debit note
+  assert.deepStrictEqual([reg.purchaseTotals.count,reg.purchaseTotals.vat,
+    reg.purchaseTotals.totalInclVat],[3,120,1420]);
+  assert.deepStrictEqual([reg.untrackedPurchases,reg.untrackedValue],[1,500]);
+  const untracked=reg.purchaseRows.find(r=>!r.tracked);
+  assert.strictEqual(untracked.vat,null); // no invented credit
+  assert.strictEqual(reg.purchaseRows.find(r=>r.type==='debit_note').vat,-30);
+  // sales register: quotation excluded, credit note negative
+  assert.deepStrictEqual([reg.salesTotals.count,reg.salesTotals.vat,
+    reg.salesTotals.totalInclVat],[2,120,920]);
+  assert.strictEqual(reg.netVatPayable,0); // 120 output - 120 input
+  const pl=L.buildProfitLoss(data,{from:'2026-12-01',to:'2026-12-31'});
+  assert.strictEqual(reg.netVatPayable,pl.vatPayable); // registers == P&L
+  const csv=L.vatRegisterCsv(reg);
+  assert.ok(csv.includes('Mushak 6.1-style purchase'));
+  assert.ok(csv.includes('Mushak 6.2-style sales'));
+  assert.ok(csv.includes('VAT not tracked - no credit claimed'));
+  assert.ok(csv.includes('not an official NBR register'));
+});
+test('mushak registers: date filter, carry-forward, empty period', () => {
+  const reg=L.vatRegisters({sales:[],returns:[],purchases:[
+    {date:'2026-11-30',qty:10,cost:115,vatRate:15},
+    {date:'2026-12-03',qty:10,cost:115,vatRate:15}],purchaseReturns:[]},
+    {from:'2026-12-01',to:'2026-12-31'});
+  assert.deepStrictEqual([reg.purchaseTotals.count,reg.netVatPayable,
+    reg.vatPayableDue,reg.vatCarryForward],[1,-150,0,150]);
+  const empty=L.vatRegisters({},{from:'2026-12-01',to:'2026-12-31'});
+  assert.deepStrictEqual([empty.purchaseTotals.count,empty.salesTotals.count,
+    empty.netVatPayable],[0,0,0]);
+  // swapped range tolerated like P&L
+  assert.strictEqual(L.vatRegisters({},{from:'2026-12-31',to:'2026-12-01'}).from,
+    '2026-12-01');
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
