@@ -1625,4 +1625,81 @@ test('backup health: never / ok / due / overdue', () => {
   assert.strictEqual(od.status,'overdue'); assert.strictEqual(od.ageHours,144);
 });
 
+
+// --- Cashier / staff performance ---
+function saleFixture(by,total,extra){
+  return Object.assign({invoice:'INV-'+Math.random(),date:'2026-12-20',soldBy:by,
+    subtotal:total,discount:0,total:total,profit:total*0.2,
+    items:[{qty:2},{qty:1}],payments:[{method:'cash',amount:total}]},extra||{});}
+test('cashier: aggregates sales, payments, discount, baki, share', () => {
+  const sales=[
+    saleFixture('Rahim (cashier)',1000,{soldById:'U03',discount:100,subtotal:1100,
+      coupon:{code:'X',amount:50},payments:[{method:'cash',amount:600},{method:'bkash',amount:400,txnId:'T1'}]}),
+    saleFixture('Rahim (cashier)',500,{date:'2026-12-21',
+      payments:[{method:'baki',amount:500}]}),
+    saleFixture('Owner / মালিক (owner)',1500,{date:'2026-12-21'}),
+    saleFixture('Rahim (cashier)',9999,{date:'2026-11-01'})]; // out of range
+  const rep=L.cashierPerformance(sales,[],[],[],'2026-12-01','2026-12-31');
+  assert.strictEqual(rep.rows.length,2);
+  const rahim=rep.rows.find(r=>r.name==='Rahim');
+  assert.strictEqual(rahim.role,'cashier'); assert.strictEqual(rahim.userId,'U03');
+  assert.strictEqual(rahim.invoices,2); assert.strictEqual(rahim.gross,1500);
+  assert.strictEqual(rahim.avgBasket,750); assert.strictEqual(rahim.activeDayCount,2);
+  assert.strictEqual(rahim.cashCollected,600); assert.strictEqual(rahim.digitalCollected,400);
+  assert.strictEqual(rahim.payments.baki,500); assert.strictEqual(rahim.bakiSharePct,33.33);
+  assert.strictEqual(rahim.discountRatePct,9.38); // 150 / 1600
+  assert.strictEqual(rahim.sharePct,50);
+  assert.strictEqual(rep.totals.gross,3000); assert.strictEqual(rep.totals.invoices,3);
+  // reversed range is swapped, not empty
+  assert.strictEqual(L.cashierPerformance(sales,[],[],[],'2026-12-31','2026-12-01').totals.gross,3000);
+});
+test('cashier: returns attributed to processor, old returns inferred to seller', () => {
+  const sales=[saleFixture('Rahim (cashier)',1000,{invoice:'INV-1'})];
+  const returns=[
+    {invoice:'INV-1',date:'2026-12-22',refundTotal:200,processedBy:'Karim (manager)',processedById:'U02'},
+    {invoice:'INV-1',date:'2026-12-23',refundTotal:100}]; // legacy, no processor
+  const rep=L.cashierPerformance(sales,returns,[],[],'2026-12-01','2026-12-31');
+  const karim=rep.rows.find(r=>r.name==='Karim');
+  const rahim=rep.rows.find(r=>r.name==='Rahim');
+  assert.strictEqual(karim.refunds,200); assert.strictEqual(karim.returnsAttributedToSeller,0);
+  assert.strictEqual(rahim.refunds,100); assert.strictEqual(rahim.returnsAttributedToSeller,1);
+  assert.strictEqual(rahim.netAfterReturns,900);
+  assert.strictEqual(rep.totals.netAfterReturns,700);
+});
+test('cashier: audit signals + flags need 5-invoice sample, unattributed ignored', () => {
+  const sales=[]; for(let i=0;i<5;i++)sales.push(saleFixture('Rahim (cashier)',1000,
+    {discount:200,subtotal:1200,payments:[{method:'baki',amount:1000}]}));
+  const audit=[
+    {at:'2026-12-20T10:00:00Z',action:'void_line',by:'Rahim (cashier)'},
+    {at:'2026-12-20T10:01:00Z',action:'void_line',by:'Rahim (cashier)'},
+    {at:'2026-12-20T10:02:00Z',action:'manager_pin_fail',by:'Rahim (cashier)'},
+    {at:'2026-12-20T10:03:00Z',action:'manager_pin_fail',by:'Rahim (cashier)'},
+    {at:'2026-12-20T10:04:00Z',action:'manager_pin_fail',by:'Rahim (cashier)'},
+    {at:'2026-12-20T10:05:00Z',action:'void_line',by:'—'}];
+  const rep=L.cashierPerformance(sales,[],audit,
+    [{date:'2026-12-20',soldBy:'Rahim (cashier)',total:2000,status:'converted'},
+     {date:'2026-12-20',soldBy:'Rahim (cashier)',total:1000,status:'open'}],
+    '2026-12-01','2026-12-31');
+  const r=rep.rows[0];
+  assert.strictEqual(rep.rows.length,1); // '—' audit created no phantom staff
+  assert.strictEqual(r.voidLines,2); assert.strictEqual(r.pinFails,3);
+  assert.ok(r.flags.includes('high-discount')); assert.ok(r.flags.includes('high-baki'));
+  assert.ok(r.flags.includes('pin-fails')); assert.ok(!r.flags.includes('many-voids'));
+  assert.strictEqual(r.quotations,2); assert.strictEqual(r.quotationConversionPct,50);
+  // one invoice only: no discount/baki flag branding
+  const small=L.cashierPerformance([sales[0]],[],[],[],'2026-12-01','2026-12-31');
+  assert.deepStrictEqual(small.rows[0].flags,[]);
+  assert.strictEqual(L.parseStaffLabel('').known,false);
+  assert.strictEqual(L.parseStaffLabel('A (B) (manager)').name,'A (B)');
+});
+test('cashier: CSV escapes names and carries signals', () => {
+  const rep=L.cashierPerformance([saleFixture('Rahim, Jr (cashier)',1000)],[],[],[],
+    '2026-12-01','2026-12-31');
+  const csv=L.cashierCsv(rep);
+  assert.ok(csv.includes('"Rahim, Jr"')); assert.ok(csv.includes('"cashier"'));
+  assert.ok(csv.split('\n')[0].includes('Signals'));
+  assert.strictEqual(L.cashierCsv(null).split('\n').length,1);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
