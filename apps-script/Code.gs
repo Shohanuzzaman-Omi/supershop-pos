@@ -43,6 +43,12 @@ function sheet_(ss,name,headers){var sh=ss.getSheetByName(name)||ss.insertSheet(
 function bulkAppend_(sheet,rows){if(!rows.length)return;sheet.getRange(sheet.getLastRow()+1,1,rows.length,rows[0].length).setValues(rows);}
 function readColumn_(sheet,col){if(sheet.getLastRow()<2)return[];return sheet.getRange(2,col,sheet.getLastRow()-1,1).getValues().map(function(r){return String(r[0]||'');});}
 function jsonOut_(obj){return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);}
+/** Write a row keeping identifier columns as text: Sheets otherwise coerces
+ *  "01710000077" / barcodes to numbers and eats the leading zero. */
+function writeRowText_(sheet,rowIdx,row,textCols){
+  (textCols||[]).forEach(function(c){sheet.getRange(rowIdx,c).setNumberFormat('@');});
+  sheet.getRange(rowIdx,1,1,row.length).setValues([row]);
+}
 
 /** Create core tabs. Safe repeatedly. Partitions appear on first branch sync. */
 function setup(){
@@ -181,14 +187,14 @@ function ingestEvents_(ss,branchId,events){
         pick(pl.price!=null?pl.price:pl.newPrice,old[6]||0),
         pick(pl.wholesale!=null?pl.wholesale:pl.newWholesale,old[7]||0),
         pick(pl.vatRate,old[8]||0),newVersion,branchId,now];
-      if(catRow[pid])catalog.getRange(catRow[pid],1,1,row.length).setValues([row]);
-      else{catalog.appendRow(row);catRow[pid]=catalog.getLastRow();}
+      if(!catRow[pid])catRow[pid]=catalog.getLastRow()+1;
+      writeRowText_(catalog,catRow[pid],row,[1,4]);
       catVal[pid]=row;catVersion[pid]=newVersion;ack.version=newVersion;
     }else if(ev.type==='CUSTOMER_CREATED'){
       var cid=pl.id||ev.entityId;
       var crow=[cid,pl.name||'',pl.phone||'',Number(pl.balance)||0,Number(pl.limit)||0];
-      if(custRow[cid])custSheet.getRange(custRow[cid],1,1,crow.length).setValues([crow]);
-      else{custSheet.appendRow(crow);custRow[cid]=custSheet.getLastRow();}
+      if(!custRow[cid])custRow[cid]=custSheet.getLastRow()+1;
+      writeRowText_(custSheet,custRow[cid],crow,[1,3]);
     }
     if(AUDIT_TYPES[ev.type])auditRows.push([now,branchId,ev.deviceId||'',ev.actor||'',ev.type,ev.entityId||'',JSON.stringify(pl).slice(0,500)]);
     var neg=Object.keys(stockTouched).filter(function(k){return stock[k]<0;});
