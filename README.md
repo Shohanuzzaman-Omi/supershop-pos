@@ -1727,3 +1727,15 @@ whoever holds the link can see that snapshot. Copy + WhatsApp share
 buttons beside it. Help topic 22; app.js?v=108, styles.css?v=82,
 sw v109. Nothing removed; membership/admin separate, demo sync OFF,
 real auto.
+
+## Run 100 — Device check (printer/camera/voice installation checklist)
+- Settings → 🧪 Device check: pure `deviceCheckSummary` over gathered
+  device facts (online, standalone/PWA, camera, Bangla voice, mic,
+  storage %, screen width) → ✅/ℹ️/⚠️ lines BN+EN, ready flag.
+- 🖨 Printer test slip: pure `printerTestHtml` at the shop's real memo
+  size (58/80/A4), clearly marked TEST, Bangla+English sample lines,
+  escaped shop name/address, no sale created, audit-logged.
+- 📷 Camera test: getUserMedia then immediate track stop — records
+  nothing, proves barcode scanning will work. Help topic 23, PDF rebuilt.
+- Nothing removed; clean login (blank shop code, no demo PIN line),
+  membership/admin separate, demo sync OFF, real auto, hubs/cart/10-page kept.

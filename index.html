@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=82">
+<link rel="stylesheet" href="styles.css?v=83">
 </head>
 <body>
 <div class="layout">
@@ -1131,6 +1131,17 @@
         <p id="voice-support" class="muted" role="status"></p>
         <div class="btn-row"><button id="voice-test" class="btn btn-ghost" type="button"><span data-bn="🔊 শুনে দেখুন" data-en="🔊 Hear a sample">🔊 শুনে দেখুন</span></button></div>
       </div>
+      <div class="panel" id="device-panel">
+        <h3><span data-bn="🧪 ডিভাইস চেক (প্রিন্টার · ক্যামেরা · ভয়েস)" data-en="🧪 Device check (printer · camera · voice)">🧪 ডিভাইস চেক (প্রিন্টার · ক্যামেরা · ভয়েস)</span></h3>
+        <p class="muted"><span data-bn="দোকানে বসানোর সময় এক জায়গায় দেখুন: ইন্টারনেট, অ্যাপ বসানো, ক্যামেরা স্ক্যান, বাংলা ভয়েস, ডিভাইসের জায়গা আর পর্দার মাপ। প্রিন্টার টেস্টে আসল মেমোর মাপে একটা টেস্ট স্লিপ ছাপবে — কোনো বিক্রি তৈরি হবে না।" data-en="At installation, check in one place: internet, app installed, camera scan, Bangla voice, device storage and screen size. Printer test prints one test slip at your real memo size — no sale is created.">দোকানে বসানোর সময় এক জায়গায় দেখুন: ইন্টারনেট, অ্যাপ বসানো, ক্যামেরা স্ক্যান, বাংলা ভয়েস, ডিভাইসের জায়গা আর পর্দার মাপ। প্রিন্টার টেস্টে আসল মেমোর মাপে একটা টেস্ট স্লিপ ছাপবে — কোনো বিক্রি তৈরি হবে না।</span></p>
+        <div id="device-check-list" role="status"></div>
+        <p id="device-check-status" class="muted" role="status"></p>
+        <div class="btn-row">
+          <button id="device-check-run" class="btn btn-primary" type="button"><span data-bn="🔍 আবার চেক করুন" data-en="🔍 Check again">🔍 আবার চেক করুন</span></button>
+          <button id="device-printer-test" class="btn btn-ghost" type="button"><span data-bn="🖨 প্রিন্টার টেস্ট স্লিপ" data-en="🖨 Printer test slip">🖨 প্রিন্টার টেস্ট স্লিপ</span></button>
+          <button id="device-camera-test" class="btn btn-ghost" type="button"><span data-bn="📷 ক্যামেরা টেস্ট" data-en="📷 Camera test">📷 ক্যামেরা টেস্ট</span></button>
+        </div>
+      </div>
       <div class="grid-2">
         <div class="panel">
           <h3 data-i18n="shift">শিফট</h3>
@@ -1382,6 +1393,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=108"></script>
+<script src="app.js?v=109"></script>
 </body>
 </html>

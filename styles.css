@@ -2142,3 +2142,6 @@ tr.inv-exact td{background:#eaf5ec}
 .remote-view-modal{z-index:90}
 #owner-remote-box{margin-top:10px}
 #owner-remote-url{width:100%;box-sizing:border-box;margin:6px 0 10px;font-size:.85em}
+
+/* run100 device check */
+#device-check-list p{margin:4px 0}

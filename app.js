@@ -2200,6 +2200,63 @@ function voiceSearchDecision(o){
   return {state:'unsupported',canStart:false};
 }
 
+/* Device check (run100): one installation checklist for the pilot shop —
+   internet, installed app, camera scan, Bangla voice/mic, storage, screen.
+   Pure: caller gathers device facts; nothing is recorded or sent. */
+function deviceCheckSummary(o){
+  o=o||{}; var items=[];
+  function add(id,state,bn,en){items.push({id:id,state:state,bn:bn,en:en});}
+  add('online',o.online?'ok':'warn',
+    o.online?'ইন্টারনেট আছে — সিঙ্ক চলবে':'ইন্টারনেট নেই — বিক্রি অফলাইনে চলবে, সিঙ্ক পরে যাবে',
+    o.online?'Internet available — sync will run':'No internet — billing works offline, sync catches up later');
+  add('installed',o.standalone?'ok':'info',
+    o.standalone?'অ্যাপ হোম স্ক্রিন থেকে খুলছে':'অ্যাপ বসানো নেই — Settings → 📲 ফোনে অ্যাপ বসান',
+    o.standalone?'App opens from the home screen':'App not installed — Settings → 📲 Install as app');
+  add('camera',o.cameraSupported?'ok':'warn',
+    o.cameraSupported?'ক্যামেরা স্ক্যান চলবে (অনুমতি লাগবে)':'এই ব্রাউজারে ক্যামেরা স্ক্যান নেই — বারকোড লিখে/স্ক্যানার দিয়ে দিন',
+    o.cameraSupported?'Camera scan available (permission needed)':'No camera scan in this browser — type barcodes or use a scanner');
+  add('voice',(o.voiceSupported&&o.banglaVoice)?'ok':(o.voiceSupported?'info':'warn'),
+    o.voiceSupported?(o.banglaVoice?'বাংলা ভয়েস আছে':'ভয়েস আছে, বাংলা ভয়েস নেই — কাছাকাছি ভয়েসে বলবে'):'এই ডিভাইসে ভয়েস নেই',
+    o.voiceSupported?(o.banglaVoice?'Bangla voice available':'Voice available, no Bangla voice — closest voice speaks'):'No voice on this device');
+  add('mic',o.micSupported?'ok':'info',
+    o.micSupported?'🎤 বলে পণ্য খোঁজা চলবে':'🎤 বলে খোঁজা নেই — লিখে খুঁজুন',
+    o.micSupported?'🎤 Voice product search available':'🎤 No voice search — type instead');
+  var used=Number(o.storageUsed)||0,quota=Number(o.storageQuota)||0;
+  var pct=quota>0?Math.round(used/quota*100):null;
+  add('storage',pct===null?'info':(pct>=80?'warn':'ok'),
+    pct===null?'ডিভাইসের জায়গা মাপা গেল না':'ডিভাইসের জায়গা '+pct+'% ভরা'+(pct>=80?' — ব্যাকআপ সরিয়ে জায়গা খালি করুন':''),
+    pct===null?'Device storage could not be measured':'Device storage '+pct+'% full'+(pct>=80?' — move backups off and free space':''));
+  var w=Number(o.screenW)||0;
+  add('screen',w>=360?'ok':'warn',
+    'পর্দার প্রস্থ '+w+'px'+(w>=360?'':' — খুব ছোট পর্দা, লেখা চাপা লাগতে পারে'),
+    'Screen width '+w+'px'+(w>=360?'':' — very small screen, text may feel cramped'));
+  var ok=items.filter(function(i){return i.state==='ok';}).length;
+  var warn=items.filter(function(i){return i.state==='warn';}).length;
+  return {items:items,okCount:ok,warnCount:warn,total:items.length,
+    ready:warn===0};
+}
+/* Printer test slip (run100): real memo size, clearly marked TEST, no sale. */
+function printerTestHtml(settings,lang,when){
+  var s=settings||{},size=['58','80','a4'].indexOf(String(s.receiptSize||''))>=0?String(s.receiptSize):'80';
+  var spec=receiptFormatSpec(size==='a4'?true:size);
+  var bn=lang!=='en';
+  function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  return '<!DOCTYPE html><html lang="'+(bn?'bn':'en')+'"><head><meta charset="utf-8"><title>Printer test</title><style>'+
+    '@page{size:'+spec.page+';margin:'+spec.margin+'}'+
+    'body{font-family:"Hind Siliguri",Inter,sans-serif;color:#111;font-size:'+spec.fontPx+'px;'+(spec.width?'width:'+spec.width:'')+'}'+
+    'h1{font-size:'+spec.h1Px+'px;margin:0;text-align:center}.c{text-align:center}'+
+    '.test{border:2px dashed #111;text-align:center;font-weight:700;padding:6px;margin:10px 0}'+
+    'table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #999;padding:'+spec.cellPad+'}td:last-child{text-align:right}'+
+    '</style></head><body><h1>'+esc(s.shopName||'Super Shop POS')+'</h1>'+
+    '<div class="c">'+esc(s.address||'')+'</div>'+
+    '<div class="test">'+(bn?'🧪 প্রিন্টার টেস্ট — এটা কোনো বিক্রি নয়':'🧪 PRINTER TEST — not a sale')+'</div>'+
+    '<div>'+(bn?'মেমোর মাপ: ':'Memo size: ')+(size==='a4'?'A4':size+'mm')+'<br>'+esc(when||'')+'</div>'+
+    '<table><tr><td>'+(bn?'বাংলা লেখা ঠিক আছে? চাল ৫ কেজি':'Bangla text OK? চাল ৫ কেজি')+'</td><td>৳350</td></tr>'+
+    '<tr><td>English / 1234567890</td><td>৳100</td></tr>'+
+    '<tr><td><strong>'+(bn?'মোট (টেস্ট)':'Total (test)')+'</strong></td><td><strong>৳450</strong></td></tr></table>'+
+    '<p class="c">'+(bn?'লেখা পরিষ্কার ও কাগজ ঠিকমতো কাটলে প্রিন্টার তৈরি ✓':'If text is clear and paper cuts cleanly, the printer is ready ✓')+'</p>'+
+    '<script>window.onload=function(){window.print();}<\/script></body></html>';
+}
 /* Run86 PWA: pure install decision. Already running standalone = installed;
    a captured beforeinstallprompt = one-tap install; otherwise the browser
    menu route (Add to Home screen) still works on most phones. */
@@ -2473,6 +2530,17 @@ var HELP_TOPICS=[
  tipBn:'রাতে দোকান বন্ধের সময় লিংকটা পাঠালে মালিক বাড়ি বসেই দিনের হিসাব মিলিয়ে নিতে পারবেন।',
  tipEn:'Send the link at closing time and the owner can check the day’s accounts from home.',
  kw:'owner remote view link snapshot share whatsapp মালিক রিমোট লিংক দূর হিসাব'},
+{id:'device',icon:'🧪',bn:'ডিভাইস চেক (প্রিন্টার/ক্যামেরা টেস্ট)',en:'Device check (printer/camera test)',
+ purposeBn:'দোকানে POS বসানোর দিন প্রিন্টার, ক্যামেরা স্ক্যান, বাংলা ভয়েস, ইন্টারনেট আর ডিভাইসের জায়গা এক জায়গায় যাচাই করে নিন — পরে সমস্যা ধরা পড়ার আগেই।',
+ purposeEn:'On installation day, verify printer, camera scan, Bangla voice, internet and device storage in one place — before problems surface later.',
+ steps:[
+ ['সেটিংস → 🧪 ডিভাইস চেক খুলুন — প্রতিটি লাইনে ✅ ঠিক, ℹ️ তথ্য বা ⚠️ খেয়াল করুন দেখাবে।','Open Settings → 🧪 Device check — each line shows ✅ OK, ℹ️ info or ⚠️ attention.'],
+ ['🖨 প্রিন্টার টেস্ট স্লিপ চাপুন — আসল মেমোর মাপে টেস্ট স্লিপ ছাপবে। বাংলা লেখা পরিষ্কার ও কাগজ ঠিকমতো কাটলে প্রিন্টার তৈরি; এতে কোনো বিক্রি তৈরি হয় না।','Tap 🖨 Printer test slip — it prints at your real memo size. Clear Bangla text and a clean cut mean the printer is ready; no sale is created.'],
+ ['📷 ক্যামেরা টেস্ট চাপলে ক্যামেরার অনুমতি চাইবে — চালু হলেই সঙ্গে সঙ্গে বন্ধ হয়ে যাবে, কিছু রেকর্ড হয় না। বারকোড স্ক্যান চলবে কিনা এতেই বোঝা যাবে।','📷 Camera test asks camera permission — it switches off again immediately and records nothing. That proves barcode scanning will work.'],
+ ['⚠️ লাইন থাকলে ওই লাইনের কথামতো ঠিক করুন (যেমন জায়গা ভরা থাকলে ব্যাকআপ সরান), তারপর 🔍 আবার চেক করুন চাপুন।','If a line shows ⚠️, fix it as the line says (for example move backups when storage is full), then tap 🔍 Check again.']],
+ tipBn:'পাইলট দোকানে বসানোর সময় এই চেকটা মালিকের সামনে করে দেখালে আস্থা বাড়ে — সব ✅ দেখিয়ে তারপর বিক্রি শুরু করুন।',
+ tipEn:'Run this check in front of the owner at a pilot shop — showing all ✅ builds trust before the first sale.',
+ kw:'device check printer test camera voice storage install pilot ডিভাইস প্রিন্টার ক্যামেরা টেস্ট বসানো'},
 {id:'alerts',icon:'🔔',bn:'সতর্কতা কেন্দ্র (কী কী খেয়াল করতে হবে)',en:'Alerts centre (what needs attention)',
  purposeBn:'স্টক শেষ, মেয়াদ শেষ, পুরোনো বাকি, সিঙ্ক বাকি, ব্যাকআপ — সব খেয়াল করার বিষয় এক জায়গায় লাল/কমলা/নীল ভাগে সাজানো থাকে, যাতে কিছু চোখ এড়িয়ে না যায়।',
  purposeEn:'Out of stock, expiry, old baki, pending sync, backup — everything needing attention in one place, grouped red/amber/blue so nothing slips past.',
@@ -8193,7 +8261,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -8589,6 +8657,7 @@ function applyLang(){
   if($('data-health-list'))renderDataHealth();
   if($('ecom-summary'))renderEcommerce();
   if($('voice-toggle'))renderVoicePanel();
+  if($('device-check-list'))renderDeviceCheck();
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
@@ -13114,6 +13183,54 @@ function startVoiceSearch(){
   try{rec.start();}catch(e){voiceListening=false;
     if(btn)btn.classList.remove('listening');}
 }
+var deviceCameraState='';
+function renderDeviceCheck(){
+  var box=$('device-check-list'); if(!box)return;
+  var hasTts=('speechSynthesis' in window);
+  var facts={online:isOnline(),
+    standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true,
+    cameraSupported:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),
+    voiceSupported:hasTts,
+    banglaVoice:hasTts?!!pickVoice(window.speechSynthesis.getVoices(),'bn'):false,
+    micSupported:!!(window.SpeechRecognition||window.webkitSpeechRecognition),
+    screenW:window.innerWidth||0};
+  function paint(f){
+    var r=deviceCheckSummary(f);
+    var icon={ok:'✅',warn:'⚠️',info:'ℹ️'};
+    box.innerHTML='<p><strong>'+LB('ঠিক আছে '+bnDigits(r.okCount)+'/'+bnDigits(r.total),
+      'OK '+r.okCount+'/'+r.total)+'</strong> '+(r.ready
+      ?LB('· বিক্রি শুরুর জন্য তৈরি ✓','· ready to start selling ✓')
+      :LB('· ⚠️ লাইনগুলো ঠিক করুন','· fix the ⚠️ lines'))+'</p>'+
+      r.items.map(function(i){return '<p>'+icon[i.state]+' '+esc(state.lang==='en'?i.en:i.bn)+'</p>';}).join('')+
+      (deviceCameraState?'<p>'+esc(deviceCameraState)+'</p>':'');}
+  paint(facts);
+  if(navigator.storage&&navigator.storage.estimate){
+    navigator.storage.estimate().then(function(e){
+      facts.storageUsed=e&&e.usage;facts.storageQuota=e&&e.quota;paint(facts);
+    }).catch(function(){});}
+}
+function printPrinterTest(){
+  var html=printerTestHtml(state.settings,state.lang,new Date().toLocaleString());
+  var w=window.open('','_blank');
+  if(!w){toast(LB('পপআপ বন্ধ আছে — প্রিন্টের জন্য পপআপ অনুমতি দিন','Popup blocked — allow popups to print'));return;}
+  w.document.write(html);w.document.close();
+  audit('printer_test','size '+(state.settings.receiptSize||'80'));save();
+}
+function testCamera(){
+  var st=$('device-check-status');
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){
+    deviceCameraState=LB('📷 এই ব্রাউজারে ক্যামেরা নেই — Chrome-এ খুলুন','📷 No camera in this browser — open in Chrome');
+    renderDeviceCheck();return;}
+  if(st)st.textContent=LB('📷 ক্যামেরার অনুমতি দিন…','📷 Allow camera permission…');
+  navigator.mediaDevices.getUserMedia({video:true}).then(function(stream){
+    stream.getTracks().forEach(function(t){t.stop();});
+    deviceCameraState=LB('📷 ক্যামেরা ঠিক আছে ✓ — বারকোড স্ক্যান চলবে','📷 Camera OK ✓ — barcode scan will work');
+    if(st)st.textContent='';
+    audit('camera_test','ok');save();renderDeviceCheck();
+  }).catch(function(){
+    deviceCameraState=LB('📷 ক্যামেরা চালু হলো না — অনুমতি দিন, না হলে বারকোড লিখে দিন','📷 Camera did not start — allow permission, or type barcodes');
+    if(st)st.textContent='';renderDeviceCheck();});
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -13142,6 +13259,7 @@ function renderSettings(){
   renderDataHealth();
   renderEcommerce();
   renderVoicePanel();
+  renderDeviceCheck();
   renderHandover();
   renderSetupPanel();
   renderMembershipSettings();renderMembershipBanner();
@@ -14298,6 +14416,9 @@ document.addEventListener('DOMContentLoaded',function(){
   if($('voice-test'))$('voice-test').onclick=function(){
     if(!speakAnnouncement('sale',{total:1250,change:250,due:0}))
       toast(LB('🔊 এই ডিভাইসে ভয়েস নেই','🔊 No voice on this device'));};
+  if($('device-check-run'))$('device-check-run').onclick=function(){deviceCameraState='';renderDeviceCheck();};
+  if($('device-printer-test'))$('device-printer-test').onclick=printPrinterTest;
+  if($('device-camera-test'))$('device-camera-test').onclick=testCamera;
   if($('voice-search-btn'))$('voice-search-btn').onclick=startVoiceSearch;
   if($('cart-speak-btn'))$('cart-speak-btn').onclick=function(){
     if(!speakAnnouncement('cart',{total:cartTotals().total}))
