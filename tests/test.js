@@ -3250,7 +3250,7 @@ test('pos run54b: charges never clips discount/coupon on short windows', () => {
   assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:150px}'));
   for (const id of ['pos-discount','pos-discount-amt','pos-payable','coupon-code','coupon-apply','coupon-remove'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('styles.css?v=53') || html.includes('styles.css?v=41'));
+  assert.ok(html.includes('styles.css?v=54') || html.includes('styles.css?v=41'));
 });
 
 test('run55: premium sidebar, login language toggle, reports chips', () => {
@@ -3266,7 +3266,7 @@ test('run55: premium sidebar, login language toggle, reports chips', () => {
   assert.ok(css.includes('.rep-nav{flex-wrap:nowrap;overflow-x:auto'));
   for (const id of ['lang-toggle','lock-btn','login-btn','login-pin','rep-group-money','rep-group-dayend','product-grid','cart-lines'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 
@@ -3276,7 +3276,7 @@ test('run56: short-window sidebar never clips lock/foot', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(css.includes('.sidebar{overflow-y:auto'));
   assert.ok(css.includes('@media (min-width:901px) and (max-height:840px)'));
-  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=54'));
 });
 
 test('run57: no-photo product shows initial placeholder, no empty img', () => {
@@ -3286,7 +3286,7 @@ test('run57: no-photo product shows initial placeholder, no empty img', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes("(p.image?'<img src=\"'"));
   assert.ok(css.includes('.tile-price,.tile-stock{z-index:2}'));
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
   assert.ok(html.includes('property="og:image"') && html.includes('name="twitter:image"'));
 });
 
@@ -3299,7 +3299,7 @@ test('run58: category rail contained, brand one line, reports chip survives lang
   assert.ok(css.includes('.brand-text strong{font-size:14.5px;white-space:normal'));
   assert.ok(js.includes("repActive.getAttribute('data-rep-jump')"));
   assert.ok(js.includes("$('shop-title').title=name"));
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
   assert.ok(html.includes('property="og:image"') && html.includes('rel="icon"'));
 });
 
@@ -3315,7 +3315,7 @@ test('run59: taller items, dashboard fill, rail scrollbar, favicon.ico', () => {
   assert.ok(fs.existsSync(__dirname + '/../favicon.ico'));
   for (const id of ['pos-discount','coupon-code','coupon-apply','cart-lines','dash-cards','checkout-btn','hold-btn'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('styles.css?v=53') && html.includes('property="og:image"'));
+  assert.ok(html.includes('styles.css?v=54') && html.includes('property="og:image"'));
 });
 
 test('run60: premium secure login popup, auth unchanged', () => {
@@ -3333,7 +3333,7 @@ test('run60: premium secure login popup, auth unchanged', () => {
   assert.ok(html.includes('data-en="🛡️ Secure login"') && html.includes('data-en="⏱️ 5 wrong PINs = 5-minute lock"'));
   assert.ok(js.includes('function updateLoginIdentity()') && js.includes('function updatePinDots()'));
   assert.ok(js.includes("fails>=5") && js.includes('locked for 5 minutes')); // lockout logic intact
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 test('run60b: lock reason pure BN/EN, error space reserved', () => {
@@ -3346,7 +3346,7 @@ test('run60b: lock reason pure BN/EN, error space reserved', () => {
   assert.ok(!js.includes("lockApp('Locked — PIN"));
   assert.ok(js.includes('lastLockReason'));
   assert.ok(css.includes('#login-error{min-height:22px'));
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 test('run60c: language toggle keeps lock reason', () => {
@@ -3354,7 +3354,7 @@ test('run60c: language toggle keeps lock reason', () => {
   const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes('lockApp(lastLockReason?lastLockReason.bn:null'));
-  assert.ok(html.includes('app.js?v=67'));
+  assert.ok(html.includes('app.js?v=68'));
 });
 
 test('run61: login gated by lock state, countdown, focus trap, PIN cleared on staff switch', () => {
@@ -3372,7 +3372,7 @@ test('run61: login gated by lock state, countdown, focus trap, PIN cleared on st
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
   assert.ok(css.includes('.login-countdown{') && css.includes('backdrop-filter:blur(16px)'));
   assert.ok(css.includes('.login-pin-dots.is-error') && css.includes('.login-btn:disabled'));
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 test('run61b: login identity exempt from walker re-translation (branch name intact)', () => {
@@ -3380,7 +3380,7 @@ test('run61b: login identity exempt from walker re-translation (branch name inta
   const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes("closest('#login-identity,#login-error,#login-pin-count,#login-countdown,#login-pin-status,#login-shield-row')"));
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 
@@ -3401,7 +3401,7 @@ test('run62: PIN-ready status, digits-only PIN, audit trust strip, pure BN/EN lo
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
   assert.ok(css.includes('.login-pin-dots.is-ready') && css.includes('.login-trust{'));
   assert.ok(css.includes('backdrop-filter:blur(16px)')); // blurred background kept
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 
@@ -3411,7 +3411,7 @@ test('run62b: login card fits short windows, own scroll safety net', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(css.includes('max-height:calc(100dvh - 24px)'));
   assert.ok(css.includes('.login-box{padding:14px 22px 10px}'));
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 test('run63: privacy shield while locked, attempts-left wording BN+EN', () => {
@@ -3428,7 +3428,7 @@ test('run63: privacy shield while locked, attempts-left wording BN+EN', () => {
   assert.ok(css.includes('body.login-locked .layout') && css.includes('blur(14px)'));
   assert.ok(css.includes('backdrop-filter:blur(16px)')); // backdrop blur kept
   assert.ok(html.includes('Shop data hidden while locked') && html.includes('দোকানের তথ্য লুকানো'));
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 test('run64: attempts shield pips, secure-session clock, PIN-never-shown', () => {
@@ -3452,7 +3452,7 @@ test('run64: attempts shield pips, secure-session clock, PIN-never-shown', () =>
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
   assert.ok(css.includes('.login-pips span.on') && css.includes('@keyframes login-sheen'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // blurs kept
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 test('run65: verified seal, last sign-in, PIN clears when screen hidden', () => {
@@ -3474,11 +3474,32 @@ test('run65: verified seal, last sign-in, PIN clears when screen hidden', () => 
   assert.ok(html.includes('id="login-last"'));
   assert.ok(js.includes('Last successful sign-in: ') && js.includes('শেষ সফল লগইন: '));
   assert.ok(js.includes('visibilitychange') && js.includes('document.hidden'));
-  assert.ok(html.includes('it clears if the screen is hidden') && html.includes('স্ক্রিন লুকালে PIN মুছে যায়'));
+  assert.ok(html.includes('clears if the screen is hidden') && html.includes('স্ক্রিন লুকালে/৩০ সেকেন্ড ফেলে রাখলে মুছে যায়'));
   assert.ok(css.includes('.login-avatar::after') && css.includes('.login-last'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // blurs kept
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
-  assert.ok(html.includes('app.js?v=67') && html.includes('styles.css?v=53'));
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
+});
+
+test('run66: PIN wipes after 30s idle / window blur, security rings', () => {
+  const fs = require('fs');
+  const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  assert.strictEqual(L.PIN_CLEAR_MS,30000);
+  assert.strictEqual(L.pinClearDue(1000,1000+29999),false);
+  assert.strictEqual(L.pinClearDue(1000,1000+30000),true);
+  assert.strictEqual(L.pinClearDue(0,999999),false);
+  assert.strictEqual(L.pinClearDue(1000,6000,5000),true);
+  assert.ok(js.includes('function armLoginPinClear()') && js.includes('armLoginPinClear();});'));
+  assert.ok(js.includes("window.addEventListener('blur'"));
+  assert.ok(js.includes('PIN cleared — enter again') && js.includes('PIN মুছে গেছে — আবার দিন'));
+  assert.ok(html.includes('after 30 seconds idle') && html.includes('৩০ সেকেন্ড ফেলে রাখলে মুছে যায়'));
+  assert.ok(css.includes('@keyframes login-ring') && css.includes('@keyframes login-holo'));
+  assert.ok(css.includes('.login-pin-dots span.latest') && css.includes('.login-pin-status.is-cleared'));
+  assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // blurs kept
+  assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
+  assert.ok(html.includes('app.js?v=68') && html.includes('styles.css?v=54'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
