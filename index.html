@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=65">
+<link rel="stylesheet" href="styles.css?v=66">
 </head>
 <body>
 <div class="layout">
@@ -610,12 +610,42 @@
       <h1 data-i18n="reports">রিপোর্ট</h1>
       <p class="muted rep-intro" data-bn="প্রথমে বড় বাটন থেকে একটি দল বেছে নিন — একবারে একটি দলই খুলবে। তারপর দলের ভিতরে রিপোর্টের বাটন চাপুন; প্রতিটি রিপোর্টের নিচে সহজ ভাষায় লেখা আছে এটা কী দেখায়, কখন দেখবেন। সব রিপোর্টই আছে, কিছু বাদ যায়নি।" data-en="First pick one group from the big buttons — only one group opens at a time. Then tap a report button inside it; every report says in plain words what it shows and when to use it. All reports are still here, nothing removed.">প্রথমে বড় বাটন থেকে একটি দল বেছে নিন — একবারে একটি দলই খুলবে। তারপর দলের ভিতরে রিপোর্টের বাটন চাপুন; প্রতিটি রিপোর্টের নিচে সহজ ভাষায় লেখা আছে এটা কী দেখায়, কখন দেখবেন। সব রিপোর্টই আছে, কিছু বাদ যায়নি।</p>
       <nav class="rep-nav rep-hub" aria-label="Reports groups">
+        <button class="rep-chip rep-task rep-task-period" type="button" data-rep-jump="rep-group-period" data-rep-panel="0"><span class="rep-task-ico" aria-hidden="true">📅</span><span class="rep-task-text"><strong data-bn="দৈনিক রিপোর্ট (A4 ছাপা)" data-en="Daily Report (A4 print)">দৈনিক রিপোর্ট (A4 ছাপা)</strong><small data-bn="এক দিনের বিক্রি, পেমেন্ট, খরচ, লাভ — এক পাতায় ছাপুন" data-en="One day: sales, payments, expenses, profit — print on one page">এক দিনের বিক্রি, পেমেন্ট, খরচ, লাভ — এক পাতায় ছাপুন</small></span></button>
+        <button class="rep-chip rep-task rep-task-period" type="button" data-rep-jump="rep-group-period" data-rep-panel="1"><span class="rep-task-ico" aria-hidden="true">🗓️</span><span class="rep-task-text"><strong data-bn="মাসিক রিপোর্ট (A4 ছাপা)" data-en="Monthly Report (A4 print)">মাসিক রিপোর্ট (A4 ছাপা)</strong><small data-bn="পুরো মাসের বিক্রি, পেমেন্ট, খরচ, লাভ — এক পাতায় ছাপুন" data-en="Whole month: sales, payments, expenses, profit — print on one page">পুরো মাসের বিক্রি, পেমেন্ট, খরচ, লাভ — এক পাতায় ছাপুন</small></span></button>
         <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-money"><span class="rep-task-ico" aria-hidden="true">💰</span><span class="rep-task-text"><strong data-bn="টাকা-পয়সা ও অ্যাকাউন্ট" data-en="Money & accounts">টাকা-পয়সা ও অ্যাকাউন্ট</strong><small data-bn="ব্যাংক/bKash ব্যালান্স, জমা-তোলা, চেক, হিসাব খাতা" data-en="Bank/bKash balances, deposits, cheques, day-book">ব্যাংক/bKash ব্যালান্স, জমা-তোলা, চেক, হিসাব খাতা</small></span></button>
         <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-profit"><span class="rep-task-ico" aria-hidden="true">📈</span><span class="rep-task-text"><strong data-bn="লাভ-ক্ষতি" data-en="Profit">লাভ-ক্ষতি</strong><small data-bn="দোকান লাভে আছে কিনা, ব্যালান্স শিট, মূসক" data-en="Is the shop making money? Balance sheet, VAT">দোকান লাভে আছে কিনা, ব্যালান্স শিট, মূসক</small></span></button>
         <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-sales"><span class="rep-task-ico" aria-hidden="true">📊</span><span class="rep-task-text"><strong data-bn="বিক্রি বিশ্লেষণ" data-en="Sales analysis">বিক্রি বিশ্লেষণ</strong><small data-bn="কোন পণ্য/সময়/শাখায় বিক্রি বেশি" data-en="Which products, hours and branches sell most">কোন পণ্য/সময়/শাখায় বিক্রি বেশি</small></span></button>
         <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-expense"><span class="rep-task-ico" aria-hidden="true">🧾</span><span class="rep-task-text"><strong data-bn="খরচ ও বেতন" data-en="Expenses & payroll">খরচ ও বেতন</strong><small data-bn="ভাড়া, বিল, কর্মীর বেতন ও অগ্রিম" data-en="Rent, bills, staff salary and advances">ভাড়া, বিল, কর্মীর বেতন ও অগ্রিম</small></span></button>
         <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-dayend"><span class="rep-task-ico" aria-hidden="true">🌙</span><span class="rep-task-text"><strong data-bn="দিন শেষ ও সম্পদ" data-en="Day-end & assets">দিন শেষ ও সম্পদ</strong><small data-bn="দিন বন্ধ, কম স্টক, বাকি, সম্পদ, অডিট" data-en="Day closing, low stock, baki, assets, audit">দিন বন্ধ, কম স্টক, বাকি, সম্পদ, অডিট</small></span></button>
       </nav>
+      <section class="rep-group rep-period" id="rep-group-period" hidden>
+        <div class="rep-group-head">
+          <span class="rep-group-ico" aria-hidden="true">🖨️</span>
+          <div class="rep-group-titles">
+            <h2 data-bn="দৈনিক ও মাসিক রিপোর্ট" data-en="Daily &amp; Monthly Reports">দৈনিক ও মাসিক রিপোর্ট</h2>
+            <p data-bn="তারিখ বা মাস বেছে নিন — বিক্রি, পেমেন্ট ভাগ, ফেরত, ক্রয়, স্টক, খরচ, লাভ আর সেরা পণ্য এক A4 পাতায় ছাপা যাবে (PDF হিসেবেও সেভ করা যায়)।" data-en="Pick a date or month — sales, payment split, returns, purchases, stock, expenses, profit and top products print on one A4 page (or save as PDF).">তারিখ বা মাস বেছে নিন — বিক্রি, পেমেন্ট ভাগ, ফেরত, ক্রয়, স্টক, খরচ, লাভ আর সেরা পণ্য এক A4 পাতায় ছাপা যাবে (PDF হিসেবেও সেভ করা যায়)।</p>
+          </div>
+          <button class="rep-toggle" type="button" data-rep-toggle="rep-group-period" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-period-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
+        </div>
+        <div class="rep-group-body" id="rep-group-period-body">
+        <div class="panel"><h3>📅 দৈনিক রিপোর্ট / Daily Report</h3>
+          <div class="form-grid">
+            <label><span data-bn="কোন দিনের রিপোর্ট?" data-en="Which day?">কোন দিনের রিপোর্ট?</span> <input id="daily-report-date" type="date"></label>
+            <button id="daily-report-print" class="btn btn-primary rep-big-btn" type="button"><span data-bn="🖨️ A4 ছাপুন / PDF" data-en="🖨️ Print A4 / PDF">🖨️ A4 ছাপুন / PDF</span></button>
+            <button id="daily-report-csv" class="btn btn-ghost" type="button">⬇ CSV</button>
+          </div>
+          <div id="daily-report-body"></div>
+        </div>
+        <div class="panel"><h3>🗓️ মাসিক রিপোর্ট / Monthly Report</h3>
+          <div class="form-grid">
+            <label><span data-bn="কোন মাসের রিপোর্ট?" data-en="Which month?">কোন মাসের রিপোর্ট?</span> <input id="monthly-report-month" type="month"></label>
+            <button id="monthly-report-print" class="btn btn-primary rep-big-btn" type="button"><span data-bn="🖨️ A4 ছাপুন / PDF" data-en="🖨️ Print A4 / PDF">🖨️ A4 ছাপুন / PDF</span></button>
+            <button id="monthly-report-csv" class="btn btn-ghost" type="button">⬇ CSV</button>
+          </div>
+          <div id="monthly-report-body"></div>
+        </div>
+        </div>
+      </section>
       <section class="rep-group rep-money" id="rep-group-money">
         <div class="rep-group-head">
           <span class="rep-group-ico" aria-hidden="true">💰</span>
@@ -1110,6 +1140,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=79"></script>
+<script src="app.js?v=80"></script>
 </body>
 </html>

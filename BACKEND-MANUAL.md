@@ -1842,3 +1842,22 @@ follow the Settings shop logo/name (`#login-logo`, `#login-shop-name` set in
 `applyBranding()`), falling back to the default `logo.svg` only when no shop
 logo is set. app.js?v=79. Endpoint URL + branch tokens are private test
 config, never committed to this public repo.
+
+## Run 78 (2026-12-26) — daily/monthly printable report + sync smoke
+
+Pure `periodRange(kind,value,today)` / `buildPeriodReport(data,kind,value)`
+/ `periodReportCsv(rep)` (exported): day or month report — invoices,
+sales total, discount, VAT, payment split cash/bKash/Nagad/card/baki
+(+loyalty/giftcard/other), returns/refunds by method, net sales,
+purchases + stock-in qty (net of purchase returns), sold/stock-out qty
+(net of restocked returns), expenses by head, gross/net profit (via
+`buildProfitLoss`, so it always agrees with P&L), top-10 products,
+closing stock qty/value at cost (stock on hand at print time, labelled),
+per-day sales for a month. UI: two big hub buttons (Daily/Monthly,
+`data-rep-panel` selects the panel) opening new `rep-group-period` with
+date/month pickers, live BN/EN preview, A4 print window (Settings logo +
+BN/EN shop name header, signatures; browser print → PDF) and CSV.
+Read-only: no money/stock/sync change, audit entry on print/CSV.
+app.js?v=80, styles.css?v=66. Real Sheet sync re-smoked read-only this
+run (ping v2, sales rows, TEST-02 pull, wrong-token rejected); endpoint
++ tokens stay private, never in this repo.

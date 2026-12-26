@@ -1504,3 +1504,12 @@ and other branches on Pull); `CUSTOMER_CREATED` upserts the Sheet
 baki; `PRICE_CHANGED` sync maps new price/cost/wholesale into Catalog
 preserving barcode/VAT. Login card shows the Settings shop logo/name
 (default logo only as fallback). `app.js?v=79`.
+
+## Run 78 (2026-12-26) — daily/monthly A4 report
+Reports hub now starts with two big buttons: **Daily Report** and
+**Monthly Report**. Pick a date/month and see/print one A4 page
+(logo + BN/EN shop header, print or save as PDF): sales + invoices,
+cash/bKash/Nagad/card/baki split, returns, purchases/stock-in,
+sold qty, expenses by head, gross/net profit, top-10 products,
+closing stock value; monthly adds sales by day. CSV included.
+`app.js?v=80`, `styles.css?v=66`.

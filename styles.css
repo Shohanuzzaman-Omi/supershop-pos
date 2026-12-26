@@ -1898,3 +1898,13 @@ body.login-locked .layout,body.login-locked .bottom-nav{
   .login-box .login-demo{margin-top:5px}
 }
 @media (prefers-reduced-motion:reduce){.login-head .login-crest::before{animation:none}}
+
+/* Run 78: daily/monthly report */
+.rep-task-period{border:2px solid #16a34a}
+.pr-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pr-table{width:100%}
+.pr-num{text-align:right;white-space:nowrap}
+.pr-strong{font-weight:700}
+.pr-days{display:flex;flex-wrap:wrap;gap:6px}
+.pr-day{border:1px solid var(--border,#ddd);border-radius:8px;padding:4px 8px}
+@media (max-width:760px){.pr-grid{grid-template-columns:1fr}}

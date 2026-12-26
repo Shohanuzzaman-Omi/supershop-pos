@@ -3896,6 +3896,129 @@ function profitLossCsv(pl){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+
+/* Daily / Monthly report (দৈনিক/মাসিক রিপোর্ট): one printable A4 sheet
+   for a day or a month — sales + invoices, payment split
+   (cash/bKash/Nagad/card/baki), returns, purchases/stock-in,
+   stock-out/sold qty, expenses, profit, top products and closing
+   stock value. Pure over the same records; profit figures come from
+   buildProfitLoss so this sheet can never disagree with P&L.
+   Closing stock is the stock on hand when the report is made
+   (labelled as such), valued at cost. Read-only. */
+function periodRange(kind,value,today){
+  today=String(today||new Date().toISOString().slice(0,10)).slice(0,10);
+  if(kind==='month'){
+    var m=/^\d{4}-\d{2}$/.test(String(value||''))?String(value):today.slice(0,7);
+    var y=+m.slice(0,4),mo=+m.slice(5,7);
+    var last=new Date(Date.UTC(y,mo,0)).getUTCDate();
+    return {kind:'month',from:m+'-01',to:m+'-'+String(last).padStart(2,'0'),label:m};}
+  var d=/^\d{4}-\d{2}-\d{2}$/.test(String(value||''))?String(value):today;
+  return {kind:'day',from:d,to:d,label:d};
+}
+function buildPeriodReport(data,kind,value,today){
+  data=data||{};
+  var r=periodRange(kind,value,today),f=r.from,t=r.to;
+  function inRange(d){d=String(d||'').slice(0,10);return d>=f&&d<=t;}
+  var pl=buildProfitLoss(data,{from:f,to:t});
+  var pay={cash:0,bkash:0,nagad:0,card:0,baki:0,loyalty:0,giftcard:0,other:0};
+  var refundBy={cash:0,bkash:0,nagad:0,card:0,other:0};
+  var soldQty=0,top={},days={};
+  (data.sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||!inRange(sale.date))return;
+    var day=String(sale.date).slice(0,10);
+    if(!days[day])days[day]={date:day,invoices:0,salesTotal:0};
+    days[day].invoices++;days[day].salesTotal=round2(days[day].salesTotal+(Number(sale.total)||0));
+    (sale.payments||[]).forEach(function(p){
+      var m=Object.prototype.hasOwnProperty.call(pay,p.method)?p.method:'other';
+      pay[m]=round2(pay[m]+(Number(p.amount)||0));});
+    (sale.items||[]).forEach(function(l){
+      var qty=Number(l.qty)||0;soldQty+=qty;
+      var id=l.productId||l.nameEn||l.nameBn||'?';
+      if(!top[id])top[id]={productId:id,nameBn:l.nameBn||'',nameEn:l.nameEn||'',
+        qty:0,revenue:0,profit:0};
+      top[id].qty+=qty;
+      top[id].revenue=round2(top[id].revenue+(Number(l.price)||0)*qty);
+      top[id].profit=round2(top[id].profit+((Number(l.price)||0)-(Number(l.cost)||0))*qty);});
+  });
+  var restockQty=0;
+  (data.returns||[]).forEach(function(x){
+    if(!x||!inRange(x.date))return;
+    var m=Object.prototype.hasOwnProperty.call(refundBy,x.method)?x.method:'other';
+    refundBy[m]=round2(refundBy[m]+(Number(x.refundTotal)||0));
+    (x.items||[]).forEach(function(l){if(l.restock!==false)restockQty+=Number(l.qty)||0;});});
+  var stockInQty=0,purchaseQty=0;
+  (data.purchases||[]).forEach(function(x){
+    if(x&&inRange(x.date))purchaseQty+=Number(x.qty)||0;});
+  var purchaseReturnQty=0;
+  (data.purchaseReturns||[]).forEach(function(x){
+    if(x&&inRange(x.date))purchaseReturnQty+=Number(x.qty)||0;});
+  stockInQty=purchaseQty-purchaseReturnQty;
+  var closingQty=0,closingValue=0,closingRetail=0,productCount=0;
+  (data.products||[]).forEach(function(p){
+    if(!p)return;productCount++;
+    var st=Number(p.stock)||0;closingQty+=st;
+    closingValue=round2(closingValue+st*(Number(p.cost)||0));
+    closingRetail=round2(closingRetail+st*(Number(p.price)||0));});
+  var topProducts=Object.keys(top).map(function(k){return top[k];})
+    .sort(function(a,b){return b.revenue-a.revenue||b.qty-a.qty;}).slice(0,10);
+  return {kind:r.kind,label:r.label,from:f,to:t,
+    invoices:pl.invoices,salesTotal:pl.salesTotal,grossSubtotal:pl.grossSubtotal,
+    discount:round2(pl.discount+pl.couponDiscount),vatCollected:pl.vatCollected,
+    payments:pay,paidTotal:round2(pay.cash+pay.bkash+pay.nagad+pay.card),
+    returnsCount:pl.returnsCount,refunds:pl.refunds,refundsByMethod:refundBy,
+    netSales:pl.netSalesInclVat,
+    purchaseCount:pl.purchaseCount,purchaseValue:pl.purchaseValue,
+    purchaseQty:purchaseQty,purchaseReturns:pl.purchaseReturns,
+    purchaseReturnQty:purchaseReturnQty,stockInQty:stockInQty,
+    soldQty:soldQty,restockQty:restockQty,stockOutQty:soldQty-restockQty,
+    expenses:pl.expenses,expenseCount:pl.expenseCount,
+    expensesByHead:pl.expensesByHead||[],
+    netRevenueExVat:pl.netRevenueExVat,netCogs:pl.netCogs,
+    grossProfit:pl.grossProfit,netProfit:pl.netProfit,
+    grossMarginPct:pl.grossMarginPct,netMarginPct:pl.netMarginPct,
+    stockLoss:pl.stockLoss,stockGain:pl.stockGain,
+    topProducts:topProducts,
+    closingStockQty:closingQty,closingStockValue:closingValue,
+    closingStockRetail:closingRetail,productCount:productCount,
+    days:Object.keys(days).sort().map(function(k){return days[k];})};
+}
+function periodReportCsv(rep){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  rep=rep||{};var p=rep.payments||{};
+  var rows=[[(rep.kind==='month'?'Monthly Report / মাসিক রিপোর্ট':'Daily Report / দৈনিক রিপোর্ট'),
+      rep.from||'',rep.to||''],
+    ['Section','Item','Amount/Qty','Note'],
+    ['Sales','Invoices',rep.invoices||0,''],
+    ['Sales','Sales total (VAT incl.)',rep.salesTotal||0,''],
+    ['Sales','Discount given',rep.discount||0,''],
+    ['Sales','VAT collected',rep.vatCollected||0,''],
+    ['Payment','Cash',p.cash||0,''],['Payment','bKash',p.bkash||0,''],
+    ['Payment','Nagad',p.nagad||0,''],['Payment','Card',p.card||0,''],
+    ['Payment','Baki (due)',p.baki||0,''],
+    ['Payment','Loyalty/gift card/other',
+      round2((p.loyalty||0)+(p.giftcard||0)+(p.other||0)),''],
+    ['Returns','Returns count',rep.returnsCount||0,''],
+    ['Returns','Refunds',rep.refunds||0,''],
+    ['Sales','Net sales (after returns)',rep.netSales||0,''],
+    ['Purchase','Purchases (stock in value)',rep.purchaseValue||0,
+      (rep.purchaseCount||0)+' entries'],
+    ['Purchase','Stock in qty (net of purchase returns)',rep.stockInQty||0,''],
+    ['Purchase','Purchase returns',rep.purchaseReturns||0,''],
+    ['Stock','Sold qty (stock out, net of restocked returns)',rep.stockOutQty||0,''],
+    ['Stock','Closing stock qty (on hand now)',rep.closingStockQty||0,''],
+    ['Stock','Closing stock value at cost',rep.closingStockValue||0,''],
+    ['Expenses','Expenses total',rep.expenses||0,(rep.expenseCount||0)+' vouchers']];
+  (rep.expensesByHead||[]).forEach(function(h){
+    rows.push(['Expenses','  '+h.label,h.total,h.count+' vouchers']);});
+  rows.push(['Profit','Gross profit',rep.grossProfit||0,''],
+    ['Profit','Net profit',rep.netProfit||0,'']);
+  (rep.topProducts||[]).forEach(function(x,i){
+    rows.push(['Top products',(i+1)+'. '+(x.nameEn||x.nameBn),x.revenue,
+      'qty '+x.qty+' · profit '+x.profit]);});
+  (rep.days||[]).forEach(function(d){
+    rows.push(['Day',d.date,d.salesTotal,d.invoices+' invoices']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 /* Mushak-style VAT registers (মূসক রেজিস্টার): Mushak 6.1-style purchase
    register and 6.2-style sales register built from the same records the
    P&L VAT summary uses, so the three always agree: net payable here =
@@ -5300,6 +5423,9 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+['📅 দৈনিক রিপোর্ট / Daily Report','📅 দৈনিক রিপোর্ট','📅 Daily Report'],
+['🗓️ মাসিক রিপোর্ট / Monthly Report','🗓️ মাসিক রিপোর্ট','🗓️ Monthly Report'],
+['⬇ CSV','⬇ CSV','⬇ CSV'],
 ["50 × 25 mm","50 × 25 mm","50 × 25 mm"],
 ["38 × 25 mm","38 × 25 mm","38 × 25 mm"],
 ["60 × 40 mm","60 × 40 mm","60 × 40 mm"],
@@ -6620,7 +6746,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   validatePlanChange:validatePlanChange,planCsv:planCsv,
   branchOfRecord:branchOfRecord,branchComparison:branchComparison,
   branchComparisonCsv:branchComparisonCsv,
-  buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat,vatRegisters:vatRegisters,vatRegisterCsv:vatRegisterCsv,
+  buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,periodRange:periodRange,buildPeriodReport:buildPeriodReport,periodReportCsv:periodReportCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat,vatRegisters:vatRegisters,vatRegisterCsv:vatRegisterCsv,
   chequeNumber:chequeNumber,makeCheque:makeCheque,chequeDueState:chequeDueState,
   transitionCheque:transitionCheque,summarizeCheques:summarizeCheques,chequeCsv:chequeCsv,
   payrollNumber:payrollNumber,advanceNumber:advanceNumber,validMonthStr:validMonthStr,
@@ -10295,7 +10421,7 @@ function renderReports(){
   if(slotProfit)slotProfit.innerHTML=pnlHtml+regHtml+bsHtml+frHtml+ppHtml+profitTailHtml;
   if(slotSales)slotSales.innerHTML=heatHtml+branchHtml+abcHtml+cashierHtml+salesTailHtml;
   if(slotDayend)slotDayend.innerHTML=dayendTailHtml;
-  decorateReports();
+  decorateReports();renderPeriodReports();
 }
 function kvTable(obj){
   var keys=Object.keys(obj);
@@ -10330,6 +10456,8 @@ function exportExcel(){
    all ids/renders/forms keep working while hidden. */
 var repPanelSel={};
 var REP_PURPOSES=[
+ [/দৈনিক রিপোর্ট|Daily Report/i,'এটা কী: এক দিনের পুরো হিসাব এক পাতায় — বিক্রি, পেমেন্ট, খরচ, লাভ। কখন: দিন শেষে ছাপিয়ে রাখতে বা মালিককে দেখাতে।','What: the whole day on one page — sales, payments, expenses, profit. When: print at day-end or show the owner.'],
+ [/মাসিক রিপোর্ট|Monthly Report/i,'এটা কী: পুরো মাসের পুরো হিসাব এক পাতায় — বিক্রি, পেমেন্ট, খরচ, লাভ। কখন: মাস শেষে ছাপিয়ে রাখতে বা মালিককে দেখাতে।','What: the whole month on one page — sales, payments, expenses, profit. When: print at month-end or show the owner.'],
  [/ব্যাংক ও মোবাইল|Bank & MFS/i,'এটা কী: ব্যাংক/bKash/Nagad/কার্ড অ্যাকাউন্টের ব্যালান্স। কখন: নতুন অ্যাকাউন্ট যোগ, জমা-তোলা লেখা বা মাস শেষে statement মেলাতে।','What: bank/bKash/Nagad/card balances. When: adding an account, recording deposits/withdrawals, or month-end statement matching.'],
  [/চেক|Cheque/i,'এটা কী: দেওয়া-নেওয়া post-dated চেকের তালিকা ও তারিখ। কখন: চেক পেলে/দিলে লিখুন, তারিখ ঘনালে এখানে দেখুন।','What: post-dated cheques given and received, with dates. When: record a cheque, and check here as its date nears.'],
  [/হিসাব খাতা|Day-Book/i,'এটা কী: তারিখ অনুযায়ী সব টাকা আসা-যাওয়ার খাতা। কখন: কোনো দিনের হিসাব মেলাতে বা খুঁজতে।','What: every money-in and money-out, day by day. When: checking or tracing a particular day.'],
@@ -10437,9 +10565,100 @@ function showRepGroup(gid,scroll){
   var g=$(gid);
   if(scroll&&g&&g.scrollIntoView)g.scrollIntoView({behavior:'smooth',block:'start'});
 }
+
+/* Run 78: Daily / Monthly printable report preview + A4 print */
+function periodReportRows(rep){
+  var p=rep.payments;
+  function row(bn,en,val,strong){return '<tr'+(strong?' class="pr-strong"':'')+'><td>'+LB(bn,en)+'</td><td class="pr-num">'+val+'</td></tr>';}
+  var h='<div class="pr-grid"><table class="table dense pr-table"><tbody>'+
+    row('🧾 মোট বিক্রি ('+rep.invoices+' invoice)','🧾 Sales total ('+rep.invoices+' invoices)',money(rep.salesTotal),1)+
+    row('ছাড় দেওয়া','Discount given',money(rep.discount))+
+    row('মূসক (VAT) আদায়','VAT collected',money(rep.vatCollected))+
+    row('💵 নগদ (Cash)','💵 Cash',money(p.cash))+
+    row('📱 bKash','📱 bKash',money(p.bkash))+
+    row('📱 Nagad','📱 Nagad',money(p.nagad))+
+    row('💳 কার্ড (Card)','💳 Card',money(p.card))+
+    row('📒 বাকি (Baki due)','📒 Baki (due)',money(p.baki))+
+    ((p.loyalty+p.giftcard+p.other)>0?row('⭐ পয়েন্ট/গিফট কার্ড/অন্যান্য','⭐ Loyalty/gift card/other',money(p.loyalty+p.giftcard+p.other)):'')+
+    row('↩️ বিক্রি ফেরত ('+rep.returnsCount+'টি)','↩️ Sales returns ('+rep.returnsCount+')',money(rep.refunds))+
+    row('নিট বিক্রি (ফেরত বাদে)','Net sales (after returns)',money(rep.netSales),1)+
+    '</tbody></table><table class="table dense pr-table"><tbody>'+
+    row('🚚 ক্রয় / স্টক ঢুকেছে ('+rep.stockInQty+'টি)','🚚 Purchases / stock in ('+rep.stockInQty+' pcs)',money(rep.purchaseValue))+
+    row('ক্রয় ফেরত','Purchase returns',money(rep.purchaseReturns))+
+    row('📦 বিক্রি হয়েছে / স্টক বেরিয়েছে','📦 Sold / stock out',rep.stockOutQty+' '+LB('টি','pcs'))+
+    row('🧾 খরচ ('+rep.expenseCount+'টি ভাউচার)','🧾 Expenses ('+rep.expenseCount+' vouchers)',money(rep.expenses))+
+    rep.expensesByHead.map(function(x){return row('&nbsp;&nbsp;· '+esc(pickName(x.label)),'&nbsp;&nbsp;· '+esc(pickName(x.label)),money(x.total));}).join('')+
+    row('📈 মোট লাভ (Gross profit)','📈 Gross profit',money(rep.grossProfit))+
+    row('✅ নিট লাভ (Net profit)','✅ Net profit',money(rep.netProfit),1)+
+    row('🏪 এখনকার স্টক ('+rep.closingStockQty+'টি, ক্রয়দামে)','🏪 Closing stock now ('+rep.closingStockQty+' pcs, at cost)',money(rep.closingStockValue),1)+
+    '</tbody></table></div>';
+  if(rep.topProducts.length){
+    h+='<h4>'+LB('🏆 সেরা পণ্য (বিক্রির টাকায়)','🏆 Top products (by sales taka)')+'</h4>'+
+      '<div class="table-wrap"><table class="table dense"><thead><tr><th>#</th><th>'+LB('পণ্য','Product')+'</th><th>'+LB('পরিমাণ','Qty')+'</th><th>'+LB('বিক্রি','Sales')+'</th><th>'+LB('লাভ','Profit')+'</th></tr></thead><tbody>'+
+      rep.topProducts.map(function(x,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(state.lang==='en'?(x.nameEn||x.nameBn):(x.nameBn||x.nameEn))+'</td><td>'+x.qty+'</td><td>'+money(x.revenue)+'</td><td>'+money(x.profit)+'</td></tr>';}).join('')+
+      '</tbody></table></div>';}
+  if(rep.kind==='month'&&rep.days.length){
+    h+='<h4>'+LB('📆 দিন অনুযায়ী বিক্রি','📆 Sales by day')+'</h4><div class="pr-days">'+
+      rep.days.map(function(d){return '<span class="pr-day"><b>'+esc(d.date.slice(8))+'</b> '+money(d.salesTotal)+' <small>('+d.invoices+')</small></span>';}).join('')+'</div>';}
+  return h;
+}
+function periodReportFromUi(kind){
+  var el=$(kind==='month'?'monthly-report-month':'daily-report-date');
+  return buildPeriodReport(state,kind,el?el.value:'');
+}
+function renderPeriodReports(){
+  var today=new Date().toISOString().slice(0,10);
+  var dEl=$('daily-report-date'),mEl=$('monthly-report-month');
+  if(dEl&&!dEl.value)dEl.value=today;
+  if(mEl&&!mEl.value)mEl.value=today.slice(0,7);
+  var db=$('daily-report-body'),mb=$('monthly-report-body');
+  if(db)db.innerHTML=periodReportRows(periodReportFromUi('day'));
+  if(mb)mb.innerHTML=periodReportRows(periodReportFromUi('month'));
+}
+function printPeriodReport(kind){
+  var rep=periodReportFromUi(kind),s=state.settings;
+  var title=kind==='month'?'মাসিক রিপোর্ট / Monthly Report':'দৈনিক রিপোর্ট / Daily Report';
+  var period=kind==='month'?rep.label+' ('+rep.from+' → '+rep.to+')':rep.from;
+  var savedLang=state.lang;state.lang='bn';
+  var body=periodReportRows(rep);state.lang=savedLang;
+  var html='<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>'+esc(title)+' — '+esc(period)+'</title><style>'+
+    '@page{size:A4;margin:12mm}body{font-family:"Hind Siliguri",Inter,sans-serif;color:#111;font-size:13px}'+
+    'h1{font-size:21px;margin:0;text-align:center}h2{text-align:center;margin:8px 0 2px}.c{text-align:center}'+
+    'table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border-bottom:1px solid #bbb;padding:4px 6px;text-align:left}'+
+    '.pr-num,td:nth-child(n+3){text-align:right}.pr-strong{font-weight:700;background:#f3f4f6}'+
+    '.pr-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pr-days{display:flex;flex-wrap:wrap;gap:6px}'+
+    '.pr-day{border:1px solid #bbb;border-radius:6px;padding:3px 7px}'+
+    '.shop-logo-print{display:block;margin:0 auto 6px;max-width:170px;max-height:90px;object-fit:contain}'+
+    '.sig{margin-top:44px;display:flex;justify-content:space-between}.line{border-top:1px solid #111;padding-top:4px;width:40%}'+
+    '@media print{.pr-grid{grid-template-columns:1fr 1fr}}</style></head><body>'+
+    logoImgHtml(s.logo,'shop-logo-print',s.shopName)+
+    '<h1>'+esc(s.shopName)+' / '+esc(s.shopNameEn)+'</h1><div class="c">'+esc(s.address)+(s.bin?'<br>BIN: '+esc(s.bin):'')+'</div>'+
+    '<h2>'+esc(title)+'</h2><div class="c">সময়কাল / Period: '+esc(period)+
+    '<br>ছাপা হয়েছে / Printed: '+new Date().toLocaleString('en-GB')+'</div>'+body+
+    '<p><small>নিট লাভ = মূসক বাদে নিট বিক্রি − পণ্যের ক্রয়দাম − খরচ − স্টক ক্ষতি। এখনকার স্টক ছাপার সময়ের হিসাব। / Net profit = net sales excl. VAT − COGS − expenses − stock loss. Closing stock is as at print time.</small></p>'+
+    '<div class="sig"><div class="line">প্রস্তুতকারীর স্বাক্ষর / Prepared by</div><div class="line">মালিকের স্বাক্ষর / Owner</div></div>'+
+    '<script>window.onload=function(){window.print();}<\/script></body></html>';
+  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  w.document.write(html);w.document.close();
+  audit(kind+'_report_printed',period+' sales '+money(rep.salesTotal)+' net profit '+money(rep.netProfit));save();
+}
+function initPeriodReports(){
+  ['daily-report-date','monthly-report-month'].forEach(function(id){
+    var el=$(id);if(el)el.addEventListener('change',renderPeriodReports);});
+  if($('daily-report-print'))$('daily-report-print').onclick=function(){printPeriodReport('day');};
+  if($('monthly-report-print'))$('monthly-report-print').onclick=function(){printPeriodReport('month');};
+  [['daily-report-csv','day'],['monthly-report-csv','month']].forEach(function(pair){
+    var el=$(pair[0]);if(!el)return;
+    el.onclick=function(){var rep=periodReportFromUi(pair[1]);
+      downloadTextFile(pair[1]+'ly-report-'+rep.label+'.csv','\ufeff'+periodReportCsv(rep));
+      audit(pair[1]+'_report_csv',rep.label+' sales '+money(rep.salesTotal));save();
+      toast('⬇ '+LB('রিপোর্ট CSV download হয়েছে','Report CSV downloaded'));};});
+  renderPeriodReports();
+}
+
 function initReportsNav(){
   document.querySelectorAll('[data-rep-jump]').forEach(function(chip){
-    chip.onclick=function(){showRepGroup(chip.getAttribute('data-rep-jump'),true);};});
+    chip.onclick=function(){var gid=chip.getAttribute('data-rep-jump');var pi=chip.getAttribute('data-rep-panel');if(pi!=null)repPanelSel[gid]=+pi;showRepGroup(gid,true);};});
   document.querySelectorAll('[data-rep-toggle]').forEach(function(btn){
     btn.onclick=function(){
       var gid=btn.getAttribute('data-rep-toggle');
@@ -11544,7 +11763,7 @@ document.addEventListener('DOMContentLoaded',function(){
     if(!ok){audit('auto_lock','cashier session cleared in another tab');save();
       lockApp('অন্য ট্যাবে লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।',
         'Locked in another tab — enter your PIN to sign in again.');}});
-  applyLang();applyRoleUI();initReportsNav();
+  applyLang();applyRoleUI();initReportsNav();initPeriodReports();
   if(currentUser)showScreen(defaultScreenFor(currentUser.role)); else lockApp();
 });
 }
