@@ -1064,3 +1064,35 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
 @media (max-width:900px){
   .pos-sec-actions .pos-sec-returns{margin-top:8px}
 }
+
+/* Run 53d: grid row must not outgrow the fixed workspace (live: hold
+   summary clipped at bottom, returns wrapped below fold, ~1 line seen).
+   Hold/Returns become a real 2-column grid; cart lines compact so
+   2-3 lines show at 743px height. */
+@media (min-width:901px){
+  .pos-layout{grid-template-rows:minmax(0,1fr)}
+  .pos-cart,.pos-left{min-height:0}
+  .pos-sec-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    column-gap:8px;align-items:start}
+  .pos-sec-actions .pos-sec-head,
+  .pos-sec-actions .btn-row,
+  .pos-sec-actions .pos-action-hints{grid-column:1/-1}
+  .pos-sec-actions .pos-hold-details,
+  .pos-sec-actions .pos-sec-returns{display:block;width:auto;margin-left:0;min-width:0}
+  .pos-sec-actions .pos-hold-details[open],
+  .pos-sec-actions .pos-sec-returns[open]{grid-column:1/-1}
+  .pos-sec-items{flex:1 1 210px;min-height:210px}
+  #cart-lines{min-height:176px}
+  @media (max-height:900px){
+    .cart-line{padding:6px 9px;margin-bottom:6px}
+    .cart-line-head strong{font-size:14px}
+    .line-fields input{min-height:38px;font-size:14px}
+    .qty-ctrl button{width:36px;height:36px}
+    .line-total{font-size:16px}
+    #pos-customer,#quick-add-customer{min-height:40px}
+    .discount-row input,.coupon-row input,.coupon-row .btn{min-height:38px}
+    .totals>div:nth-child(2),.totals>div:nth-child(3){display:none}
+    .pos-actions .btn{min-height:47px}
+    .pos-hold-summary,summary.pos-sec-head{min-height:35px}
+  }
+}
