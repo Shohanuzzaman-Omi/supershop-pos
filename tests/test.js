@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=55') && html.includes('styles.css?v=39'), 'cache bust');
+  assert.ok(/app\.js\?v=\d+/.test(html) && /styles\.css\?v=\d+/.test(html), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3250,7 +3250,24 @@ test('pos run54b: charges never clips discount/coupon on short windows', () => {
   assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:150px}'));
   for (const id of ['pos-discount','pos-discount-amt','pos-payable','coupon-code','coupon-apply','coupon-remove'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('styles.css?v=39'));
+  assert.ok(html.includes('styles.css?v=40') || html.includes('styles.css?v=39'));
 });
+
+test('run55: premium sidebar, login language toggle, reports chips', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  assert.ok(html.includes('id="login-lang"') && html.includes('class="login-logo" src="logo.svg"'));
+  assert.ok(js.includes("$('login-lang').onclick=toggleLang"));
+  assert.ok(js.includes("var ll=$('login-lang')"));
+  assert.ok(css.includes('.side-nav button.active{box-shadow:inset 4px 0 0 #f5b921'));
+  assert.ok(css.includes('.login-lang{position:absolute'));
+  assert.ok(css.includes('.rep-nav{flex-wrap:nowrap;overflow-x:auto'));
+  for (const id of ['lang-toggle','lock-btn','login-btn','login-pin','rep-group-money','rep-group-dayend','product-grid','cart-lines'])
+    assert.ok(html.includes('id="' + id + '"'), id);
+  assert.ok(html.includes('app.js?v=56') && html.includes('styles.css?v=40'));
+});
+
 
 console.log('\nAll ' + passed + ' tests passed.');
