@@ -1792,6 +1792,40 @@ test('day-end: re-close supersedes and needs PIN + note; CSV escapes', () => {
   assert.ok(csv.includes('""quoted""'));
   assert.strictEqual(L.dayClosingsCsv(null).split('\n').length,1);
 });
+test('denominations: note-by-note total, pieces, validation', () => {
+  const r=L.denominationCount({1000:2,500:1,100:3,20:'',5:2});
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.total,2810);
+  assert.strictEqual(r.pieces,8); assert.strictEqual(r.hasAny,true);
+  assert.deepStrictEqual(r.rows.map(x=>[x.denom,x.count,x.amount]),
+    [[1000,2,2000],[500,1,500],[100,3,300],[5,2,10]]);
+  assert.strictEqual(L.denominationText(r.rows),'৳1000×2=2000; ৳500×1=500; ৳100×3=300; ৳5×2=10');
+  assert.strictEqual(L.denominationCount(null).hasAny,false);
+  assert.strictEqual(L.denominationCount({}).total,0);
+  assert.strictEqual(L.denominationCount([{denom:200,count:2}]).total,400);
+  assert.strictEqual(L.denominationCount({1000:-1}).ok,false);
+  assert.strictEqual(L.denominationCount({1000:1.5}).ok,false);
+  assert.strictEqual(L.denominationCount({300:1}).ok,false); // no ৳300 note
+  assert.strictEqual(L.denominationCount({1000:'abc'}).ok,false);
+});
+test('day-end: denomination count derives counted cash, mismatch blocked', () => {
+  const d=dayEndFixture(); // expected drawer 1150
+  const ok=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:'',
+    denominations:{1000:1,100:1,50:1},acknowledgeWarnings:true,
+    nowMs:DAY_NOW,seq:3,by:'Manager (manager)'});
+  assert.strictEqual(ok.ok,true); assert.strictEqual(ok.record.countedCash,1150);
+  assert.strictEqual(ok.variance,0); assert.strictEqual(ok.record.denominationPieces,3);
+  assert.deepStrictEqual(ok.record.denominations.map(x=>x.denom),[1000,100,50]);
+  const mismatch=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1200,
+    denominations:{1000:1,100:1,50:1},acknowledgeWarnings:true,nowMs:DAY_NOW,seq:3});
+  assert.strictEqual(mismatch.ok,false);
+  assert.ok(mismatch.errors.join(' ').includes('মিলছে না'));
+  const bad=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1150,
+    denominations:{1000:-2},acknowledgeWarnings:true,nowMs:DAY_NOW,seq:3});
+  assert.strictEqual(bad.ok,false);
+  const csv=L.dayClosingsCsv([ok.record]);
+  assert.ok(csv.split('\n')[0].includes('Denominations'));
+  assert.ok(csv.includes('৳1000×1=1000'));
+});
 test('day-end: backup carries dayClosings/closingSeq', () => {
   const rec=L.makeDayEndClosing(dayEndFixture(),{date:'2026-12-26',
     countedCash:1150,acknowledgeWarnings:true,nowMs:DAY_NOW,seq:1}).record;
