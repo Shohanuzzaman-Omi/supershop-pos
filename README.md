@@ -204,6 +204,52 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (52) — All-over POS / quotation redesign (workspace till)
+
+- **🧾 Full workspace POS (Omi priority 4, DHM-inspired, own
+  styling):** the POS screen is now one workspace — dark-green
+  topbar with shop till title, a big **🧾 Sale / 📋 Quotation
+  segmented switch** (quotation turns the whole workspace amber),
+  and status pills (date, online/offline, held carts + value, cart
+  lines + total, 📷 Barcode). Cart LEFT widened to 450px, products
+  RIGHT; mobile stacks with a full-width mode switch, scrolling
+  pills and sticky checkout above the bottom nav.
+- **🛍️ Product cards:** price badge on the photo, stock pill
+  (green in stock / amber ⚠️ low / red out), category label,
+  barcode + VAT meta, hover lift. Out-of-stock cards are greyed
+  with a "স্টক শেষ / Out of stock" ribbon and cannot be tapped in
+  sale mode (still addable in quotation mode). Product count and a
+  proper no-results state added.
+- **🛒 Cart:** colour-banded sections kept, now with icon circles
+  and left accents; each cart line is a card with its line total
+  as the hero number, bigger qty steppers and a round void button;
+  actionable empty-cart state; discount/coupon/quotation controls
+  grouped as charges with a dashed coupon ticket; totals strip +
+  dark grand-total band (26px); checkout is a big gradient button
+  carrying the live total ("🧾 চেকআউট · ৳…"), Hold a distinct
+  amber button; Returns folds away until tapped. No feature or
+  id removed.
+- **⌨️ Real shortcuts:** F2 barcode search focus, F9 hold, F8
+  checkout / save quotation (POS screen only, disabled while a
+  modal is open) — hinted on the buttons because they now exist.
+  Sale/quotation mode has one entry point (`setPosMode`) so the
+  segmented switch, checkbox, chip, tiles and checkout label can
+  never disagree; quotation still hides payment fields and shows
+  7-day validity/terms in the modal.
+- **💳 Payment modal:** dark header with hero total, colour-coded
+  method cards (cash green, bKash pink, Nagad orange, card blue,
+  baki amber, loyalty purple, gift rose), tendered/change balance
+  band, big gradient confirm.
+- **🌐 Language:** all new strings bilingual at source
+  (`LB(bn,en)` / `data-bn`/`data-en` / TR_PAIRS rows for the new
+  payment labels). Rendered scan: EN-mode Bangla leftovers 0
+  again (deep Reports panels included — remaining Bangla glyphs
+  are the ৳ sign and user data such as product/expense names);
+  BN-mode English-only 55, the increase being tile barcode/VAT
+  code lines.
+- Tests: 220 Node + 6 Apps Script, jsdom E2E 44 checks;
+  app.js?v=52, styles.css?v=32.
+
 ### 2026-12-26 (51) — English-mode leftovers finished, dynamic POS/quotation sections
 
 - **🌐 Language complete:** the last 15 EN-mode Bangla leftovers

@@ -5152,6 +5152,13 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+["💵 Cash ৳","💵 নগদ ৳","💵 Cash ৳"],
+["🤲 কাস্টমার দিলেন ৳ (tendered)","🤲 কাস্টমার দিলেন ৳","🤲 Customer gave ৳ (tendered)"],
+["📱 bKash ৳","📱 বিকাশ ৳","📱 bKash ৳"],
+["📱 Nagad ৳","📱 নগদ (Nagad) ৳","📱 Nagad ৳"],
+["💳 Card ৳","💳 কার্ড ৳","💳 Card ৳"],
+["📒 Baki (credit) ৳","📒 বাকি (খাতায়) ৳","📒 Baki (credit) ৳"],
+["Sale or quotation mode","বিক্রি বা কোটেশন মোড","Sale or quotation mode"],
 ["(10%, min ৳500, max ৳200),","(10%, সর্বনিম্ন ৳500, সর্বোচ্চ ৳200),","(10%, min ৳500, max ৳200),"],
 ["(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, record-এ থেকে যাবে)","(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, রেকর্ডে থেকে যাবে)","(Optional — the total will be entered as the cash you counted yourself, and will stay in the record)"],
 ["(৳50, min ৳1,000, প্রতি কাস্টমার ১ বার)।","(৳50, সর্বনিম্ন ৳1,000, প্রতি কাস্টমার ১ বার)।","(৳50, min ৳1,000, once per customer)."],
@@ -6787,6 +6794,9 @@ function renderStatus(){
   $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.outbox.length+' '+t('queued');
   $('net-chip').className='chip '+(on?'chip-on':'chip-off');
   $('offline-toggle').checked=state.onlineOverride!==false;
+  var pp=$('pos-online-pill');
+  if(pp){pp.textContent=on?LB('● অনলাইন','● Online'):LB('● অফলাইন — পরে সিঙ্ক হবে','● Offline — will sync later');
+    pp.className='pos-pill '+(on?'pos-pill-on':'pos-pill-off');}
   applyBranding();
 }
 /* Shop logo: pendingLogo/logoDirty hold an unsaved upload or removal from
@@ -6936,14 +6946,25 @@ function renderPOS(){
     if(!q)return true;
     return (p.nameBn+' '+p.nameEn+' '+p.barcode).toLowerCase().indexOf(q)>=0;
   });
+  var pd=$('pos-date');
+  if(pd)pd.textContent='📅 '+new Date().toLocaleDateString(state.lang==='bn'?'bn-BD':'en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+  var pc=$('pos-product-count');
+  if(pc)pc.textContent=list.length+LB('টি পণ্য',' products');
   $('product-grid').innerHTML=list.map(function(p){
     var initial=esc((p.nameEn||'?').charAt(0));
-    return '<button class="tile" data-add="'+p.id+'">'+
+    var out=!(Number(p.stock)>0),low=!out&&Number(p.stock)<=(Number(p.lowAt)||0);
+    var stockPill=out?'<span class="tile-stock tile-stock-out">'+LB('স্টক শেষ','Out of stock')+'</span>'
+      :'<span class="tile-stock '+(low?'tile-stock-low':'tile-stock-in')+'">'+(low?LB('⚠️ কম স্টক ','⚠️ Low '):LB('স্টক ','Stock '))+fmtQty(p.stock,p.unit,state.lang)+'</span>';
+    return '<button class="tile'+(out?' tile-outofstock':'')+'" data-add="'+p.id+'"'+
+      (out&&!isQuotation?' disabled aria-disabled="true" title="'+LB('স্টক শেষ — বিক্রি করা যাবে না','Out of stock — cannot sell')+'"':'')+'>'+
       '<span class="tile-img"><span class="tile-initial">'+initial+'</span>'+
-      '<img src="'+esc(p.image)+'" alt="" loading="lazy" onerror="this.remove()"></span>'+
+      '<img src="'+esc(p.image)+'" alt="" loading="lazy" onerror="this.remove()">'+
+      '<span class="tile-price">'+money(p.price)+'<small>/'+unitLabel(p.unit,state.lang)+'</small></span>'+stockPill+
+      (out?'<span class="tile-ribbon">'+LB('স্টক শেষ','Out of stock')+'</span>':'')+'</span>'+
+      '<span class="tile-body"><span class="tile-cat">'+esc(p.category||'')+'</span>'+
       '<span class="tile-name">'+esc(state.lang==='bn'?p.nameBn:p.nameEn)+'</span>'+
-      '<span class="tile-meta">'+money(p.price)+'/'+unitLabel(p.unit,state.lang)+' · '+LB('স্টক ','stock ')+fmtQty(p.stock,p.unit,state.lang)+(p.vatRate?' · VAT '+p.vatRate+'%':'')+'</span></button>';
-  }).join('')||'<p class="muted">'+LB('কোনো পণ্য পাওয়া যায়নি','No products found')+'</p>';
+      '<span class="tile-meta">'+(p.barcode?'▦ '+esc(p.barcode):'')+(p.vatRate?(p.barcode?' · ':'')+'VAT '+p.vatRate+'%':'')+'</span></span></button>';
+  }).join('')||'<div class="cart-empty"><span class="cart-empty-icon" aria-hidden="true">🔍</span><strong>'+LB('কোনো পণ্য পাওয়া যায়নি','No products found')+'</strong><span>'+LB('নাম বা বারকোড বদলে আবার খুঁজুন।','Try another name or barcode.')+'</span></div>';
   document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){addToCart(b.dataset.add,1);};});
   var custSel=$('pos-customer');
   var cur=custSel.value;
@@ -6978,7 +6999,8 @@ function renderCart(){
   $('baki-chip').className='chip '+((cust&&cust.balance>=cust.limit&&cust.limit>0)?'chip-off':'chip-amber');
   $('cart-lines').innerHTML=cart.length?cart.map(function(l,i){
     return '<div class="cart-line"><div class="cart-line-head"><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong>'+
-    '<button class="void-btn" data-void="'+i+'" title="'+LB('বাতিল (PIN)','Void (PIN)')+'">✕</button></div>'+
+    '<b class="line-total">'+money(round2(l.price*l.qty))+'</b>'+
+    '<button class="void-btn" data-void="'+i+'" title="'+LB('বাতিল (PIN)','Void (PIN)')+'" aria-label="'+LB('বাতিল (PIN)','Void (PIN)')+'">✕</button></div>'+
     '<div class="line-fields">'+
     '<label>'+LB('দাম ৳','Price ৳')+'<input type="number" step="any" min="0" data-line-price="'+i+'" value="'+l.price+'" aria-label="'+LB('একক দাম','Unit price')+'"></label>'+
     '<span class="line-x">×</span>'+
@@ -6989,7 +7011,7 @@ function renderCart(){
     '</div>'+(quickWeights(l.unit).length?'<div class="qw-row">'+quickWeights(l.unit).map(function(w){
       return '<button class="mini-btn'+(l.qty===w.qty?' qw-on':'')+'" data-qw="'+i+':'+w.qty+'">'+w.label+'</button>';}).join('')+'</div>':'')+
     '</div>';
-  }).join(''):'<p class="muted">'+LB('কার্ট খালি — পণ্যে চাপ দিন বা বারকোড স্ক্যান করুন।','Cart empty — tap a product or scan a barcode.')+'</p>';
+  }).join(''):'<div class="cart-empty"><span class="cart-empty-icon" aria-hidden="true">🧺</span><strong>'+LB('কার্ট খালি','Cart is empty')+'</strong><span>'+LB('পণ্যে চাপ দিন, অথবা বারকোড স্ক্যান করে Enter চাপুন।','Tap a product, or scan a barcode and press Enter.')+'</span></div>';
   [['qty','data-line-qty'],['price','data-line-price'],['total','data-line-total']].forEach(function(pair){
     document.querySelectorAll('['+pair[1]+']').forEach(function(inp){
       inp.addEventListener('change',function(){editCartLine(+inp.getAttribute(pair[1]),pair[0],inp.value);});
@@ -7024,6 +7046,15 @@ function renderCart(){
     (tot.couponDiscount?'<div><span>🎟 '+LB('কুপন','Coupon')+' '+esc(tot.couponCode)+'</span><b>−'+money(tot.couponDiscount)+'</b></div>':'')+
     '<div><span>'+t('vat')+'</span><b>'+money(tot.vat)+'</b></div>'+
     '<div class="grand"><span>'+t('total')+'</span><b>'+money(tot.total)+'</b></div>';
+  var cb=$('checkout-btn');
+  if(cb)cb.textContent=isQuotation?LB('📋 কোটেশন সেভ করুন · ','📋 Save quotation · ')+money(tot.total)
+    :LB('🧾 চেকআউট · ','🧾 Checkout · ')+money(tot.total);
+  var mini=$('pos-cart-total-mini'); if(mini)mini.textContent=money(tot.total);
+  var cp=$('pos-cart-pill');
+  if(cp)cp.textContent=LB('🧺 কার্ট ','🧺 Cart ')+cart.length+LB('টি লাইন · ',' lines · ')+money(tot.total);
+  var hp=$('pos-held-pill');
+  if(hp){var hs2=holdSummary(state.holds,Date.now());
+    hp.textContent=LB('⏸ হোল্ড ','⏸ Held ')+hs2.count+' · '+money(hs2.value);}
   renderHolds();
 }
 
@@ -7167,6 +7198,22 @@ function updatePosMode(){
     chip.className='chip '+(isQuotation?'chip-amber':'chip-on');}
   var btn=$('checkout-btn');
   if(btn)btn.textContent=isQuotation?LB('কোটেশন সেভ করুন','Save quotation'):t('checkout');
+  var ms=$('pos-mode-sale'),mq=$('pos-mode-quote');
+  if(ms){ms.classList.toggle('active',!isQuotation);ms.setAttribute('aria-pressed',String(!isQuotation));}
+  if(mq){mq.classList.toggle('active',isQuotation);mq.setAttribute('aria-pressed',String(isQuotation));}
+  var scr=$('screen-pos');
+  if(scr)scr.classList.toggle('pos-mode-quotation',isQuotation);
+  var qt=$('quotation-toggle');
+  if(qt&&qt.checked!==isQuotation)qt.checked=isQuotation;
+}
+/* One entry point for sale/quotation mode: segmented switch, checkbox
+   and F-keys all land here so chip, tiles (out-of-stock), checkout
+   label and terms can never disagree. */
+function setPosMode(quote,announce){
+  isQuotation=!!quote;
+  renderPOS();
+  if(announce)toast(isQuotation?LB('কোটেশন মোড — স্টক কমবে না, পেমেন্ট নেওয়া হবে না','Quotation mode — stock will NOT change, no payment taken')
+    :LB('বিক্রি মোড','Sale mode'));
 }
 function openCheckout(){
   if(!cart.length){toast('Cart is empty');return;}
@@ -10050,9 +10097,19 @@ document.addEventListener('DOMContentLoaded',function(){
   $('pos-discount').addEventListener('input',function(){syncDiscountFrom('pct');});
   $('pos-discount-amt').addEventListener('change',function(){syncDiscountFrom('amount');});
   $('pos-payable').addEventListener('change',function(){syncDiscountFrom('total');});
-  $('quotation-toggle').onchange=function(e){isQuotation=e.target.checked;updatePosMode();
-    toast(isQuotation?LB('কোটেশন মোড — স্টক কমবে না, পেমেন্ট নেওয়া হবে না','Quotation mode — stock will NOT change, no payment taken')
-      :LB('বিক্রি মোড','Sale mode'));};
+  $('quotation-toggle').onchange=function(e){setPosMode(e.target.checked,true);};
+  if($('pos-mode-sale'))$('pos-mode-sale').onclick=function(){if(isQuotation)setPosMode(false,true);};
+  if($('pos-mode-quote'))$('pos-mode-quote').onclick=function(){if(!isQuotation)setPosMode(true,true);};
+  if($('pos-barcode-btn'))$('pos-barcode-btn').onclick=function(){
+    var s=$('pos-search');if(s){s.focus();s.select();}};
+  document.addEventListener('keydown',function(e){
+    var scr=$('screen-pos');
+    if(!scr||!scr.classList.contains('active'))return;
+    if(document.querySelector('.modal.open'))return;
+    if(e.key==='F2'){e.preventDefault();var s=$('pos-search');if(s){s.focus();s.select();}}
+    else if(e.key==='F9'){e.preventDefault();parkCart();}
+    else if(e.key==='F8'){e.preventDefault();openCheckout();}
+  });
   $('hold-btn').onclick=parkCart;
   if($('hold-search'))$('hold-search').addEventListener('input',renderHolds);
   ['hold-name','hold-note'].forEach(function(id){var el=$(id);if(el)el.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();parkCart();}});});

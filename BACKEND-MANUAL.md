@@ -1644,3 +1644,35 @@ COGS stable after price changes — keep it on the server too.
   Rendered scan after run 51: EN-mode Bangla leftovers 0,
   BN-mode English-only 37 (codes/proper nouns exempt).
   No compliance behaviour changed or promised.
+
+## POS workspace redesign contract (2026-12-26, run 52)
+
+- **No data/API change.** Presentation + rendering only: new
+  static ids `pos-mode-sale`, `pos-mode-quote`, `pos-date`,
+  `pos-online-pill`, `pos-held-pill`, `pos-cart-pill`,
+  `pos-barcode-btn`, `pos-product-count`, `pos-cart-total-mini`
+  are display-only (derived in `renderPOS`/`renderCart`/
+  `renderStatus` from existing state; nothing persisted). All
+  pre-existing POS/modal ids and handlers are preserved; Returns
+  is now a `<details>` wrapper around the same ids.
+- **Mode single entry point:** `setPosMode(quote, announce)` is
+  the only writer of `isQuotation` from UI (segmented switch,
+  `#quotation-toggle`, F8/F9/F2 key handler). It re-renders POS
+  so chip, segmented `aria-pressed`, workspace class, tile
+  disabled state (out-of-stock non-actionable in sale mode,
+  quotable in quotation mode), checkout label (carries live
+  `cartTotals().total`, derived, never stored) and modal
+  terms/payment-grid visibility always agree. Server checkout
+  must still re-validate stock/prices; tile disabling is a UX
+  guard, not a security boundary.
+- **Shortcuts:** F2/F9/F8 are bound once in `init()`, active only
+  while `#screen-pos` is the active screen and no `.modal.open`
+  exists; they call the same `parkCart()`/`openCheckout()` as
+  the buttons, so PIN/audit/sync behaviour is identical.
+- **i18n:** new static strings use `data-bn`/`data-en`; composed
+  strings use `LB(bn,en)`; the seven new payment/aria labels
+  have TR_PAIRS rows (static-string scan test enforces this).
+  Rendered scan after run 52: EN-mode Bangla leftovers 0
+  (remaining Bangla glyphs are ৳ and user data), BN-mode
+  English-only 55 (tile barcode/VAT code lines). No compliance
+  behaviour changed or promised.

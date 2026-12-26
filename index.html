@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=31">
+<link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body>
 <div class="layout">
@@ -54,19 +54,38 @@
     </section>
 
     <!-- POS -->
-    <section id="screen-pos" class="screen">
-      <h1 data-i18n="pos">POS / বিক্রি</h1>
+    <section id="screen-pos" class="screen pos-workspace">
+      <div class="pos-topbar">
+        <div class="pos-top-main">
+          <span class="pos-top-icon" aria-hidden="true">🧾</span>
+          <div>
+            <h1 data-i18n="pos">POS / বিক্রি</h1>
+            <p data-bn="কার্ট বাঁয়ে, পণ্য ডানে — বারকোড স্ক্যান করুন অথবা পণ্যে চাপ দিন" data-en="Cart on the left, products on the right — scan a barcode or tap a product">কার্ট বাঁয়ে, পণ্য ডানে — বারকোড স্ক্যান করুন অথবা পণ্যে চাপ দিন</p>
+          </div>
+        </div>
+        <div class="pos-mode-switch" role="group" aria-label="Sale or quotation mode">
+          <button id="pos-mode-sale" class="pos-mode-btn active" type="button" aria-pressed="true"><span data-bn="🧾 বিক্রি" data-en="🧾 Sale">🧾 বিক্রি</span></button>
+          <button id="pos-mode-quote" class="pos-mode-btn" type="button" aria-pressed="false"><span data-bn="📋 কোটেশন" data-en="📋 Quotation">📋 কোটেশন</span></button>
+        </div>
+        <div class="pos-top-pills">
+          <span id="pos-date" class="pos-pill"></span>
+          <span id="pos-online-pill" class="pos-pill"></span>
+          <span id="pos-held-pill" class="pos-pill"></span>
+          <span id="pos-cart-pill" class="pos-pill pos-pill-cart"></span>
+          <button id="pos-barcode-btn" class="pos-pill pos-pill-btn" type="button"><span data-bn="📷 বারকোড · F2" data-en="📷 Barcode · F2">📷 বারকোড · F2</span></button>
+        </div>
+      </div>
       <div class="pos-layout">
         <div class="pos-left">
           <div class="pos-products-head">
-            <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span class="pos-kbd-hint" data-bn="Enter = বারকোড" data-en="Enter = barcode">Enter = বারকোড</span></div>
-            <input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off">
+            <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span id="pos-product-count" class="pos-count"></span><span class="pos-kbd-hint" data-bn="Enter = বারকোড" data-en="Enter = barcode">Enter = বারকোড</span></div>
+            <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">📷</span><input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"></div>
             <div id="cat-rail" class="cat-rail"></div>
           </div>
           <div id="product-grid" class="product-grid"></div>
         </div>
         <div class="pos-cart panel">
-          <h3 class="pos-cart-title"><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span></h3>
+          <h3 class="pos-cart-title"><span aria-hidden="true">🛒</span><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span><span id="pos-cart-total-mini" class="pos-cart-total-mini"></span></h3>
           <div class="pos-sec pos-sec-customer">
           <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">👤</span><span data-bn="কাস্টমার" data-en="Customer">কাস্টমার</span></div>
           <label><span data-i18n="customer">কাস্টমার</span></label>
@@ -94,7 +113,7 @@
             <button id="coupon-remove" class="btn btn-ghost" type="button">সরান</button>
           </div>
           <p id="coupon-status" class="muted" role="status"></p>
-          <label class="check-row"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
+          <label class="check-row pos-quote-check"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
           <div id="cart-totals" class="totals"></div>
           </div>
           <div class="pos-sec pos-sec-actions">
@@ -107,19 +126,20 @@
             <button id="hold-btn" class="btn btn-hold" data-i18n="hold">হোল্ড</button>
             <button id="checkout-btn" class="btn btn-primary btn-checkout" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
           </div>
+          <p class="pos-action-hints"><span data-bn="F9 = হোল্ড · F8 = চেকআউট / কোটেশন সেভ" data-en="F9 = hold · F8 = checkout / save quotation">F9 = হোল্ড · F8 = চেকআউট / কোটেশন সেভ</span></p>
           <label class="hold-search-wrap">🔎 Held cart খুঁজুন <input id="hold-search" type="search" placeholder="নাম / ফোন / HOLD নম্বর" autocomplete="off"></label>
           <div id="hold-list" class="hold-list"></div>
           <div id="last-sale" class="last-sale"></div>
           </div>
-          <div class="pos-sec pos-sec-returns">
-          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">↩️</span><span data-bn="ফেরত" data-en="Returns">ফেরত</span></div>
+          <details class="pos-sec pos-sec-returns">
+          <summary class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">↩️</span><span data-bn="ফেরত" data-en="Returns">ফেরত</span><span class="pos-returns-hint" data-bn="খুলতে চাপ দিন" data-en="tap to open">খুলতে চাপ দিন</span></summary>
           <h3 data-i18n="returns">ফেরত / Return</h3>
           <label>Original invoice নম্বর
             <input id="return-invoice" placeholder="e.g. INV-12345678" autocomplete="off"></label>
           <button id="return-find" class="btn btn-ghost">Invoice খুঁজুন</button>
           <div id="return-box"></div>
           <p class="muted">Void, discount &gt;10%, baki over limit, return — manager/owner role লাগবে; cashier হলে supervisor PIN চাইবে।</p>
-          </div>
+          </details>
         </div>
       </div>
     </section>
@@ -860,24 +880,24 @@
 
 <!-- Split payment modal -->
 <div id="pay-modal" class="modal">
-  <div class="modal-box">
-    <h3><span id="pay-title">Split payment</span> — <span id="pay-total"></span></h3>
+  <div class="modal-box pay-box">
+    <h3 class="pay-head"><span id="pay-title">Split payment</span> — <span id="pay-total"></span></h3>
     <div id="quote-terms" class="warn" hidden>
       <p data-bn="এটা কোটেশন — এখন কোনো পেমেন্ট নেওয়া হবে না, স্টকও কমবে না। দাম ও স্টক কোটেশনের তারিখ থেকে ৭ দিন পর্যন্ত প্রযোজ্য (স্টক থাকা সাপেক্ষে); পরে বিক্রিতে রূপান্তর করলে তখনকার দাম/স্টক যাচাই হবে।" data-en="This is a quotation — no payment is taken now and stock does not change. Prices and stock hold for 7 days from the quotation date (subject to availability); converting to a sale later re-checks price and stock.">এটা কোটেশন — এখন কোনো পেমেন্ট নেওয়া হবে না, স্টকও কমবে না। দাম ও স্টক কোটেশনের তারিখ থেকে ৭ দিন পর্যন্ত প্রযোজ্য (স্টক থাকা সাপেক্ষে); পরে বিক্রিতে রূপান্তর করলে তখনকার দাম/স্টক যাচাই হবে।</p>
     </div>
     <div class="pay-grid" id="pay-grid">
-      <label>Cash ৳ <input id="pay-cash" type="number" step="any" min="0"></label>
-      <label>কাস্টমার দিলেন ৳ (tendered) <input id="pay-tendered" type="number" step="any" min="0" placeholder="e.g. 1000"></label>
-      <label>bKash ৳ <input id="pay-bkash" type="number" step="any" min="0"></label>
-      <label>bKash Txn ID * <input id="txn-bkash" placeholder="e.g. BKX123456"></label>
-      <label>Nagad ৳ <input id="pay-nagad" type="number" step="any" min="0"></label>
-      <label>Nagad Txn ID * <input id="txn-nagad" placeholder="e.g. NGD123456"></label>
-      <label>Card ৳ <input id="pay-card" type="number" step="any" min="0"></label>
-      <label>Card Txn / Approval * <input id="txn-card" placeholder="approval code"></label>
-      <label>Baki (credit) ৳ <input id="pay-baki" type="number" step="any" min="0"></label><span class="muted">Named customer only</span>
-      <label>⭐ Loyalty points redeem <input id="pay-loyalty-points" type="number" step="1" min="0" placeholder="e.g. 100"></label><span class="muted" id="loyalty-hint">Named customer only</span>
-      <label>🎁 গিফট কার্ড Code <input id="pay-gift-code" placeholder="GC-MAIN-000001-XXXX" autocomplete="off"></label>
-      <label>🎁 গিফট কার্ড থেকে ৳ <input id="pay-gift-amount" type="number" step="any" min="0" placeholder="0"></label>
+      <label class="pay-method pay-m-cash">💵 Cash ৳ <input id="pay-cash" type="number" step="any" min="0"></label>
+      <label class="pay-method pay-m-tendered">🤲 কাস্টমার দিলেন ৳ (tendered) <input id="pay-tendered" type="number" step="any" min="0" placeholder="e.g. 1000"></label>
+      <label class="pay-method pay-m-bkash">📱 bKash ৳ <input id="pay-bkash" type="number" step="any" min="0"></label>
+      <label class="pay-method pay-m-bkash pay-txn">bKash Txn ID * <input id="txn-bkash" placeholder="e.g. BKX123456"></label>
+      <label class="pay-method pay-m-nagad">📱 Nagad ৳ <input id="pay-nagad" type="number" step="any" min="0"></label>
+      <label class="pay-method pay-m-nagad pay-txn">Nagad Txn ID * <input id="txn-nagad" placeholder="e.g. NGD123456"></label>
+      <label class="pay-method pay-m-card">💳 Card ৳ <input id="pay-card" type="number" step="any" min="0"></label>
+      <label class="pay-method pay-m-card pay-txn">Card Txn / Approval * <input id="txn-card" placeholder="approval code"></label>
+      <label class="pay-method pay-m-baki">📒 Baki (credit) ৳ <input id="pay-baki" type="number" step="any" min="0"></label><span class="muted">Named customer only</span>
+      <label class="pay-method pay-m-loyalty">⭐ Loyalty points redeem <input id="pay-loyalty-points" type="number" step="1" min="0" placeholder="e.g. 100"></label><span class="muted" id="loyalty-hint">Named customer only</span>
+      <label class="pay-method pay-m-gift">🎁 গিফট কার্ড Code <input id="pay-gift-code" placeholder="GC-MAIN-000001-XXXX" autocomplete="off"></label>
+      <label class="pay-method pay-m-gift">🎁 গিফট কার্ড থেকে ৳ <input id="pay-gift-amount" type="number" step="any" min="0" placeholder="0"></label>
       <span class="muted gift-hint" id="gift-hint">Code বসালে balance দেখাবে</span>
     </div>
     <div class="fill-row" id="pay-fill-row">
@@ -941,6 +961,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=51"></script>
+<script src="app.js?v=52"></script>
 </body>
 </html>
