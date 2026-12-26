@@ -1755,3 +1755,6 @@ Login presentation/hardening only: `updatePinDots()` toggles `.is-ready` on `#lo
 
 ## Run 62b UI contract
 `.login-box` max-height `calc(100dvh - 24px)` + internal thin scroll safety net; ≤820px-height compaction so the full card (incl. trust strip + demo line) fits 743px windows. styles.css?v=50.
+
+## Run 63 UI contract
+`setLoginShield(true/false)` called from `lockApp`/`doLogin`: toggles `body.login-locked` (CSS blur 14px + pointer-events none on `.layout,.bottom-nav`) and sets `inert` + `aria-hidden` on those roots while locked; modal is outside `.layout` so the card stays interactive. Wrong-PIN text adds attempts-left (derived from existing `loginAttempt` fails count, BN digits via `bnDigits`); lockout/audit/DataLayer unchanged, no schema/sync change (app.js?v=65, styles.css?v=51).

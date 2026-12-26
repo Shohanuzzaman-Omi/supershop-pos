@@ -6932,6 +6932,15 @@ function updateLoginIdentity(){
   updateLoginGate();
 }
 var lastLockReason=null;
+/* Privacy shield: while locked, the shop behind the card is blurred,
+   non-interactive and hidden from assistive tech (inert + aria-hidden),
+   so sales/baki figures cannot be read or tabbed to. Removed on login.
+   The login modal and bottom nav handling: modal is outside .layout. */
+function setLoginShield(on){
+  document.querySelectorAll('.layout,.bottom-nav').forEach(function(el){
+    if(on){el.setAttribute('aria-hidden','true');el.inert=true;}
+    else{el.removeAttribute('aria-hidden');el.inert=false;}});
+}
 function lockApp(reasonBn,reasonEn){
   currentUser=null;persistSession();applyRoleUI();
   var sel=$('login-user');
@@ -6941,6 +6950,7 @@ function lockApp(reasonBn,reasonEn){
   lastLockReason=reasonBn?{bn:reasonBn,en:reasonEn||reasonBn}:null;
   var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
   var modal=$('login-modal'); if(modal)modal.classList.add('open');
+  document.body.classList.add('login-locked');setLoginShield(true);
   updateLoginIdentity();updatePinDots();
   if(pin&&!pin.disabled)pin.focus(); else if(sel)sel.focus();
 }
@@ -6955,8 +6965,9 @@ function doLogin(){
   if(!r.ok){audit('login_fail',(user?user.name:'?')+' — '+r.error);save();
     lastLockReason=null;
     var mLocked=/try again in (\d+) min/.exec(r.error),mWrong=/Wrong PIN \((\d+)\/5\)/.exec(r.error);
-    $('login-error').textContent=mLocked?LB('অনেকবার ভুল PIN — আরও '+mLocked[1]+' মিনিট পর চেষ্টা করুন','Locked after too many wrong PINs — try again in '+mLocked[1]+' min')
-      :mWrong?LB('ভুল PIN ('+mWrong[1]+'/৫)','Wrong PIN ('+mWrong[1]+'/5)')
+    var left=mWrong?Math.max(0,5-Number(mWrong[1])):0;
+    $('login-error').textContent=mLocked?LB('অনেকবার ভুল PIN — আরও '+bnDigits(mLocked[1])+' মিনিট পর চেষ্টা করুন','Locked after too many wrong PINs — try again in '+mLocked[1]+' min')
+      :mWrong?LB('ভুল PIN ('+bnDigits(mWrong[1])+'/৫) — লক হওয়ার আগে আরও '+bnDigits(left)+' বার চেষ্টা বাকি','Wrong PIN ('+mWrong[1]+'/5) — '+left+' attempt'+(left===1?'':'s')+' left before lock')
       :LB('অনেকবার ভুল PIN — ৫ মিনিটের জন্য লক হয়েছে','Too many wrong PINs — locked for 5 minutes');
     var dotsEl=$('login-pin-dots'); if(dotsEl)dotsEl.classList.add('is-error');
     $('login-pin').setAttribute('aria-invalid','true');
@@ -6968,6 +6979,7 @@ function doLogin(){
   currentUser=user;lastActiveMs=Date.now();persistSession();
   audit('login_ok',user.name+' ('+user.role+')');save();
   $('login-modal').classList.remove('open');$('login-error').textContent='';
+  document.body.classList.remove('login-locked');setLoginShield(false);
   clearLoginPin();updateLoginGate();
   applyRoleUI();showScreen(defaultScreenFor(user.role));
   toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')');

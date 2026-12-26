@@ -1490,3 +1490,13 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .login-trust{margin-top:6px;padding:5px 8px;font-size:12px}
   .login-demo{margin-top:5px;font-size:11.5px}
 }
+
+/* Run 63: privacy shield — shop behind the login card is blurred and
+   inert while locked (plus the modal backdrop blur), badges wrap,
+   subtle shield fade; reduced-motion respected. */
+body.login-locked .layout,body.login-locked .bottom-nav{
+  filter:blur(14px) saturate(.7) brightness(.75);pointer-events:none;
+  user-select:none;transition:filter .35s ease}
+.login-badges{flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){
+  body.login-locked .layout,body.login-locked .bottom-nav{transition:none}}
