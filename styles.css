@@ -321,3 +321,15 @@ textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inheri
 .acct-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;line-height:1.6}
 @media(max-width:900px){.acct-chips .chip{flex:1 1 45%;text-align:center}
   .acct-table .mini-btn{min-height:44px;padding:10px 12px}}
+
+/* Fixed assets increment: book value hero, quiet life bar, disposed
+   rows recede, tabular nowrap money, 44px mobile actions. */
+.asset-table td.num,.asset-table th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.asset-table td.asset-bv b{font-size:17px}
+.asset-table tr.asset-gone{opacity:.55}
+.asset-pill{background:#eef4ff;color:#174ea6}
+.asset-life{height:5px;border-radius:99px;background:var(--line);margin-top:6px;max-width:220px;overflow:hidden}
+.asset-life span{display:block;height:100%;background:var(--primary,#0e6b3a);border-radius:99px}
+.asset-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;line-height:1.6}
+@media(max-width:900px){.asset-chips .chip{flex:1 1 45%;text-align:center}
+  .asset-table .mini-btn{min-height:44px;padding:10px 12px}}

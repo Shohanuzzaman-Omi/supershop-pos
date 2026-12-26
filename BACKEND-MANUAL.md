@@ -1364,3 +1364,30 @@ COGS stable after price changes — keep it on the server too.
   `account_txns` tables; per-payment account allocation is
   the server-era replacement for the single-type derivation.
   Membership: core reporting, every tier.
+
+## Fixed assets & depreciation contract (2026-12-26)
+
+- State: `state.fixedAssets[]` + `state.assetSeq` (seed: 3 demo
+  assets; existing shops migrate to empty — never invented;
+  included in backup via whole-state export). Asset:
+  {id `AST-<branch>-<seq>`, name, category, cost, salvage,
+  lifeMonths, purchaseDate, location, serial, status
+  active/disposed, disposedDate, disposalProceeds,
+  bookValueAtDisposal, gainLoss, by, createdAt}.
+- Pure: `makeFixedAsset` / `assetMonthlyDepreciation` /
+  `assetBookValue` / `depreciationPlan` / `disposeAsset` /
+  `summarizeAssets` / `fixedAssetsCsv`. Straight-line:
+  monthly = (cost − salvage) / lifeMonths; purchase month
+  accrues 0, book value floors at salvage.
+- Posting: one expense voucher per asset-month, head +
+  method `depreciation`, `recurringId = DEP-<assetId>-<YYYY-MM>`
+  (idempotent — plan flags already-posted), dated month-28.
+  `buildDayBook` treats method depreciation as non-cash (like
+  advance), so drawer/money-out never moves; P&L expenses
+  carry it via `summarizeExpenses`. Manager-PIN gated,
+  closed-date guarded, audit `depreciation_posted`, events
+  `ASSET_ADDED` / `ASSET_DISPOSED` / `EXPENSE_RECORDED`.
+- Disposal is register-only for proceeds/gain-loss (cash is
+  recorded in its own flow — no double-count, same rule as
+  cheques). Server maps 1:1 to `fixed_assets` +
+  `depreciation_postings`; membership: core reporting.

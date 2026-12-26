@@ -189,6 +189,34 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (43) — Fixed assets & depreciation (mega upgrade)
+
+- **🗄️ সম্পদ ও অবচয় (Reports)**: capital items (fridge, shelf,
+  POS terminal, generator) as a proper asset register —
+  cost, salvage, useful life in months, location, serial
+  (duplicate serial refused), straight-line monthly
+  depreciation, derived book value floored at salvage,
+  life-progress bar, category/book-value/monthly chips.
+- **Monthly depreciation posting**: one non-cash expense
+  voucher per asset-month (head/method `depreciation`,
+  idempotent `DEP-<asset>-<month>` key) — P&L carries the
+  cost, drawer/day-book money never moves (tested invariant).
+  Manager-PIN + closed-date guarded, audit-logged.
+- **Disposal**: proceeds vs book value = gain/loss in the
+  register; cash received is recorded in its own flow, never
+  double-counted. Asset CSV for the accountant.
+- Pure `makeFixedAsset` / `assetBookValue` /
+  `depreciationPlan` / `disposeAsset` / `summarizeAssets` /
+  CSV; `state.fixedAssets` seed (3 demo) / migration / backup.
+  Frontend/DataLayer unchanged — server maps 1:1 to
+  `fixed_assets` + `depreciation_postings`.
+- UI/UX increment: book value as hero tabular number, quiet
+  life bar, disposed rows recede, Bangla empty state with
+  next action, 44px mobile actions.
+- Manuals: USER-MANUAL-BN.md §৪২, BACKEND-MANUAL.md asset
+  contract. `app.js?v=45`, `styles.css?v=25`.
+  Tests: 197 Node + 6 Apps Script + mobile/desktop audit.
+
 ### 2026-12-26 (42) — Bank & MFS accounts + reconciliation (mega upgrade)
 
 - **🏦 ব্যাংক ও মোবাইল ব্যাংকিং (Reports)**: named bank / bKash /

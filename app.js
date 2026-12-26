@@ -1504,7 +1504,7 @@ function buildDayBook(data,from,to){
     add({date:x.date,at:x.at||'',type:'expense',
       label:'খরচ / Expense — '+expenseHeadLabel(x.head),
       ref:x.id,party:x.payee||'',method:x.method||'cash',out:amt,txnId:x.txnId||'',
-      nonCash:x.method==='advance'});
+      nonCash:x.method==='advance'||x.method==='depreciation'});
   });
   (data.giftCards||[]).forEach(function(g){
     if(!g)return;
@@ -1627,6 +1627,7 @@ var EXPENSE_HEADS={
   repair:{bn:'মেরামত',en:'Repair & maintenance'},
   marketing:{bn:'মার্কেটিং',en:'Marketing'},
   licence:{bn:'লাইসেন্স/কর/ফি',en:'Licence/tax/fees'},
+  depreciation:{bn:'অবচয় (depreciation)',en:'Depreciation'},
   other:{bn:'অন্যান্য',en:'Other'}};
 function expenseHeadLabel(head){var h=EXPENSE_HEADS[head];return h?h.bn+' / '+h.en:String(head||'other');}
 function expenseNumber(branchId,seq){
@@ -1641,9 +1642,9 @@ function makeExpense(input,branchId,seq,date,existingTxnIds){
   var payee=String(input.payee||'').trim();
   if(!payee)errors.push('কাকে দেওয়া হলো লিখুন / Payee is required (voucher)');
   var method=String(input.method||'cash').trim().toLowerCase();
-  if(['cash','bkash','nagad','bank','card','advance'].indexOf(method)<0)errors.push('মাধ্যম ঠিক নয় / Invalid method');
+  if(['cash','bkash','nagad','bank','card','advance','depreciation'].indexOf(method)<0)errors.push('মাধ্যম ঠিক নয় / Invalid method');
   var txnId=String(input.txnId||'').trim();
-  if(method!=='cash'&&method!=='advance'&&!txnId)errors.push(method+' transaction ID required');
+  if(method!=='cash'&&method!=='advance'&&method!=='depreciation'&&!txnId)errors.push(method+' transaction ID required');
   if(txnId&&checkDuplicateTxn([{txnId:txnId}],existingTxnIds||[]).duplicate)
     errors.push('Duplicate transaction ID: '+txnId);
   var note=String(input.note||'').trim();
@@ -4210,6 +4211,121 @@ function accountTxnsCsv(list,accounts){
   return out.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+
+/* Fixed assets & depreciation (সম্পদ ও অবচয়): fridge, shelf, POS
+   terminal, generator — capital items are not a one-month expense.
+   Straight-line over useful life to salvage value; book value is
+   derived from purchase month, never stored. Posting a month writes
+   one non-cash expense voucher per asset (head/method depreciation),
+   so P&L carries the cost while drawer/day-book money never moves.
+   Disposal records proceeds + gain/loss in the register only — cash
+   received is recorded in its own flow, never double-counted. */
+var ASSET_CATEGORIES={fridge:'ফ্রিজ/ফ্রিজার',shelf:'তাক/আসবাব',pos:'POS/কম্পিউটার',
+  generator:'জেনারেটর/IPS',vehicle:'যানবাহন',ac:'এসি/ফ্যান',other:'অন্যান্য'};
+function assetNumber(branchId,seq){return 'AST-'+sanitizeBranchId(branchId)+'-'+
+  String(Math.max(1,Math.floor(Number(seq)||1))).padStart(4,'0');}
+function monthDiff(a,b){ /* whole months b-a for YYYY-MM */
+  return (Number(b.slice(0,4))-Number(a.slice(0,4)))*12+
+    (Number(b.slice(5,7))-Number(a.slice(5,7)));}
+function makeFixedAsset(input,existing,seq,branchId){
+  input=input||{};var errors=[];
+  var name=String(input.name||'').trim();
+  if(!name)errors.push('সম্পদের নাম লাগবে / Asset name required');
+  var cat=String(input.category||'other').trim().toLowerCase();
+  if(!ASSET_CATEGORIES[cat])errors.push('ধরন ঠিক নয় / Invalid category');
+  var cost=round2(Number(input.cost)||0);
+  if(!(cost>0))errors.push('কেনা দাম ০-এর বেশি হতে হবে / Cost must be over 0');
+  var salvage=round2(Number(input.salvage)||0);
+  if(salvage<0||salvage>=cost)errors.push('শেষ মূল্য (salvage) কেনা দামের কম হতে হবে / Salvage must be under cost');
+  var life=Math.floor(Number(input.lifeMonths)||0);
+  if(life<1||life>600)errors.push('আয়ু ১–৬০০ মাস / Life must be 1-600 months');
+  if(!validDateStr(input.purchaseDate))errors.push('কেনার তারিখ ঠিক নয় / Invalid purchase date');
+  var serial=String(input.serial||'').trim();
+  if(serial&&(existing||[]).some(function(a){return a.status!=='disposed'&&
+      String(a.serial||'').trim().toLowerCase()===serial.toLowerCase();}))
+    errors.push('এই serial নম্বরের সম্পদ আগেই আছে / Duplicate serial');
+  if(errors.length)return {ok:false,errors:errors};
+  return {ok:true,asset:{id:assetNumber(branchId,seq),
+    branchId:sanitizeBranchId(branchId),name:name,category:cat,cost:cost,
+    salvage:salvage,lifeMonths:life,purchaseDate:input.purchaseDate,
+    location:String(input.location||'').trim(),serial:serial,
+    note:String(input.note||'').trim(),status:'active',
+    disposedDate:'',disposalProceeds:0,disposalNote:'',
+    by:String(input.by||''),createdAt:input.createdAt||''}};}
+function assetMonthlyDepreciation(a){
+  if(!a||!(a.lifeMonths>0))return 0;
+  return round2((round2(a.cost)-round2(a.salvage))/a.lifeMonths);}
+function assetBookValue(a,asOfMonth){
+  /* Months elapsed from purchase month (purchase month counts 0 —
+     first depreciation is the following month-end posting). */
+  var cost=round2(a&&a.cost),salv=round2(a&&a.salvage);
+  var m=String(asOfMonth||'').slice(0,7);
+  var pm=String(a&&a.purchaseDate||'').slice(0,7);
+  var elapsed=(m&&pm)?Math.max(0,monthDiff(pm,m)):0;
+  var capped=Math.min(elapsed,Math.max(0,Math.floor(Number(a&&a.lifeMonths)||0)));
+  var accum=round2(Math.min(cost-salv,assetMonthlyDepreciation(a)*capped));
+  return {elapsedMonths:elapsed,accumulated:accum,
+    bookValue:round2(cost-accum),monthly:assetMonthlyDepreciation(a),
+    fullyDepreciated:capped>=(Number(a&&a.lifeMonths)||0)};}
+function depreciationPlan(assets,month,expenses){
+  /* Lines still to post for YYYY-MM: active, bought before/at month,
+     not disposed before month, not fully depreciated, not posted. */
+  var m=String(month||'').slice(0,7);
+  if(!/^\d{4}-\d{2}$/.test(m))return [];
+  var posted={};(expenses||[]).forEach(function(x){
+    if(x&&!x.voided&&x.recurringId)posted[x.recurringId]=true;});
+  return (assets||[]).filter(function(a){return a&&a.status!=='disposed';})
+    .map(function(a){
+      var pm=String(a.purchaseDate||'').slice(0,7);
+      var bv=assetBookValue(a,m);
+      var amt=0;
+      if(pm<m&&bv.elapsedMonths<=a.lifeMonths)
+        amt=round2(Math.min(bv.monthly,
+          round2(a.cost)-round2(a.salvage)-round2(
+            assetMonthlyDepreciation(a)*Math.max(0,bv.elapsedMonths-1))));
+      return {assetId:a.id,name:a.name,month:m,amount:Math.max(0,amt),
+        key:'DEP-'+a.id+'-'+m,alreadyPosted:!!posted['DEP-'+a.id+'-'+m]};})
+    .filter(function(l){return l.amount>0;});}
+function disposeAsset(a,input){
+  if(!a)return {ok:false,errors:['সম্পদ পাওয়া যায়নি / Asset not found']};
+  if(a.status==='disposed')return {ok:false,errors:['আগেই বিক্রি/বাদ হয়েছে / Already disposed']};
+  input=input||{};
+  if(!validDateStr(input.date))return {ok:false,errors:['তারিখ ঠিক নয় / Invalid date']};
+  if(input.date<String(a.purchaseDate||''))
+    return {ok:false,errors:['বিক্রির তারিখ কেনার আগের নয় / Disposal before purchase']};
+  var proceeds=round2(Number(input.proceeds)||0);
+  if(proceeds<0)return {ok:false,errors:['বিক্রির টাকা ঋণাত্মক নয় / Proceeds cannot be negative']};
+  var bv=assetBookValue(a,String(input.date).slice(0,7)).bookValue;
+  var out=Object.assign({},a,{status:'disposed',disposedDate:input.date,
+    disposalProceeds:proceeds,disposalNote:String(input.note||'').trim(),
+    bookValueAtDisposal:bv,gainLoss:round2(proceeds-bv)});
+  return {ok:true,asset:out};}
+function summarizeAssets(assets,asOfMonth){
+  var s={count:0,disposed:0,totalCost:0,totalBookValue:0,
+    totalAccumulated:0,monthlyDepreciation:0,byCategory:{}};
+  (assets||[]).forEach(function(a){if(!a)return;
+    if(a.status==='disposed'){s.disposed++;return;}
+    var bv=assetBookValue(a,asOfMonth);s.count++;
+    s.totalCost=round2(s.totalCost+round2(a.cost));
+    s.totalBookValue=round2(s.totalBookValue+bv.bookValue);
+    s.totalAccumulated=round2(s.totalAccumulated+bv.accumulated);
+    if(!bv.fullyDepreciated)
+      s.monthlyDepreciation=round2(s.monthlyDepreciation+bv.monthly);
+    s.byCategory[a.category]=round2((s.byCategory[a.category]||0)+bv.bookValue);});
+  return s;}
+function fixedAssetsCsv(assets,asOfMonth){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var out=[['Asset ID','Name','Category','Purchase Date','Cost','Salvage',
+    'Life Months','Monthly Depreciation','Accumulated','Book Value',
+    'Location','Serial','Status','Disposed Date','Proceeds','Gain/Loss']];
+  (assets||[]).forEach(function(a){var bv=assetBookValue(a,asOfMonth);
+    out.push([a.id,a.name,ASSET_CATEGORIES[a.category]||a.category,
+      a.purchaseDate,a.cost,a.salvage,a.lifeMonths,bv.monthly,
+      bv.accumulated,bv.bookValue,a.location||'',a.serial||'',a.status,
+      a.disposedDate||'',a.status==='disposed'?a.disposalProceeds:'',
+      a.status==='disposed'?a.gainLoss:'']);});
+  return out.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -4261,7 +4377,12 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   accountTxnEffect:accountTxnEffect,accountBalances:accountBalances,
   makeAccountTxn:makeAccountTxn,voidAccountTxn:voidAccountTxn,
   reconcileAccount:reconcileAccount,summarizeAccounts:summarizeAccounts,
-  moneyAccountsCsv:moneyAccountsCsv,accountTxnsCsv:accountTxnsCsv};
+  moneyAccountsCsv:moneyAccountsCsv,accountTxnsCsv:accountTxnsCsv,
+  ASSET_CATEGORIES:ASSET_CATEGORIES,assetNumber:assetNumber,
+  makeFixedAsset:makeFixedAsset,assetMonthlyDepreciation:assetMonthlyDepreciation,
+  assetBookValue:assetBookValue,depreciationPlan:depreciationPlan,
+  disposeAsset:disposeAsset,summarizeAssets:summarizeAssets,
+  fixedAssetsCsv:fixedAssetsCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -4327,7 +4448,8 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200,creditBalance:0,ledger:[]},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
+    fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -4382,6 +4504,8 @@ if(!Array.isArray(state.moneyAccounts))state.moneyAccounts=[]; // bank/MFS accou
 if(typeof state.accountSeq!=='number'||state.accountSeq<state.moneyAccounts.length)state.accountSeq=state.moneyAccounts.length;
 if(!Array.isArray(state.accountTxns))state.accountTxns=[];
 if(typeof state.accountTxnSeq!=='number'||state.accountTxnSeq<state.accountTxns.length)state.accountTxnSeq=state.accountTxns.length;
+if(!Array.isArray(state.fixedAssets))state.fixedAssets=[]; // asset register starts empty, never invented
+if(typeof state.assetSeq!=='number'||state.assetSeq<state.fixedAssets.length)state.assetSeq=state.fixedAssets.length;
 if(!Array.isArray(state.lockOverrides))state.lockOverrides=[]; // closed-date overrides start empty
 state.plan=normalizePlan(state.plan); // membership scaffold: existing shops default enterprise trial, enforcement off
 state.settings=state.settings||{};
@@ -6712,6 +6836,76 @@ function renderMoneyAccounts(){
       toast('লেনদেন বাতিল হয়েছে — ড্রয়ার ও ব্যালান্স ফেরত গেছে');};});
 }
 
+function renderFixedAssets(){
+  var box=$('asset-body');if(!box)return;
+  var today=new Date().toISOString().slice(0,10),month=today.slice(0,7);
+  var pd=$('asset-date');if(pd&&!pd.value)pd.value=today;
+  var pm=$('asset-post-month');if(pm&&!pm.value)pm.value=month;
+  var postMonth=pm&&pm.value?pm.value:month;
+  var sum=summarizeAssets(state.fixedAssets,month);
+  var plan=depreciationPlan(state.fixedAssets,postMonth,state.expenses);
+  var due=plan.filter(function(l){return !l.alreadyPosted;});
+  var dueTotal=round2(due.reduce(function(s,l){return s+l.amount;},0));
+  var chips='<div class="abc-chips asset-chips">'+
+    '<span class="chip chip-on">🗄️ বই মূল্য '+money(sum.totalBookValue)+
+    ' · '+sum.count+'টি সম্পদ</span>'+
+    '<span class="chip">কেনা দাম '+money(sum.totalCost)+'</span>'+
+    '<span class="chip">জমা অবচয় '+money(sum.totalAccumulated)+'</span>'+
+    '<span class="chip">মাসিক অবচয় '+money(sum.monthlyDepreciation)+'</span>'+
+    (due.length?'<span class="chip chip-amber">⏳ '+esc(postMonth)+
+      ' অবচয় বসানো বাকি: '+money(dueTotal)+' ('+due.length+'টি)</span>':
+      '<span class="chip">✅ '+esc(postMonth)+' অবচয় বসানো আছে / বাকি নেই</span>')+
+    (sum.disposed?'<span class="chip">বিক্রি/বাদ '+sum.disposed+'টি</span>':'')+
+    '</div>';
+  if(!(state.fixedAssets||[]).length){box.innerHTML=chips+
+    '<p class="muted asset-empty">🗄️ এখনো কোনো সম্পদ যোগ হয়নি — ফ্রিজ, তাক, POS কম্পিউটার, জেনারেটর উপরে যোগ করুন। কেনা দাম এক মাসের খরচ না দেখিয়ে আয়ু জুড়ে মাসে মাসে অবচয় হিসেবে লাভ-ক্ষতিতে যাবে; ড্রয়ারের নগদে কোনো প্রভাব পড়বে না।</p>';return;}
+  var html=chips+'<div class="table-wrap"><table class="table dense asset-table"><thead><tr>'+
+    '<th>সম্পদ</th><th class="num">কেনা দাম</th><th class="num">মাসিক অবচয়</th>'+
+    '<th class="num">জমা অবচয়</th><th class="num">বই মূল্য</th><th>অবস্থা</th><th>কাজ</th>'+
+    '</tr></thead><tbody>'+
+    state.fixedAssets.map(function(a){
+      var bv=assetBookValue(a,month);
+      var pct=a.lifeMonths?Math.min(100,Math.round(bv.elapsedMonths/a.lifeMonths*100)):0;
+      var st=a.status==='disposed'?
+        '<span class="chip chip-off">বিক্রি/বাদ '+esc(a.disposedDate)+' · '+
+        money(a.disposalProceeds)+' ('+(a.gainLoss>=0?'লাভ ':'ক্ষতি ')+
+        money(Math.abs(a.gainLoss||0))+')</span>':
+        (bv.fullyDepreciated?'<span class="chip chip-amber">আয়ু শেষ — salvage মূল্যে আছে</span>':
+        '<span class="chip chip-on">চলছে · '+bv.elapsedMonths+'/'+a.lifeMonths+' মাস</span>');
+      return '<tr class="'+(a.status==='disposed'?'asset-gone':'')+'"><td>'+
+        '<span class="acct-pill asset-pill">'+esc(ASSET_CATEGORIES[a.category]||a.category)+
+        '</span> <b>'+esc(a.name)+'</b><br><small>'+esc(a.id)+' · কেনা '+
+        esc(a.purchaseDate)+(a.location?' · '+esc(a.location):'')+
+        (a.serial?' · S/N '+esc(a.serial):'')+'</small>'+
+        '<div class="asset-life" aria-hidden="true"><span style="width:'+pct+'%"></span></div></td>'+
+        '<td class="num">'+money(a.cost)+'<br><small>salvage '+money(a.salvage)+'</small></td>'+
+        '<td class="num">'+money(bv.monthly)+'</td>'+
+        '<td class="num">'+money(bv.accumulated)+'</td>'+
+        '<td class="num asset-bv"><b>'+money(bv.bookValue)+'</b></td>'+
+        '<td>'+st+'</td><td>'+(a.status==='disposed'?'—':
+        '<button class="mini-btn" type="button" data-asset-dispose="'+esc(a.id)+
+        '">বিক্রি/বাদ</button>')+'</td></tr>';}).join('')+
+    '</tbody></table></div>';
+  box.innerHTML=html;
+  box.querySelectorAll('[data-asset-dispose]').forEach(function(btn){
+    btn.onclick=function(){
+      var a=(state.fixedAssets||[]).find(function(x){
+        return x.id===btn.getAttribute('data-asset-dispose');});if(!a)return;
+      if(!requirePin('dispose asset '+a.id))return;
+      var proceeds=window.prompt(a.name+' — বিক্রি করে কত টাকা পেলেন? (বাদ দিলে 0)','0');
+      if(proceeds===null)return;
+      var note=window.prompt('Note (কাকে বিক্রি / কেন বাদ)','')||'';
+      var r=disposeAsset(a,{date:new Date().toISOString().slice(0,10),
+        proceeds:proceeds,note:note});
+      if(!r.ok){toast(r.errors.join(' · '));return;}
+      state.fixedAssets[state.fixedAssets.indexOf(a)]=r.asset;
+      emitEvent('ASSET_DISPOSED',a.id,r.asset);
+      audit('asset_disposed',a.id+' '+a.name+' proceeds '+money(r.asset.disposalProceeds)+
+        ' book '+money(r.asset.bookValueAtDisposal)+' gain/loss '+money(r.asset.gainLoss));
+      save();renderReports();renderStatus();
+      toast('🗄️ সম্পদ বাদ হয়েছে — বিক্রির নগদ পেলে পেটি ক্যাশ/অ্যাকাউন্টে আলাদা লিখুন');};});
+}
+
 function renderReports(){
   var byPay={},byCat={},profit=0;
   state.sales.forEach(function(s){profit+=s.profit||0;
@@ -6751,7 +6945,7 @@ function renderReports(){
       book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
       (book.entries.length>100?'<p class="muted">শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।</p>':'')
       :'')+'</div>';
-  renderExpenses();renderDayEnd();renderCheques();renderPayroll();renderMoneyAccounts();
+  renderExpenses();renderDayEnd();renderCheques();renderPayroll();renderMoneyAccounts();renderFixedAssets();
   var abcWinEl=$('abc-window'),abcFilterEl=$('abc-filter');
   var abcWin=abcWinEl?Number(abcWinEl.value)||90:90;
   var abcFilter=abcFilterEl?abcFilterEl.value:'all';
@@ -7631,6 +7825,53 @@ document.addEventListener('DOMContentLoaded',function(){
       accountTxnsCsv(state.accountTxns,state.moneyAccounts));
     audit('account_txns_csv',(state.accountTxns||[]).length+' txns');save();
     toast('🏦 Account txn CSV download হয়েছে');};
+
+  var assetForm=$('asset-form');
+  if(assetForm)assetForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var r=makeFixedAsset({name:$('asset-name').value,category:$('asset-cat').value,
+      cost:$('asset-cost').value,salvage:$('asset-salvage').value,
+      lifeMonths:$('asset-life').value,purchaseDate:$('asset-date').value,
+      location:$('asset-location').value,serial:$('asset-serial').value,
+      note:$('asset-note').value,by:currentUser?currentUser.name:'',
+      createdAt:new Date().toISOString()},state.fixedAssets,
+      state.assetSeq+1,state.settings.branchId);
+    if(!r.ok){toast(r.errors.join(' · '));return;}
+    if(!requirePin('add fixed asset '+r.asset.name))return;
+    state.assetSeq++;state.fixedAssets.unshift(r.asset);
+    emitEvent('ASSET_ADDED',r.asset.id,r.asset);
+    audit('asset_added',r.asset.id+' '+r.asset.name+' cost '+money(r.asset.cost)+
+      ' life '+r.asset.lifeMonths+'m monthly '+money(assetMonthlyDepreciation(r.asset)));
+    save();assetForm.reset();renderReports();renderStatus();
+    toast('🗄️ সম্পদ যোগ হয়েছে: '+r.asset.name+' — মাসিক অবচয় '+
+      money(assetMonthlyDepreciation(r.asset)));});
+  var depForm=$('asset-post-form');
+  if(depForm)depForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var month=$('asset-post-month').value;
+    var plan=depreciationPlan(state.fixedAssets,month,state.expenses)
+      .filter(function(l){return !l.alreadyPosted;});
+    if(!plan.length){toast('এই মাসের অবচয় আগেই বসানো আছে / বসানোর কিছু নেই');return;}
+    var total=round2(plan.reduce(function(s,l){return s+l.amount;},0));
+    if(!requirePin('post depreciation '+month+' '+money(total)))return;
+    if(!guardClosedDate(month+'-28','depreciation '+month))return;
+    plan.forEach(function(l){
+      var r=makeExpense({head:'depreciation',payee:l.name,amount:l.amount,
+        method:'depreciation',date:month+'-28',recurringId:l.key,
+        note:'মাসিক অবচয় '+month+' · '+l.assetId},
+        state.settings.branchId,(state.expenseSeq||0)+1,month+'-28',[]);
+      if(r.ok){r.expense.at=new Date().toISOString();
+        state.expenseSeq=(state.expenseSeq||0)+1;
+        state.expenses.unshift(r.expense);
+        emitEvent('EXPENSE_RECORDED',r.expense.id,r.expense);}});
+    audit('depreciation_posted',month+' '+plan.length+' assets '+money(total));
+    save();renderReports();renderStatus();
+    toast('🗄️ '+month+' অবচয় বসেছে: '+money(total)+' — নগদ ড্রয়ারে প্রভাব নেই');});
+  var depMonthEl=$('asset-post-month');
+  if(depMonthEl)depMonthEl.addEventListener('change',renderFixedAssets);
+  if($('asset-csv'))$('asset-csv').onclick=function(){
+    downloadTextFile('fixed-assets-'+new Date().toISOString().slice(0,10)+'.csv',
+      fixedAssetsCsv(state.fixedAssets,new Date().toISOString().slice(0,7)));
+    audit('fixed_assets_csv',(state.fixedAssets||[]).length+' assets');save();
+    toast('🗄️ Fixed asset CSV download হয়েছে');};
   var expForm=$('expense-form');
   if(expForm){var ed=$('exp-date'); if(ed&&!ed.value)ed.value=new Date().toISOString().slice(0,10);
     expForm.onsubmit=function(e){e.preventDefault();

@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=24">
+<link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
 <div class="layout">
@@ -598,6 +598,28 @@
         </form>
         <div id="acct-body"></div>
       </div>
+
+      <div class="panel"><h3>🗄️ সম্পদ ও অবচয় / Fixed Assets &amp; Depreciation</h3>
+        <p class="muted">ফ্রিজ, তাক, POS কম্পিউটার, জেনারেটর — বড় কেনাকাটা <b>এক মাসের খরচ নয়</b>। এখানে যোগ করলে কেনা দাম আয়ু (মাস) জুড়ে <b>মাসিক অবচয়</b> হিসেবে লাভ-ক্ষতিতে যাবে, বই মূল্য নিজে কমবে। মাস শেষে <b>অবচয় বসান</b> চাপুন — এটা <b>নগদ খরচ নয়</b>, ড্রয়ার/ব্যাংক ব্যালান্সে প্রভাব পড়বে না, একই মাস দুইবার বসবে না। সম্পদ বিক্রি/বাদ দিলে লাভ-ক্ষতি register-এ থাকবে; বিক্রির নগদ পেলে পেটি ক্যাশ/অ্যাকাউন্টে আলাদা লিখুন।</p>
+        <form id="asset-form" class="form-grid">
+          <label>সম্পদের নাম * <input id="asset-name" placeholder="যেমন: ডিসপ্লে ফ্রিজ / POS কম্পিউটার"></label>
+          <label>ধরন / Category <select id="asset-cat"><option value="fridge">ফ্রিজ/ফ্রিজার</option><option value="shelf">তাক/আসবাব</option><option value="pos">POS/কম্পিউটার</option><option value="generator">জেনারেটর/IPS</option><option value="vehicle">যানবাহন</option><option value="ac">এসি/ফ্যান</option><option value="other">অন্যান্য</option></select></label>
+          <label>কেনা দাম ৳ * <input id="asset-cost" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>শেষ মূল্য (salvage) ৳ <input id="asset-salvage" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+          <label>আয়ু (মাস) * <input id="asset-life" type="number" min="1" max="600" step="1" inputmode="numeric" placeholder="যেমন ফ্রিজ 96, কম্পিউটার 60"></label>
+          <label>কেনার তারিখ <input id="asset-date" type="date"></label>
+          <label>কোথায় আছে / Location <input id="asset-location" placeholder="ঐচ্ছিক"></label>
+          <label>Serial নম্বর <input id="asset-serial" placeholder="ঐচ্ছিক"></label>
+          <label>Note <input id="asset-note" placeholder="ঐচ্ছিক"></label>
+          <button class="btn btn-ghost" type="submit">🗄️ সম্পদ যোগ করুন</button>
+          <button id="asset-csv" class="btn btn-ghost" type="button">⬇ Asset CSV</button>
+        </form>
+        <form id="asset-post-form" class="form-grid pay-form">
+          <label>অবচয়ের মাস / Month <input id="asset-post-month" type="month"></label>
+          <button class="btn btn-primary" type="submit">🗄️ এই মাসের অবচয় বসান / Post depreciation</button>
+        </form>
+        <div id="asset-body"></div>
+      </div>
       <div id="report-body"></div>
     </section>
 
@@ -803,6 +825,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=44"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>
