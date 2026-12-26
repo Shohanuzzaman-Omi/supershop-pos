@@ -1223,6 +1223,19 @@ conflict, rollup, legacy v1 payload).
   Tests: 80 Node + 6 mocked-Apps-Script + headless DOM E2E + mobile/
   desktop CSS audit.
 
+### 2026-12-26 (73) — Easy Inventory hub + 5-step label wizard
+- Inventory opens with 7 big task buttons (stock/FEFO table, barcode
+  labels, add product, stock count/write-off, price control, reorder
+  settings, branch transfer); only one panel opens at a time, nothing
+  removed. Barcode Label Print is now a 5-step wizard: 1 search/tap a
+  product (or full list; create-barcode button only when missing or
+  duplicated), 2 quantity stepper + 5/10/20/50/100 quick chips,
+  3 label-size cards (50×25 / 38×25 / 60×40 roll, A4) + shop-name/price
+  toggles, 4 live preview with a plain "will print" summary, 5 one big
+  Print button (queue add/clear kept for multi-product runs). Pure
+  Bangla/English, big touch targets, mobile + desktop. Pure
+  `labelSearch`/`clampLabelQty`; print/queue/barcode logic unchanged.
+
 ### 2026-12-26 (16) — Barcode label print (mega upgrade)
 - Inventory → 🏷 Barcode Label Print: own offline Code 128 encoder
   (subset B/C switching, checksum — no external library), label sizes

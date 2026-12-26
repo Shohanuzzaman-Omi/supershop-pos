@@ -256,6 +256,17 @@ install; an owner-emptied coupon list stays empty. Frontend
 otherwise unchanged; all data still flows through the DataLayer
 boundary.
 
+## Inventory hub + label wizard (run73)
+Inventory screen: 7 task buttons (`data-invpanel`) toggle one panel at
+a time (`showInvPanel`, bodies `data-invpanel-body`: stock/label/add/
+count/price/reorder/transfer); all panels and logic kept. Label wizard
+steps reuse the existing ids (`lbl-product/qty/size/shop/price/print/
+add/clear/generate/queue`) plus `lbl-search` tap-list, qty stepper +
+quick chips, size cards mirroring the hidden `lbl-size` select, and a
+`lbl-summary` line. Pure helpers `labelSearch(products,q,limit)` and
+`clampLabelQty(v)` are exported for tests; generate button shows only
+when the barcode is missing/duplicated. No data/event changes.
+
 ## Barcode labels
 
 No new collections. Pure logic in `app.js`: `encodeCode128()` (own

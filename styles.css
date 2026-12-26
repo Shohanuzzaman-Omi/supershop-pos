@@ -1697,3 +1697,83 @@ body.login-locked .layout,body.login-locked .bottom-nav{
   .pos-page-btn{min-width:46px;min-height:48px}
   .pos-pager{gap:5px;margin:14px 0 4px}
 }
+
+/* Run 73: easy Inventory hub + 5-step barcode label wizard.
+   One task open at a time, big touch targets, normal page flow. */
+.visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.inv-intro{color:var(--muted);font-size:15px;margin:-6px 0 14px}
+.inv-hub{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:18px}
+.inv-task{display:flex;align-items:center;gap:13px;min-height:76px;padding:14px 16px;text-align:left;
+  background:var(--card);border:2px solid var(--line);border-radius:14px;color:var(--ink)}
+.inv-task:hover{border-color:var(--primary)}
+.inv-task:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.inv-task.is-active{border-color:var(--primary);background:#eaf5ec;box-shadow:0 2px 10px rgba(14,107,58,.14)}
+.inv-task-icon{font-size:30px;line-height:1;flex:0 0 auto}
+.inv-task-text strong{display:block;font-size:17px;line-height:1.25}
+.inv-task-text small{display:block;color:var(--muted);font-size:13px;margin-top:3px;line-height:1.35}
+.inv-filter-row .btn{min-height:48px;padding:10px 18px;font-size:15px}
+.lbl-wizard h3{font-size:20px}
+.lbl-step{border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:14px;background:#fbfdfb}
+.lbl-step-head{display:flex;align-items:center;gap:11px;margin-bottom:13px}
+.lbl-step-head strong{font-size:18px}
+.lbl-step-no{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 34px;
+  border-radius:50%;background:var(--primary);color:#fff;font-weight:800;font-size:17px}
+.lbl-search{min-height:56px;font-size:17px;border:2px solid var(--line);border-radius:12px;padding:12px 16px}
+.lbl-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin:12px 0}
+.lbl-result{display:block;width:100%;min-height:64px;text-align:left;padding:11px 14px;
+  background:#fff;border:2px solid var(--line);border-radius:12px;color:var(--ink)}
+.lbl-result:hover{border-color:var(--primary)}
+.lbl-result:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.lbl-result.is-selected{border-color:var(--primary);background:#eaf5ec}
+.lbl-result-name{display:block;font-weight:700;font-size:16px;line-height:1.3}
+.lbl-result small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.lbl-no-result{color:var(--muted);margin:4px 0}
+.lbl-select-label{font-weight:600;margin-top:6px}
+.lbl-big-select{min-height:54px;font-size:16px;border:2px solid var(--line);border-radius:12px;margin-top:6px}
+.lbl-status{font-size:15px;font-weight:600;color:var(--primary);margin:12px 0 0;min-height:22px}
+.lbl-status.is-warn{color:#8a5a00;background:#fff4dd;border:1px solid var(--amber);border-radius:10px;padding:11px 13px}
+.lbl-generate-btn{width:100%;min-height:58px;margin-top:12px;font-size:17px;font-weight:800;
+  background:var(--amber);border:0;border-radius:12px;color:#231a05}
+.lbl-stepper{display:flex;align-items:stretch;gap:10px;max-width:420px}
+.lbl-step-btn{width:64px;min-height:64px;flex:0 0 64px;font-size:30px;font-weight:800;
+  background:#fff;border:2px solid var(--primary);border-radius:12px;color:var(--primary)}
+.lbl-step-btn:active{background:#eaf5ec}
+.lbl-qty-input{flex:1;min-height:64px;font-size:28px;font-weight:800;text-align:center;
+  border:2px solid var(--line);border-radius:12px}
+.lbl-quick-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.lbl-quick{min-width:64px;min-height:52px;padding:8px 16px;font-size:17px;font-weight:700;
+  background:#fff;border:2px solid var(--line);border-radius:999px;color:var(--ink)}
+.lbl-quick.is-selected{border-color:var(--primary);background:#eaf5ec;color:var(--primary)}
+.lbl-size-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:11px}
+.lbl-size-card{min-height:76px;padding:13px 15px;text-align:left;background:#fff;
+  border:2px solid var(--line);border-radius:12px;color:var(--ink)}
+.lbl-size-card strong{display:block;font-size:19px}
+.lbl-size-card small{display:block;color:var(--muted);font-size:13px;margin-top:3px}
+.lbl-size-card:hover{border-color:var(--primary)}
+.lbl-size-card.is-selected{border-color:var(--primary);background:#eaf5ec;box-shadow:0 2px 8px rgba(14,107,58,.14)}
+.lbl-toggle-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:11px;margin-top:13px}
+.lbl-toggle{display:flex;align-items:center;gap:12px;min-height:56px;margin:0;padding:12px 15px;
+  background:#fff;border:2px solid var(--line);border-radius:12px;font-size:16px;font-weight:600;cursor:pointer}
+.lbl-toggle input{width:24px;height:24px;flex:0 0 24px;accent-color:var(--primary)}
+.lbl-wizard .label-preview{width:min(380px,100%);padding:16px 20px}
+.lbl-summary{font-size:17px;font-weight:700;text-align:center;margin:12px 0 0}
+.lbl-print-btn{width:100%;min-height:68px;font-size:21px;font-weight:800;border-radius:14px}
+.lbl-queue-hint{margin:13px 0 10px;font-size:14px}
+.lbl-queue-actions{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.lbl-big-btn{min-height:56px;font-size:16px;font-weight:700;border-radius:12px}
+.lbl-total{font-size:16px;font-weight:700;margin:13px 0 8px}
+@media (max-width:900px){
+  .inv-hub{grid-template-columns:1fr 1fr}
+  .inv-task{min-height:84px;padding:13px}
+  .inv-task-icon{font-size:26px}
+  .inv-task-text strong{font-size:16px}
+  .lbl-step{padding:14px 12px}
+  .lbl-results{grid-template-columns:1fr}
+  .lbl-size-grid{grid-template-columns:1fr 1fr}
+  .lbl-queue-actions{grid-template-columns:1fr}
+  .lbl-stepper{max-width:none}
+}
+@media (max-width:480px){
+  .inv-hub{grid-template-columns:1fr}
+  .lbl-size-grid{grid-template-columns:1fr}
+}

@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=58">
+<link rel="stylesheet" href="styles.css?v=59">
 </head>
 <body>
 <div class="layout">
@@ -181,12 +181,17 @@
     <!-- Inventory -->
     <section id="screen-inventory" class="screen">
       <h1 data-i18n="inventory">ইনভেন্টরি</h1>
-      <div class="btn-row">
-        <button class="btn btn-ghost" data-invfilter="all">All</button>
-        <button class="btn btn-ghost" data-invfilter="low">Low stock</button>
-        <button class="btn btn-ghost" data-invfilter="expiry">Expiry ≤30d</button>
+      <p class="inv-intro"><span data-bn="কী করতে চান? নিচের বড় বোতামে চাপ দিন — একবারে একটা কাজই খুলবে।" data-en="What do you want to do? Tap a big button below — only one task opens at a time.">কী করতে চান? নিচের বড় বোতামে চাপ দিন — একবারে একটা কাজই খুলবে।</span></p>
+      <div class="inv-hub" role="group" aria-label="Inventory tasks">
+        <button class="inv-task is-active" type="button" data-invpanel="stock" aria-expanded="true"><span class="inv-task-icon" aria-hidden="true">📦</span><span class="inv-task-text"><strong data-bn="স্টক দেখুন" data-en="View stock">স্টক দেখুন</strong><small data-bn="সব পণ্য, কম স্টক, মেয়াদ (FEFO)" data-en="All products, low stock, expiry (FEFO)">সব পণ্য, কম স্টক, মেয়াদ (FEFO)</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="label" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🏷️</span><span class="inv-task-text"><strong data-bn="বারকোড লেবেল ছাপান" data-en="Print barcode labels">বারকোড লেবেল ছাপান</strong><small data-bn="পণ্য বাছুন → কয়টা → সাইজ → ছাপান" data-en="Pick product → how many → size → print">পণ্য বাছুন → কয়টা → সাইজ → ছাপান</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="add" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">➕</span><span class="inv-task-text"><strong data-bn="নতুন পণ্য যোগ করুন" data-en="Add a new product">নতুন পণ্য যোগ করুন</strong><small data-bn="নাম, দাম, স্টক, মেয়াদ" data-en="Name, price, stock, expiry">নাম, দাম, স্টক, মেয়াদ</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="count" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🧮</span><span class="inv-task-text"><strong data-bn="স্টক গণনা / বাদ দিন" data-en="Stock count / write-off">স্টক গণনা / বাদ দিন</strong><small data-bn="গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ" data-en="Count and reconcile, remove spoiled/expired">গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="price" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">💲</span><span class="inv-task-text"><strong data-bn="দাম বদলান" data-en="Change prices">দাম বদলান</strong><small data-bn="একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ" data-en="One product or a whole category, with history">একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="reorder" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🔁</span><span class="inv-task-text"><strong data-bn="অর্ডার সেটিং" data-en="Reorder settings">অর্ডার সেটিং</strong><small data-bn="সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ" data-en="Supplier, target stock, pack size">সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="transfer" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🚚</span><span class="inv-task-text"><strong data-bn="শাখায় পাঠান / নিন" data-en="Branch transfer">শাখায় পাঠান / নিন</strong><small data-bn="অন্য শাখায় মাল পাঠানো ও গ্রহণ" data-en="Send stock to, or receive from, another branch">অন্য শাখায় মাল পাঠানো ও গ্রহণ</small></span></button>
       </div>
-      <form id="add-product-form" class="panel form-grid">
+      <form id="add-product-form" class="panel form-grid inv-panel" data-invpanel-body="add" hidden>
         <h3 data-i18n="addProduct">পণ্য যোগ করুন</h3>
         <input id="np-name-bn" placeholder="নাম (বাংলা) *" required>
         <input id="np-name-en" placeholder="Name (English)">
@@ -214,7 +219,7 @@
         <input id="np-expiry" type="date">
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
-      <div class="panel" id="reorder-settings-panel">
+      <div class="panel inv-panel" id="reorder-settings-panel" data-invpanel-body="reorder" hidden>
         <h3>🔁 Reorder Settings — পণ্যের supplier ও অর্ডার সেটিং</h3>
         <p class="muted">পুরনো পণ্যে supplier বসানো না থাকলে Reorder Plan থেকে PO তৈরি হবে না। এখানে পণ্য বেছে supplier, target stock, lead days আর pack size বসিয়ে সেভ করুন।</p>
         <div class="form-grid">
@@ -227,7 +232,7 @@
           <button class="btn btn-primary" id="rp-save" type="button">সেভ করুন / Save reorder settings</button>
         </div>
       </div>
-      <div class="panel" id="price-panel">
+      <div class="panel inv-panel" id="price-panel" data-invpanel-body="price" hidden>
         <h3>💲 দাম বদল ও ইতিহাস — Price Control</h3>
         <p class="muted">দাম, cost বা wholesale বদলালে কারণসহ record থাকবে — কে, কবে, কত থেকে কত, margin কত হলো। Cost-এর নিচে দাম বা ১০%+ বড় বদলে manager PIN লাগবে। Bulk % বদলের আগে preview দেখুন, apply না করা পর্যন্ত কিছু বদলাবে না।</p>
         <div class="form-grid">
@@ -260,7 +265,7 @@
           <thead><tr><th>ID / তারিখ</th><th>পণ্য</th><th>দাম আগে → পরে</th><th>Cost / Wholesale</th><th>কারণ / কে</th></tr></thead>
           <tbody id="prc-table"></tbody></table></div>
       </div>
-      <div class="panel" id="stock-adjust-panel">
+      <div class="panel inv-panel" id="stock-adjust-panel" data-invpanel-body="count" hidden>
         <h3>🧮 Stock Count &amp; Write-off — স্টক গণনা ও বাদ দেওয়া</h3>
         <p class="muted">মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO batch থেকে মিলবে, ক্ষতি টাকায় (cost দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। Manager/Owner ছাড়া হবে না, প্রতিটা audit-এ থাকবে।</p>
         <p id="adj-status"></p>
@@ -288,35 +293,77 @@
           <thead><tr><th>ID</th><th>তারিখ</th><th>Product</th><th>কারণ</th><th>আগে → পরে</th><th>পরিবর্তন</th><th>মূল্য (cost)</th><th>Note / কে করেছেন</th></tr></thead>
           <tbody id="adj-table"></tbody></table></div>
       </div>
-      <div class="panel" id="label-panel">
-        <h3>🏷 Barcode Label Print — বারকোড লেবেল ছাপান</h3>
-        <p class="muted">খোলা/নিজের প্যাকেট করা পণ্যে label লাগান — POS-এ scan করলেই পণ্য উঠবে। Barcode না থাকলে তৈরি করে নিন, একই barcode দুই পণ্যে চলবে না।</p>
-        <p id="lbl-status"></p>
-        <div class="form-grid">
-          <label>Product <select id="lbl-product"></select></label>
-          <label>Label qty <input id="lbl-qty" type="number" min="1" max="500" value="10"></label>
-          <label>Label size <select id="lbl-size">
+      <div class="panel inv-panel lbl-wizard" id="label-panel" data-invpanel-body="label" hidden>
+        <h3><span data-bn="🏷️ বারকোড লেবেল ছাপান" data-en="🏷️ Print barcode labels">🏷️ বারকোড লেবেল ছাপান</span></h3>
+        <p class="muted"><span data-bn="খোলা বা নিজের প্যাকেট করা পণ্যে লেবেল লাগান — POS-এ স্ক্যান করলেই পণ্য উঠবে। নিচের ৫টা ধাপ একে একে করুন।" data-en="Put a label on loose or self-packed products — scanning it in the POS brings the product up. Follow the 5 steps below, one by one.">খোলা বা নিজের প্যাকেট করা পণ্যে লেবেল লাগান — POS-এ স্ক্যান করলেই পণ্য উঠবে। নিচের ৫টা ধাপ একে একে করুন।</span></p>
+
+        <div class="lbl-step">
+          <div class="lbl-step-head"><span class="lbl-step-no" aria-hidden="true" data-bn="১" data-en="1">১</span><strong data-bn="পণ্য বাছুন" data-en="Choose the product">পণ্য বাছুন</strong></div>
+          <input id="lbl-search" class="lbl-search" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…">
+          <div id="lbl-results" class="lbl-results"></div>
+          <label class="lbl-select-label"><span data-bn="অথবা পুরো তালিকা থেকে বাছুন" data-en="Or choose from the full list">অথবা পুরো তালিকা থেকে বাছুন</span>
+            <select id="lbl-product" class="lbl-big-select"></select></label>
+          <p id="lbl-status" class="lbl-status" role="status"></p>
+          <button class="btn lbl-generate-btn" id="lbl-generate" type="button" hidden><span data-bn="➕ এই পণ্যের বারকোড তৈরি করুন" data-en="➕ Create a barcode for this product">➕ এই পণ্যের বারকোড তৈরি করুন</span></button>
+        </div>
+
+        <div class="lbl-step">
+          <div class="lbl-step-head"><span class="lbl-step-no" aria-hidden="true" data-bn="২" data-en="2">২</span><strong data-bn="কয়টা লেবেল ছাপাবেন?" data-en="How many labels?">কয়টা লেবেল ছাপাবেন?</strong></div>
+          <div class="lbl-stepper">
+            <button class="lbl-step-btn" type="button" data-lbl-step="-1" aria-label="−">−</button>
+            <input id="lbl-qty" class="lbl-qty-input" type="number" min="1" max="500" value="10" inputmode="numeric">
+            <button class="lbl-step-btn" type="button" data-lbl-step="1" aria-label="+">+</button>
+          </div>
+          <div class="lbl-quick-row">
+            <button class="lbl-quick" type="button" data-lbl-qty="5" data-bn="৫" data-en="5">৫</button>
+            <button class="lbl-quick" type="button" data-lbl-qty="10" data-bn="১০" data-en="10">১০</button>
+            <button class="lbl-quick" type="button" data-lbl-qty="20" data-bn="২০" data-en="20">২০</button>
+            <button class="lbl-quick" type="button" data-lbl-qty="50" data-bn="৫০" data-en="50">৫০</button>
+            <button class="lbl-quick" type="button" data-lbl-qty="100" data-bn="১০০" data-en="100">১০০</button>
+          </div>
+        </div>
+
+        <div class="lbl-step">
+          <div class="lbl-step-head"><span class="lbl-step-no" aria-hidden="true" data-bn="৩" data-en="3">৩</span><strong data-bn="লেবেলের সাইজ বাছুন" data-en="Choose the label size">লেবেলের সাইজ বাছুন</strong></div>
+          <div class="lbl-size-grid" role="group" aria-label="Label size">
+            <button class="lbl-size-card" type="button" data-lbl-size="roll50"><strong>50 × 25 mm</strong><small data-bn="রোল প্রিন্টার (সাধারণ)" data-en="Roll printer (common)">রোল প্রিন্টার (সাধারণ)</small></button>
+            <button class="lbl-size-card" type="button" data-lbl-size="roll38"><strong>38 × 25 mm</strong><small data-bn="ছোট রোল প্রিন্টার" data-en="Small roll printer">ছোট রোল প্রিন্টার</small></button>
+            <button class="lbl-size-card" type="button" data-lbl-size="roll60"><strong>60 × 40 mm</strong><small data-bn="বড় রোল লেবেল" data-en="Large roll label">বড় রোল লেবেল</small></button>
+            <button class="lbl-size-card" type="button" data-lbl-size="a4"><strong>A4</strong><small data-bn="সাধারণ প্রিন্টার, পৃষ্ঠায় ২১টা" data-en="Normal printer, 21 per page">সাধারণ প্রিন্টার, পৃষ্ঠায় ২১টা</small></button>
+          </div>
+          <select id="lbl-size" class="visually-hidden" aria-hidden="true" tabindex="-1">
             <option value="roll50">50 × 25 mm roll</option>
             <option value="roll38">38 × 25 mm roll</option>
             <option value="roll60">60 × 40 mm roll</option>
             <option value="a4">A4 sheet 3 × 7 (63.5 × 38.1 mm)</option>
-          </select></label>
-          <label class="check-row"><input type="checkbox" id="lbl-shop" checked> দোকানের নাম ছাপান</label>
-          <label class="check-row"><input type="checkbox" id="lbl-price" checked> দাম ছাপান</label>
+          </select>
+          <div class="lbl-toggle-grid">
+            <label class="lbl-toggle"><input type="checkbox" id="lbl-shop" checked> <span data-bn="দোকানের নাম ছাপান" data-en="Print shop name">দোকানের নাম ছাপান</span></label>
+            <label class="lbl-toggle"><input type="checkbox" id="lbl-price" checked> <span data-bn="দাম ছাপান" data-en="Print price">দাম ছাপান</span></label>
+          </div>
         </div>
-        <div class="btn-row">
-          <button class="btn btn-ghost" id="lbl-add" type="button">Queue-তে যোগ করুন</button>
-          <button class="btn btn-ghost" id="lbl-generate" type="button">Barcode তৈরি করুন</button>
-          <button class="btn btn-primary" id="lbl-print" type="button">🖨 Label Print</button>
-          <button class="btn btn-ghost" id="lbl-clear" type="button">Queue খালি করুন</button>
+
+        <div class="lbl-step">
+          <div class="lbl-step-head"><span class="lbl-step-no" aria-hidden="true" data-bn="৪" data-en="4">৪</span><strong data-bn="দেখে নিন ঠিক আছে কিনা" data-en="Check the preview">দেখে নিন ঠিক আছে কিনা</strong></div>
+          <div class="label-preview-wrap"><div id="lbl-preview" class="label-preview"></div></div>
+          <p id="lbl-summary" class="lbl-summary" role="status"></p>
         </div>
-        <p id="lbl-total" class="muted"></p>
-        <div class="label-preview-wrap"><div id="lbl-preview" class="label-preview"></div></div>
-        <div class="table-wrap"><table class="table dense">
-          <thead><tr><th>Product</th><th>Barcode</th><th>Qty</th><th></th></tr></thead>
-          <tbody id="lbl-queue"></tbody></table></div>
+
+        <div class="lbl-step">
+          <div class="lbl-step-head"><span class="lbl-step-no" aria-hidden="true" data-bn="৫" data-en="5">৫</span><strong data-bn="ছাপান" data-en="Print">ছাপান</strong></div>
+          <button class="btn btn-primary lbl-print-btn" id="lbl-print" type="button"><span data-bn="🖨️ এখনই লেবেল ছাপান" data-en="🖨️ Print labels now">🖨️ এখনই লেবেল ছাপান</span></button>
+          <p class="muted lbl-queue-hint"><span data-bn="আরেক পণ্যের লেবেলও একসঙ্গে ছাপাতে চাইলে আগে সারিতে যোগ করুন, তারপর আরেক পণ্য বেছে আবার যোগ করুন — শেষে ছাপান চাপুন।" data-en="To print another product in the same run, add this one to the queue first, choose the next product and add it too — then press Print.">আরেক পণ্যের লেবেলও একসঙ্গে ছাপাতে চাইলে আগে সারিতে যোগ করুন, তারপর আরেক পণ্য বেছে আবার যোগ করুন — শেষে ছাপান চাপুন।</span></p>
+          <div class="lbl-queue-actions">
+            <button class="btn btn-ghost lbl-big-btn" id="lbl-add" type="button"><span data-bn="➕ সারিতে যোগ করুন" data-en="➕ Add to queue">➕ সারিতে যোগ করুন</span></button>
+            <button class="btn btn-ghost lbl-big-btn" id="lbl-clear" type="button"><span data-bn="সারি খালি করুন" data-en="Clear queue">সারি খালি করুন</span></button>
+          </div>
+          <p id="lbl-total" class="lbl-total" role="status"></p>
+          <div class="table-wrap"><table class="table dense">
+            <thead><tr><th><span data-bn="পণ্য" data-en="Product">পণ্য</span></th><th><span data-bn="বারকোড" data-en="Barcode">বারকোড</span></th><th><span data-bn="কয়টা" data-en="Qty">কয়টা</span></th><th></th></tr></thead>
+            <tbody id="lbl-queue"></tbody></table></div>
+        </div>
       </div>
-      <div class="panel">
+      <div class="panel inv-panel" id="transfer-panel" data-invpanel-body="transfer" hidden>
         <h3>Branch Transfer — শাখায় পাঠানো / শাখা থেকে গ্রহণ</h3>
         <p id="trf-status"></p>
         <div class="form-grid">
@@ -334,9 +381,16 @@
           <thead><tr><th>Transfer ID</th><th>দিক / Branch</th><th>Product</th><th>Qty</th><th>মূল্য (cost)</th><th>Status</th></tr></thead>
           <tbody id="trf-table"></tbody></table></div>
       </div>
-      <div class="panel table-wrap"><table class="table dense">
+      <div class="panel inv-panel" id="inv-table-panel" data-invpanel-body="stock">
+        <div class="btn-row inv-filter-row">
+          <button class="btn btn-ghost" data-invfilter="all"><span data-bn="সব পণ্য" data-en="All products">সব পণ্য</span></button>
+          <button class="btn btn-ghost" data-invfilter="low"><span data-bn="কম স্টক" data-en="Low stock">কম স্টক</span></button>
+          <button class="btn btn-ghost" data-invfilter="expiry"><span data-bn="মেয়াদ ≤৩০ দিন" data-en="Expiry ≤30 days">মেয়াদ ≤৩০ দিন</span></button>
+        </div>
+        <div class="table-wrap"><table class="table dense">
         <thead><tr><th>Product</th><th>Category</th><th>Cost</th><th>Price</th><th>VAT</th><th>Stock</th><th>Nearest batch (FEFO)</th><th>Adjust</th></tr></thead>
         <tbody id="inv-table"></tbody></table></div>
+      </div>
     </section>
 
     <!-- Purchase -->
@@ -1017,6 +1071,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=74"></script>
+<script src="app.js?v=75"></script>
 </body>
 </html>
