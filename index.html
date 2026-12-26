@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=47">
+<link rel="stylesheet" href="styles.css?v=48">
 </head>
 <body>
 <div class="layout">
@@ -987,13 +987,15 @@
     <div class="login-identity" id="login-identity">
       <span class="login-avatar" id="login-avatar" aria-hidden="true">👤</span>
       <span class="login-id-text"><strong id="login-id-name">—</strong><small id="login-id-role">—</small></span>
+      <span class="login-countdown" id="login-countdown" hidden></span>
       <span class="login-id-lock" aria-hidden="true">🔒</span>
     </div>
     <label>Staff <select id="login-user"></select></label>
-    <label>PIN <input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" aria-describedby="login-secure-note" placeholder="••••"></label>
+    <label>PIN <input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="6" aria-describedby="login-secure-note login-pin-count" placeholder="••••"></label>
     <div class="login-pin-dots" id="login-pin-dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <span class="login-sr-only" id="login-pin-count" aria-live="polite"></span>
     <p id="login-error" class="danger" role="alert"></p>
-    <button id="login-btn" class="btn btn-primary login-btn" type="button">Login / ঢুকুন</button>
+    <button id="login-btn" class="btn btn-primary login-btn" type="button" disabled><span data-bn="🔓 ঢুকুন" data-en="🔓 Sign in">🔓 ঢুকুন</span></button>
     <div class="login-notice">
       <span data-bn="⏱️ ৫ বার ভুল PIN = ৫ মিনিট লক" data-en="⏱️ 5 wrong PINs = 5-minute lock">⏱️ ৫ বার ভুল PIN = ৫ মিনিট লক</span>
       <span data-bn="💤 ১৫ মিনিট নিষ্ক্রিয় = অটো-লক" data-en="💤 15 minutes idle = auto-lock">💤 ১৫ মিনিট নিষ্ক্রিয় = অটো-লক</span>
@@ -1012,6 +1014,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=61"></script>
+<script src="app.js?v=62"></script>
 </body>
 </html>

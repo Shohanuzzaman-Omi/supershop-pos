@@ -1439,3 +1439,5 @@ conflict, rollup, legacy v1 payload).
 - Run 60b: live-found — re-lock reason mixed English into the Bangla card and pushed notice chips below the fold at 743px. Lock/auto-lock/wrong-PIN messages now pure BN or EN (and follow the language pill), error line space reserved, short-window login compacted so the whole card fits. app.js?v=60, styles.css?v=47.
 
 - Run 60c: language toggle while locked no longer clears the lock-reason line (showScreen re-lock preserves it, translated). app.js?v=61.
+
+- Run 61: secure-login hardening — live mm:ss lock countdown pill on the identity card (BN digits in Bangla mode), PIN field + Sign-in button disabled while the selected account is locked, Sign-in disabled until a 4-digit PIN is typed (empty submits no longer burn attempts), typed PIN auto-clears when switching staff, wrong PIN turns the masked dots red with aria-invalid, aria-live digit count, branch name on the identity card, focus trapped inside the blurred login card (Tab cycles card controls, Escape cannot dismiss), pure BN/EN Sign-in label, gold top sheen. Auth/lockout/idle logic unchanged, nothing removed. app.js?v=62, styles.css?v=48.

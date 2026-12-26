@@ -6802,7 +6802,7 @@ function applyLang(){
     if(sel){sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
       return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
       if(keep)sel.value=keep;}
-    updateLoginIdentity();
+    updateLoginIdentity();updatePinDots();
     var le=$('login-error');
     if(le&&lastLockReason)le.textContent=LB(lastLockReason.bn,lastLockReason.en);}
   renderStatus();
@@ -6854,26 +6854,68 @@ function applyRoleUI(){
   var chip=$('user-chip'); if(chip)chip.textContent=label;
   var mchip=$('mobile-user-chip'); if(mchip)mchip.textContent=label;
 }
+function bnDigits(s){return state.lang==='bn'
+  ?String(s).replace(/[0-9]/g,function(d){return '০১২৩৪৫৬৭৮৯'[+d];}):String(s);}
+var loginCountdownTimer=null;
+function selectedLoginUser(){var sel=$('login-user');
+  return sel?state.users.find(function(u){return u.id===sel.value;}):null;}
+/* Gate the card by real state: a locked account cannot even type a PIN
+   (live mm:ss countdown until it frees), and Sign-in stays disabled
+   until a 4-6 digit PIN is present, so an accidental empty submit can
+   never burn one of the 5 attempts. loginAttempt rules unchanged. */
+function updateLoginGate(){
+  var user=selectedLoginUser(),pin=$('login-pin'),btn=$('login-btn'),cd=$('login-countdown');
+  var remain=user?Math.max(0,(Number(user.lockedUntil)||0)-Date.now()):0;
+  var locked=remain>0;
+  if(pin)pin.disabled=locked;
+  if(btn)btn.disabled=locked||!pin||pin.value.length<4;
+  if(cd){cd.hidden=!locked;
+    if(locked){var s=Math.ceil(remain/1000);
+      cd.textContent='⏳ '+bnDigits(String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'));}}
+  var modal=$('login-modal'),open=modal&&modal.classList.contains('open');
+  if(locked&&open&&!loginCountdownTimer){
+    loginCountdownTimer=setInterval(function(){
+      var u=selectedLoginUser();
+      if(!u||(Number(u.lockedUntil)||0)<=Date.now()){
+        clearInterval(loginCountdownTimer);loginCountdownTimer=null;
+        updateLoginIdentity();updatePinDots();
+        var p=$('login-pin'); if(p&&!p.disabled)p.focus();return;}
+      updateLoginIdentity();
+    },500);}
+  if((!locked||!open)&&loginCountdownTimer){
+    clearInterval(loginCountdownTimer);loginCountdownTimer=null;}
+}
 function updatePinDots(){
   var pin=$('login-pin'),dots=$('login-pin-dots'); if(!dots)return;
   var n=pin?Math.min(pin.value.length,6):0;
   Array.prototype.forEach.call(dots.children,function(d,i){
     d.className=i<n?'filled':'';});
+  var cnt=$('login-pin-count');
+  if(cnt)cnt.textContent=n?LB(bnDigits(n)+'টি সংখ্যা দেওয়া হয়েছে',
+    n+(n===1?' digit':' digits')+' entered'):'';
+  updateLoginGate();
+}
+function clearLoginPin(){
+  var pin=$('login-pin'); if(pin){pin.value='';pin.removeAttribute('aria-invalid');}
+  var dots=$('login-pin-dots'); if(dots)dots.classList.remove('is-error');
+  updatePinDots();
 }
 function updateLoginIdentity(){
   var sel=$('login-user'); if(!sel)return;
   var user=state.users.find(function(u){return u.id===sel.value;});
   var av=$('login-avatar'),nm=$('login-id-name'),rl=$('login-id-role');
-  if(!user){if(nm)nm.textContent='—';if(rl)rl.textContent='—';return;}
+  if(!user){if(nm)nm.textContent='—';if(rl)rl.textContent='—';updateLoginGate();return;}
   var access={owner:LB('সব স্ক্রিনের অনুমতি','Access to every screen'),
     manager:LB('কর্মী ছাড়া সব স্ক্রিন','Every screen except staff'),
     cashier:LB('বিক্রি, কোটেশন ও বাকি','Sales, quotations and baki')}[user.role]||'';
   var locked=user.lockedUntil>Date.now();
+  var branch=(state.settings&&state.settings.branchName)||'';
   if(av)av.textContent=pickName(user.name).charAt(0)||'👤';
   if(nm)nm.textContent=pickName(user.name);
-  if(rl)rl.textContent=roleLabel(user.role)+' · '+access+(locked
+  if(rl)rl.textContent=roleLabel(user.role)+' · '+access+(branch?' · 🏪 '+branch:'')+(locked
     ?' · 🔒 '+LB('লক আছে, আরও ','locked, ')+Math.ceil((user.lockedUntil-Date.now())/60000)+LB(' মিনিট',' min left'):'');
   var box=$('login-identity'); if(box)box.classList.toggle('is-locked',locked);
+  updateLoginGate();
 }
 var lastLockReason=null;
 function lockApp(reasonBn,reasonEn){
@@ -6886,10 +6928,14 @@ function lockApp(reasonBn,reasonEn){
   var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
   var modal=$('login-modal'); if(modal)modal.classList.add('open');
   updateLoginIdentity();updatePinDots();
-  if(pin)pin.focus();
+  if(pin&&!pin.disabled)pin.focus(); else if(sel)sel.focus();
 }
 function doLogin(){
   var user=state.users.find(function(u){return u.id===$('login-user').value;});
+  if(user&&(Number(user.lockedUntil)||0)>Date.now()){updateLoginIdentity();return;}
+  if(!$('login-pin')||$('login-pin').value.length<4){
+    $('login-error').textContent=LB('PIN কমপক্ষে ৪ সংখ্যার দিন','Enter a PIN of at least 4 digits');
+    var p0=$('login-pin'); if(p0)p0.focus();return;}
   var r=loginAttempt(user,$('login-pin').value,Date.now());
   if(user){user.fails=r.fails;user.lockedUntil=r.lockedUntil;}
   if(!r.ok){audit('login_fail',(user?user.name:'?')+' — '+r.error);save();
@@ -6897,14 +6943,18 @@ function doLogin(){
     var mLocked=/try again in (\d+) min/.exec(r.error),mWrong=/Wrong PIN \((\d+)\/5\)/.exec(r.error);
     $('login-error').textContent=mLocked?LB('অনেকবার ভুল PIN — আরও '+mLocked[1]+' মিনিট পর চেষ্টা করুন','Locked after too many wrong PINs — try again in '+mLocked[1]+' min')
       :mWrong?LB('ভুল PIN ('+mWrong[1]+'/৫)','Wrong PIN ('+mWrong[1]+'/5)')
-      :LB('অনেকবার ভুল PIN — ৫ মিনিটের জন্য লক হয়েছে','Too many wrong PINs — locked for 5 minutes');$('login-pin').value='';updatePinDots();updateLoginIdentity();
+      :LB('অনেকবার ভুল PIN — ৫ মিনিটের জন্য লক হয়েছে','Too many wrong PINs — locked for 5 minutes');
+    var dotsEl=$('login-pin-dots'); if(dotsEl)dotsEl.classList.add('is-error');
+    $('login-pin').setAttribute('aria-invalid','true');
+    $('login-pin').value='';updatePinDots();updateLoginIdentity();
+    if(dotsEl)dotsEl.classList.add('is-error');
     var box=document.querySelector('.login-box');
     if(box){box.classList.remove('login-shake');void box.offsetWidth;box.classList.add('login-shake');}
     return;}
   currentUser=user;lastActiveMs=Date.now();persistSession();
   audit('login_ok',user.name+' ('+user.role+')');save();
   $('login-modal').classList.remove('open');$('login-error').textContent='';
-  $('login-pin').value='';updatePinDots();
+  clearLoginPin();updateLoginGate();
   applyRoleUI();showScreen(defaultScreenFor(user.role));
   toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')');
 }
@@ -10834,9 +10884,34 @@ document.addEventListener('DOMContentLoaded',function(){
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
     try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}location.reload();}};
   $('login-btn').onclick=doLogin;
-  $('login-user').addEventListener('change',function(){updateLoginIdentity();
-    var p=$('login-pin'); if(p)p.focus();});
-  $('login-pin').addEventListener('input',updatePinDots);
+  $('login-user').addEventListener('change',function(){
+    clearLoginPin();
+    var le=$('login-error');
+    if(le)le.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
+    updateLoginIdentity();
+    var p=$('login-pin'); if(p&&!p.disabled)p.focus();});
+  $('login-pin').addEventListener('input',function(){
+    var d=$('login-pin-dots'); if(d)d.classList.remove('is-error');
+    $('login-pin').removeAttribute('aria-invalid');updatePinDots();});
+  /* Focus stays inside the secure card while locked: Tab cycles the
+     card controls only, Escape never dismisses the login. */
+  $('login-modal').addEventListener('keydown',function(e){
+    if(e.key==='Escape'){e.preventDefault();return;}
+    if(e.key!=='Tab')return;
+    var els=['login-lang','login-user','login-pin','login-btn']
+      .map(function(id){return $(id);})
+      .filter(function(el){return el&&!el.disabled&&el.offsetParent!==null;});
+    if(!els.length)return;
+    var first=els[0],last=els[els.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+    else if(els.indexOf(document.activeElement)<0){e.preventDefault();first.focus();}
+  });
+  document.addEventListener('focusin',function(e){
+    var m=$('login-modal');
+    if(m&&m.classList.contains('open')&&!m.contains(e.target)){
+      var p=$('login-pin'); if(p&&!p.disabled)p.focus();
+      else{var s=$('login-user'); if(s)s.focus();}}});
   $('login-pin').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
   $('lock-btn').onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
   var mlb=$('mobile-lock-btn'); if(mlb)mlb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};

@@ -1415,3 +1415,23 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .login-notice span{padding:6px 8px}
   .login-demo{margin-top:7px}
 }
+
+/* Run 61: secure-login hardening — live lock countdown pill, PIN/button
+   gated by real lock state, red error dots, gold sheen, sr-only count. */
+.login-box{position:relative;overflow:hidden}
+.login-box::before{content:'';position:absolute;inset:0 0 auto 0;height:5px;
+  background:linear-gradient(90deg,#0b7a3e,#f5b921 55%,#0b7a3e)}
+.login-countdown{flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:900;
+  font-size:14px;color:#5c1f0a;background:linear-gradient(145deg,#ffe9a3,#f5b921);
+  border:1px solid rgba(255,255,255,.7);border-radius:999px;padding:5px 11px;
+  box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.login-countdown[hidden]{display:none}
+.login-pin-dots.is-error span{border-color:#c0392b}
+.login-pin-dots.is-error span.filled{background:#c0392b;border-color:#7b1d12}
+.login-box input[aria-invalid="true"]{border-color:#c0392b;outline-color:#c0392b}
+.login-box .login-btn:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.35);
+  box-shadow:none;transform:none}
+.login-box #login-pin:disabled{background:#f3e9e4;color:#8a6d5c;cursor:not-allowed}
+.login-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.login-box::before{animation:none}}
