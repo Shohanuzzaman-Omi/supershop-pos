@@ -545,6 +545,14 @@ function loginAttempt(user,pin,nowMs){
   if(fails>=5)return {ok:false,error:'Too many wrong PINs — locked for 5 minutes',fails:0,lockedUntil:nowMs+5*60000};
   return {ok:false,error:'Wrong PIN ('+fails+'/5)',fails:fails,lockedUntil:0};
 }
+/* Attempts left before the 5-minute lock, for the login shield pips.
+   Display only — loginAttempt stays the single authority on lockout. */
+function loginAttemptsLeft(user,nowMs){
+  nowMs=Number(nowMs)||Date.now();
+  if(!user||!user.active)return 0;
+  if((Number(user.lockedUntil)||0)>nowMs)return 0;
+  return Math.max(0,Math.min(5,5-(Number(user.fails)||0)));
+}
 function supervisorPinOk(users,pin){
   return (users||[]).some(function(u){
     return (u.role==='owner'||u.role==='manager')&&verifyPin(u,pin);});
@@ -6437,7 +6445,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -6774,7 +6782,7 @@ function translateDom(root){
       /* Login identity/error/countdown are LB()-rendered pure already;
          the walker must not re-translate them (it turned the branch
          name "Main Branch" into "Main দিক" in Bangla mode, run61 live). */
-      if(p.closest&&p.closest('#login-identity,#login-error,#login-pin-count,#login-countdown,#login-pin-status'))return NodeFilter.FILTER_REJECT;
+      if(p.closest&&p.closest('#login-identity,#login-error,#login-pin-count,#login-countdown,#login-pin-status,#login-shield-row'))return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;}});
     var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
     nodes.forEach(function(n){var v=translateString(n.nodeValue,lang); if(v!==n.nodeValue)n.nodeValue=v;});
@@ -6914,11 +6922,35 @@ function clearLoginPin(){
   var dots=$('login-pin-dots'); if(dots)dots.classList.remove('is-error');
   updatePinDots();
 }
+var loginClockTimer=null;
+function updateLoginClock(){
+  var c=$('login-clock'); if(!c)return;
+  var d=new Date(),hh=String(d.getHours()).padStart(2,'0'),mm=String(d.getMinutes()).padStart(2,'0');
+  c.textContent='🕐 '+bnDigits(hh+':'+mm);
+}
+/* Shield row: real attempts-left pips (gold = still available, red
+   hollow = burned by a wrong PIN) + live secure-session clock. */
+function updateLoginShieldRow(user){
+  var left=loginAttemptsLeft(user,Date.now());
+  var locked=!!(user&&(Number(user.lockedUntil)||0)>Date.now());
+  var at=$('login-attempts');
+  if(at)at.textContent=locked?LB('🔒 অ্যাকাউন্ট লক আছে','🔒 Account locked')
+    :LB('🛡️ লক হওয়ার আগে আরও '+bnDigits(left)+' বার চেষ্টা',
+        '🛡️ '+left+' attempt'+(left===1?'':'s')+' left before lock');
+  var pips=$('login-pips');
+  if(pips){pips.className='login-pips'+(locked?' is-locked':left<=2?' is-low':'');
+    Array.prototype.forEach.call(pips.children,function(d,i){
+      d.className=i<left?'on':'';});}
+  updateLoginClock();
+  var modal=$('login-modal'),open=modal&&modal.classList.contains('open');
+  if(open&&!loginClockTimer)loginClockTimer=setInterval(updateLoginClock,15000);
+  if(!open&&loginClockTimer){clearInterval(loginClockTimer);loginClockTimer=null;}
+}
 function updateLoginIdentity(){
   var sel=$('login-user'); if(!sel)return;
   var user=state.users.find(function(u){return u.id===sel.value;});
   var av=$('login-avatar'),nm=$('login-id-name'),rl=$('login-id-role');
-  if(!user){if(nm)nm.textContent='—';if(rl)rl.textContent='—';updateLoginGate();return;}
+  if(!user){if(nm)nm.textContent='—';if(rl)rl.textContent='—';updateLoginShieldRow(null);updateLoginGate();return;}
   var access={owner:LB('সব স্ক্রিনের অনুমতি','Access to every screen'),
     manager:LB('কর্মী ছাড়া সব স্ক্রিন','Every screen except staff'),
     cashier:LB('বিক্রি, কোটেশন ও বাকি','Sales, quotations and baki')}[user.role]||'';
@@ -6927,8 +6959,9 @@ function updateLoginIdentity(){
   if(av)av.textContent=pickName(user.name).charAt(0)||'👤';
   if(nm)nm.textContent=pickName(user.name);
   if(rl)rl.textContent=roleLabel(user.role)+' · '+access+(branch?' · 🏪 '+branch:'')+(locked
-    ?' · 🔒 '+LB('লক আছে, আরও ','locked, ')+Math.ceil((user.lockedUntil-Date.now())/60000)+LB(' মিনিট',' min left'):'');
+    ?' · 🔒 '+LB('লক আছে, আরও ','locked, ')+bnDigits(Math.ceil((user.lockedUntil-Date.now())/60000))+LB(' মিনিট',' min left'):'');
   var box=$('login-identity'); if(box)box.classList.toggle('is-locked',locked);
+  updateLoginShieldRow(user);
   updateLoginGate();
 }
 var lastLockReason=null;
@@ -6980,6 +7013,7 @@ function doLogin(){
   audit('login_ok',user.name+' ('+user.role+')');save();
   $('login-modal').classList.remove('open');$('login-error').textContent='';
   document.body.classList.remove('login-locked');setLoginShield(false);
+  if(loginClockTimer){clearInterval(loginClockTimer);loginClockTimer=null;}
   clearLoginPin();updateLoginGate();
   applyRoleUI();showScreen(defaultScreenFor(user.role));
   toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')');

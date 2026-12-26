@@ -1500,3 +1500,31 @@ body.login-locked .layout,body.login-locked .bottom-nav{
 .login-badges{flex-wrap:wrap}
 @media (prefers-reduced-motion:reduce){
   body.login-locked .layout,body.login-locked .bottom-nav{transition:none}}
+
+/* Run 64: attempts shield pips + secure-session clock + premium sheen.
+   Gold pips = attempts still available, red hollow = burned; clock is
+   live local time (BN digits in Bangla mode). Nothing removed. */
+.login-shield-row{display:flex;align-items:center;gap:10px;margin:0 0 10px;
+  padding:7px 12px;border-radius:12px;border:1px solid #cfe3d4;
+  background:linear-gradient(120deg,#f4faf5,#fff8e6 60%,#f4faf5);
+  background-size:220% 100%;animation:login-sheen 7s ease-in-out infinite}
+@keyframes login-sheen{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.login-attempts{flex:1;min-width:0;font-size:12.5px;font-weight:800;color:#0b5c30;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.login-pips{display:flex;gap:5px;flex:0 0 auto}
+.login-pips span{width:11px;height:13px;border-radius:3px 3px 6px 6px;
+  border:2px solid #d8a7a0;background:transparent;transition:all .25s ease}
+.login-pips span.on{border-color:#c98a04;
+  background:linear-gradient(160deg,#ffe9a3,#f5b921);
+  box-shadow:0 2px 6px rgba(245,185,33,.45)}
+.login-pips.is-low span.on{border-color:#c0392b;
+  background:linear-gradient(160deg,#ffb3a3,#e05a3a)}
+.login-pips.is-locked span{border-color:#c0392b;background:rgba(192,57,43,.18)}
+.login-clock{flex:0 0 auto;font-size:12.5px;font-weight:900;color:#063d22;
+  font-variant-numeric:tabular-nums;background:#e7f4ea;border:1px solid #b9dcc2;
+  border-radius:999px;padding:3px 10px}
+@media (max-height:760px){
+  .login-shield-row{margin-bottom:6px;padding:5px 10px}
+  .login-attempts,.login-clock{font-size:12px}}
+@media (prefers-reduced-motion:reduce){
+  .login-shield-row{animation:none}.login-pips span{transition:none}}

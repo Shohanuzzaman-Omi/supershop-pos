@@ -1758,3 +1758,7 @@ Login presentation/hardening only: `updatePinDots()` toggles `.is-ready` on `#lo
 
 ## Run 63 UI contract
 `setLoginShield(true/false)` called from `lockApp`/`doLogin`: toggles `body.login-locked` (CSS blur 14px + pointer-events none on `.layout,.bottom-nav`) and sets `inert` + `aria-hidden` on those roots while locked; modal is outside `.layout` so the card stays interactive. Wrong-PIN text adds attempts-left (derived from existing `loginAttempt` fails count, BN digits via `bnDigits`); lockout/audit/DataLayer unchanged, no schema/sync change (app.js?v=65, styles.css?v=51).
+
+## Run 64 UI contract
+
+Pure `loginAttemptsLeft(user,nowMs)` exported (display only; `loginAttempt` remains lockout authority): 0 when inactive/locked, else clamp(5−fails,0,5). `updateLoginShieldRow(user)` renders attempts text + 5 pips + live clock (`loginClockTimer` 15s, started while modal open, cleared on sign-in/close), called from `updateLoginIdentity` (staff switch, wrong PIN, countdown tick, language toggle); `#login-shield-row` walker-exempt for pure BN/EN. No schema/sync/DataLayer change (app.js?v=66, styles.css?v=52).
