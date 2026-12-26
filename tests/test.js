@@ -2449,4 +2449,69 @@ test('payroll: void, summary, csv, advance-method expense is non-cash', () => {
   assert.strictEqual(book.totals.moneyOut,0); // non-cash: no drawer/bank movement
 });
 
+
+test('accounts: create, mask, duplicate refused', () => {
+  const a=L.makeMoneyAccount({name:'Shop bKash',type:'bkash',accountNo:'01711000001',
+    openingBalance:5000,openingDate:'2026-12-01'},[],1,'MAIN');
+  assert.strictEqual(a.ok,true);
+  assert.strictEqual(a.account.id,'ACC-MAIN-000001');
+  assert.strictEqual(L.maskAccountNo('01711000001'),'••0001');
+  assert.strictEqual(L.makeMoneyAccount({name:'shop bkash',type:'bkash',
+    openingBalance:0,openingDate:'2026-12-01'},[a.account],2,'MAIN').ok,false);
+  assert.strictEqual(L.makeMoneyAccount({name:'X',type:'cash',
+    openingBalance:0,openingDate:'2026-12-01'},[],2,'MAIN').ok,false);
+  assert.strictEqual(L.makeMoneyAccount({name:'X',type:'bank',
+    openingBalance:-5,openingDate:'2026-12-01'},[],2,'MAIN').ok,false);
+});
+test('accounts: balance = opening + manual + derived from opening date, single-type only', () => {
+  const bk=L.makeMoneyAccount({name:'bKash',type:'bkash',openingBalance:5000,
+    openingDate:'2026-12-10'},[],1,'MAIN').account;
+  const bank=L.makeMoneyAccount({name:'DBBL',type:'bank',openingBalance:20000,
+    openingDate:'2026-12-10'},[],2,'MAIN').account;
+  const dep=L.makeAccountTxn({type:'deposit',toAccountId:bank.id,amount:10000,fee:0,
+    date:'2026-12-15',ref:'SLIP1'},[bk,bank],[],null,1,'MAIN').txn;
+  const data={sales:[
+      {invoice:'INV1',date:'2026-12-09',total:999,payments:[{method:'bkash',amount:999,txnId:'OLD'}]},
+      {invoice:'INV2',date:'2026-12-12',total:1500,payments:[{method:'bkash',amount:1500,txnId:'T1'}]}],
+    expenses:[{id:'EXP1',head:'rent',amount:500,method:'bkash',date:'2026-12-13',voided:false}],
+    staffAdvances:[{id:'ADV1',employee:'Karim',amount:200,method:'bkash',date:'2026-12-14',voided:false}]};
+  const rows=L.accountBalances([bk,bank],[dep],data);
+  const rb=rows.find(r=>r.id===bk.id), rk=rows.find(r=>r.id===bank.id);
+  assert.deepStrictEqual([rb.derivedIn,rb.derivedOut,rb.balance],[1500,700,5800]); // old sale excluded
+  assert.deepStrictEqual([rk.manualNet,rk.balance],[10000,30000]);
+  // second bKash account: derived flow is NOT guessed
+  const bk2=L.makeMoneyAccount({name:'bKash 2',type:'bkash',openingBalance:0,
+    openingDate:'2026-12-10'},[bk],3,'MAIN').account;
+  const rows2=L.accountBalances([bk,bk2],[dep],data);
+  assert.strictEqual(rows2[0].autoAllocated,false);
+  assert.strictEqual(rows2[0].balance,5000);
+  assert.strictEqual(L.summarizeAccounts(rows).totalBalance,35800);
+});
+test('accounts: txn guards — insufficient, same-account, dup ref, fee, void, reconcile, csv', () => {
+  const a=L.makeMoneyAccount({name:'A',type:'bank',openingBalance:1000,openingDate:'2026-12-01'},[],1,'MAIN').account;
+  const b=L.makeMoneyAccount({name:'B',type:'bkash',openingBalance:0,openingDate:'2026-12-01'},[],2,'MAIN').account;
+  const bals=L.accountBalances([a,b],[],{});
+  assert.strictEqual(L.makeAccountTxn({type:'withdraw',fromAccountId:a.id,amount:1500,
+    date:'2026-12-05'},[a,b],[],bals,1,'MAIN').ok,false); // insufficient
+  assert.strictEqual(L.makeAccountTxn({type:'transfer',fromAccountId:a.id,toAccountId:a.id,
+    amount:10,date:'2026-12-05'},[a,b],[],bals,1,'MAIN').ok,false); // same account
+  const tr=L.makeAccountTxn({type:'transfer',fromAccountId:a.id,toAccountId:b.id,amount:400,
+    fee:10,date:'2026-12-05',ref:'TRX1'},[a,b],[],bals,1,'MAIN');
+  assert.strictEqual(tr.ok,true);
+  assert.deepStrictEqual(L.accountTxnEffect(tr.txn),{[a.id]:-410,[b.id]:400});
+  assert.strictEqual(L.makeAccountTxn({type:'deposit',toAccountId:b.id,amount:100,
+    date:'2026-12-06',ref:'trx1'},[a,b],[tr.txn],bals,2,'MAIN').ok,false); // dup ref
+  assert.strictEqual(L.makeAccountTxn({type:'deposit',toAccountId:b.id,amount:100,fee:100,
+    date:'2026-12-06'},[a,b],[],bals,2,'MAIN').ok,false); // fee >= amount
+  assert.strictEqual(L.voidAccountTxn(tr.txn,'').ok,false);
+  const v=L.voidAccountTxn(tr.txn,'wrong account').txn;
+  assert.deepStrictEqual(L.accountTxnEffect(v),{});
+  assert.deepStrictEqual(L.reconcileAccount(590,590),
+    {bookBalance:590,statementBalance:590,diff:0,status:'matched'});
+  assert.strictEqual(L.reconcileAccount(590,640).status,'statement_higher');
+  assert.strictEqual(L.reconcileAccount(590,540).diff,-50);
+  assert.ok(L.moneyAccountsCsv(L.accountBalances([a,b],[tr.txn],{})).includes('Book Balance'));
+  assert.ok(L.accountTxnsCsv([tr.txn],[a,b]).includes('TRX1'));
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
