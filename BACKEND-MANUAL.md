@@ -1774,3 +1774,7 @@ Pure `pinClearDue(lastTypedMs,nowMs,timeoutMs)` + `PIN_CLEAR_MS=30000` exported.
 ## Run 66b UI contract
 
 ≤820px-height compaction deepened (crest 40px + 14px ring clearance, tighter badges/identity/shield/inputs/notices/trust/demo) after live 1536×743 showed ring clipping + demo below fold; BN attempts label shortened to avoid ellipsis truncation. CSS/copy only (app.js?v=69, styles.css?v=55).
+
+## Run 66c UI contract
+
+≤760px-height extra compaction (crest 36px, tighter badges/identity/inputs/notices/trust/demo) so the full card fits 743px windows. `toggleLang` preserves a typed PIN across the re-lock in `showScreen` and re-arms the 30s wipe. CSS/UX only (app.js?v=70, styles.css?v=56).

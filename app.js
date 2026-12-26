@@ -10213,7 +10213,13 @@ document.addEventListener('DOMContentLoaded',function(){
   document.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
   function toggleLang(){var repActive=document.querySelector('.rep-chip.active');
     var repJump=repActive?repActive.getAttribute('data-rep-jump'):null;
+    /* Keep a half-typed PIN across a language switch on the locked
+       card (showScreen re-locks and would wipe it); the 30s wipe
+       timer re-arms, so hygiene is unchanged. */
+    var lm0=$('login-modal'),keepPin=(lm0&&lm0.classList.contains('open')&&$('login-pin'))?$('login-pin').value:'';
     state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+    if(keepPin&&$('login-pin')&&!$('login-pin').disabled){
+      $('login-pin').value=keepPin;updatePinDots();armLoginPinClear();}
     if(repJump)document.querySelectorAll('.rep-chip').forEach(function(c){
       var on=c.getAttribute('data-rep-jump')===repJump;
       c.classList.toggle('active',on);

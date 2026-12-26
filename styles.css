@@ -1603,3 +1603,33 @@ body.login-locked .layout,body.login-locked .bottom-nav{
   .login-trust{margin-top:5px;padding:4px 8px;font-size:11.5px;line-height:1.35}
   .login-demo{margin-top:4px;font-size:11px}
 }
+
+/* Run 66c: live 1536x743 still showed demo line as a sliver below the
+   fold. Extra compaction only at very short heights (<=760px) so the
+   whole secure card fits; taller screens keep the roomier card. */
+@media (max-height:760px){
+  .login-box{padding:10px 20px 6px}
+  .login-crest{width:36px;margin:12px auto 1px}
+  .login-crest .login-logo{width:36px;height:36px}
+  .login-crest::before{inset:-6px}
+  .login-crest::after{inset:-11px}
+  .login-lock-medal{width:20px;height:20px}
+  .login-box h3{font-size:16px;margin-bottom:1px}
+  .login-sub{font-size:12px;margin-bottom:2px}
+  .login-badges{gap:4px;margin-bottom:3px}
+  .login-badge{padding:1px 8px;font-size:11px}
+  .login-box .muted{font-size:12.5px;line-height:1.3;margin:2px 0}
+  .login-identity{padding:4px 11px;margin:3px 0}
+  .login-avatar{width:28px;height:28px;flex-basis:28px;font-size:14px}
+  .login-id-text strong{font-size:15px}
+  .login-id-text small{font-size:11.5px;line-height:1.25}
+  .login-last{font-size:10.5px}
+  .login-shield-row{padding:3px 10px;margin-bottom:4px}
+  .login-box select,.login-box input{min-height:38px}
+  .login-pin-dots span{width:11px;height:11px}
+  #login-error{min-height:14px}
+  .login-box .login-btn{min-height:40px}
+  .login-notice span{padding:3px 7px;font-size:11px;line-height:1.3}
+  .login-trust{font-size:11px;padding:3px 7px;margin-top:4px;line-height:1.3}
+  .login-demo{font-size:10.5px;margin-top:3px}
+}
