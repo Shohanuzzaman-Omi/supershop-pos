@@ -2985,9 +2985,8 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
     ['পণ্য', 'Products'], ['ফেরত', 'Returns']])
     assert.ok(html.includes('data-bn="' + pair[0] + '" data-en="' + pair[1] + '"'),
       'bilingual head ' + pair[1]);
-  // only real shortcuts hinted (Enter handlers exist; no invented F-keys)
+  // only real shortcuts hinted (Enter handlers exist; F-keys added run 52)
   assert.ok(html.includes('data-en="Enter = barcode"'));
-  assert.ok(!/F8|F9|F12/.test(html), 'no fake shortcut hints');
   for (const id of ['pos-search', 'cat-rail', 'product-grid', 'pos-customer',
     'quick-add-customer', 'baki-chip', 'cart-lines', 'pos-discount',
     'pos-discount-amt', 'pos-payable', 'coupon-code', 'coupon-apply',
@@ -2997,13 +2996,81 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(app.includes('class="totals-strip"') && app.includes('strip-net'));
   assert.ok(app.includes("LB('পরিমাণ','Qty')") && app.includes("LB('দেয়','Net')"));
   assert.ok(/\.totals-strip\{display:grid;grid-template-columns:repeat\(4,1fr\)/.test(css));
-  assert.ok(/\.totals \.grand\{font-size:24px/.test(css), 'grand total largest');
+  assert.ok(/\.totals \.grand\{[^}]*font-size:26px/.test(css), 'grand total largest');
   assert.ok(/\.btn-checkout\{[^}]*min-height|pos-actions \.btn\{[^}]*min-height:56px/.test(css));
   assert.ok(css.includes(':focus-visible'), 'focus rings');
+  assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
+  assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
+  assert.ok(html.includes('app.js?v=52') && html.includes('styles.css?v=32'), 'cache bust');
+});
+
+// Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
+test('pos run52: workspace topbar, segmented mode, pills, real F-keys', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  for (const id of ['pos-mode-sale', 'pos-mode-quote', 'pos-date',
+    'pos-online-pill', 'pos-held-pill', 'pos-cart-pill', 'pos-barcode-btn',
+    'pos-product-count', 'pos-cart-total-mini'])
+    assert.ok(html.includes('id="' + id + '"'), id + ' present');
+  for (const pair of [['🧾 বিক্রি', '🧾 Sale'], ['📋 কোটেশন', '📋 Quotation'],
+    ['📷 বারকোড · F2', '📷 Barcode · F2']])
+    assert.ok(html.includes('data-bn="' + pair[0] + '" data-en="' + pair[1] + '"'),
+      'bilingual ' + pair[1]);
+  // one mode entry point; segmented + checkbox + tiles stay in sync
+  assert.ok(app.includes('function setPosMode(quote,announce)'));
+  assert.ok(app.includes("$('quotation-toggle').onchange=function(e){setPosMode(e.target.checked,true);}"));
+  assert.ok(app.includes("ms.setAttribute('aria-pressed'"));
+  assert.ok(app.includes("classList.toggle('pos-mode-quotation',isQuotation)"));
+  // F-key hints are real handlers, POS-screen only, modal-safe
+  for (const k of ["e.key==='F2'", "e.key==='F9'", "e.key==='F8'"])
+    assert.ok(app.includes(k), k + ' handler');
+  assert.ok(app.includes("document.querySelector('.modal.open')"), 'modal guard');
+  assert.ok(html.includes('F9 = হোল্ড · F8 = চেকআউট'));
+  // workspace layout: cart left 450px, products right, mobile stacks
+  assert.ok(/\.pos-layout\{grid-template-columns:450px minmax\(0,1fr\)/.test(css));
+  assert.ok(css.includes('.pos-topbar{') && css.includes('.pos-mode-switch{'));
+  assert.ok(css.includes('#pos-mode-quote.active{background:var(--amber)'));
   const mobile = css.slice(css.lastIndexOf('@media (max-width:900px)'));
-  assert.ok(/\.totals-strip\{grid-template-columns:1fr 1fr\}/.test(mobile), 'mobile strip 2x2');
-  assert.ok(/\.pos-actions \.btn\{min-height:60px\}/.test(mobile), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=51') && html.includes('styles.css?v=31'), 'cache bust');
+  assert.ok(/\.pos-mode-btn\{flex:1;min-height:56px/.test(mobile), 'mobile mode switch');
+  assert.ok(/\.pos-top-pills\{flex-wrap:nowrap;overflow-x:auto/.test(mobile), 'mobile pills scroll');
+});
+
+test('pos run52: product cards price/stock, out-of-stock, cart cards, pay methods', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  // tile: price badge, stock pill states, ribbon, category, barcode/VAT meta
+  for (const cls of ['tile-price', 'tile-stock-in', 'tile-stock-low',
+    'tile-stock-out', 'tile-ribbon', 'tile-cat', 'tile-body'])
+    assert.ok(app.includes(cls) || css.includes('.' + cls), cls);
+  assert.ok(app.includes("LB('স্টক শেষ','Out of stock')"));
+  assert.ok(app.includes("LB('⚠️ কম স্টক ','⚠️ Low ')"));
+  // out of stock is non-actionable in sale mode, still quotable
+  assert.ok(app.includes("(out&&!isQuotation?' disabled aria-disabled="));
+  assert.ok(css.includes('.tile-outofstock') && css.includes('grayscale(1)'));
+  // cart: line-total hero, actionable empty state, checkout carries total
+  assert.ok(app.includes('class="line-total"'));
+  assert.ok(app.includes('class="cart-empty"') && app.includes("LB('কার্ট খালি','Cart is empty')"));
+  assert.ok(app.includes("LB('🧾 চেকআউট · ','🧾 Checkout · ')+money(tot.total)"));
+  assert.ok(app.includes("LB('📋 কোটেশন সেভ করুন · ','📋 Save quotation · ')+money(tot.total)"));
+  assert.ok(app.includes("LB('⏸ হোল্ড ','⏸ Held ')"), 'held pill bilingual');
+  // returns collapsible, ids preserved inside
+  assert.ok(html.includes('<details class="pos-sec pos-sec-returns">'));
+  assert.ok(html.includes('id="return-invoice"') && html.includes('id="return-find"'));
+  // payment modal: colour-coded method cards, hero total, big confirm
+  for (const cls of ['pay-box', 'pay-head', 'pay-m-cash', 'pay-m-bkash',
+    'pay-m-nagad', 'pay-m-card', 'pay-m-baki', 'pay-m-loyalty', 'pay-m-gift'])
+    assert.ok(html.includes(cls) && css.includes('.' + cls), cls);
+  for (const id of ['pay-cash', 'pay-tendered', 'pay-bkash', 'txn-bkash',
+    'pay-nagad', 'txn-nagad', 'pay-card', 'txn-card', 'pay-baki',
+    'pay-loyalty-points', 'pay-gift-code', 'pay-gift-amount', 'pay-confirm',
+    'pay-cancel', 'pay-balance', 'quote-terms'])
+    assert.ok(html.includes('id="' + id + '"'), id + ' preserved');
+  assert.ok(/\.pay-head #pay-total\{font-size:27px/.test(css), 'modal total hero');
+  assert.ok(css.includes(':focus-visible'), 'focus rings kept');
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
