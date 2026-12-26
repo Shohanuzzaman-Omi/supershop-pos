@@ -185,6 +185,32 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (32) — Top customers & purchase history (mega upgrade)
+
+- **Customers → 🏆 Top Customers & Purchase History**: date range
+  (default last 90 days), sort (net spend / invoice count / avg
+  basket / most recent), segment filter and name/phone search.
+  Per named customer: invoices + active days, net spend after
+  returns with share % and avg basket, first/last purchase and
+  days since last, baki given + share + current due, loyalty
+  points, top-5 products by revenue. Walk-in and unknown-customer
+  sales stay in their own honest bucket — never credited to a
+  named customer; quotations excluded.
+- **Segments with plain thresholds**: 🏆 Champion (10+ invoices,
+  ৳50,000+ net, bought within 30 days), ⭐ Loyal (5+, within 60
+  days), 🆕 New (first bought within 30 days, ≤2 invoices),
+  ⚠️ At-risk (3+ invoices but 60+ days away), 💤 Dormant (90+
+  days away), No purchase. Protect champions, win back at-risk.
+- **🕘 History** per customer: every invoice + return in the
+  window (newest first, items, payment split, returns negative),
+  with gross/refunds/net/avg-basket summary. CSV export of the
+  filtered ranking. Read-only — no new collection or sync event;
+  pure `customerInsights` / `customerHistory` /
+  `customerInsightsCsv` so a future server aggregates identically.
+- Manuals: USER-MANUAL-BN.md §৩১, BACKEND-MANUAL.md customer
+  insights contract. `app.js?v=34`. Tests: 164 Node + 6 Apps Script
+  + 19 jsdom E2E checks.
+
 ### 2026-12-26 (31) — Supplier price-list CSV import (mega upgrade)
 
 - **Purchase → 🏷️ Supplier price list import**: supplier select,

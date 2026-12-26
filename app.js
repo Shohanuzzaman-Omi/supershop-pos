@@ -2926,6 +2926,184 @@ function dayClosingsCsv(records){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+/* Customer purchase history / top customers (কাস্টমার কেনাকাটার ইতিহাস):
+   who actually keeps the shop alive, who is drifting away, and what
+   each named customer buys — derived read-only from sales + returns,
+   quotations excluded. Walk-in / unknown sales are kept in their own
+   honest bucket, never credited to a named customer. Segments are
+   plain documented thresholds (not a black-box score) so the owner
+   can act: champion/loyal = protect, at-risk/dormant = win back,
+   new = welcome, no-purchase = never bought in the window. Pure:
+   a future server runs the same aggregation over its sales table. */
+function customerDayDiff(fromDate,toDate){
+  var a=Date.parse(String(fromDate||'').slice(0,10)+'T00:00:00Z');
+  var b=Date.parse(String(toDate||'').slice(0,10)+'T00:00:00Z');
+  if(isNaN(a)||isNaN(b))return null;
+  return Math.round((b-a)/86400000);}
+function customerSegment(row,today){
+  if(!row||row.walkIn)return 'walk-in';
+  if(!row.invoices)return 'no-purchase';
+  var since=row.daysSinceLast;
+  if(since!=null&&since>90)return 'dormant';
+  if(row.invoices>=3&&since!=null&&since>60)return 'at-risk';
+  if(row.invoices>=10&&row.netAfterReturns>=50000&&(since==null||since<=30))return 'champion';
+  if(row.invoices>=5&&(since==null||since<=60))return 'loyal';
+  var age=customerDayDiff(row.firstDate,today);
+  if(row.invoices<=2&&age!=null&&age<=30)return 'new';
+  return 'regular';}
+var CUSTOMER_SEGMENTS={champion:'🏆 Champion / সেরা',loyal:'⭐ Loyal / নিয়মিত',
+  regular:'Regular / সাধারণ',new:'🆕 New / নতুন','at-risk':'⚠️ At-risk / হারানোর পথে',
+  dormant:'💤 Dormant / অনেকদিন আসেননি','no-purchase':'No purchase / কেনাকাটা নেই',
+  'walk-in':'Walk-in / নাম ছাড়া'};
+function customerInsights(customers,sales,returns,opts){
+  opts=opts||{};
+  var r=statementRange(opts.from,opts.to);
+  var today=String(opts.today||r.to||new Date().toISOString().slice(0,10)).slice(0,10);
+  function inRange(d){d=String(d||'').slice(0,10);
+    return d&&(!r.from||d>=r.from)&&(!r.to||d<=r.to);}
+  var rows={},order=[];
+  function rowFor(id,name,phone,walkIn){
+    var key=String(id||'__walkin__');
+    if(!rows[key]){rows[key]={customerId:key,name:name||'Walk-in / নাম ছাড়া',
+      phone:phone||'',walkIn:!!walkIn,invoices:0,gross:0,discount:0,
+      couponDiscount:0,profit:0,lines:0,qty:0,firstDate:'',lastDate:'',
+      activeDays:{},payments:{cash:0,bkash:0,nagad:0,card:0,baki:0,loyalty:0,giftcard:0,other:0},
+      bakiInvoices:0,returnsCount:0,refunds:0,products:{},
+      currentDue:0,limit:0,points:0};order.push(key);}
+    return rows[key];}
+  (customers||[]).forEach(function(c){
+    if(!c||c.walkIn)return;
+    var row=rowFor(c.id,c.name,c.phone,false);
+    row.currentDue=round2(c.balance);row.limit=round2(c.limit);
+    row.points=Number(c.points)||0;});
+  var saleCustomer={};
+  (sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||!inRange(sale.date))return;
+    var known=sale.customerId&&rows[sale.customerId];
+    var row=known?rows[sale.customerId]:rowFor('__walkin__','Walk-in / নাম ছাড়া','',true);
+    if(sale.invoice)saleCustomer[sale.invoice]=row.customerId;
+    var d=String(sale.date).slice(0,10);
+    row.invoices++;row.gross=round2(row.gross+(Number(sale.total)||0));
+    row.discount=round2(row.discount+(Number(sale.discount)||0));
+    if(sale.coupon)row.couponDiscount=round2(row.couponDiscount+(Number(sale.coupon.amount)||0));
+    row.profit=round2(row.profit+(Number(sale.profit)||0));
+    row.activeDays[d]=true;
+    if(!row.firstDate||d<row.firstDate)row.firstDate=d;
+    if(!row.lastDate||d>row.lastDate)row.lastDate=d;
+    var gaveBaki=false;
+    (sale.payments||[]).forEach(function(pay){
+      var m=String(pay.method||'other').toLowerCase();
+      if(!Object.prototype.hasOwnProperty.call(row.payments,m))m='other';
+      row.payments[m]=round2(row.payments[m]+(Number(pay.amount)||0));
+      if(m==='baki'&&Number(pay.amount)>0)gaveBaki=true;});
+    if(gaveBaki)row.bakiInvoices++;
+    (sale.items||[]).forEach(function(l){
+      row.lines++;row.qty=round3(row.qty+(Number(l.qty)||0));
+      var pid=String(l.productId||l.nameEn||l.nameBn||'unknown');
+      if(!row.products[pid])row.products[pid]={productId:pid,
+        name:String(l.nameBn||l.nameEn||pid),nameEn:String(l.nameEn||''),
+        qty:0,revenue:0,times:0};
+      var pr=row.products[pid];
+      pr.qty=round3(pr.qty+(Number(l.qty)||0));
+      pr.revenue=round2(pr.revenue+(Number(l.qty)||0)*(Number(l.price)||0));
+      pr.times++;});});
+  (returns||[]).forEach(function(ret){
+    if(!ret||!inRange(ret.date))return;
+    var id=(ret.customerId&&rows[ret.customerId])?ret.customerId:
+      (saleCustomer[ret.invoice]||'__walkin__');
+    var row=rows[id]||rowFor('__walkin__','Walk-in / নাম ছাড়া','',true);
+    row.returnsCount++;row.refunds=round2(row.refunds+(Number(ret.refundTotal)||0));});
+  var list=order.map(function(k){return rows[k];});
+  var totals={invoices:0,gross:0,refunds:0,netAfterReturns:0,namedNet:0,
+    walkInNet:0,customers:0,buyers:0,segments:{}};
+  list.forEach(function(row){
+    row.activeDayCount=Object.keys(row.activeDays).length;delete row.activeDays;
+    row.netAfterReturns=round2(row.gross-row.refunds);
+    row.avgBasket=row.invoices?round2(row.gross/row.invoices):0;
+    row.linesPerInvoice=row.invoices?round2(row.lines/row.invoices):0;
+    row.bakiSharePct=row.gross>0?round2(row.payments.baki/row.gross*100):0;
+    row.refundRatePct=row.gross>0?round2(row.refunds/row.gross*100):0;
+    row.daysSinceLast=row.lastDate?customerDayDiff(row.lastDate,today):null;
+    row.topProducts=Object.keys(row.products).map(function(k){return row.products[k];})
+      .sort(function(a,b){return b.revenue-a.revenue||b.qty-a.qty;}).slice(0,5);
+    delete row.products;
+    row.segment=customerSegment(row,today);
+    row.segmentLabel=CUSTOMER_SEGMENTS[row.segment]||row.segment;
+    totals.invoices+=row.invoices;totals.gross=round2(totals.gross+row.gross);
+    totals.refunds=round2(totals.refunds+row.refunds);
+    if(row.walkIn)totals.walkInNet=round2(totals.walkInNet+row.netAfterReturns);
+    else{totals.customers++;totals.namedNet=round2(totals.namedNet+row.netAfterReturns);
+      if(row.invoices)totals.buyers++;}
+    totals.segments[row.segment]=(totals.segments[row.segment]||0)+1;});
+  totals.netAfterReturns=round2(totals.gross-totals.refunds);
+  list.forEach(function(row){
+    row.sharePct=totals.netAfterReturns>0?
+      round2(row.netAfterReturns/totals.netAfterReturns*100):0;});
+  var sort=String(opts.sort||'net');
+  list.sort(function(a,b){
+    if(sort==='invoices')return b.invoices-a.invoices||b.netAfterReturns-a.netAfterReturns;
+    if(sort==='recent')return String(b.lastDate).localeCompare(String(a.lastDate))||
+      b.netAfterReturns-a.netAfterReturns;
+    if(sort==='basket')return b.avgBasket-a.avgBasket||b.invoices-a.invoices;
+    return b.netAfterReturns-a.netAfterReturns||b.invoices-a.invoices;});
+  var seg=String(opts.segment||'all');
+  var filtered=seg==='all'?list:list.filter(function(x){return x.segment===seg;});
+  var q=String(opts.query||'').trim().toLowerCase();
+  if(q)filtered=filtered.filter(function(x){
+    return (x.name+' '+x.phone+' '+x.customerId).toLowerCase().indexOf(q)>=0;});
+  var limit=Math.max(0,Number(opts.limit)||0);
+  return {from:r.from,to:r.to,today:today,rows:limit?filtered.slice(0,limit):filtered,
+    allRows:list,totals:totals};}
+function customerHistory(customerId,sales,returns,opts){
+  opts=opts||{};
+  var r=statementRange(opts.from,opts.to);
+  function inRange(d){d=String(d||'').slice(0,10);
+    return d&&(!r.from||d>=r.from)&&(!r.to||d<=r.to);}
+  var entries=[],gross=0,refunds=0,invoices=0;
+  (sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||sale.customerId!==customerId||!inRange(sale.date))return;
+    invoices++;gross=round2(gross+(Number(sale.total)||0));
+    entries.push({type:'sale',date:String(sale.date).slice(0,10),
+      invoice:sale.invoice||'',total:round2(sale.total),
+      discount:round2(sale.discount),
+      items:(sale.items||[]).map(function(l){return {productId:l.productId||'',
+        name:String(l.nameBn||l.nameEn||l.productId||''),nameEn:String(l.nameEn||''),
+        qty:Number(l.qty)||0,price:round2(l.price),
+        lineTotal:round2((Number(l.qty)||0)*(Number(l.price)||0))};}),
+      payments:(sale.payments||[]).map(function(pay){
+        return {method:String(pay.method||''),amount:round2(pay.amount)};})});});
+  (returns||[]).forEach(function(ret){
+    if(!ret||ret.customerId!==customerId||!inRange(ret.date))return;
+    refunds=round2(refunds+(Number(ret.refundTotal)||0));
+    entries.push({type:'return',date:String(ret.date).slice(0,10),
+      invoice:ret.invoice||'',total:round2(-(Number(ret.refundTotal)||0)),
+      method:String(ret.method||''),items:(ret.items||[]).map(function(l){
+        return {productId:l.productId||'',
+          name:String(l.nameBn||l.nameEn||l.productId||''),nameEn:String(l.nameEn||''),
+          qty:Number(l.qty)||0};})});});
+  entries.sort(function(a,b){return b.date.localeCompare(a.date)||
+    String(b.invoice).localeCompare(String(a.invoice));});
+  var limit=Math.max(0,Number(opts.limit)||0);
+  return {customerId:customerId,from:r.from,to:r.to,
+    entries:limit?entries.slice(0,limit):entries,
+    summary:{invoices:invoices,gross:gross,refunds:refunds,
+      netAfterReturns:round2(gross-refunds),
+      avgBasket:invoices?round2(gross/invoices):0}};}
+function customerInsightsCsv(report){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Customer ID','Name','Phone','Segment','Invoices','Gross',
+    'Refunds','Net after returns','Share %','Avg basket','First purchase',
+    'Last purchase','Days since last','Active days','Baki given','Baki share %',
+    'Current due','Limit','Points','Discount','Profit est','Top products']];
+  ((report&&report.rows)||[]).forEach(function(x){rows.push([x.customerId,x.name,
+    x.phone,x.segment,x.invoices,x.gross,x.refunds,x.netAfterReturns,x.sharePct,
+    x.avgBasket,x.firstDate,x.lastDate,x.daysSinceLast==null?'':x.daysSinceLast,
+    x.activeDayCount,x.payments.baki,x.bakiSharePct,x.currentDue,x.limit,x.points,
+    round2(x.discount+x.couponDiscount),x.profit,
+    (x.topProducts||[]).map(function(p){return p.name+' x'+p.qty;}).join(' | ')]);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -2948,7 +3126,10 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   cashierPerformance:cashierPerformance,cashierCsv:cashierCsv,
   closingNumber:closingNumber,drawerForDate:drawerForDate,dayEndSummary:dayEndSummary,
   dayEndChecklist:dayEndChecklist,makeDayEndClosing:makeDayEndClosing,
-  dayClosingsCsv:dayClosingsCsv};
+  dayClosingsCsv:dayClosingsCsv,
+  CUSTOMER_SEGMENTS:CUSTOMER_SEGMENTS,customerSegment:customerSegment,
+  customerInsights:customerInsights,customerHistory:customerHistory,
+  customerInsightsCsv:customerInsightsCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -4691,7 +4872,84 @@ function renderCustomers(){
     c.ledger.push({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),type:'payment',amount:amt,method:method,note:'Baki payment'});
     emitEvent('BAKI_PAYMENT',c.id,{customerId:c.id,amount:amt,method:method,balance:c.balance});
     audit('baki_payment',c.name+' '+money(amt)+' via '+method);save();renderCustomers();toast('Payment received from '+c.name+' ('+method+')');};});
+  renderCustomerInsights();
   renderGiftCards();
+}
+
+
+
+/* top customers + purchase history panel (Customers screen, read-only) */
+var custHistId='';
+function custInsightsFromUi(){
+  var fromEl=$('cust-ins-from'),toEl=$('cust-ins-to');
+  if(fromEl&&!fromEl.dataset.init){fromEl.dataset.init='1';
+    var d=new Date();d.setDate(d.getDate()-89);
+    fromEl.value=d.toISOString().slice(0,10);
+    if(toEl)toEl.value=new Date().toISOString().slice(0,10);}
+  return customerInsights(state.customers,state.sales,state.returns,{
+    from:fromEl?fromEl.value:'',to:toEl?toEl.value:'',
+    today:new Date().toISOString().slice(0,10),
+    sort:$('cust-ins-sort')?$('cust-ins-sort').value:'net',
+    segment:$('cust-ins-segment')?$('cust-ins-segment').value:'all',
+    query:$('cust-ins-search')?$('cust-ins-search').value:''});}
+function renderCustomerInsights(){
+  var box=$('cust-ins-body');if(!box)return;
+  var rep=custInsightsFromUi(),t=rep.totals;
+  var segChips=Object.keys(CUSTOMER_SEGMENTS).filter(function(k){return t.segments[k];})
+    .map(function(k){return '<span class="chip'+(k==='at-risk'?' chip-amber':k==='dormant'?' chip-off':'')+'">'+
+      esc(CUSTOMER_SEGMENTS[k])+': '+t.segments[k]+'</span>';}).join(' ');
+  var rows=rep.rows.slice(0,50).map(function(x,i){
+    var top=(x.topProducts||[]).slice(0,3).map(function(pr){
+      return esc(pr.name)+' ×'+pr.qty;}).join(', ');
+    return '<tr><td>'+(i+1)+'. <strong>'+esc(x.name)+'</strong>'+
+      (x.phone?'<br><small>'+esc(x.phone)+'</small>':'')+
+      '<br><span class="chip'+(x.segment==='at-risk'?' chip-amber':x.segment==='dormant'?' chip-off':'')+'">'+
+      esc(x.segmentLabel)+'</span>'+(x.points?'<br><small>⭐ '+x.points+' pts</small>':'')+'</td>'+
+      '<td>'+x.invoices+'<br><small>'+x.activeDayCount+' দিন</small></td>'+
+      '<td><b>'+money(x.netAfterReturns)+'</b><br><small>'+x.sharePct+'% · গড় '+money(x.avgBasket)+
+      (x.refunds?'<br>ফেরত −'+money(x.refunds):'')+'</small></td>'+
+      '<td>'+(x.lastDate?esc(x.lastDate)+'<br><small>'+x.daysSinceLast+' দিন আগে</small>':'—')+
+      (x.firstDate?'<br><small>প্রথম: '+esc(x.firstDate)+'</small>':'')+'</td>'+
+      '<td>'+money(x.payments.baki)+'<br><small>'+x.bakiSharePct+'% বাকিতে</small>'+
+      (x.currentDue?'<br><small>এখন বাকি '+money(x.currentDue)+'</small>':'')+'</td>'+
+      '<td><small>'+(top||'—')+'</small></td>'+
+      '<td>'+(x.walkIn?'<small>নাম ছাড়া বিক্রি</small>':
+        '<button class="mini-btn" type="button" data-custhist="'+esc(x.customerId)+'">🕘 History</button>')+'</td></tr>';}).join('');
+  box.innerHTML='<p>এই সময়ে মোট <b>'+money(t.netAfterReturns)+'</b> ('+t.invoices+
+    ' invoice, ফেরত বাদে) · নাম-করা কাস্টমার '+money(t.namedNet)+' ('+t.buyers+'/'+
+    t.customers+' জন কিনেছেন) · walk-in '+money(t.walkInNet)+'</p>'+
+    (segChips?'<div class="baki-buckets">'+segChips+'</div>':'')+
+    (rows?'<div class="table-wrap"><table class="table dense"><tr><th>কাস্টমার</th><th>Invoice</th>'+
+      '<th>খরচ (ফেরত বাদে)</th><th>শেষ কেনাকাটা</th><th>বাকি</th><th>প্রিয় পণ্য</th><th></th></tr>'+
+      rows+'</table></div>'+(rep.rows.length>50?'<p class="muted">প্রথম ৫০ জন দেখানো হলো — search/segment দিয়ে ছোট করুন, CSV-তে সবাই যাবে।</p>':'')
+      :'<p class="muted">এই তারিখ/segment-এ কোনো কাস্টমার নেই — তারিখ বাড়িয়ে দেখুন। বিক্রির সময় কাস্টমার বেছে নিলেই এখানে ইতিহাস জমবে।</p>');
+  box.querySelectorAll('[data-custhist]').forEach(function(b){b.onclick=function(){
+    custHistId=b.dataset.custhist;renderCustomerHistory();};});
+  renderCustomerHistory();
+}
+function renderCustomerHistory(){
+  var box=$('cust-ins-detail');if(!box)return;
+  if(!custHistId){box.innerHTML='';return;}
+  var c=state.customers.find(function(x){return x.id===custHistId;});
+  if(!c){box.innerHTML='';custHistId='';return;}
+  var fromEl=$('cust-ins-from'),toEl=$('cust-ins-to');
+  var h=customerHistory(custHistId,state.sales,state.returns,{
+    from:fromEl?fromEl.value:'',to:toEl?toEl.value:'',limit:50});
+  var rows=h.entries.map(function(e){
+    var items=e.items.map(function(l){return esc(l.name)+' ×'+l.qty+
+      (l.lineTotal?' ('+money(l.lineTotal)+')':'');}).join(', ');
+    var pays=(e.payments||[]).map(function(pay){return esc(pay.method)+' '+money(pay.amount);}).join(' · ');
+    return '<tr'+(e.type==='return'?' style="opacity:.65"':'')+'><td>'+esc(e.date)+
+      '<br><small>'+esc(e.invoice)+'</small></td><td><small>'+(items||'—')+
+      (pays?'<br>'+pays:'')+(e.method?'<br>ফেরত: '+esc(e.method):'')+'</small></td>'+
+      '<td>'+(e.type==='return'?'↩️ ':'')+'<b>'+money(e.total)+'</b></td></tr>';}).join('');
+  box.innerHTML='<h4>🕘 '+esc(c.name)+(c.phone?' · '+esc(c.phone):'')+' — কেনাকাটার ইতিহাস</h4>'+
+    '<p>'+h.summary.invoices+' invoice · মোট '+money(h.summary.gross)+
+    (h.summary.refunds?' · ফেরত −'+money(h.summary.refunds):'')+
+    ' · আসল খরচ <b>'+money(h.summary.netAfterReturns)+'</b> · গড় বিল '+
+    money(h.summary.avgBasket)+' · এখন বাকি '+money(c.balance)+' · ⭐ '+(c.points||0)+' pts</p>'+
+    (rows?'<div class="table-wrap"><table class="table dense"><tr><th>তারিখ / Invoice</th><th>পণ্য ও পরিশোধ</th><th>টাকা</th></tr>'+rows+'</table></div>'
+      :'<p class="muted">এই তারিখের মধ্যে এই কাস্টমারের কেনাকাটা নেই।</p>');
 }
 
 
@@ -5248,6 +5506,13 @@ document.addEventListener('DOMContentLoaded',function(){
   $('quick-add-customer').onclick=function(){openQuickAdd(true);};
   $('add-customer-btn').onclick=function(){openQuickAdd(false);};
   if($('baki-filter'))$('baki-filter').onchange=renderCustomers;
+  ['cust-ins-from','cust-ins-to','cust-ins-sort','cust-ins-segment'].forEach(function(id){
+    if($(id))$(id).addEventListener('change',renderCustomerInsights);});
+  if($('cust-ins-search'))$('cust-ins-search').addEventListener('input',renderCustomerInsights);
+  if($('cust-ins-csv'))$('cust-ins-csv').onclick=function(){
+    downloadTextFile('top-customers.csv',customerInsightsCsv(custInsightsFromUi()));
+    audit('customer_insights_csv','top customers csv');save();
+    toast('CSV download হয়েছে: top-customers.csv');};
   if($('abc-window'))$('abc-window').onchange=renderReports;
   ['cashier-from','cashier-to'].forEach(function(id){var el=$(id);
     if(el)el.addEventListener('change',renderReports);});

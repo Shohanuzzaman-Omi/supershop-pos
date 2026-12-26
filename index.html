@@ -406,6 +406,19 @@
           <label>Filter <select id="baki-filter"><option value="all">সব কাস্টমার</option><option value="recent">নতুন বাকি (০–৭ দিন)</option><option value="due">Due (৮–৩০ দিন)</option><option value="overdue">Overdue (৩১–৬০ দিন)</option><option value="critical">Critical (৬০+ দিন / সীমা ছাড়ানো)</option><option value="nophone">নম্বর নেই</option></select></label>
           <button id="baki-aging-csv" class="btn btn-ghost" type="button">⬇ বাকি Aging CSV</button>
         </div></div>
+      <div class="panel" id="cust-insights-panel"><h3>🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস / Top Customers &amp; Purchase History</h3>
+        <p class="muted">কে দোকানটা চালিয়ে রাখছেন, কে হারিয়ে যাচ্ছেন — তারিখের মধ্যে প্রতিটি নাম-করা কাস্টমারের কেনাকাটা, ফেরত বাদে আসল খরচ, গড় বিল, শেষ কবে এসেছেন, প্রিয় পণ্য। <b>🏆 Champion/⭐ Loyal</b>-কে যত্নে রাখুন, <b>⚠️ At-risk (৩+ বার কিনে ৬০+ দিন আসেননি)/💤 Dormant (৯০+ দিন)</b>-কে ফোন/WhatsApp-এ ডাকুন। নাম ছাড়া (walk-in) বিক্রি আলাদা লাইনে থাকে, কারো নামে যোগ হয় না। <b>🕘 History</b> চাপলে ওই কাস্টমারের সব invoice ও ফেরত দেখাবে।</p>
+        <div class="form-grid">
+          <label>থেকে / From <input id="cust-ins-from" type="date"></label>
+          <label>পর্যন্ত / To <input id="cust-ins-to" type="date"></label>
+          <label>সাজান / Sort <select id="cust-ins-sort"><option value="net">সবচেয়ে বেশি খরচ</option><option value="invoices">সবচেয়ে বেশি বার</option><option value="basket">বড় গড় বিল</option><option value="recent">সাম্প্রতিক এসেছেন</option></select></label>
+          <label>Segment <select id="cust-ins-segment"><option value="all">সব segment</option><option value="champion">🏆 Champion</option><option value="loyal">⭐ Loyal</option><option value="regular">Regular</option><option value="new">🆕 New</option><option value="at-risk">⚠️ At-risk</option><option value="dormant">💤 Dormant</option><option value="no-purchase">No purchase</option><option value="walk-in">Walk-in</option></select></label>
+          <label>খুঁজুন / Search <input id="cust-ins-search" placeholder="নাম / মোবাইল"></label>
+          <button id="cust-ins-csv" class="btn btn-ghost" type="button">⬇ Top Customers CSV</button>
+        </div>
+        <div id="cust-ins-body"></div>
+        <div id="cust-ins-detail"></div>
+      </div>
       <div class="panel"><h3>🎁 গিফট কার্ড ও স্টোর ক্রেডিট / Gift Cards</h3>
         <p class="muted">উপহার, অগ্রিম টাকা বা ফেরতের বদলে কার্ড দিন — টাকা আজ এলেও এটা <b>বিক্রি নয়, দোকানের দায়</b>; কাস্টমার কেনাকাটায় code বললে বাকি থেকে কাটবে, আংশিক ব্যবহারেও বাকি থাকবে। নগদ ফেরত দেওয়া হয় না। ফেরতের সময় POS return-এ “স্টোর ক্রেডিট” বেছে নিলেও কার্ড তৈরি হয়।</p>
         <form id="gift-form" class="form-grid gift-form">
@@ -677,6 +690,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

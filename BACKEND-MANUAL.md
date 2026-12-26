@@ -926,3 +926,49 @@ apply if the product set changed since preview (plan hash /
 row versions), enforce manager role for `requiresPin` batches
 server-side, and never let the import touch stock or payable
 ledgers.
+
+
+## Customer insights / top customers + purchase history
+
+Read-only aggregation over `sales` + `returns` (quotations
+excluded); no new collection, no sync event, nothing to back up.
+Pure functions in `app.js`, exported via `POSLogic`:
+
+- `customerInsights(customers, sales, returns, opts)` with
+  `opts = {from, to, today, sort, segment, query, limit}`.
+  Returns `{from, to, today, rows, allRows, totals}`. One row per
+  named customer (including zero-purchase customers) plus a single
+  walk-in bucket (`customerId: '__walkin__'`, `walkIn: true`) that
+  also absorbs sales whose `customerId` matches no customer —
+  unknown sales are never credited to a named customer. Returns
+  attribute by `customerId`, falling back to the original sale's
+  customer via invoice. Row fields: `invoices, gross, discount,
+  couponDiscount, profit, lines, qty, activeDayCount, firstDate,
+  lastDate, daysSinceLast, payments{cash,bkash,nagad,card,baki,
+  loyalty,giftcard,other}, bakiInvoices, bakiSharePct,
+  returnsCount, refunds, refundRatePct, netAfterReturns,
+  avgBasket, linesPerInvoice, sharePct` (of total net),
+  `currentDue, limit, points` (live customer fields, not windowed),
+  `topProducts` (top 5 by line revenue: productId, name, qty,
+  revenue, times), `segment`, `segmentLabel`.
+  `totals = {invoices, gross, refunds, netAfterReturns, namedNet,
+  walkInNet, customers, buyers, segments{...counts}}`.
+  Sorts: `net` (default), `invoices`, `basket`, `recent`.
+- Segments (`customerSegment(row, today)`, thresholds are product
+  rules, keep server identical): `champion` ≥10 invoices +
+  net ≥ ৳50,000 + last ≤30d; `loyal` ≥5 + last ≤60d; `at-risk`
+  ≥3 + last >60d; `dormant` last >90d; `new` ≤2 invoices + first
+  ≤30d ago; `regular` otherwise; `no-purchase` 0 invoices;
+  `walk-in` for the bucket. Labels in `CUSTOMER_SEGMENTS`.
+- `customerHistory(customerId, sales, returns, {from,to,limit})`
+  → `{entries, summary}`; entries newest-first, sales positive
+  with items + payment split, returns negative with method;
+  summary `{invoices, gross, refunds, netAfterReturns, avgBasket}`.
+- `customerInsightsCsv(report)` — quoted CSV of `report.rows`.
+
+Server migration: `GET /customers/insights?from&to&sort&segment`
+and `GET /customers/:id/history` running the same aggregation in
+SQL (`GROUP BY customer_id`, returns netted, walk-in = NULL
+customer). Segment thresholds belong in one shared config so
+client and server never disagree; if thresholds become
+shop-configurable, store them in settings and pass through `opts`.
