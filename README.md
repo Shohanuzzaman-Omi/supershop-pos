@@ -189,6 +189,38 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (39) — Mushak 6.1/6.2-style VAT registers (mega upgrade)
+
+- **📚 মূসক রেজিস্টার (Reports, under P&L, same date range)**:
+  Mushak **6.1-style purchase register** (date, supplier,
+  product, supplier invoice/challan ref, qty, VAT rate,
+  base ex-VAT, input VAT, total; supplier returns as red
+  negative debit-note lines) and **6.2-style sales register**
+  (invoice-by-invoice customer, base, output VAT, total;
+  sales returns as red negative credit-note lines,
+  quotations excluded). Summary chips: input credit, output
+  VAT, payable/carry-forward, untracked-purchase warning.
+  **Invariant (tested): register net payable = P&L VAT
+  payable** for the same period — the accountant can trace
+  every taka of the VAT summary to a register line.
+  Untracked legacy purchases show VAT blank, never an
+  invented credit. One CSV (`mushak-registers-*.csv`, audit
+  `mushak_csv`) carries both registers + totals. Labelled an
+  accountant's working register, **not** the official NBR
+  Mushak register/9.1 return.
+- Pure `vatRegisters` / `vatRegisterCsv`; no new stored
+  fields/events/migration — derived from existing records,
+  frontend/DataLayer unchanged; a server derives the same
+  registers from the same tables.
+- UI/UX increment: muted serial column, red-tinted negative
+  rows, tabular right-aligned money, state chips, 50-row
+  cap + CSV, Bangla empty states.
+- Manuals: USER-MANUAL-BN.md §৩৮, BACKEND-MANUAL.md register
+  contract. `app.js?v=41`, `styles.css?v=21`. Tests:
+  187 Node + 6 Apps Script + live-browser E2E (login →
+  Reports → register panel/chips/CSV button, mobile+desktop
+  CSS audit).
+
 ### 2026-12-26 (38) — Cash denomination count at day-end (mega upgrade)
 
 - **💵 নোট অনুযায়ী গণনা (Reports → Day-End Closing)**:

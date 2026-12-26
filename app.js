@@ -3721,6 +3721,106 @@ function profitLossCsv(pl){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+/* Mushak-style VAT registers (মূসক রেজিস্টার): Mushak 6.1-style purchase
+   register and 6.2-style sales register built from the same records the
+   P&L VAT summary uses, so the three always agree: net payable here =
+   sales-register VAT (returns negative) - purchase-register VAT
+   (debit notes negative). Untracked legacy purchases show with VAT
+   blank and are counted, never given an invented credit. This is an
+   accountant's working register, NOT the official NBR Mushak register
+   or 9.1 return — verify current NBR/EFD rules before filing. Pure. */
+function vatRegisters(data,opts){
+  data=data||{};opts=opts||{};
+  var f=String(opts.from||''),t=String(opts.to||'');
+  if(f&&t&&f>t){var tmp=f;f=t;t=tmp;}
+  function inRange(d){d=String(d||'').slice(0,10);return d&&(!f||d>=f)&&(!t||d<=t);}
+  var supById={},prodById={};
+  (data.suppliers||[]).forEach(function(x){if(x&&x.id)supById[x.id]=x;});
+  (data.products||[]).forEach(function(x){if(x&&x.id)prodById[x.id]=x;});
+  var purchaseRows=[],untracked=0,untrackedValue=0;
+  (data.purchases||[]).forEach(function(x){
+    if(!x||!inRange(x.date))return;
+    var total=round2((Number(x.qty)||0)*(Number(x.cost)||0));
+    var iv=purchaseInputVat(x);
+    if(!iv.tracked){untracked++;untrackedValue=round2(untrackedValue+total);}
+    var prod=prodById[x.productId];
+    purchaseRows.push({date:String(x.date).slice(0,10),type:'purchase',
+      party:x.supplierName||(supById[x.supplierId]?supById[x.supplierId].name:'')||'—',
+      ref:x.supplierInvoice||x.batchId||'',
+      product:x.productName||(prod?(prod.nameBn||prod.nameEn):'')||'—',
+      qty:Number(x.qty)||0,rate:iv.tracked?iv.rate:null,
+      baseExVat:iv.tracked?round2(total-iv.vatAmount):null,
+      vat:iv.tracked?iv.vatAmount:null,totalInclVat:total,tracked:iv.tracked});});
+  (data.purchaseReturns||[]).forEach(function(r){
+    if(!r||!inRange(r.date))return;
+    var value=round2(r.value);
+    var vat=r.vatAmount!=null?round2(r.vatAmount)
+      :inputVatCalc(value,r.vatRate).vatAmount;
+    purchaseRows.push({date:String(r.date).slice(0,10),type:'debit_note',
+      party:r.supplierName||(supById[r.supplierId]?supById[r.supplierId].name:'')||'—',
+      ref:r.id||'',product:r.productName||r.nameBn||r.nameEn||'—',
+      qty:-(Number(r.qty)||0),rate:r.vatRate!=null?Number(r.vatRate):null,
+      baseExVat:-round2(value-vat),vat:-vat,totalInclVat:-value,tracked:true});});
+  purchaseRows.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+  var salesRows=[];
+  (data.sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||!inRange(sale.date))return;
+    var total=round2(sale.total),vat=round2(sale.vat);
+    salesRows.push({date:String(sale.date).slice(0,10),type:'sale',
+      party:sale.customerName||'Walk-in',ref:sale.invoice||'',
+      items:(sale.items||[]).length,baseExVat:round2(total-vat),
+      vat:vat,totalInclVat:total});});
+  (data.returns||[]).forEach(function(r){
+    if(!r||!inRange(r.date))return;
+    var refund=round2(r.refundTotal);if(refund<=0)return;
+    var vat=r.vatTotal!=null?round2(r.vatTotal)
+      :(r.items||[]).reduce(function(a,l){return a+(Number(l.vat)||0);},0);
+    vat=round2(vat);
+    salesRows.push({date:String(r.date).slice(0,10),type:'credit_note',
+      party:r.customerName||'—',ref:r.id||r.invoice||'',
+      items:(r.items||[]).length,baseExVat:-round2(refund-vat),
+      vat:-vat,totalInclVat:-refund});});
+  salesRows.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+  function sumRows(rows){var o={count:rows.length,baseExVat:0,vat:0,totalInclVat:0};
+    rows.forEach(function(r){
+      if(r.baseExVat!=null)o.baseExVat=round2(o.baseExVat+r.baseExVat);
+      if(r.vat!=null)o.vat=round2(o.vat+r.vat);
+      o.totalInclVat=round2(o.totalInclVat+r.totalInclVat);});return o;}
+  var pt=sumRows(purchaseRows),st=sumRows(salesRows);
+  var payable=round2(st.vat-pt.vat);
+  return {from:f,to:t,purchaseRows:purchaseRows,salesRows:salesRows,
+    purchaseTotals:pt,salesTotals:st,
+    untrackedPurchases:untracked,untrackedValue:untrackedValue,
+    netVatPayable:payable,vatPayableDue:Math.max(0,payable),
+    vatCarryForward:round2(Math.max(0,-payable))};}
+function vatRegisterCsv(reg){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  reg=reg||{};
+  var rows=[['Mushak-style VAT registers (estimate - not an official NBR register/return)',
+      'From',reg.from||'','To',reg.to||''],
+    ['Register','Serial','Date','Type','Party','Ref / Invoice','Product / Items',
+     'Qty','VAT rate %','Base excl. VAT','VAT','Total incl. VAT','Note']];
+  (reg.purchaseRows||[]).forEach(function(r,i){rows.push(['Mushak 6.1-style purchase',
+    i+1,r.date,r.type,r.party,r.ref,r.product,r.qty,
+    r.rate==null?'':r.rate,r.baseExVat==null?'':r.baseExVat,
+    r.vat==null?'':r.vat,r.totalInclVat,
+    r.tracked?'':'VAT not tracked - no credit claimed']);});
+  var pt=reg.purchaseTotals||{};
+  rows.push(['Mushak 6.1-style purchase','','','TOTAL','','','','','',
+    pt.baseExVat||0,pt.vat||0,pt.totalInclVat||0,
+    (reg.untrackedPurchases||0)+' untracked purchases ('+(reg.untrackedValue||0)+')']);
+  (reg.salesRows||[]).forEach(function(r,i){rows.push(['Mushak 6.2-style sales',
+    i+1,r.date,r.type,r.party,r.ref,r.items+' items','','',
+    r.baseExVat,r.vat,r.totalInclVat,'']);});
+  var st=reg.salesTotals||{};
+  rows.push(['Mushak 6.2-style sales','','','TOTAL','','','','','',
+    st.baseExVat||0,st.vat||0,st.totalInclVat||0,''],
+    ['VAT summary','','','Net VAT payable (sales VAT - purchase VAT)','','','','','',
+     '',reg.netVatPayable||0,'','estimate only - verify NBR/EFD before filing'],
+    ['VAT summary','','','Payable due / carry-forward credit','','','','','',
+     '',reg.vatPayableDue||0,reg.vatCarryForward||0,'']);
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -3758,7 +3858,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   validatePlanChange:validatePlanChange,planCsv:planCsv,
   branchOfRecord:branchOfRecord,branchComparison:branchComparison,
   branchComparisonCsv:branchComparisonCsv,
-  buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat};
+  buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat,vatRegisters:vatRegisters,vatRegisterCsv:vatRegisterCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -6118,7 +6218,37 @@ function renderReports(){
       :'')+'এটা হিসাবরক্ষকের জন্য আনুমানিক অঙ্ক — Mushak রিটার্ন নয়; আসল রিটার্নে Mushak ৬.৩ চালান মিলিয়ে নিন।</p>'
     :'<p class="muted">এই সময়ে বিক্রি বা খরচ নেই — বিক্রি হলেই লাভ-ক্ষতির হিসাব এখানে আসবে। তারিখ বদলে আগের সময় দেখুন।</p>')+
     '</div>';
-  $('report-body').innerHTML=pnlHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
+  var reg=vatRegisters(state,{from:pfEl?pfEl.value:'',to:ptEl?ptEl.value:''});
+  function regAmt(v){return v==null?'<span class="muted">—</span>'
+    :(v<0?'−'+money(-v):money(v));}
+  var regHtml='<div class="panel"><h3>📚 মূসক রেজিস্টার / Mushak-style VAT Registers — '+
+    esc(reg.from||'…')+' → '+esc(reg.to||'…')+'</h3>'+
+    '<p class="muted">লাভ-ক্ষতির একই তারিখের হিসাব: <b>৬.১ ক্রয় রেজিস্টার</b> (সাপ্লায়ার চালানসহ, ফেরত debit note ঋণাত্মক) আর '+
+    '<b>৬.২ বিক্রয় রেজিস্টার</b> (invoice অনুযায়ী, ফেরত credit note ঋণাত্মক)। দুই রেজিস্টারের VAT বিয়োগফলই উপরের দেয় VAT — '+
+    'হিসাবরক্ষককে CSV দিলে তিনি মিলিয়ে নিতে পারবেন। এটা <b>আনুমানিক working register</b>, অফিসিয়াল NBR মূসক রেজিস্টার/৯.১ রিটার্ন নয়।</p>'+
+    '<div class="abc-chips">'+
+    '<span class="chip">৬.১ ক্রয় VAT (credit): <b>'+money(reg.purchaseTotals.vat)+'</b> · '+reg.purchaseTotals.count+' লাইন</span>'+
+    '<span class="chip">৬.২ বিক্রয় VAT: <b>'+money(reg.salesTotals.vat)+'</b> · '+reg.salesTotals.count+' লাইন</span>'+
+    '<span class="chip '+(reg.netVatPayable>0?'chip-amber':'chip-on')+'">'+
+      (reg.netVatPayable<0?'Credit সামনে যাবে: <b>'+money(reg.vatCarryForward)+'</b>'
+        :'দেয় VAT (আনুমানিক): <b>'+money(reg.vatPayableDue)+'</b>')+'</span>'+
+    (reg.untrackedPurchases?'<span class="chip chip-off">⚠️ '+reg.untrackedPurchases+
+      'টি ক্রয়ে VAT লেখা নেই ('+money(reg.untrackedValue)+') — credit ধরা হয়নি</span>':'')+
+    '</div>'+
+    '<h3 style="margin-top:12px">মূসক ৬.১-ধাঁচের ক্রয় রেজিস্টার / Purchase register</h3>'+
+    (reg.purchaseRows.length?'<div class="table-wrap"><table class="table dense reg-table"><tr><th>ক্রমিক</th><th>তারিখ</th><th>সাপ্লায়ার / পণ্য</th><th>চালান / Ref</th><th class="num">পরিমাণ</th><th class="num">VAT হার</th><th class="num">ভিত্তি (VAT ছাড়া)</th><th class="num">Input VAT</th><th class="num">মোট (VATসহ)</th></tr>'+
+      reg.purchaseRows.slice(0,50).map(function(r,i){return '<tr'+(r.totalInclVat<0?' class="reg-neg"':'')+'><td class="reg-serial">'+(i+1)+'</td><td>'+esc(r.date)+'</td><td><b>'+esc(r.party)+'</b><br><small>'+esc(r.product)+(r.type==='debit_note'?' · ↩️ debit note':'')+'</small></td><td>'+esc(r.ref||'—')+'</td><td class="num">'+r.qty+'</td><td class="num">'+(r.rate==null?'—':r.rate+'%')+'</td><td class="num">'+regAmt(r.baseExVat)+'</td><td class="num">'+regAmt(r.vat)+'</td><td class="num">'+regAmt(r.totalInclVat)+'</td></tr>';}).join('')+
+      '<tr class="pl-total"><td colspan="6">মোট / Total</td><td class="num">'+money(reg.purchaseTotals.baseExVat)+'</td><td class="num">'+money(reg.purchaseTotals.vat)+'</td><td class="num">'+money(reg.purchaseTotals.totalInclVat)+'</td></tr></table></div>'+
+      (reg.purchaseRows.length>50?'<p class="muted">প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।</p>':'')
+      :'<p class="muted">এই সময়ে ক্রয় নেই — ক্রয়ের সময় VAT হার ও সাপ্লায়ার চালান নম্বর বসালে রেজিস্টার নিজে তৈরি হবে।</p>')+
+    '<h3 style="margin-top:14px">মূসক ৬.২-ধাঁচের বিক্রয় রেজিস্টার / Sales register</h3>'+
+    (reg.salesRows.length?'<div class="table-wrap"><table class="table dense reg-table"><tr><th>ক্রমিক</th><th>তারিখ</th><th>কাস্টমার</th><th>Invoice / Ref</th><th class="num">ভিত্তি (VAT ছাড়া)</th><th class="num">Output VAT</th><th class="num">মোট (VATসহ)</th></tr>'+
+      reg.salesRows.slice(0,50).map(function(r,i){return '<tr'+(r.totalInclVat<0?' class="reg-neg"':'')+'><td class="reg-serial">'+(i+1)+'</td><td>'+esc(r.date)+'</td><td>'+esc(r.party)+(r.type==='credit_note'?' <small>↩️ credit note</small>':'')+'</td><td>'+esc(r.ref||'—')+'</td><td class="num">'+regAmt(r.baseExVat)+'</td><td class="num">'+regAmt(r.vat)+'</td><td class="num">'+regAmt(r.totalInclVat)+'</td></tr>';}).join('')+
+      '<tr class="pl-total"><td colspan="4">মোট / Total</td><td class="num">'+money(reg.salesTotals.baseExVat)+'</td><td class="num">'+money(reg.salesTotals.vat)+'</td><td class="num">'+money(reg.salesTotals.totalInclVat)+'</td></tr></table></div>'+
+      (reg.salesRows.length>50?'<p class="muted">প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।</p>':'')
+      :'<p class="muted">এই সময়ে বিক্রি নেই — বিক্রি হলেই invoice অনুযায়ী রেজিস্টার তৈরি হবে।</p>')+
+    '</div>';
+  $('report-body').innerHTML=pnlHtml+regHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -6371,6 +6501,14 @@ document.addEventListener('DOMContentLoaded',function(){
       profitLossCsv(rep));
     audit('pnl_csv',(rep.from||'all')+' -> '+(rep.to||'all')+' · net profit '+rep.netProfit);
     save();toast('🧮 Profit & Loss CSV download হয়েছে');};
+  if($('mushak-csv'))$('mushak-csv').onclick=function(){
+    var pf=$('pnl-from'),pt=$('pnl-to');
+    var reg=vatRegisters(state,{from:pf?pf.value:'',to:pt?pt.value:''});
+    downloadTextFile('mushak-registers-'+(reg.from||'all')+'-'+(reg.to||'all')+'.csv',
+      vatRegisterCsv(reg));
+    audit('mushak_csv',(reg.from||'all')+' -> '+(reg.to||'all')+
+      ' · net VAT payable '+reg.netVatPayable);
+    save();toast('📚 Mushak register CSV download হয়েছে');};
   if($('cashier-csv'))$('cashier-csv').onclick=function(){
     var cf=$('cashier-from'),ct=$('cashier-to');
     var rep=cashierPerformance(state.sales,state.returns,state.audit,state.quotations,

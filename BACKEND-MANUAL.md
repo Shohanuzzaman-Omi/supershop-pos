@@ -1232,3 +1232,39 @@ COGS stable after price changes — keep it on the server too.
 - UI/UX increment: collapsible denomination card grid,
   48px tabular right-aligned inputs, live subtotals/total,
   2-col mobile — panel stays uncluttered when closed.
+
+## Mushak-style VAT register contract (2026-12-26 mega, run 39)
+
+- Pure `vatRegisters(data, {from, to})` → `{from, to,
+  purchaseRows[], salesRows[], purchaseTotals, salesTotals,
+  untrackedPurchases, untrackedValue, netVatPayable,
+  vatPayableDue, vatCarryForward}`. Purchase rows (Mushak
+  6.1-style): date, type `purchase|debit_note`, party
+  (supplier), ref (supplier invoice/batch or PRT id),
+  product, qty (negative on debit note), rate, baseExVat,
+  vat, totalInclVat, tracked. Sales rows (6.2-style): date,
+  type `sale|credit_note`, party (customer), ref (invoice /
+  return id), items count, baseExVat, vat, totalInclVat;
+  quotations excluded. Rows sorted by date; swapped range
+  tolerated, same as P&L.
+- Invariant (tested): `netVatPayable` here equals
+  `buildProfitLoss(...).vatPayable` for the same period —
+  sales-register VAT (credit notes negative) minus
+  purchase-register VAT (debit notes negative). Untracked
+  legacy purchases carry `rate/baseExVat/vat = null` and are
+  counted in `untrackedPurchases/Value`; no credit is ever
+  invented. `vatRegisterCsv(reg)` emits both registers with
+  serials, totals, payable/carry-forward and the
+  not-an-official-NBR-register disclaimer.
+- No new stored fields, events or migration: registers are
+  derived from purchases/purchaseReturns/sales/returns.
+  Server computes the identical registers from the same
+  tables; official Mushak 6.1/6.2/9.1 filing formats are a
+  separate compliance step (verify current NBR/EFD rules),
+  not promised by this working register. Membership: core
+  reporting, every tier.
+- UI/UX increment: register tables with muted serials,
+  red-tinted negative credit/debit-note rows, tabular
+  right-aligned money, summary chips (credit / output /
+  payable / untracked warning), 50-row cap with CSV for the
+  full register, Bangla empty states.
