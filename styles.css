@@ -228,3 +228,8 @@ label{display:block;margin:8px 0;font-weight:500}
 /* ABC / dead-stock report */
 .abc-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 @media(max-width:900px){.abc-chips .chip{flex:1 1 45%;text-align:center}}
+
+/* Gift cards / store credit */
+.gift-form{align-items:end;margin-bottom:10px}
+.gift-hint{grid-column:1/-1}
+@media(max-width:900px){.gift-form{grid-template-columns:1fr}.gift-form .btn{width:100%}}

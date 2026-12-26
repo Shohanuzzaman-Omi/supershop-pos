@@ -592,3 +592,56 @@ Server migration: same pure function over `products` + `sale_lines` +
 identical shape; class thresholds (80/95) and deadDays become shop
 settings server-side. Note the honest limit: margin uses recorded
 line cost, and revenue is VAT-inclusive like the rest of the app.
+
+## Gift cards / store credit (2026-12-26)
+
+New collection `giftCards` + `giftSeq` (seed: one demo card
+`GC-MAIN-000001-DEMO`, balance ৳650; existing saved state migrates to
+`[]` so no fake liability appears). Backup counts/restore carry both.
+
+Pure contract (`app.js`): `makeGiftCard(input, cards, seq, branchId,
+date, existingTxnIds)` — amount ৳50–1,00,000, method
+cash/bkash/nagad/card/store-credit (Txn ID required + duplicate-checked
+for bkash/nagad/card, exempt for cash/store-credit), expiry 1–36
+months (month-end clamped by `giftExpiryDate`); code
+`GC-<BRANCH>-<seq6>-<check4>` where check4 is FNV-1a of
+code|amount|date, so codes are branch-unique and guess-resistant
+enough for a counter (server must still rate-limit lookups).
+`giftCardStatus` → active/partial/exhausted/expired/void (expiry is
+end-of-day inclusive). `giftRedeemCheck(card, amount, total, today)`
+refuses unknown/void/expired/exhausted, amount > balance and
+amount > bill (no cash back). `applyGiftRedeem` / `voidGiftCard`
+(reason mandatory) are immutable and append to `card.ledger`
+(issue/redeem/void). `giftSummary` = outstanding liability
+(active+partial balances), issued, redeemed (amount − balance),
+expired/voided unspent, expiring-within-30-days. `giftCsv` exports.
+
+Accounting: issuing a purchased card is a **liability, never
+revenue** — day-book books money-in under `gift_issued` by method
+(sales total untouched), redemption is a non-cash leg
+(`gift_redeemed`, sale payment method `giftcard`, code in `txnId`),
+store-credit returns book once on the return leg
+(`store_credit_issued`, method `store-credit` on the card is skipped
+in the issue loop), voids are non-cash `gift_voided`. Cash-issued
+cards add to expected drawer cash (`drawerExpected.giftCash`, shift
+close + Z). Checkout enforces exact-balance payment when a gift card
+is used (change must be 0) and `existingTxnIds` excludes
+giftcard/loyalty/baki legs (a card code legitimately repeats across
+sales) while including gift-issue and expense Txn IDs.
+
+Events: `GIFT_CARD_ISSUED` (full card), `GIFT_CARD_REDEEMED`
+(code/invoice/amount/balanceAfter), `GIFT_CARD_VOIDED`
+(code/balance/reason); audit `gift_issued/gift_redeemed/gift_void/
+gift_printed/gift_csv`. Return flow: refund method `store-credit`
+issues a 12-month card linked by `sourceInvoice`, code stored on the
+return record as `giftCode`.
+
+Server migration: `gift_cards` table (code PK, branch, amount,
+balance, method, txn_id unique where present, buyer/recipient/phone,
+issued/expiry, void fields) + `gift_card_ledger`; redeem must be a
+single conditional UPDATE (`balance >= amount AND expiry >= today
+AND NOT voided`) inside the sale transaction to stop double-spend
+across counters — the local-first client cannot guarantee that
+across devices, which is the main reason to move this collection
+server-side first. Breakage (expired unspent) recognition is a
+shop-policy/accounting decision; the app only reports it.

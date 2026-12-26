@@ -175,6 +175,27 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (26) — Gift cards / store credit (mega upgrade)
+
+- **Issue** gift cards (Customers 🎁 panel): ৳50–1,00,000, cash/bKash/
+  Nagad/card with Txn-ID discipline, buyer/recipient/phone, 6/12/24-month
+  expiry, branch-prefixed check code `GC-MAIN-000002-XXXX`, 80mm card
+  print, CSV export, PIN-gated void with reason.
+- **Redeem** at checkout as a split-payment leg: live balance hint,
+  partial redemption keeps the remainder, over-balance / over-bill /
+  expired / void refused, no cash back (exact-balance payment enforced).
+- **Store credit**: sales return can refund as a 12-month gift card
+  instead of cash, linked to the original invoice.
+- **Accounting**: issuing is a liability, never revenue — day-book
+  `gift_issued` money-in by method, `gift_redeemed` non-cash leg,
+  store credit booked once, voids non-cash; cash-issued cards count in
+  expected drawer cash / Z report; dashboard gift-liability card with
+  30-day expiry warning. Events `GIFT_CARD_ISSUED/REDEEMED/VOIDED`;
+  backup carries `giftCards`/`giftSeq`; existing shops migrate to no
+  cards (fresh demo seeds one ৳650-balance card to test with).
+- Manuals: USER-MANUAL-BN.md §২৫, BACKEND-MANUAL.md gift-card contract.
+  Tests: 127 Node + 6 Apps Script + headless DOM E2E (27 checks).
+
 ### 2026-12-26 (25) — ABC / Dead-stock analysis (mega upgrade)
 - **Reports → 📊 ABC / Dead-stock**: Pareto class by **net revenue**
   share over 30/60/90/180 days (A = first ~80%, B = next ~15%,

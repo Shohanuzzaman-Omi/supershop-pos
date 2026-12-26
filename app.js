@@ -116,8 +116,8 @@ function drawerExpected(o){
     else if(m.type==='out')pettyOut+=Number(m.amount)||0;});
   var r={float:round2(o.float),cashSales:round2(o.cashSales),cashRefunds:round2(o.cashRefunds),
     bakiCash:round2(o.bakiCash),pettyIn:round2(pettyIn),pettyOut:round2(pettyOut),
-    cashExpenses:round2(o.cashExpenses)};
-  r.expected=round2(r.float+r.cashSales-r.cashRefunds+r.bakiCash+r.pettyIn-r.pettyOut-r.cashExpenses);
+    cashExpenses:round2(o.cashExpenses),giftCash:round2(o.giftCash)};
+  r.expected=round2(r.float+r.cashSales-r.cashRefunds+r.bakiCash+r.pettyIn-r.pettyOut-r.cashExpenses+r.giftCash);
   return r;
 }
 function quotationStockEffect(products,quoteItems){
@@ -562,7 +562,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -602,7 +602,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -612,6 +612,7 @@ function restoreBackup(obj){
   if(typeof data.adjSeq!=='number')data.adjSeq=data.stockAdjustments.length;
   if(typeof data.expenseSeq!=='number')data.expenseSeq=data.expenses.length;
   if(typeof data.holdSeq!=='number')data.holdSeq=data.holds.length;
+  if(typeof data.giftSeq!=='number')data.giftSeq=data.giftCards.length;
   data.holds=data.holds.map(function(h,i){return migrateHold(h,i,data.settings&&data.settings.branchId);});
   if(!data.settings.expenseBudgets||typeof data.settings.expenseBudgets!=='object')data.settings.expenseBudgets={};
   data.settings=data.settings||{};
@@ -814,6 +815,123 @@ function totalsWithCoupon(tot,couponAmount){
   var vat=tot.total>0?round2(tot.vat*total/tot.total):0;
   return Object.assign({},tot,{couponDiscount:amt,total:total,vat:vat,netExVat:round2(total-vat)});
 }
+
+
+/* Gift card / store credit (গিফট কার্ড): money taken today against goods
+   taken later, so issuing is a LIABILITY, never sales revenue — the day-book
+   books the cash/bKash in under its own head and the redemption as a
+   non-cash leg, exactly like loyalty. Codes are branch-prefixed with a
+   check segment so a mistyped/guessed code is obvious; partial redemption
+   keeps the remainder, expiry and void are explicit, and a return can be
+   refunded as store credit instead of cash. Pure: a future server validates
+   the same card ledger from GIFT_CARD_* events. */
+function normalizeGiftCode(code){return String(code||'').trim().toUpperCase().replace(/\s+/g,'');}
+function giftExpiryDate(issuedDate,months){
+  var m=Math.max(1,Math.min(36,Math.floor(Number(months)||12)));
+  var parts=String(issuedDate||'').slice(0,10).split('-');
+  if(parts.length!==3)return '';
+  var y=+parts[0],mo=+parts[1]-1+m,d=+parts[2];
+  var dt=new Date(Date.UTC(y,mo,1));
+  var last=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,0)).getUTCDate();
+  dt.setUTCDate(Math.min(d,last));
+  return dt.toISOString().slice(0,10);}
+function giftCardCode(branchId,seq,amount,dateStr){
+  var n=String(Math.max(1,Number(seq)||1));while(n.length<6)n='0'+n;
+  var base='GC-'+sanitizeBranchId(branchId)+'-'+n;
+  var chk=fnv1a(base+'|'+round2(amount)+'|'+String(dateStr||'')).toString(16).toUpperCase();
+  while(chk.length<4)chk='0'+chk;
+  return base+'-'+chk.slice(0,4);}
+function makeGiftCard(input,existingCards,seq,branchId,dateStr,existingTxnIds){
+  input=input||{};var errors=[];
+  var amount=round2(input.amount);
+  var method=String(input.method||'cash').toLowerCase();
+  if(['cash','bkash','nagad','card','store-credit'].indexOf(method)<0)errors.push('Gift card method must be cash, bKash, Nagad, card or store-credit');
+  if(!(amount>=50))errors.push('Gift card amount must be at least 50 taka');
+  if(amount>100000)errors.push('Gift card amount over 1,00,000 taka needs a bank transfer record, not a card');
+  var txnId=String(input.txnId||'').trim();
+  if(['bkash','nagad','card'].indexOf(method)>=0&&!txnId)errors.push(method+' transaction ID required for gift card');
+  if(txnId&&checkDuplicateTxn([{method:method,amount:amount,txnId:txnId}],existingTxnIds||[]).duplicate)
+    errors.push('Duplicate transaction ID: '+txnId);
+  var months=input.expiryMonths==null?12:Math.floor(Number(input.expiryMonths)||0);
+  if(months<1||months>36)errors.push('Expiry must be 1-36 months');
+  var code=giftCardCode(branchId,seq,amount,dateStr);
+  if((existingCards||[]).some(function(c){return normalizeGiftCode(c.code)===code;}))
+    errors.push('Gift card code already exists: '+code);
+  if(errors.length)return {ok:false,errors:errors,card:null};
+  return {ok:true,errors:[],card:{id:code,code:code,branchId:sanitizeBranchId(branchId),
+    amount:amount,balance:amount,method:method,txnId:txnId,
+    buyer:String(input.buyer||'').trim(),recipient:String(input.recipient||'').trim(),
+    phone:String(input.phone||'').trim(),note:String(input.note||'').trim(),
+    customerId:String(input.customerId||''),sourceInvoice:String(input.sourceInvoice||''),
+    issuedDate:String(dateStr||'').slice(0,10),expiryDate:giftExpiryDate(dateStr,months),
+    expiryMonths:months,voided:false,voidReason:'',voidedAt:'',
+    ledger:[{date:String(dateStr||'').slice(0,10),type:'issue',amount:amount,
+      note:method==='store-credit'?'Store credit from return '+(input.sourceInvoice||''):'Issued via '+method}]}};}
+function giftCardStatus(card,today){
+  if(!card)return 'not-found';
+  if(card.voided)return 'void';
+  if((Number(card.balance)||0)<=0)return 'exhausted';
+  if(card.expiryDate&&today&&String(today)>String(card.expiryDate))return 'expired';
+  return (Number(card.balance)||0)<(Number(card.amount)||0)?'partial':'active';}
+function findGiftCard(cards,code){
+  var c=normalizeGiftCode(code);if(!c)return null;
+  return (cards||[]).find(function(x){return normalizeGiftCode(x.code)===c;})||null;}
+function giftRedeemCheck(card,amount,total,today){
+  var amt=round2(amount),errors=[];
+  if(!card)errors.push('Gift card not found — code মিলিয়ে দেখুন');
+  else{
+    var st=giftCardStatus(card,today);
+    if(st==='void')errors.push('Gift card '+card.code+' is void');
+    if(st==='expired')errors.push('Gift card '+card.code+' expired '+card.expiryDate);
+    if(st==='exhausted')errors.push('Gift card '+card.code+' has no balance left');
+    if(amt>(Number(card.balance)||0))errors.push('Gift card balance only '+round2(card.balance)+' — এর বেশি কাটা যাবে না');
+  }
+  if(!(amt>0))errors.push('Gift card amount must be more than 0');
+  if(amt>(Number(total)||0))errors.push('Gift card cannot exceed the bill total (no cash back from a gift card)');
+  return {ok:errors.length===0,errors:errors,amount:amt,
+    balanceBefore:card?round2(card.balance):0,
+    balanceAfter:card?round2((Number(card.balance)||0)-amt):0};}
+function applyGiftRedeem(card,amount,invoice,dateStr){
+  var c=JSON.parse(JSON.stringify(card||{}));
+  var amt=Math.max(0,Math.min(round2(amount),round2(c.balance)));
+  c.balance=round2((Number(c.balance)||0)-amt);
+  c.ledger=Array.isArray(c.ledger)?c.ledger:[];
+  if(amt>0)c.ledger.push({date:String(dateStr||'').slice(0,10),type:'redeem',amount:-amt,note:invoice||''});
+  return c;}
+function voidGiftCard(card,reason,at){
+  var errors=[];
+  if(!card)errors.push('Gift card not found');
+  else if(card.voided)errors.push('Gift card already void');
+  else if((Number(card.balance)||0)<=0)errors.push('Nothing to void — balance is already 0');
+  if(!String(reason||'').trim())errors.push('Void reason is required (lost card, issued by mistake, refunded)');
+  if(errors.length)return {ok:false,errors:errors,card:null};
+  var c=JSON.parse(JSON.stringify(card));
+  c.voided=true;c.voidReason=String(reason).trim();c.voidedAt=at||'';
+  c.ledger=Array.isArray(c.ledger)?c.ledger:[];
+  c.ledger.push({date:String(at||'').slice(0,10),type:'void',amount:-round2(c.balance),note:c.voidReason});
+  return {ok:true,errors:[],card:c};}
+function giftSummary(cards,today){
+  var out={count:0,issued:0,redeemed:0,outstanding:0,expiredBalance:0,voidedBalance:0,
+    active:0,partial:0,exhausted:0,expired:0,void:0,expiring30:0,expiring30Amount:0};
+  var soon='';if(today){var d=new Date(today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+30);soon=d.toISOString().slice(0,10);}
+  (cards||[]).forEach(function(c){
+    if(!c)return;out.count++;
+    out.issued=round2(out.issued+(Number(c.amount)||0));
+    var st=giftCardStatus(c,today);out[st]=(out[st]||0)+1;
+    var bal=round2(c.balance);
+    if(st==='active'||st==='partial'){out.outstanding=round2(out.outstanding+bal);
+      if(soon&&c.expiryDate&&c.expiryDate>=today&&c.expiryDate<=soon){
+        out.expiring30++;out.expiring30Amount=round2(out.expiring30Amount+bal);}}
+    else if(st==='expired')out.expiredBalance=round2(out.expiredBalance+bal);
+    else if(st==='void')out.voidedBalance=round2(out.voidedBalance+bal);
+    out.redeemed=round2(out.redeemed+Math.max(0,(Number(c.amount)||0)-bal));}); // balance = unspent remainder
+  return out;}
+function giftCsv(cards,today){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Code','Status','Issued','Expiry','Amount','Balance','Method','Txn ID','Buyer','Recipient','Phone','Source invoice']];
+  (cards||[]).forEach(function(c){rows.push([c.code,giftCardStatus(c,today),c.issuedDate,c.expiryDate,
+    round2(c.amount),round2(c.balance),c.method,c.txnId||'',c.buyer||'',c.recipient||'',c.phone||'',c.sourceInvoice||'']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 /* Purchase orders + supplier payments: order first (stock does NOT move),
    receive in full or part (stock + batch + supplier due move only then),
@@ -1103,7 +1221,8 @@ function buildDayBook(data,from,to){
   var totals={invoices:0,salesTotal:0,salesVat:0,salesDiscount:0,grossProfit:0,
     moneyIn:0,moneyOut:0,net:0,bakiGiven:0,bakiCollected:0,bakiAdjust:0,
     loyaltyRedeemed:0,refunds:0,purchaseValue:0,purchasePaid:0,
-    supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0,stockLoss:0,stockGain:0,expenses:0};
+    supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0,stockLoss:0,stockGain:0,expenses:0,
+    giftIssued:0,giftRedeemed:0,giftVoided:0,storeCreditIssued:0};
   function methodRow(m){m=String(m||'cash').toLowerCase();
     if(!byMethod[m])byMethod[m]={method:m,in:0,out:0,net:0};return byMethod[m];}
   function add(e){e.in=round2(e.in||0);e.out=round2(e.out||0);
@@ -1127,6 +1246,9 @@ function buildDayBook(data,from,to){
       if(m==='baki'){totals.bakiGiven=round2(totals.bakiGiven+amt);
         add({date:sale.date,at:sale.at||'',type:'baki_given',label:'বাকি দেওয়া / Baki given',
           ref:sale.invoice,party:sale.customerName||'',method:'baki',in:amt,nonCash:true});}
+      else if(m==='giftcard'){totals.giftRedeemed=round2(totals.giftRedeemed+amt);
+        add({date:sale.date,at:sale.at||'',type:'gift_redeemed',label:'গিফট কার্ড / Gift card redeemed',
+          ref:sale.invoice,party:sale.customerName||'',method:'giftcard',in:amt,nonCash:true,txnId:pay.txnId||''});}
       else if(m==='loyalty'){totals.loyaltyRedeemed=round2(totals.loyaltyRedeemed+amt);
         add({date:sale.date,at:sale.at||'',type:'loyalty_redeemed',label:'লয়্যালটি পয়েন্ট / Loyalty redeemed',
           ref:sale.invoice,party:sale.customerName||'',method:'loyalty',in:amt,nonCash:true});}
@@ -1138,7 +1260,10 @@ function buildDayBook(data,from,to){
     if(!r||!inRange(r.date))return;
     var amt=round2(r.refundTotal); if(amt<=0)return;
     totals.refunds=round2(totals.refunds+amt);
-    if(r.method==='baki-adjust'){totals.bakiAdjust=round2(totals.bakiAdjust+amt);
+    if(r.method==='store-credit'){totals.storeCreditIssued=round2(totals.storeCreditIssued+amt);
+      add({date:r.date,at:r.at||'',type:'store_credit_issued',label:'ফেরত স্টোর ক্রেডিট / Return as store credit',
+        ref:r.giftCode||r.invoice,party:r.customerName||'',method:'giftcard',out:amt,nonCash:true});}
+    else if(r.method==='baki-adjust'){totals.bakiAdjust=round2(totals.bakiAdjust+amt);
       add({date:r.date,at:r.at||'',type:'baki_adjust',label:'ফেরত বাকি থেকে কাটা / Return baki-adjust',
         ref:r.invoice,party:r.customerName||'',method:'baki',out:amt,nonCash:true});}
     else add({date:r.date,at:r.at||'',type:'refund',label:'ফেরত / Refund',
@@ -1191,6 +1316,22 @@ function buildDayBook(data,from,to){
       label:'খরচ / Expense — '+expenseHeadLabel(x.head),
       ref:x.id,party:x.payee||'',method:x.method||'cash',out:amt,txnId:x.txnId||''});
   });
+  (data.giftCards||[]).forEach(function(g){
+    if(!g)return;
+    // Purchased card: real money in, but a liability — never sales revenue.
+    // Store-credit cards are booked on the return leg above, not twice.
+    if(g.method!=='store-credit'&&inRange(g.issuedDate)){
+      var amt=round2(g.amount);
+      if(amt>0){totals.giftIssued=round2(totals.giftIssued+amt);
+        add({date:g.issuedDate,at:'',type:'gift_issued',label:'গিফট কার্ড বিক্রি / Gift card issued (liability)',
+          ref:g.code,party:g.buyer||g.recipient||'',method:g.method||'cash',in:amt,txnId:g.txnId||''});}}
+    if(g.voided&&inRange(String(g.voidedAt||'').slice(0,10))){
+      var vb=round2(g.balance);
+      if(vb>0){totals.giftVoided=round2(totals.giftVoided+vb);
+        add({date:String(g.voidedAt).slice(0,10),at:g.voidedAt,type:'gift_voided',
+          label:'গিফট কার্ড বাতিল / Gift card voided',ref:g.code,party:g.buyer||'',
+          method:'giftcard',out:vb,nonCash:true});}}
+  });
   (data.stockAdjustments||[]).forEach(function(a){
     if(!a||!inRange(a.date))return;
     var loss=round2(a.loss),gain=round2(a.gain);
@@ -1221,7 +1362,8 @@ function dayBookCsv(book){
     'money_out',t.moneyOut||0,'net',t.net||0]);
   rows.push(['','baki_given',t.bakiGiven||0,'baki_collected',t.bakiCollected||0,
     'supplier_due_added',t.supplierDueAdded||0,'supplier_paid',t.supplierPaid||0,
-    'stock_loss',t.stockLoss||0,'stock_gain',t.stockGain||0,'expenses',t.expenses||0]);
+    'stock_loss',t.stockLoss||0,'stock_gain',t.stockGain||0,'expenses',t.expenses||0,
+    'gift_issued',t.giftIssued||0,'gift_redeemed',t.giftRedeemed||0,'store_credit_issued',t.storeCreditIssued||0]);
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');
 }
 
@@ -1950,7 +2092,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -2016,7 +2158,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -2053,6 +2195,8 @@ if(typeof state.deviceSeq!=='number')state.deviceSeq=0;
 if(!Array.isArray(state.holds))state.holds=[];
 state.holds=state.holds.map(function(h,i){return migrateHold(h,i,state.settings&&state.settings.branchId);});
 if(typeof state.holdSeq!=='number'||state.holdSeq<state.holds.length)state.holdSeq=state.holds.length;
+if(!Array.isArray(state.giftCards))state.giftCards=[]; // existing shops start with no fake liability
+if(typeof state.giftSeq!=='number'||state.giftSeq<state.giftCards.length)state.giftSeq=state.giftCards.length;
 state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
@@ -2278,6 +2422,7 @@ function renderDashboard(){
     (function(){var ab=abcAnalysis(state.products,state.sales,state.returns,{windowDays:90,today:today});
       return card('🧊 Dead stock (60+ দিন বিক্রি নেই)',money(ab.deadCapital),
         ab.deadCount+' পণ্য · স্টকের '+ab.deadShareOfStockPct+'% টাকা আটকে · Reports-এ ABC');})()+
+    (function(){var gs=giftSummary(state.giftCards,today);return card('🎁 গিফট কার্ড দায় / Gift liability',money(gs.outstanding),(gs.active+gs.partial)+' কার্ড চালু'+(gs.expiring30?' · ⚠️ '+gs.expiring30+'টি ৩০ দিনে শেষ ('+money(gs.expiring30Amount)+')':'')+' · Customers screen');})()+
     card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync')+
     (function(){var hs=holdSummary(state.holds,Date.now());return card('⏸ Held carts',hs.count+' · '+money(hs.value),(hs.expired?hs.expired+' expired (>1 day) · ':'')+(hs.stale?hs.stale+' stale (>4h)':'POS-এ recall করুন'));})();
   // 7-day bar chart
@@ -2529,7 +2674,8 @@ function openCheckout(){
   var tot=cartTotals();
   $('pay-total').textContent=money(tot.total)+(isQuotation?' (Quotation — no stock change)':'');
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).value='';var tx=$('txn-'+m);if(tx)tx.value='';});
-  var lp=$('pay-loyalty-points');if(lp)lp.value='';var cust0=state.customers.find(function(c){return c.id===$('pos-customer').value;});var lh=$('loyalty-hint');if(lh)lh.textContent=cust0&&!cust0.walkIn?('⭐ '+(cust0.points||0)+' points · min '+loyaltyCfg(state.settings).minRedeem+' · max '+loyaltyCfg(state.settings).maxPct+'% of bill'):'Named customer only';
+  var lp=$('pay-loyalty-points');if(lp)lp.value='';
+  ['pay-gift-code','pay-gift-amount'].forEach(function(id){var el=$(id);if(el)el.value='';});var gh=$('gift-hint');if(gh)gh.textContent='Code বসালে balance দেখাবে';var cust0=state.customers.find(function(c){return c.id===$('pos-customer').value;});var lh=$('loyalty-hint');if(lh)lh.textContent=cust0&&!cust0.walkIn?('⭐ '+(cust0.points||0)+' points · min '+loyaltyCfg(state.settings).minRedeem+' · max '+loyaltyCfg(state.settings).maxPct+'% of bill'):'Named customer only';
   $('pay-cash').value=isQuotation?'':tot.total;
   $('pay-tendered').value=isQuotation?'':tot.total;
   $('pay-confirm').textContent=isQuotation?'Save quotation (no payment)':'Confirm sale';
@@ -2542,6 +2688,9 @@ function readPayments(){
     var tx=$('txn-'+m);
     return {method:m,amount:Number($('pay-'+m).value)||0,txnId:tx?tx.value.trim():''};
   });
+  var giftAmt=Number(($('pay-gift-amount')||{}).value)||0;
+  var giftCode=normalizeGiftCode(($('pay-gift-code')||{}).value);
+  if(giftAmt>0||giftCode)pays.push({method:'giftcard',amount:round2(giftAmt),txnId:giftCode});
   var pts=loyaltyRedeemPoints();
   if(pts>0)pays.push({method:'loyalty',amount:round2(pts*loyaltyCfg(state.settings).pointValue),points:pts,txnId:''});
   return pays.filter(function(p){return p.amount>0;});
@@ -2565,7 +2714,9 @@ function fillPayRemaining(method){
   updatePayBalance();
 }
 function existingTxnIds(){
-  var ids=[];state.sales.forEach(function(s){(s.payments||[]).forEach(function(p){if(p.txnId)ids.push(p.txnId);});});return ids;
+  var ids=[];state.sales.forEach(function(s){(s.payments||[]).forEach(function(p){if(p.txnId&&['bkash','nagad','card'].indexOf(p.method)>=0)ids.push(p.txnId);});});
+  (state.giftCards||[]).forEach(function(g){if(g.txnId)ids.push(g.txnId);});
+  (state.expenses||[]).forEach(function(x){if(x.txnId&&!x.voided)ids.push(x.txnId);});return ids;
 }
 function confirmCheckout(){
   for(var ci=0;ci<cart.length;ci++){var cl=cart[ci],vq2=validateQtyForUnit(cl.qty,cl.unit);
@@ -2580,6 +2731,14 @@ function confirmCheckout(){
   if(appliedCouponCode&&!tot.couponCode){$('pay-error').textContent=tot.couponError||'Coupon is not valid on this bill — remove it or fix the bill';return;}
   var bakiPay=payments.find(function(p){return p.method==='baki';});
   var loyaltyPay=payments.find(function(p){return p.method==='loyalty';});
+  var giftPay=payments.find(function(p){return p.method==='giftcard';});
+  var giftCard=null;
+  if(!isQuotation&&giftPay){
+    giftCard=findGiftCard(state.giftCards,giftPay.txnId);
+    var gc=giftRedeemCheck(giftCard,giftPay.amount,tot.total,new Date().toISOString().slice(0,10));
+    if(!gc.ok){$('pay-error').textContent=gc.errors.join(' · ');return;}
+    if(v.balance.change>0){$('pay-error').textContent='Gift card দিয়ে ফেরত নগদ দেওয়া যাবে না — payment ঠিক বিলের সমান করুন (change 0)';return;}
+  }
   if(!isQuotation&&loyaltyRedeemPoints()>0){
     var lc=loyaltyRedeemCheck(cust,tot.total,loyaltyRedeemPoints(),state.settings);
     if(!lc.ok){$('pay-error').textContent=lc.errors.join(' · ');return;}
@@ -2631,6 +2790,12 @@ function confirmCheckout(){
       if(ci>=0){state.coupons[ci]=applyCouponUsage(state.coupons[ci],sale.invoice,cust&&!cust.walkIn?cust.id:'',sale.date,sale.coupon.amount);
         emitEvent('COUPON_REDEEMED',sale.invoice,{code:sale.coupon.code,amount:sale.coupon.amount,customerId:cust?cust.id:'',usedCount:state.coupons[ci].usedCount});
         audit('coupon_redeemed',sale.coupon.code+' −'+money(sale.coupon.amount)+' · '+sale.invoice);}}
+    if(giftPay&&giftCard){
+      var gi=state.giftCards.findIndex(function(x){return x.code===giftCard.code;});
+      state.giftCards[gi]=applyGiftRedeem(giftCard,giftPay.amount,sale.invoice,sale.date);
+      sale.giftCard={code:giftCard.code,amount:giftPay.amount,balanceAfter:state.giftCards[gi].balance};
+      emitEvent('GIFT_CARD_REDEEMED',giftCard.code,{code:giftCard.code,invoice:sale.invoice,amount:giftPay.amount,balanceAfter:state.giftCards[gi].balance});
+      audit('gift_redeemed',giftCard.code+' −'+money(giftPay.amount)+' · '+sale.invoice+' · balance '+money(state.giftCards[gi].balance));}
     state.sales.unshift(sale);
     emitEvent('SALE_CREATED',sale.invoice,sale);
     if(pendingQuoteId){
@@ -2675,7 +2840,8 @@ function findReturnSale(){
     }).join('')+
     '<label>Refund method <select id="return-method">'+
     '<option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option>'+
-    '<option value="baki-adjust">Baki থেকে কাটুন (credit adjust)</option></select></label>'+
+    '<option value="baki-adjust">Baki থেকে কাটুন (credit adjust)</option>'+
+    '<option value="store-credit">🎁 স্টোর ক্রেডিট / Gift card দিন (নগদ ফেরত নয়)</option></select></label>'+
     '<label>কারণ / Reason <input id="return-reason" placeholder="e.g. damaged, wrong item"></label>'+
     '<p id="return-error" class="danger"></p>'+
     '<button class="btn btn-amber" id="return-confirm">Process return (Manager PIN)</button>';
@@ -2707,7 +2873,19 @@ function processReturn(){
     cust.balance=round2(Math.max(0,cust.balance-res.refundTotal));
     cust.ledger.push({date:new Date().toISOString().slice(0,10),type:'return',amount:res.refundTotal,note:returnSale.invoice});
   }
-  var rec={id:'RET-'+Date.now().toString().slice(-8),invoice:returnSale.invoice,
+  var giftCode='';
+  if(method==='store-credit'){
+    state.giftSeq=(state.giftSeq||0)+1;
+    var gr=makeGiftCard({amount:res.refundTotal,method:'store-credit',expiryMonths:12,
+      buyer:returnSale.customerName,recipient:returnSale.customerName,
+      customerId:returnSale.customerId||'',sourceInvoice:returnSale.invoice,
+      note:'Return store credit'},state.giftCards,state.giftSeq,state.settings.branchId,
+      new Date().toISOString().slice(0,10),existingTxnIds());
+    if(!gr.ok){state.giftSeq--;$('return-error').textContent=gr.errors.join(' · ');return;}
+    giftCode=gr.card.code;state.giftCards.unshift(gr.card);
+    emitEvent('GIFT_CARD_ISSUED',giftCode,gr.card);
+    audit('gift_issued',giftCode+' '+money(res.refundTotal)+' store credit vs return '+returnSale.invoice);}
+  var rec={id:'RET-'+Date.now().toString().slice(-8),invoice:returnSale.invoice,giftCode:giftCode,
     date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
     customerId:returnSale.customerId||'',customerName:returnSale.customerName,items:res.lines,refundTotal:res.refundTotal,
     vatTotal:res.vatTotal,method:method,reason:($('return-reason').value||'').trim()};
@@ -2715,7 +2893,7 @@ function processReturn(){
   emitEvent('SALE_RETURNED',rec.invoice,{id:rec.id,invoice:rec.invoice,customerId:rec.customerId||'',items:rec.items,refundTotal:rec.refundTotal,method:method,reason:rec.reason||''});
   audit('sales_return',rec.id+' vs '+rec.invoice+' refund '+money(rec.refundTotal)+' via '+method+(rec.reason?' — '+rec.reason:''));
   save();returnSale=null;$('return-invoice').value='';$('return-box').innerHTML='';
-  renderPOS();toast('Return '+rec.id+' saved · Refund '+money(rec.refundTotal)+' ('+method+')');
+  renderPOS();toast('Return '+rec.id+' saved · Refund '+money(rec.refundTotal)+' ('+method+')'+(giftCode?' · 🎁 '+giftCode:''));
 }
 
 /* print */
@@ -3410,6 +3588,63 @@ function renderCustomers(){
     c.ledger.push({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),type:'payment',amount:amt,method:method,note:'Baki payment'});
     emitEvent('BAKI_PAYMENT',c.id,{customerId:c.id,amount:amt,method:method,balance:c.balance});
     audit('baki_payment',c.name+' '+money(amt)+' via '+method);save();renderCustomers();toast('Payment received from '+c.name+' ('+method+')');};});
+  renderGiftCards();
+}
+
+
+/* gift card panel (Customers screen) */
+function renderGiftCards(){
+  var box=$('gift-body');if(!box)return;
+  var today=new Date().toISOString().slice(0,10);
+  var sum=giftSummary(state.giftCards,today);
+  var rows=(state.giftCards||[]).slice(0,30).map(function(g){
+    var st=giftCardStatus(g,today);
+    var stHtml=st==='active'?'✅ চালু':st==='partial'?'🟡 আংশিক বাকি':st==='exhausted'?'⚪ শেষ':st==='expired'?'🔴 মেয়াদ শেষ':'🚫 বাতিল';
+    return '<tr'+(st==='void'||st==='expired'?' style="opacity:.6"':'')+'><td><strong>'+esc(g.code)+'</strong><br><small>'+
+      esc(g.buyer||'—')+(g.recipient?' → '+esc(g.recipient):'')+(g.phone?' · '+esc(g.phone):'')+
+      (g.sourceInvoice?'<br>Return: '+esc(g.sourceInvoice):'')+(g.note?'<br>'+esc(g.note):'')+'</small></td>'+
+      '<td>'+money(g.amount)+'</td><td><b>'+money(g.balance)+'</b></td><td>'+stHtml+'<br><small>মেয়াদ: '+esc(g.expiryDate)+'</small></td>'+
+      '<td>'+esc(g.method)+(g.txnId?'<br><small>'+esc(g.txnId)+'</small>':'')+'</td>'+
+      '<td><button class="mini-btn" type="button" data-gift-print="'+esc(g.code)+'">🖨 ছাপুন</button> '+
+      ((st==='active'||st==='partial'||st==='expired')?'<button class="mini-btn" type="button" data-gift-void="'+esc(g.code)+'">Void (PIN)</button>':'')+'</td></tr>';}).join('');
+  box.innerHTML='<p>চালু কার্ডে মোট দায় <b>'+money(sum.outstanding)+'</b> ('+(sum.active+sum.partial)+'টি কার্ড)'+
+    ' · মোট ইস্যু '+money(sum.issued)+' · ব্যবহৃত '+money(sum.redeemed)+
+    (sum.expiring30?' · ⚠️ ৩০ দিনে মেয়াদ শেষ: '+sum.expiring30+'টি ('+money(sum.expiring30Amount)+') — কাস্টমারকে মনে করিয়ে দিন':'')+
+    (sum.expiredBalance?' · মেয়াদ-শেষ অব্যবহৃত '+money(sum.expiredBalance):'')+
+    (sum.voidedBalance?' · বাতিল '+money(sum.voidedBalance):'')+'</p>'+
+    (rows?'<div class="table-wrap"><table class="table dense"><tr><th>কার্ড / Code</th><th>পরিমাণ</th><th>বাকি</th><th>অবস্থা</th><th>মাধ্যম</th><th></th></tr>'+rows+'</table></div>'
+      :'<p class="muted">কোনো গিফট কার্ড নেই — উপরে প্রথম কার্ডটি ইস্যু করুন (ঈদ/জন্মদিনের উপহার, অগ্রিম টাকা, ফেরতের স্টোর ক্রেডিট)।</p>');
+  box.querySelectorAll('[data-gift-print]').forEach(function(b){b.onclick=function(){
+    var g=findGiftCard(state.giftCards,b.dataset.giftPrint);if(g)printGiftCard(g);};});
+  box.querySelectorAll('[data-gift-void]').forEach(function(b){b.onclick=function(){
+    var g=findGiftCard(state.giftCards,b.dataset.giftVoid);if(!g)return;
+    var reason=window.prompt('Void-এর কারণ লিখুন — '+g.code+' বাকি '+money(g.balance)+'\n(নগদ ফেরত দিলে পেটি ক্যাশ out-এও লিখুন)');
+    if(reason===null)return;
+    var r=voidGiftCard(g,reason,new Date().toISOString());
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    if(!requirePin('void gift card '+g.code+' '+money(g.balance)))return;
+    var idx=state.giftCards.findIndex(function(x){return x.code===g.code;});
+    state.giftCards[idx]=r.card;
+    emitEvent('GIFT_CARD_VOIDED',g.code,{code:g.code,balance:g.balance,reason:r.card.voidReason});
+    audit('gift_void',g.code+' '+money(g.balance)+' — '+r.card.voidReason);
+    save();renderGiftCards();toast('Void হয়েছে: '+g.code);};});
+}
+function printGiftCard(g){
+  var s=state.settings;
+  var html='<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>'+esc(g.code)+'</title><style>'+
+    '@page{size:80mm auto;margin:4mm}body{font-family:"Hind Siliguri",Inter,sans-serif;color:#111;font-size:12px;width:72mm;text-align:center}'+
+    '.code{font-size:16px;font-weight:700;letter-spacing:1px;border:2px dashed #111;padding:8px;margin:10px 0}'+
+    '.amt{font-size:22px;font-weight:800}</style></head><body>'+
+    logoImgHtml(s.logo,'',s.shopName)+
+    '<h2 style="margin:4px 0">🎁 গিফট কার্ড / Gift Card</h2><div>'+esc(s.shopName)+' · '+esc(s.address)+'</div>'+
+    '<div class="amt">'+money(g.balance)+'</div><div class="code">'+esc(g.code)+'</div>'+
+    (g.recipient?'<div>কার জন্য: '+esc(g.recipient)+'</div>':'')+
+    '<div>মেয়াদ: '+esc(g.expiryDate)+' পর্যন্ত</div>'+
+    '<p style="font-size:10px">কেনাকাটার সময় এই code-টি কাউন্টারে বলুন। আংশিক ব্যবহার করা যাবে, বাকি টাকা কার্ডেই থাকবে। নগদ ফেরত দেওয়া হয় না। কার্ড হারালে code ছাড়া balance পাওয়া যাবে না।</p>'+
+    '<script>window.onload=function(){window.print();}<\/script></body></html>';
+  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  w.document.write(html);w.document.close();
+  audit('gift_printed',g.code+' '+money(g.balance));save();
 }
 
 /* customer / supplier statement print + CSV (read-only, audit only) */
@@ -3478,8 +3713,10 @@ function todayDrawer(){
   var movements=state.cashMovements.filter(function(m){return m.date===today;});
   var cashExpenses=(state.expenses||[]).filter(function(x){return x.date===today&&!x.voided&&x.method==='cash';})
     .reduce(function(a,x){return a+(Number(x.amount)||0);},0);
+  var giftCash=(state.giftCards||[]).filter(function(g){return g.issuedDate===today&&g.method==='cash';})
+    .reduce(function(a,g){return a+(Number(g.amount)||0);},0);
   return drawerExpected({float:state.shift.float,cashSales:cashSales,cashRefunds:cashRefunds,
-    bakiCash:bakiCash,movements:movements,cashExpenses:cashExpenses});
+    bakiCash:bakiCash,movements:movements,cashExpenses:cashExpenses,giftCash:giftCash});
 }
 function renderCashMovements(){
   var el=$('cash-movements'); if(!el)return;
@@ -3488,7 +3725,7 @@ function renderCashMovements(){
     return '<div><small>'+esc(m.date)+'</small> <b>'+(m.type==='in'?'＋ In':'－ Out')+'</b> '+money(m.amount)+' — '+esc(m.reason)+'</div>';}).join('');
   el.innerHTML='<p>Expected cash in drawer now: <b>'+money(d.expected)+'</b> <small>(float '+money(d.float)+
     ' + cash sales '+money(d.cashSales)+' − cash refunds '+money(d.cashRefunds)+' + baki cash '+money(d.bakiCash)+
-    ' + petty in '+money(d.pettyIn)+' − petty out '+money(d.pettyOut)+' − cash expenses '+money(d.cashExpenses)+')</small></p>'+
+    ' + petty in '+money(d.pettyIn)+' − petty out '+money(d.pettyOut)+' − cash expenses '+money(d.cashExpenses)+' + gift card cash '+money(d.giftCash)+')</small></p>'+
     (rows?'<div class="audit">'+rows+'</div>':'<p class="muted">No petty-cash movements yet — rickshaw fare, bank deposit, change top-up এখানে লিখুন।</p>');
 }
 
@@ -3614,7 +3851,7 @@ function renderReports(){
     '<div class="panel"><h3>Baki ageing</h3><table class="table"><tr><th>Customer</th><th>Balance</th><th>Age</th><th>Bucket</th></tr>'+(ageing||'<tr><td colspan="4">—</td></tr>')+'</table></div></div>'+
     '<div class="panel"><h3>Shift Z report — '+today+'</h3><p>Invoices: '+zSales.length+' · Total: '+money(zTotal)+' · Cash: '+money(zCash)+
     ' · Float: '+money(drawer.float)+' · Cash refunds: −'+money(drawer.cashRefunds)+' · Baki cash: +'+money(drawer.bakiCash)+
-    ' · Petty in/out: +'+money(drawer.pettyIn)+' / −'+money(drawer.pettyOut)+' · Cash expenses: −'+money(drawer.cashExpenses)+
+    ' · Petty in/out: +'+money(drawer.pettyIn)+' / −'+money(drawer.pettyOut)+' · Cash expenses: −'+money(drawer.cashExpenses)+' · Gift card cash: +'+money(drawer.giftCash)+
     ' · <b>Expected cash in drawer: '+money(drawer.expected)+'</b></p></div>'+
     '<div class="panel"><h3>Sales returns / ফেরত ('+state.returns.length+') — refunded '+money(state.returns.reduce(function(a,r){return a+r.refundTotal;},0))+'</h3>'+
     (state.returns.length?'<table class="table dense"><tr><th>Return</th><th>Invoice</th><th>Date</th><th>Items</th><th>Refund</th><th>Method</th><th>Reason</th></tr>'+
@@ -3847,6 +4084,28 @@ document.addEventListener('DOMContentLoaded',function(){
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',function(){
     if(m==='cash')$('pay-tendered').value=$('pay-cash').value;updatePayBalance();});});
   if($('pay-loyalty-points'))$('pay-loyalty-points').addEventListener('input',updatePayBalance);
+  ['pay-gift-code','pay-gift-amount'].forEach(function(id){var el=$(id);if(el)el.addEventListener('input',function(){
+    var code=normalizeGiftCode($('pay-gift-code').value),hint=$('gift-hint');
+    if(hint){if(!code)hint.textContent='Code বসালে balance দেখাবে';
+      else{var g=findGiftCard(state.giftCards,code),today=new Date().toISOString().slice(0,10);
+        hint.textContent=g?('🎁 '+g.code+' · বাকি '+money(g.balance)+' · '+giftCardStatus(g,today)+' · মেয়াদ '+g.expiryDate):'⚠️ এই code-এর কার্ড পাওয়া যায়নি';}}
+    updatePayBalance();});});
+  var giftForm=$('gift-form');
+  if(giftForm)giftForm.onsubmit=function(e){e.preventDefault();
+    state.giftSeq=(state.giftSeq||0)+1;
+    var r=makeGiftCard({amount:$('gift-amount').value,method:$('gift-method').value,txnId:$('gift-txn').value,
+      buyer:$('gift-buyer').value,recipient:$('gift-recipient').value,phone:$('gift-phone').value,
+      expiryMonths:$('gift-months').value,note:$('gift-note').value},
+      state.giftCards,state.giftSeq,state.settings.branchId,new Date().toISOString().slice(0,10),existingTxnIds());
+    if(!r.ok){state.giftSeq--;toast(r.errors.join('; '));return;}
+    state.giftCards.unshift(r.card);
+    emitEvent('GIFT_CARD_ISSUED',r.card.code,r.card);
+    audit('gift_issued',r.card.code+' '+money(r.card.amount)+' via '+r.card.method+(r.card.buyer?' · '+r.card.buyer:''));
+    save();e.target.reset();renderGiftCards();
+    toast('🎁 গিফট কার্ড তৈরি: '+r.card.code+' · '+money(r.card.amount)+' — ছাপিয়ে কাস্টমারকে দিন');};
+  if($('gift-csv'))$('gift-csv').onclick=function(){
+    downloadTextFile('gift-cards.csv',giftCsv(state.giftCards,new Date().toISOString().slice(0,10)));
+    audit('gift_csv','gift cards csv');save();toast('CSV download হয়েছে: gift-cards.csv');};
   $('pay-tendered').addEventListener('input',function(){$('pay-cash').value=$('pay-tendered').value;updatePayBalance();});
   document.querySelectorAll('[data-fill]').forEach(function(b){b.onclick=function(){fillPayRemaining(b.getAttribute('data-fill'));};});
   $('pay-confirm').onclick=confirmCheckout;
