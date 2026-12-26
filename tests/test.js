@@ -961,4 +961,68 @@ test('fractional FEFO + totals for weighed sale', () => {
   assert.strictEqual(t.subtotal,92.25);
 });
 
+
+test('makeExpense voucher: head/payee/method rules', () => {
+  const r=L.makeExpense({head:'rent',payee:'Owner',amount:15000,method:'bank',txnId:'BNK1'},'MAIN',1,'2026-12-01',[]);
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.expense.id,'EXP-MAIN-0001');
+  assert.strictEqual(L.makeExpense({head:'rent',payee:'',amount:10,method:'cash'},'MAIN',2,'2026-12-01',[]).ok,false);
+  assert.strictEqual(L.makeExpense({head:'bogus',payee:'x',amount:10,method:'cash'},'MAIN',2,'2026-12-01',[]).ok,false);
+  assert.strictEqual(L.makeExpense({head:'other',payee:'x',amount:10,method:'cash'},'MAIN',2,'2026-12-01',[]).ok,false); // note required
+  assert.strictEqual(L.makeExpense({head:'utilities',payee:'DPDC',amount:3500,method:'bkash'},'MAIN',2,'2026-12-01',[]).ok,false); // txn required
+  assert.strictEqual(L.makeExpense({head:'utilities',payee:'DPDC',amount:3500,method:'bkash',txnId:'T1'},'MAIN',2,'2026-12-01',['t1']).ok,false); // duplicate
+});
+test('summarizeExpenses by head + budget + void excluded', () => {
+  const ex=[{head:'rent',amount:15000,date:'2026-12-01',voided:false},
+    {head:'utilities',amount:6000,date:'2026-12-10',voided:false},
+    {head:'salary',amount:18000,date:'2026-12-05',voided:true},
+    {head:'rent',amount:15000,date:'2026-11-01',voided:false}];
+  const s=L.summarizeExpenses(ex,'2026-12-01','2026-12-31',{rent:15000,utilities:5000});
+  assert.strictEqual(s.total,21000); assert.strictEqual(s.count,2);
+  assert.strictEqual(s.voidedTotal,18000);
+  const u=s.byHead.find(r=>r.head==='utilities');
+  assert.strictEqual(u.overBudget,true); assert.strictEqual(u.remaining,-1000); assert.strictEqual(u.usedPct,120);
+  const rent=s.byHead.find(r=>r.head==='rent');
+  assert.strictEqual(rent.overBudget,false); assert.strictEqual(rent.remaining,0);
+});
+test('voidExpense needs reason, no double void', () => {
+  const x=L.makeExpense({head:'transport',payee:'Rickshaw',amount:200,method:'cash'},'MAIN',3,'2026-12-02',[]).expense;
+  assert.strictEqual(L.voidExpense(x,'').ok,false);
+  const v=L.voidExpense(x,'ভুল এন্ট্রি','2026-12-02');
+  assert.strictEqual(v.ok,true); assert.strictEqual(v.expense.voided,true);
+  assert.strictEqual(L.voidExpense(v.expense,'again').ok,false);
+  assert.strictEqual(x.voided,false); // original untouched
+});
+test('recurringDue paid/overdue/due/upcoming', () => {
+  const tpl=[{id:'R1',head:'rent',amount:15000,payee:'Owner',dueDay:1,active:true},
+    {id:'R2',head:'salary',amount:18000,payee:'Staff',dueDay:5,active:true},
+    {id:'R3',head:'utilities',amount:3500,payee:'DPDC',dueDay:10,active:true},
+    {id:'R4',head:'internet',amount:1200,payee:'ISP',dueDay:20,active:true}];
+  const ex=[{id:'EXP-MAIN-0001',recurringId:'R1',amount:15000,date:'2026-12-01',voided:false}];
+  const d=L.recurringDue(tpl,ex,'2026-12','2026-12-10');
+  assert.deepStrictEqual(d.map(x=>x.status),['paid','overdue','due','upcoming']);
+  assert.strictEqual(L.makeRecurringExpense({head:'rent',payee:'O',amount:1,dueDay:29},'Rx').ok,false);
+  assert.strictEqual(L.makeRecurringExpense({head:'rent',payee:'O',amount:1,dueDay:28},'Rx').ok,true);
+});
+test('day-book + drawer include expenses, void excluded', () => {
+  const book=L.buildDayBook({expenses:[
+    {id:'EXP-MAIN-0001',head:'rent',payee:'Owner',amount:15000,method:'bank',txnId:'B1',date:'2026-12-01',voided:false},
+    {id:'EXP-MAIN-0002',head:'transport',payee:'Van',amount:500,method:'cash',date:'2026-12-01',voided:false},
+    {id:'EXP-MAIN-0003',head:'salary',payee:'Staff',amount:9999,method:'cash',date:'2026-12-01',voided:true}]},
+    '2026-12-01','2026-12-01');
+  assert.strictEqual(book.totals.expenses,15500);
+  assert.strictEqual(book.totals.moneyOut,15500);
+  assert.ok(L.dayBookCsv(book).includes('"expenses","15500"'));
+  const dr=L.drawerExpected({float:1000,cashSales:5000,cashExpenses:500,movements:[]});
+  assert.strictEqual(dr.expected,5500); assert.strictEqual(dr.cashExpenses,500);
+});
+test('backup carries expenses + recurring', () => {
+  const st={products:[{id:'P1',price:10}],customers:[{id:'C1'}],users:[{id:'U1',role:'owner',pinHash:'x'}],
+    settings:{branchId:'MAIN'},expenses:[{id:'EXP-MAIN-0001'}],recurringExpenses:[{id:'R1'}],expenseSeq:1};
+  const bk=L.makeBackup(st);
+  assert.strictEqual(bk.counts.expenses,1); assert.strictEqual(bk.counts.recurringExpenses,1);
+  const rs=L.restoreBackup(bk);
+  assert.strictEqual(rs.ok,true); assert.strictEqual(rs.state.expenseSeq,1);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
