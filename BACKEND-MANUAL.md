@@ -1746,3 +1746,6 @@ Login presentation only: `#login-modal` backdrop blur, `.login-lock-medal`, secu
 
 ## Run 61 UI contract
 Login gating only, auth unchanged: `updateLoginGate()` disables `#login-pin` while the selected user is locked (live `#login-countdown` mm:ss, BN digits in BN mode, 500ms tick only while modal open + locked) and disables `#login-btn` until PIN length >= 4 (existing 4-6 rule; empty submits no longer consume attempts, `doLogin` guards the same). Staff switch calls `clearLoginPin()`; wrong PIN sets `.is-error` dots + `aria-invalid`, cleared on next input. `#login-pin-count` is an aria-live digit count (never the digits). Focus trap on `#login-modal` (Tab cycles lang/user/pin/button, Escape is a no-op) + focusin guard pulls stray focus back. Identity line adds branch name. `loginAttempt`/lockout(5->5min)/idle(15min)/audit/DataLayer unchanged; no data/schema/sync change (app.js?v=62, styles.css?v=48).
+
+## Run 61b UI contract
+`translateDom` walker exempts `#login-identity,#login-error,#login-pin-count,#login-countdown` (LB-rendered; prevents branch-name mangling). app.js?v=63.

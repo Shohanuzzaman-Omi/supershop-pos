@@ -6771,6 +6771,10 @@ function translateDom(root){
       if(tag==='SCRIPT'||tag==='STYLE'||tag==='TEXTAREA')return NodeFilter.FILTER_REJECT;
       if(p.closest&&p.closest('[data-bn][data-en]'))return NodeFilter.FILTER_REJECT;
       if(p.closest&&p.closest('.baki-preview small'))return NodeFilter.FILTER_REJECT;
+      /* Login identity/error/countdown are LB()-rendered pure already;
+         the walker must not re-translate them (it turned the branch
+         name "Main Branch" into "Main দিক" in Bangla mode, run61 live). */
+      if(p.closest&&p.closest('#login-identity,#login-error,#login-pin-count,#login-countdown'))return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;}});
     var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
     nodes.forEach(function(n){var v=translateString(n.nodeValue,lang); if(v!==n.nodeValue)n.nodeValue=v;});
