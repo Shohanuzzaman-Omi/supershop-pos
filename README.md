@@ -185,6 +185,31 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (33) — Backdating / period lock after day close (mega upgrade)
+
+- **🔒 Period lock**: once a day is closed (CLS record), any
+  money/stock entry dated on or before the latest closed date is
+  blocked by default — sale, sales return, expense (user-entered
+  date, the main backdating vector), expense void, purchase,
+  supplier payment, purchase return, baki payment, petty cash,
+  gift-card issue and stock adjustment. Quotations stay exempt
+  (no money/stock moves).
+- **Override with a paper trail**: a manager/owner may override
+  only with a written reason (≥4 chars) + supervisor PIN; the
+  override is stored (`state.lockOverrides`, `LKO-<branch>-…`),
+  audit-logged and queued as a `LOCK_OVERRIDE` sync event. The
+  date then sits on the **🔴 Re-close বাকি** list in Reports →
+  Day-End until a newer closing supersedes it, with override
+  history table + CSV export. Pure `latestClosedDate` /
+  `closedDateLock` / `makeLockOverride` / `pendingReclose` /
+  `lockOverridesCsv` so a future server enforces the same rule
+  on its ledger; frontend otherwise unchanged.
+- Manuals: USER-MANUAL-BN.md §৩২, BACKEND-MANUAL.md period-lock
+  contract. `app.js?v=35`. Tests: 169 Node + 6 Apps Script
+  + 20 jsdom E2E checks (cancel blocks backdated expense,
+  reason+owner override saves + queues event + pending re-close,
+  open-date expense needs no override, all 8 screens).
+
 ### 2026-12-26 (32) — Top customers & purchase history (mega upgrade)
 
 - **Customers → 🏆 Top Customers & Purchase History**: date range

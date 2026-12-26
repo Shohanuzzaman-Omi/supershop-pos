@@ -3104,6 +3104,67 @@ function customerInsightsCsv(report){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+/* Backdating / period lock (বন্ধ তারিখে লেনদেন আটকানো): once a day is
+   closed, its snapshot is the signed truth. Any money/stock entry dated
+   on or before the latest closed date would silently make that snapshot
+   wrong, so it is blocked by default; a manager may override only with
+   a written reason, which is recorded and puts that date on the
+   re-close queue until a newer closing supersedes it. Quotations are
+   exempt (no money/stock). Pure: a future server enforces the same rule
+   on its ledger table with the same override record shape. */
+function latestClosedDate(closings){
+  var best='',id='',bestAt='';
+  (closings||[]).forEach(function(c){
+    var d=String((c&&c.date)||'').slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+    if(d>best||(d===best&&String(c.closedAt||'')>=bestAt)){
+      best=d;id=c.id||id;bestAt=String(c.closedAt||'');}
+  });
+  return {date:best,closingId:id};}
+function closedDateLock(closings,date){
+  var d=String(date||'').slice(0,10),last=latestClosedDate(closings);
+  var locked=!!(last.date&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&d<=last.date);
+  return {locked:locked,date:d,latestClosedDate:last.date,closingId:last.closingId,
+    requiresPin:locked,requiresReason:locked,
+    labelBn:locked?('🔒 '+d+' তারিখ বন্ধ ('+last.closingId+') — এই তারিখে লেনদেন বসালে বন্ধ হিসাব মিলবে না')
+      :'তারিখ খোলা আছে',
+    labelEn:locked?('Date '+d+' is closed ('+last.closingId+') — entry needs manager PIN + reason, then re-close')
+      :'Date is open'};}
+function lockOverrideCheck(reason){
+  var r=String(reason||'').trim();
+  if(r.length<4)return {ok:false,errors:['বন্ধ তারিখে লেনদেনের কারণ লিখুন (কমপক্ষে ৪ অক্ষর) / Write the reason for entering into a closed date']};
+  return {ok:true,errors:[],reason:r};}
+function makeLockOverride(closings,input){
+  input=input||{};
+  var lock=closedDateLock(closings,input.date);
+  if(!lock.locked)return {ok:false,errors:['তারিখ বন্ধ নয় — override লাগবে না'],record:null,lock:lock};
+  var chk=lockOverrideCheck(input.reason);
+  if(!chk.ok)return {ok:false,errors:chk.errors,record:null,lock:lock};
+  var now=(typeof input.nowMs==='number'&&isFinite(input.nowMs))?input.nowMs:Date.now();
+  return {ok:true,errors:[],lock:lock,record:{
+    id:'LKO-'+sanitizeBranchId(input.branchId)+'-'+now.toString(36).toUpperCase(),
+    date:lock.date,closingId:lock.closingId,action:String(input.action||'entry'),
+    reason:chk.reason,by:String(input.by||''),at:new Date(now).toISOString()}};}
+function pendingReclose(closings,overrides){
+  var byDate={};
+  (overrides||[]).forEach(function(o){
+    var d=String((o&&o.date)||'').slice(0,10); if(!d)return;
+    var newer=(closings||[]).some(function(c){
+      return String(c.date||'').slice(0,10)===d&&String(c.closedAt||'')>String(o.at||'');});
+    if(newer)return;
+    if(!byDate[d])byDate[d]={date:d,overrides:0,actions:{},lastAt:'',closingId:o.closingId||''};
+    byDate[d].overrides++;byDate[d].actions[o.action||'entry']=true;
+    if(String(o.at||'')>byDate[d].lastAt)byDate[d].lastAt=o.at;});
+  return Object.keys(byDate).sort().map(function(d){var r=byDate[d];
+    r.actions=Object.keys(r.actions);return r;});}
+function lockOverridesCsv(records){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Override ID','Entry date','Closing ID','Action','Reason','By','At']];
+  (records||[]).forEach(function(r){rows.push([r.id,r.date,r.closingId,r.action,
+    r.reason,r.by,r.at]);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -3129,7 +3190,10 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   dayClosingsCsv:dayClosingsCsv,
   CUSTOMER_SEGMENTS:CUSTOMER_SEGMENTS,customerSegment:customerSegment,
   customerInsights:customerInsights,customerHistory:customerHistory,
-  customerInsightsCsv:customerInsightsCsv};
+  customerInsightsCsv:customerInsightsCsv,
+  latestClosedDate:latestClosedDate,closedDateLock:closedDateLock,
+  lockOverrideCheck:lockOverrideCheck,makeLockOverride:makeLockOverride,
+  pendingReclose:pendingReclose,lockOverridesCsv:lockOverridesCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -3195,7 +3259,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200,creditBalance:0,ledger:[]},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,lockOverrides:[],syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -3240,6 +3304,7 @@ if(!Array.isArray(state.priceChanges))state.priceChanges=[]; // price history st
 if(typeof state.priceSeq!=='number'||state.priceSeq<state.priceChanges.length)state.priceSeq=state.priceChanges.length;
 if(!Array.isArray(state.dayClosings))state.dayClosings=[]; // closing history starts empty, never invented
 if(typeof state.closingSeq!=='number'||state.closingSeq<state.dayClosings.length)state.closingSeq=state.dayClosings.length;
+if(!Array.isArray(state.lockOverrides))state.lockOverrides=[]; // closed-date overrides start empty
 state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
@@ -3323,6 +3388,25 @@ function requirePin(reason){
   var pin=window.prompt('Manager/Owner PIN required — '+reason);
   if(pin&&supervisorPinOk(state.users,pin)){audit('manager_pin_ok',reason+' — supervisor PIN');save();return true;}
   audit('manager_pin_fail',reason);save();toast('Wrong PIN — action cancelled');return false;
+}
+
+function guardClosedDate(date,action,opts){
+  opts=opts||{};
+  var lock=closedDateLock(state.dayClosings,date);
+  if(!lock.locked)return true;
+  var reason=window.prompt(lock.labelBn+'\nকারণ লিখুন (manager PIN লাগবে, পরে '+lock.date+' আবার বন্ধ করতে হবে) — '+action);
+  if(reason===null){toast('বন্ধ তারিখে লেনদেন বাতিল — '+lock.date);return false;}
+  var r=makeLockOverride(state.dayClosings,{date:date,action:action,reason:reason,
+    branchId:state.settings.branchId,nowMs:Date.now(),
+    by:currentUser?currentUser.name+' ('+currentUser.role+')':''});
+  if(!r.ok){toast(r.errors.join(' · '));return false;}
+  if(!opts.pinAlready&&!requirePin('closed-date override '+lock.date+' ('+action+')'))return false;
+  if(!Array.isArray(state.lockOverrides))state.lockOverrides=[];
+  state.lockOverrides.unshift(r.record);
+  emitEvent('LOCK_OVERRIDE',r.record.id,r.record);
+  audit('lock_override',r.record.id+' '+lock.date+' '+action+' — '+r.record.reason);
+  toast('🔓 Override লেখা হয়েছে — কাজ শেষে Reports থেকে '+lock.date+' আবার বন্ধ (re-close) করুন');
+  return true;
 }
 
 /* navigation */
@@ -3795,6 +3879,7 @@ function confirmCheckout(){
     var chk=checkBakiLimit(cust,bakiPay.amount);
     if(chk.requiresPin&&!requirePin('baki over limit by '+money(chk.overBy))){$('pay-error').textContent='Baki over limit — manager PIN required';return;}
   }
+  if(!isQuotation&&!guardClosedDate(new Date().toISOString().slice(0,10),'sale')){$('pay-error').textContent='বন্ধ তারিখে বিক্রি বাতিল — override ছাড়া হবে না';return;}
   var sale={uuid:generateUUID(),branchId:sanitizeBranchId(state.settings.branchId),invoice:branchInvoice(state.settings.branchId,(state.deviceSeq||0)+1),
     date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
     customerId:cust?cust.id:'',customerName:cust?cust.name:'Walk-in',customerPhone:cust?cust.phone||'':'',
@@ -3907,6 +3992,7 @@ function processReturn(){
   if(method==='baki-adjust'&&(!cust||cust.id==='C05')){
     $('return-error').textContent='Baki adjust-এর জন্য named customer-এর sale লাগবে';return;}
   if(!requirePin('sales return '+returnSale.invoice+' refund '+money(res.refundTotal)))return;
+  if(!guardClosedDate(new Date().toISOString().slice(0,10),'sales return '+returnSale.invoice,{pinAlready:true}))return;
   res.lines.forEach(function(l){
     if(!l.restock)return; // damaged / not resalable: refund only, no shelf stock
     var p=productById(l.productId);if(!p)return;
@@ -4175,6 +4261,7 @@ function applyStockAdjust(){
   var a=r.adjustment;
   if(!requirePin('stock adjustment '+a.id+' '+p.nameEn+' '+(a.delta>0?'+':'')+a.delta+
     ' ('+a.reason+', '+money(Math.abs(a.valueDelta))+')'))return;
+  if(!guardClosedDate(new Date().toISOString().slice(0,10),'stock adjustment '+a.id,{pinAlready:true}))return;
   var i=state.products.findIndex(function(x){return x.id===p.id;});
   state.products[i]=r.product;
   state.adjSeq=(state.adjSeq||0)+1;
@@ -4868,6 +4955,7 @@ function renderCustomers(){
     var c=state.customers.find(function(x){return x.id===b.dataset.custpay;});
     var amt=Number($('paycust-'+c.id).value)||0;if(amt<=0){toast('Enter amount');return;}
     var methodEl=$('paycust-method-'+c.id),method=methodEl?methodEl.value:'cash';
+    if(!guardClosedDate(new Date().toISOString().slice(0,10),'baki payment '+c.name))return;
     c.balance=round2(Math.max(0,c.balance-amt));
     c.ledger.push({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),type:'payment',amount:amt,method:method,note:'Baki payment'});
     emitEvent('BAKI_PAYMENT',c.id,{customerId:c.id,amount:amt,method:method,balance:c.balance});
@@ -5129,6 +5217,7 @@ function renderExpenses(){
     var r=voidExpense(x,reason,new Date().toISOString());
     if(!r.ok){toast(r.errors.join('; '));return;}
     if(!requirePin('void expense '+x.id+' '+money(x.amount)))return;
+    if(!guardClosedDate(x.date,'void expense '+x.id,{pinAlready:true}))return;
     state.expenses[+b.dataset.expVoid]=r.expense;
     emitEvent('EXPENSE_VOIDED',x.id,{id:x.id,amount:x.amount,head:x.head,reason:r.expense.voidReason});
     audit('expense_void',x.id+' '+money(x.amount)+' — '+r.expense.voidReason);
@@ -5141,6 +5230,25 @@ function renderExpenses(){
 }
 
 /* day-end closing */
+
+function lockStatusHtml(){
+  var last=latestClosedDate(state.dayClosings);
+  var pend=pendingReclose(state.dayClosings,state.lockOverrides);
+  var html='<p>🔒 <b>বন্ধ তারিখের তালা / Period lock:</b> '+(last.date?
+    ('<b>'+esc(last.date)+'</b> পর্যন্ত বন্ধ ('+esc(last.closingId)+') — ওই তারিখ বা আগের তারিখে বিক্রি/ফেরত/খরচ/বাকি/কেনাকাটা বসাতে manager PIN + কারণ লাগবে, তারপর re-close করতে হবে। Quotation-এ তালা নেই।')
+    :'এখনো কোনো দিন বন্ধ হয়নি — প্রথম দিন বন্ধ করলেই তালা চালু হবে।')+'</p>';
+  if(pend.length)html+='<p><b>🔴 Re-close বাকি:</b> '+pend.map(function(x){
+    return esc(x.date)+' ('+x.overrides+'টি override: '+esc(x.actions.join(', '))+')';}).join(' · ')+
+    ' — উপরে সেই তারিখ বেছে আবার দিন বন্ধ করুন।</p>';
+  if((state.lockOverrides||[]).length)html+='<h4>🔓 Override ইতিহাস / Closed-date overrides</h4>'+
+    '<div class="table-wrap"><table class="table dense"><tr><th>তারিখ</th><th>কাজ</th><th>কারণ</th><th>কে</th><th>কখন</th></tr>'+
+    state.lockOverrides.slice(0,10).map(function(o){return '<tr><td>'+esc(o.date)+
+      '<br><small>'+esc(o.closingId)+'</small></td><td>'+esc(o.action)+'</td><td>'+
+      esc(o.reason)+'</td><td>'+esc(o.by||'—')+'</td><td><small>'+
+      esc(String(o.at||'').slice(0,16).replace('T',' '))+'</small></td></tr>';}).join('')+
+    '</table></div><p><button class="mini-btn" type="button" id="lock-csv">⬇ Override CSV</button></p>';
+  return html;
+}
 function renderDayEnd(){
   var box=$('dayend-body'); if(!box)return;
   var dateEl=$('dayend-date'),today=new Date().toISOString().slice(0,10);
@@ -5165,6 +5273,7 @@ function renderDayEnd(){
       ' · গুনেছেন <b>'+money(counted)+'</b> · গরমিল <b>'+(variance>0?'+':'')+money(variance)+'</b>'+
       (Math.abs(variance)>500?' 🔴 ৳500-এর বেশি — note + manager PIN লাগবে':
         variance!==0?' 🟠':' ✅ মিলেছে'))+'</p>'+
+    lockStatusHtml()+
     (check.blockers.length?'<p><b>🔴 '+check.blockers.length+'টি blocker</b> — ঠিক না করে (বা override + PIN ছাড়া) দিন বন্ধ হবে না।</p>':'')+
     '<div class="table-wrap"><table class="table dense"><tr><th></th><th>পরীক্ষা / Check</th><th>অবস্থা</th><th>কোথায় ঠিক করবেন</th></tr>'+
     check.items.map(function(i){return '<tr><td>'+icon[i.level]+'</td><td><b>'+esc(i.labelBn)+'</b></td><td>'+
@@ -5179,6 +5288,10 @@ function renderDayEnd(){
         ((r.overriddenBlockers||[]).length?'<br><small>override: '+esc(r.overriddenBlockers.join(', '))+'</small>':'')+
         '</td></tr>';}).join('')+'</table></div>'
       :'<p class="muted">এখনো কোনো দিন বন্ধ করা হয়নি — আজ রাতে প্রথমটা করুন, প্রতিদিনের অভ্যাস হলে টাকার গরমিল লুকাতে পারবে না।</p>');
+  var lc=$('lock-csv'); if(lc)lc.onclick=function(){
+    downloadTextFile('lock-overrides.csv',lockOverridesCsv(state.lockOverrides));
+    audit('lock_override_csv',(state.lockOverrides||[]).length+' overrides');save();
+    toast('CSV download হয়েছে: lock-overrides.csv');};
 }
 function closeDayFromUi(){
   var date=$('dayend-date')?$('dayend-date').value:'';
@@ -5597,6 +5710,7 @@ document.addEventListener('DOMContentLoaded',function(){
       expiryMonths:$('gift-months').value,note:$('gift-note').value},
       state.giftCards,state.giftSeq,state.settings.branchId,new Date().toISOString().slice(0,10),existingTxnIds());
     if(!r.ok){state.giftSeq--;toast(r.errors.join('; '));return;}
+    if(!guardClosedDate(new Date().toISOString().slice(0,10),'gift card issue')){state.giftSeq--;return;}
     state.giftCards.unshift(r.card);
     emitEvent('GIFT_CARD_ISSUED',r.card.code,r.card);
     audit('gift_issued',r.card.code+' '+money(r.card.amount)+' via '+r.card.method+(r.card.buyer?' · '+r.card.buyer:''));
@@ -5634,6 +5748,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var paid=Number($('pur-paid').value)||0,expiry=$('pur-expiry').value;
     if(!p||qty<=0){toast('Enter quantity');return;}
     if(paid>round2(qty*cost)){toast('Paid cannot exceed purchase total '+money(qty*cost));return;}
+    if(!guardClosedDate(new Date().toISOString().slice(0,10),'purchase '+p.nameEn))return;
     var batchId=p.id+'-B'+Date.now().toString().slice(-5);
     qty=round3(qty);
     p.batches.push({id:batchId,qty:qty,expiry:expiry,cost:cost});p.stock=round3(p.stock+qty);p.cost=cost;
@@ -5696,6 +5811,7 @@ document.addEventListener('DOMContentLoaded',function(){
       txnId:$('sp-txn').value,note:$('sp-note').value.trim()},
       new Date().toISOString().slice(0,10),txns);
     if(!r.ok){toast(r.errors.join('; '));return;}
+    if(!guardClosedDate(new Date().toISOString().slice(0,10),'supplier payment '+r.payment.supplierName))return;
     state.suppliers[idx]=r.supplier;state.supplierPayments.unshift(r.payment);
     emitEvent('SUPPLIER_PAYMENT',r.payment.supplierId+'-'+Date.now(),r.payment);
     audit('supplier_payment',r.payment.supplierName+' '+money(r.payment.amount)+' via '+r.payment.method);
@@ -5713,6 +5829,7 @@ document.addEventListener('DOMContentLoaded',function(){
       new Date().toISOString().slice(0,10));
     if(!r.ok){toast(r.errors.join('; '));return;}
     if(r.record.value>5000&&!requirePin('purchase return '+r.record.id+' '+money(r.record.value)+' > ৳5,000'))return;
+    if(!guardClosedDate(new Date().toISOString().slice(0,10),'purchase return '+r.record.id))return;
     p.stock=round3(p.stock-r.record.qty);
     p.batches=applyFefoToBatches(p.batches||[],r.record.qty).batches
       .filter(function(b){return (Number(b.qty)||0)>0;});
@@ -5779,6 +5896,7 @@ document.addEventListener('DOMContentLoaded',function(){
       state.settings.branchId,(state.expenseSeq||0)+1,new Date().toISOString().slice(0,10),txns);
     if(!r.ok){toast(r.errors.join('; '));return;}
     if(r.expense.amount>5000&&!requirePin('expense '+money(r.expense.amount)+' > ৳5,000'))return;
+    if(!guardClosedDate(r.expense.date,'expense '+r.expense.id))return;
     r.expense.at=new Date().toISOString();
     state.expenseSeq=(state.expenseSeq||0)+1;state.expenses.unshift(r.expense);
     emitEvent('EXPENSE_RECORDED',r.expense.id,r.expense);
@@ -5892,6 +6010,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var m={type:$('cash-move-type').value,amount:round2($('cash-move-amount').value),reason:$('cash-move-reason').value.trim()};
     var v=validateCashMovement(m); if(!v.ok){toast(v.errors.join('; '));return;}
     if(m.type==='out'&&m.amount>1000&&!requirePin('petty cash out '+money(m.amount)+' > ৳1,000'))return;
+    if(!guardClosedDate(new Date().toISOString().slice(0,10),'petty cash '+m.type))return;
     m.id='CM'+Date.now().toString().slice(-6);m.date=new Date().toISOString().slice(0,10);m.at=new Date().toISOString();
     state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);audit('cash_'+m.type,money(m.amount)+' — '+m.reason);save();
     $('cash-move-amount').value='';$('cash-move-reason').value='';renderCashMovements();

@@ -972,3 +972,45 @@ SQL (`GROUP BY customer_id`, returns netted, walk-in = NULL
 customer). Segment thresholds belong in one shared config so
 client and server never disagree; if thresholds become
 shop-configurable, store them in settings and pass through `opts`.
+
+## Period lock / backdating guard (2026-12-26, run 33)
+
+Pure functions in `app.js` (exported via `Pure`):
+
+- `latestClosedDate(closings)` → `{date, closingId}` — max closed
+  date; on tie (re-close) the record with the latest `closedAt`
+  wins. Invalid dates ignored; empty → `{date:'',closingId:''}`.
+- `closedDateLock(closings, date)` → `{locked, date,
+  latestClosedDate, closingId, requiresPin, requiresReason,
+  labelBn, labelEn}`. Locked iff a valid entry date is
+  `<= latestClosedDate`. No closings → everything open.
+- `makeLockOverride(closings, {date, action, reason, by,
+  branchId, nowMs})` → `{ok, errors, record, lock}`; record
+  `{id:'LKO-<BRANCH>-<base36 time>', date, closingId, action,
+  reason, by, at}`. Reason must be ≥4 chars; open dates refuse
+  an override (no paper trail needed where there is no lock).
+- `pendingReclose(closings, overrides)` → per-date
+  `{date, overrides, actions[], lastAt, closingId}` for
+  overrides not yet superseded by a closing with a later
+  `closedAt` for that date.
+- `lockOverridesCsv(records)` — quoted CSV export.
+
+UI enforcement: `guardClosedDate(date, action, {pinAlready})`
+in the browser layer — prompt for reason, supervisor PIN via
+`requirePin` (manager/owner role auto-authorised, cashier needs
+typed PIN), then unshift into `state.lockOverrides`, emit
+`LOCK_OVERRIDE` sync event, audit `lock_override`. Wired into
+checkout (sale only, quotation exempt), sales return, expense
+create/void (voucher date), purchase, supplier payment,
+purchase return, baki receive, petty cash, gift-card issue and
+stock adjustment — always after other validation, before any
+mutation, so a cancelled override changes nothing.
+`state.lockOverrides` seeds/migrates to `[]` (never invented).
+
+Server migration: enforce server-side on every ledger write —
+reject `entry_date <= (SELECT MAX(date) FROM day_closings)`
+unless the request carries an override reason + manager
+credential; store the override row in `lock_overrides` and flag
+the closing `needs_reclose` until superseded. Client guard is
+UX only; the database rule is the real lock. Membership plans
+can gate who may override (owner-only on higher tiers).
