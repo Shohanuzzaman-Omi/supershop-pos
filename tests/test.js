@@ -2094,4 +2094,66 @@ test('plan: summary expiry, yearly price = 10 months, CSV, validation', () => {
 });
 
 
+
+test('branch: branchOfRecord from branchId, coded number, fallback, UNKNOWN', () => {
+  assert.strictEqual(L.branchOfRecord({branchId:'mirpur'},'MAIN'),'MIRPUR');
+  assert.strictEqual(L.branchOfRecord({invoice:'INV-UTTARA-000123'},'MAIN'),'UTTARA');
+  assert.strictEqual(L.branchOfRecord({id:'EXP-MIRPUR-10-0007'},'MAIN'),'MIRPUR-10');
+  assert.strictEqual(L.branchOfRecord({invoice:'INV-123'},'MAIN'),'MAIN');
+  assert.strictEqual(L.branchOfRecord({},''),'UNKNOWN');
+});
+test('branch: comparison aggregates per branch, quotations excluded, share/net', () => {
+  const data={settings:{branchId:'MAIN',branchName:'Main Branch'},
+    sales:[
+      {branchId:'MAIN',date:'2026-12-20',total:1000,discount:50,vat:48,profit:200,
+        coupon:{amount:20},payments:[{method:'cash',amount:600},{method:'baki',amount:400}]},
+      {branchId:'MIRPUR',date:'2026-12-21',total:3000,discount:0,vat:143,profit:900,
+        payments:[{method:'bkash',amount:3000}]},
+      {branchId:'MIRPUR',date:'2026-12-21',total:9999,quotation:true,payments:[]}],
+    returns:[{branchId:'MAIN',date:'2026-12-22',refundTotal:100}],
+    expenses:[{id:'EXP-MIRPUR-0001',date:'2026-12-21',amount:300},
+      {id:'EXP-MAIN-0002',date:'2026-12-21',amount:999,voided:true}],
+    purchases:[{branchId:'MIRPUR',date:'2026-12-21',qty:10,cost:50,paid:200,creditUsed:50}],
+    dayClosings:[{branchId:'MAIN',date:'2026-12-20',variance:-40}],
+    transfers:[{fromBranch:'MAIN',toBranch:'MIRPUR',at:'2026-12-21T10:00:00',
+      items:[{qty:2,cost:100}]}]};
+  const before=JSON.stringify(data);
+  const rep=L.branchComparison(data,{from:'2026-12-01',to:'2026-12-31'});
+  const main=rep.rows.find(r=>r.branchId==='MAIN');
+  const mir=rep.rows.find(r=>r.branchId==='MIRPUR');
+  assert.strictEqual(rep.rows[0].branchId,'MIRPUR'); // sorted by net desc
+  assert.deepStrictEqual([main.invoices,main.gross,main.netAfterReturns,main.sharePct],[1,1000,900,23.08]);
+  assert.deepStrictEqual([mir.invoices,mir.netAfterReturns,mir.sharePct,mir.avgBasket],[1,3000,76.92,3000]);
+  assert.strictEqual(main.payments.baki,400); assert.strictEqual(main.bakiSharePct,40);
+  assert.strictEqual(mir.digitalCollected,3000); assert.strictEqual(mir.expenses,300);
+  assert.strictEqual(main.expenses,0); // voided excluded
+  assert.deepStrictEqual([mir.purchaseValue,mir.purchaseDueAdded],[500,250]);
+  assert.deepStrictEqual([main.transfersOut,mir.transfersIn],[200,200]);
+  assert.deepStrictEqual([main.closings,main.closingVariance],[1,-40]);
+  assert.strictEqual(rep.totals.netAfterReturns,3900);
+  assert.strictEqual(JSON.stringify(data),before); // pure
+});
+test('branch: previous-period net change + legacy records fall back honestly', () => {
+  const data={settings:{branchId:'MAIN'},
+    sales:[{date:'2026-12-10',total:500,payments:[{method:'cash',amount:500}]}, // no branchId -> MAIN
+      {branchId:'MAIN',date:'2026-11-15',total:250,payments:[]}],
+    returns:[{date:'2026-11-16',invoice:'INV-MAIN-000001',refundTotal:50}]};
+  const rep=L.branchComparison(data,{from:'2026-12-01',to:'2026-12-30'});
+  assert.strictEqual(rep.prevFrom,'2026-11-01'); assert.strictEqual(rep.prevTo,'2026-11-30');
+  const main=rep.rows[0];
+  assert.deepStrictEqual([main.netAfterReturns,main.prevNet,main.netChangePct],[500,200,150]);
+  const empty=L.branchComparison({settings:{branchId:'MAIN'},sales:[]},{from:'2026-12-01',to:'2026-12-31'});
+  assert.deepStrictEqual([empty.rows.length,empty.totals.invoices,empty.totals.netChangePct],[1,0,null]);
+});
+test('branch: CSV header, rows, quoting', () => {
+  const rep=L.branchComparison({settings:{branchId:'MAIN',branchName:'Main "HQ"'},
+    sales:[{branchId:'MAIN',date:'2026-12-20',total:100,payments:[{method:'cash',amount:100}]}]},
+    {from:'2026-12-01',to:'2026-12-31'});
+  const csv=L.branchComparisonCsv(rep);
+  assert.ok(csv.startsWith('"Branch ID","Branch name"'));
+  assert.ok(csv.includes('"MAIN","Main ""HQ""","yes"'));
+  assert.ok(csv.includes('"100"'));
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
