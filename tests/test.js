@@ -2037,4 +2037,61 @@ test('period lock: override CSV quoting, inputs not mutated', () => {
 });
 
 
+/* ---- membership / plan scaffold ---- */
+test('plan: defaults enterprise trial, enforcement off, junk normalised', () => {
+  assert.deepStrictEqual(L.normalizePlan(null),
+    {tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:'',renewsAt:'',enforcement:false});
+  assert.strictEqual(L.normalizePlan({tier:'gold',status:'x',renewsAt:'junk'}).tier,'enterprise');
+  assert.strictEqual(L.planDef('pro').monthly,1200);
+  assert.strictEqual(L.planDef('basic').limits.branches,1);
+});
+test('plan: feature check included vs required, soft when enforcement off', () => {
+  assert.strictEqual(L.planCheck({tier:'basic'},'pos_billing').included,true);
+  const soft=L.planCheck({tier:'basic',enforcement:false},'gift_cards');
+  assert.strictEqual(soft.included,false); assert.strictEqual(soft.allowed,true);
+  assert.strictEqual(soft.requiredTier,'pro');
+  const hard=L.planCheck({tier:'basic',enforcement:true},'multi_branch');
+  assert.strictEqual(hard.allowed,false); assert.strictEqual(hard.requiredTier,'enterprise');
+  assert.strictEqual(L.planCheck({tier:'enterprise',enforcement:true},'period_lock').allowed,true);
+  assert.strictEqual(L.planCheck({tier:'pro'},'nope').unknownFeature,true);
+});
+test('plan: usage counts named customers, active staff, branches, month invoices', () => {
+  const data={settings:{branchId:'MAIN'},
+    products:[{},{},{}],customers:[{walkIn:false},{walkIn:true},{}],
+    users:[{active:true},{active:false},{}],
+    sales:[{date:'2026-12-02',branchId:'MAIN'},{date:'2026-12-03',branchId:'MIRPUR',quotation:true},
+      {date:'2026-11-30',branchId:'MAIN'}],
+    transfers:[{fromBranch:'MAIN',toBranch:'UTTARA'}]};
+  const u=L.planUsage(data,'2026-12-26');
+  assert.deepStrictEqual([u.products,u.customers,u.staff,u.branches,u.invoicesPerMonth],[3,2,2,3,1]);
+});
+test('plan: limit status warn/over/unlimited + recommendation by usage', () => {
+  const many={plan:{tier:'basic'},settings:{branchId:'MAIN'},
+    products:Array.from({length:501},()=>({})),customers:[],users:[],sales:[],transfers:[]};
+  const rows=L.planLimitStatus(many,'2026-12-26');
+  assert.strictEqual(rows.find(r=>r.resource==='products').status,'over');
+  assert.strictEqual(L.recommendedPlan(many,'2026-12-26'),'pro');
+  const huge={settings:{branchId:'MAIN'},products:Array.from({length:6000},()=>({})),
+    customers:[],users:[],sales:[],transfers:[]};
+  assert.strictEqual(L.recommendedPlan(huge,'2026-12-26'),'enterprise');
+  const ent=L.planLimitStatus({plan:{tier:'enterprise'},products:[{}]},'2026-12-26');
+  assert.ok(ent.every(r=>r.status==='unlimited'));
+});
+test('plan: summary expiry, yearly price = 10 months, CSV, validation', () => {
+  const data={plan:{tier:'pro',status:'active',billingCycle:'yearly',renewsAt:'2026-12-20'},
+    settings:{branchId:'MAIN'},products:[{}],customers:[],users:[],sales:[],transfers:[]};
+  const before=JSON.stringify(data);
+  const ps=L.planSummary(data,'2026-12-26');
+  assert.strictEqual(ps.price,12000); assert.strictEqual(ps.expiryStatus,'expired');
+  assert.strictEqual(ps.daysLeft,-6);
+  assert.strictEqual(L.planSummary({plan:{tier:'basic',renewsAt:'2027-01-01'}},'2026-12-26').expiryStatus,'expiring');
+  const csv=L.planCsv(ps);
+  assert.ok(csv.includes('"pro","active","yearly","12000"'));
+  assert.ok(csv.includes('Gift cards'));
+  assert.strictEqual(L.validatePlanChange({tier:'pro',status:'active',billingCycle:'monthly',renewsAt:'2027-01-26'}).ok,true);
+  assert.strictEqual(L.validatePlanChange({tier:'gold',status:'active',billingCycle:'monthly'}).ok,false);
+  assert.strictEqual(JSON.stringify(data),before);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
