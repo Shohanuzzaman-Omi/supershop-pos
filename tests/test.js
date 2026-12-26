@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=33'), 'cache bust');
+  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=34'), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3148,6 +3148,16 @@ test('reports run53: deep panel system header/purpose/KPI/controls/results', () 
   assert.ok(css.includes('.rep-group .table th{position:sticky;top:0'));
   assert.ok(css.includes('.rep-group .table tbody tr:nth-child(even)'));
   assert.ok(css.includes('.rep-group .table-wrap{max-height:540px;overflow:auto'));
+});
+
+
+test('pos run53b: short windows keep lines + checkout visible', () => {
+  const fs = require('fs');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  assert.ok(css.includes('@media (max-height:900px){'));
+  assert.ok(css.includes('#cart-lines{min-height:64px}'));
+  assert.ok(css.includes('.pos-sec-items{flex:1 1 64px}'));
+  assert.ok(css.includes('.pos-top-pills .pos-pill:not(.pos-pill-cart):not(.pos-pill-btn){display:none}'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
