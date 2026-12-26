@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=29">
+<link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
 <div class="layout">
@@ -63,7 +63,7 @@
           <div id="product-grid" class="product-grid"></div>
         </div>
         <div class="pos-cart panel">
-          <h3 data-i18n="cart">কার্ট</h3>
+          <h3><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span></h3>
           <label><span data-i18n="customer">কাস্টমার</span></label>
           <div class="customer-row">
             <select id="pos-customer" aria-label="Customer"></select>
@@ -452,33 +452,141 @@
     <!-- Reports -->
     <section id="screen-reports" class="screen">
       <h1 data-i18n="reports">রিপোর্ট</h1>
-      <div class="form-grid">
-        <label>হিসাব খাতা — থেকে / Day-book from <input id="daybook-from" type="date"></label>
-        <label>পর্যন্ত / to <input id="daybook-to" type="date"></label>
-        <button id="daybook-csv" class="btn btn-ghost" type="button">📒 Day-book CSV</button>
-        <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
-        <label>📊 ABC সময় / Window <select id="abc-window"><option value="30">শেষ ৩০ দিন</option><option value="60">শেষ ৬০ দিন</option><option value="90" selected>শেষ ৯০ দিন</option><option value="180">শেষ ১৮০ দিন</option></select></label>
-        <label>ABC filter <select id="abc-filter"><option value="all">সব পণ্য</option><option value="A">শুধু A</option><option value="B">শুধু B</option><option value="C">শুধু C</option><option value="dead">🧊 শুধু Dead</option><option value="slow">🐢 শুধু Slow</option></select></label>
-        <button id="abc-csv" class="btn btn-ghost" type="button">⬇ ABC / Dead-stock CSV</button>
-        <label>👥 ক্যাশিয়ার রিপোর্ট — থেকে / Staff from <input id="cashier-from" type="date"></label>
-        <label>পর্যন্ত / to <input id="cashier-to" type="date"></label>
-        <button id="cashier-csv" class="btn btn-ghost" type="button">⬇ Cashier CSV</button>
-        <label>🔥 বিক্রির ভিড় — থেকে / Heatmap from <input id="heat-from" type="date"></label>
-        <label>পর্যন্ত / to <input id="heat-to" type="date"></label>
-        <button id="heat-csv" class="btn btn-ghost" type="button">⬇ Heatmap CSV</button>
-        <label>🏪 শাখা তুলনা — থেকে / Branch from <input id="branch-from" type="date"></label>
-        <label>পর্যন্ত / to <input id="branch-to" type="date"></label>
-        <button id="branch-csv" class="btn btn-ghost" type="button">⬇ Branch CSV</button>
-        <label>🧮 লাভ-ক্ষতি — থেকে / P&amp;L from <input id="pnl-from" type="date"></label>
-        <label>পর্যন্ত / to <input id="pnl-to" type="date"></label>
-        <button id="pnl-csv" class="btn btn-ghost" type="button">⬇ Profit &amp; Loss CSV</button>
-        <button id="mushak-csv" class="btn btn-ghost" type="button">📚 Mushak 6.1/6.2 Register CSV</button>
-        <button id="bs-csv" class="btn btn-ghost" type="button">⚖️ Balance Sheet CSV</button>
-        <button id="cf-csv" class="btn btn-ghost" type="button">💧 Cash Flow CSV</button>
-        <button id="fr-csv" class="btn btn-ghost" type="button">🩺 Financial Ratios CSV</button>
-        <button id="pp-csv" class="btn btn-ghost" type="button">🏷️ Product Profitability CSV</button>
+      <p class="muted rep-intro" data-bn="সব রিপোর্ট পাঁচটি দলে সাজানো: টাকা-পয়সা, লাভ-ক্ষতি, বিক্রি বিশ্লেষণ, খরচ ও বেতন, দিন শেষ ও সম্পদ। উপরের বাটনে চাপ দিলে সেই দলে যাবেন; দলের মাথায় চাপ দিলে গুটিয়ে/খুলে রাখা যাবে।" data-en="All reports are organised in five groups: Money, Profit, Sales analysis, Expenses &amp; payroll, and Day-end &amp; assets. Tap a button above to jump to a group; use a group header to collapse or expand it.">সব রিপোর্ট পাঁচটি দলে সাজানো: টাকা-পয়সা, লাভ-ক্ষতি, বিক্রি বিশ্লেষণ, খরচ ও বেতন, দিন শেষ ও সম্পদ। উপরের বাটনে চাপ দিলে সেই দলে যাবেন; দলের মাথায় চাপ দিলে গুটিয়ে/খুলে রাখা যাবে।</p>
+      <nav class="rep-nav" aria-label="Reports groups">
+        <button class="rep-chip" type="button" data-rep-jump="rep-group-money">💰 <span data-bn="টাকা-পয়সা" data-en="Money">টাকা-পয়সা</span></button>
+        <button class="rep-chip" type="button" data-rep-jump="rep-group-profit">📈 <span data-bn="লাভ-ক্ষতি" data-en="Profit">লাভ-ক্ষতি</span></button>
+        <button class="rep-chip" type="button" data-rep-jump="rep-group-sales">📊 <span data-bn="বিক্রি বিশ্লেষণ" data-en="Sales analysis">বিক্রি বিশ্লেষণ</span></button>
+        <button class="rep-chip" type="button" data-rep-jump="rep-group-expense">🧾 <span data-bn="খরচ ও বেতন" data-en="Expenses & payroll">খরচ ও বেতন</span></button>
+        <button class="rep-chip" type="button" data-rep-jump="rep-group-dayend">🌙 <span data-bn="দিন শেষ ও সম্পদ" data-en="Day-end & assets">দিন শেষ ও সম্পদ</span></button>
+      </nav>
+      <section class="rep-group rep-money" id="rep-group-money">
+        <div class="rep-group-head">
+          <span class="rep-group-ico" aria-hidden="true">💰</span>
+          <div class="rep-group-titles">
+            <h2 data-bn="টাকা-পয়সা ও অ্যাকাউন্ট" data-en="Money &amp; accounts">টাকা-পয়সা ও অ্যাকাউন্ট</h2>
+            <p data-bn="ব্যাংক/bKash/Nagad ব্যালান্স, চেক, হিসাব খাতা আর নগদ প্রবাহ — টাকা কোথায় আছে, কোথা দিয়ে গেল।" data-en="Bank/bKash/Nagad balances, cheques, the day-book and cash flow — where the money is and where it went.">ব্যাংক/bKash/Nagad ব্যালান্স, চেক, হিসাব খাতা আর নগদ প্রবাহ — টাকা কোথায় আছে, কোথা দিয়ে গেল।</p>
+          </div>
+          <button class="rep-toggle" type="button" data-rep-toggle="rep-group-money" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-money-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
+        </div>
+        <div class="rep-group-body" id="rep-group-money-body">
+        <div class="rep-toolbar form-grid">
+          <label>হিসাব খাতা — থেকে / Day-book from <input id="daybook-from" type="date"></label>
+          <label>পর্যন্ত / to <input id="daybook-to" type="date"></label>
+          <button id="daybook-csv" class="btn btn-ghost" type="button">📒 Day-book CSV</button>
+          <button id="cf-csv" class="btn btn-ghost" type="button">💧 Cash Flow CSV</button>
+        </div>
+<div class="panel"><h3>🏦 ব্যাংক ও মোবাইল ব্যাংকিং / Bank &amp; MFS Accounts</h3>
+        <p class="muted">দোকানের <b>ব্যাংক / bKash / Nagad / কার্ড</b> অ্যাকাউন্ট যোগ করুন আজকের ব্যালান্স দিয়ে। এরপর ওই মাধ্যমে <b>বিক্রি, বাকি আদায়, খরচ, supplier payment</b> নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে (শুরুর তারিখ থেকে)। <b>ড্রয়ার থেকে জমা</b> দিলে ড্রয়ার থেকে নিজে কমবে, <b>তুললে</b> ড্রয়ারে যোগ হবে — পেটি ক্যাশে আলাদা লিখবেন না। একই ধরনের <b>দুটি</b> অ্যাকাউন্ট থাকলে বিক্রির টাকা কোনটায় গেল app অনুমান করবে না — তখন auto যোগ বন্ধ থাকবে, জমা/তোলা হাতে লিখতে হবে। মাস শেষে <b>statement ব্যালান্স</b> বসিয়ে মিলিয়ে দেখুন, গরমিল থাকলে লাল-হলুদ চিপে দেখাবে।</p>
+        <form id="account-form" class="form-grid">
+          <label>অ্যাকাউন্টের নাম * <input id="acct-name" placeholder="যেমন: Dutch-Bangla চলতি / দোকানের bKash"></label>
+          <label>ধরন / Type <select id="acct-type"><option value="bank">ব্যাংক / Bank</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">কার্ড সেটেলমেন্ট / Card</option></select></label>
+          <label>অ্যাকাউন্ট নম্বর (শেষ ৪ দেখাবে) <input id="acct-no" placeholder="ঐচ্ছিক" inputmode="numeric"></label>
+          <label>শুরুর ব্যালান্স ৳ * <input id="acct-opening" type="number" min="0" step="0.01" inputmode="decimal" placeholder="আজকের ব্যালান্স"></label>
+          <label>শুরুর তারিখ <input id="acct-open-date" type="date"></label>
+          <button class="btn btn-ghost" type="submit">🏦 অ্যাকাউন্ট যোগ করুন</button>
+          <button id="acct-csv" class="btn btn-ghost" type="button">⬇ Account CSV</button>
+        </form>
+        <form id="account-txn-form" class="form-grid pay-form">
+          <label>কাজ / Type <select id="atx-type"><option value="deposit">জমা — ড্রয়ার → অ্যাকাউন্ট</option><option value="withdraw">তোলা — অ্যাকাউন্ট → ড্রয়ার</option><option value="transfer">স্থানান্তর — অ্যাকাউন্ট → অ্যাকাউন্ট</option><option value="interest">মুনাফা/সুদ জমা</option></select></label>
+          <label>কোথা থেকে / From <select id="atx-from"></select></label>
+          <label>কোথায় / To <select id="atx-to"></select></label>
+          <label>পরিমাণ ৳ * <input id="atx-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>ফি/চার্জ ৳ <input id="atx-fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+          <label>তারিখ / Date <input id="atx-date" type="date"></label>
+          <label>Slip / Txn ref <input id="atx-ref" placeholder="জমা slip / txn নম্বর"></label>
+          <label>Note <input id="atx-note" placeholder="ঐচ্ছিক"></label>
+          <button class="btn btn-primary" type="submit">🏦 লিখুন / Save</button>
+          <button id="atx-csv" class="btn btn-ghost" type="button">⬇ Txn CSV</button>
+        </form>
+        <form id="account-stmt-form" class="form-grid pay-form">
+          <label>Statement মেলান — অ্যাকাউন্ট <select id="acct-stmt-account"></select></label>
+          <label>Statement ব্যালান্স ৳ <input id="acct-stmt-balance" type="number" step="0.01" inputmode="decimal" placeholder="ব্যাংক/MFS statement অনুযায়ী"></label>
+          <label>Statement তারিখ <input id="acct-stmt-date" type="date"></label>
+          <button class="btn btn-ghost" type="submit">✅ মিলিয়ে দেখুন / Reconcile</button>
+        </form>
+        <div id="acct-body"></div>
       </div>
-            <div class="panel"><h3>🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল</h3>
+<div class="panel"><h3>🏦 চেক রেজিস্টার / Cheque Register (PDC)</h3>
+        <p class="muted">বাকির বিপরীতে কাস্টমারের দেওয়া বা সাপ্লায়ারকে দেওয়া <b>post-dated চেক</b> এখানে লিখুন — তারিখের ৭ দিন আগে থেকে সতর্কতা, মেয়াদ পেরোলে লাল। ক্লিয়ার/বাউন্স/বাতিলে manager PIN লাগবে, বাউন্সে কারণ বাধ্যতামূলক। <b>খেয়াল:</b> এটা শুধু tracking register — ক্লিয়ার হলে বাকি আদায় / supplier payment আলাদা করে লিখতে হবে, নাহলে হিসাব দুইবার হবে।</p>
+        <form id="cheque-form" class="form-grid">
+          <label>দিক / Direction <select id="chq-direction"><option value="in">⬇ পেয়েছি (কাস্টমার)</option><option value="out">⬆ দিয়েছি (সাপ্লায়ার)</option></select></label>
+          <label>কার / Party * <input id="chq-party" placeholder="কাস্টমার বা সাপ্লায়ারের নাম"></label>
+          <label>ব্যাংক / Bank * <input id="chq-bank" placeholder="যেমন: Dutch-Bangla Bank"></label>
+          <label>চেক নম্বর / Cheque No * <input id="chq-no" inputmode="numeric" placeholder="যেমন: 1234567"></label>
+          <label>পরিমাণ ৳ / Amount * <input id="chq-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>ইস্যুর তারিখ / Issue date <input id="chq-issue" type="date"></label>
+          <label>চেকের তারিখ / Cheque date <input id="chq-date" type="date"></label>
+          <label>Note <input id="chq-note" placeholder="কোন বাকি/বিলের বিপরীতে"></label>
+          <button class="btn btn-primary" type="submit">🏦 চেক লিখুন / Save cheque</button>
+          <button id="chq-csv" class="btn btn-ghost" type="button">⬇ Cheque CSV</button>
+        </form>
+        <div id="chq-body"></div>
+      </div>
+        <div id="rep-slot-money"></div>
+        </div>
+      </section>
+      <section class="rep-group rep-profit" id="rep-group-profit">
+        <div class="rep-group-head">
+          <span class="rep-group-ico" aria-hidden="true">📈</span>
+          <div class="rep-group-titles">
+            <h2 data-bn="লাভ-ক্ষতি ও আর্থিক বিবরণী" data-en="Profit &amp; financial statements">লাভ-ক্ষতি ও আর্থিক বিবরণী</h2>
+            <p data-bn="লাভ-ক্ষতি, মূসক রেজিস্টার, ব্যালান্স শিট, আর্থিক অনুপাত আর পণ্যের লাভ — দোকান লাভে আছে কিনা।" data-en="Profit &amp; loss, Mushak registers, balance sheet, financial ratios and product profitability — is the shop making money?">লাভ-ক্ষতি, মূসক রেজিস্টার, ব্যালান্স শিট, আর্থিক অনুপাত আর পণ্যের লাভ — দোকান লাভে আছে কিনা।</p>
+          </div>
+          <button class="rep-toggle" type="button" data-rep-toggle="rep-group-profit" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-profit-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
+        </div>
+        <div class="rep-group-body" id="rep-group-profit-body">
+        <div class="rep-toolbar form-grid">
+          <label>🧮 লাভ-ক্ষতি — থেকে / P&amp;L from <input id="pnl-from" type="date"></label>
+          <label>পর্যন্ত / to <input id="pnl-to" type="date"></label>
+          <button id="pnl-csv" class="btn btn-ghost" type="button">⬇ Profit &amp; Loss CSV</button>
+          <button id="mushak-csv" class="btn btn-ghost" type="button">📚 Mushak 6.1/6.2 Register CSV</button>
+          <button id="bs-csv" class="btn btn-ghost" type="button">⚖️ Balance Sheet CSV</button>
+          <button id="fr-csv" class="btn btn-ghost" type="button">🩺 Financial Ratios CSV</button>
+          <button id="pp-csv" class="btn btn-ghost" type="button">🏷️ Product Profitability CSV</button>
+        </div>
+        <div id="rep-slot-profit"></div>
+        </div>
+      </section>
+      <section class="rep-group rep-sales" id="rep-group-sales">
+        <div class="rep-group-head">
+          <span class="rep-group-ico" aria-hidden="true">📊</span>
+          <div class="rep-group-titles">
+            <h2 data-bn="বিক্রি বিশ্লেষণ" data-en="Sales analysis">বিক্রি বিশ্লেষণ</h2>
+            <p data-bn="ভিড়ের সময়, শাখা তুলনা, ABC/ডেড-স্টক আর ক্যাশিয়ার পারফরম্যান্স — বিক্রি কোথা থেকে আসছে।" data-en="Peak hours, branch comparison, ABC/dead-stock and cashier performance — where sales come from.">ভিড়ের সময়, শাখা তুলনা, ABC/ডেড-স্টক আর ক্যাশিয়ার পারফরম্যান্স — বিক্রি কোথা থেকে আসছে।</p>
+          </div>
+          <button class="rep-toggle" type="button" data-rep-toggle="rep-group-sales" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-sales-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
+        </div>
+        <div class="rep-group-body" id="rep-group-sales-body">
+        <div class="rep-toolbar form-grid">
+          <label>🔥 বিক্রির ভিড় — থেকে / Heatmap from <input id="heat-from" type="date"></label>
+          <label>পর্যন্ত / to <input id="heat-to" type="date"></label>
+          <button id="heat-csv" class="btn btn-ghost" type="button">⬇ Heatmap CSV</button>
+          <label>🏪 শাখা তুলনা — থেকে / Branch from <input id="branch-from" type="date"></label>
+          <label>পর্যন্ত / to <input id="branch-to" type="date"></label>
+          <button id="branch-csv" class="btn btn-ghost" type="button">⬇ Branch CSV</button>
+          <label>📊 ABC সময় / Window <select id="abc-window"><option value="30">শেষ ৩০ দিন</option><option value="60">শেষ ৬০ দিন</option><option value="90" selected>শেষ ৯০ দিন</option><option value="180">শেষ ১৮০ দিন</option></select></label>
+          <label>ABC filter <select id="abc-filter"><option value="all">সব পণ্য</option><option value="A">শুধু A</option><option value="B">শুধু B</option><option value="C">শুধু C</option><option value="dead">🧊 শুধু Dead</option><option value="slow">🐢 শুধু Slow</option></select></label>
+          <button id="abc-csv" class="btn btn-ghost" type="button">⬇ ABC / Dead-stock CSV</button>
+          <label>👥 ক্যাশিয়ার রিপোর্ট — থেকে / Staff from <input id="cashier-from" type="date"></label>
+          <label>পর্যন্ত / to <input id="cashier-to" type="date"></label>
+          <button id="cashier-csv" class="btn btn-ghost" type="button">⬇ Cashier CSV</button>
+          <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
+        </div>
+        <div id="rep-slot-sales"></div>
+        </div>
+      </section>
+      <section class="rep-group rep-expense" id="rep-group-expense">
+        <div class="rep-group-head">
+          <span class="rep-group-ico" aria-hidden="true">🧾</span>
+          <div class="rep-group-titles">
+            <h2 data-bn="খরচ ও বেতন" data-en="Expenses &amp; payroll">খরচ ও বেতন</h2>
+            <p data-bn="প্রতিদিনের খরচ, মাসিক বিল, বাজেট, কর্মীর অগ্রিম ও বেতন — টাকা কোথায় খরচ হচ্ছে।" data-en="Daily expenses, monthly bills, budgets, staff advances and salary — where money is spent.">প্রতিদিনের খরচ, মাসিক বিল, বাজেট, কর্মীর অগ্রিম ও বেতন — টাকা কোথায় খরচ হচ্ছে।</p>
+          </div>
+          <button class="rep-toggle" type="button" data-rep-toggle="rep-group-expense" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-expense-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
+        </div>
+        <div class="rep-group-body" id="rep-group-expense-body">
+<div class="panel"><h3>🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল</h3>
         <p class="muted" data-bn="নিচে প্রতিটা কাজ আলাদা রঙের ঘরে: সবুজ ঘরে নতুন খরচ লিখুন, নীল ঘরে এই মাসের সারাংশ, বেগুনি ঘরে খাত অনুযায়ী বাজেট, হলুদ ঘরে প্রতি মাসের বিল, ধূসর ঘরে আগের খরচের তালিকা।" data-en="Each job has its own colour box below: write a new expense in the green box, see this month's summary in blue, budget by head in purple, monthly bills in amber, and past expenses in grey.">নিচে প্রতিটা কাজ আলাদা রঙের ঘরে: সবুজ ঘরে নতুন খরচ লিখুন, নীল ঘরে এই মাসের সারাংশ, বেগুনি ঘরে খাত অনুযায়ী বাজেট, হলুদ ঘরে প্রতি মাসের বিল, ধূসর ঘরে আগের খরচের তালিকা।</p>
         <section class="exp-sec exp-add" aria-label="Add expense">
           <div class="exp-head"><span class="exp-ico">✏️</span><div>
@@ -523,43 +631,7 @@
         </form>
         </details>
       </div>
-                  <div class="panel"><h3>🌙 দিন শেষের হিসাব বন্ধ / Day-End Closing</h3>
-        <p class="muted">দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের checklist দেখুন (🔴 blocker ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, blocker override বা একই তারিখ আবার বন্ধ হলে note + manager PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে backup export করতে ভুলবেন না।</p>
-        <div class="form-grid">
-          <label>তারিখ / Date <input id="dayend-date" type="date"></label>
-          <label>ড্রয়ার গুনে নগদ ৳ / Counted cash <input id="dayend-counted" type="number" min="0" step="0.01" placeholder="গুনে বসান"></label>
-          <label>Note (গরমিল/override/re-close-এ বাধ্যতামূলক) <input id="dayend-note" placeholder="কারণ লিখুন"></label>
-          <label><input id="dayend-ack" type="checkbox"> 🟠 সতর্কতাগুলো দেখেছি / Warnings seen</label>
-          <label><input id="dayend-override" type="checkbox"> 🔴 Blocker override (manager PIN লাগবে)</label>
-          <button id="dayend-close" class="btn btn-primary" type="button">🌙 দিন বন্ধ করুন / Close day</button>
-          <button id="dayend-csv" class="btn btn-ghost" type="button">⬇ Day-closing CSV</button>
-        </div>
-        <details class="denom-box">
-          <summary>💵 নোট অনুযায়ী গুনুন / Count by denomination <small>(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, record-এ থেকে যাবে)</small></summary>
-          <div class="denom-grid"><label class="denom-cell"><span>৳1000</span><input class="denom-count" data-denom="1000" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1000 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳500</span><input class="denom-count" data-denom="500" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳500 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳200</span><input class="denom-count" data-denom="200" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳200 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳100</span><input class="denom-count" data-denom="100" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳100 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳50</span><input class="denom-count" data-denom="50" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳50 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳20</span><input class="denom-count" data-denom="20" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳20 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳10</span><input class="denom-count" data-denom="10" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳10 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳5</span><input class="denom-count" data-denom="5" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳5 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳2</span><input class="denom-count" data-denom="2" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳2 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳1</span><input class="denom-count" data-denom="1" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1 নোটের সংখ্যা"><small class="denom-sub"></small></label></div>
-          <div class="denom-foot"><span id="denom-total">নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।</span><button id="denom-clear" class="mini-btn" type="button">মুছুন / Clear</button></div>
-        </details>
-        <div id="dayend-body"></div>
-      </div>
-
-      <div class="panel"><h3>🏦 চেক রেজিস্টার / Cheque Register (PDC)</h3>
-        <p class="muted">বাকির বিপরীতে কাস্টমারের দেওয়া বা সাপ্লায়ারকে দেওয়া <b>post-dated চেক</b> এখানে লিখুন — তারিখের ৭ দিন আগে থেকে সতর্কতা, মেয়াদ পেরোলে লাল। ক্লিয়ার/বাউন্স/বাতিলে manager PIN লাগবে, বাউন্সে কারণ বাধ্যতামূলক। <b>খেয়াল:</b> এটা শুধু tracking register — ক্লিয়ার হলে বাকি আদায় / supplier payment আলাদা করে লিখতে হবে, নাহলে হিসাব দুইবার হবে।</p>
-        <form id="cheque-form" class="form-grid">
-          <label>দিক / Direction <select id="chq-direction"><option value="in">⬇ পেয়েছি (কাস্টমার)</option><option value="out">⬆ দিয়েছি (সাপ্লায়ার)</option></select></label>
-          <label>কার / Party * <input id="chq-party" placeholder="কাস্টমার বা সাপ্লায়ারের নাম"></label>
-          <label>ব্যাংক / Bank * <input id="chq-bank" placeholder="যেমন: Dutch-Bangla Bank"></label>
-          <label>চেক নম্বর / Cheque No * <input id="chq-no" inputmode="numeric" placeholder="যেমন: 1234567"></label>
-          <label>পরিমাণ ৳ / Amount * <input id="chq-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-          <label>ইস্যুর তারিখ / Issue date <input id="chq-issue" type="date"></label>
-          <label>চেকের তারিখ / Cheque date <input id="chq-date" type="date"></label>
-          <label>Note <input id="chq-note" placeholder="কোন বাকি/বিলের বিপরীতে"></label>
-          <button class="btn btn-primary" type="submit">🏦 চেক লিখুন / Save cheque</button>
-          <button id="chq-csv" class="btn btn-ghost" type="button">⬇ Cheque CSV</button>
-        </form>
-        <div id="chq-body"></div>
-      </div>
-
-      <div class="panel"><h3>👥 বেতন ও অগ্রিম / Payroll &amp; Staff Advance</h3>
+<div class="panel"><h3>👥 বেতন ও অগ্রিম / Payroll &amp; Staff Advance</h3>
         <p class="muted">কর্মীকে <b>অগ্রিম</b> দিলে এখানে লিখুন (নগদ হলে ড্রয়ার থেকে নিজে কমবে), মাস শেষে <b>বেতন</b> দেওয়ার সময় মূল বেতন + ওভারটাইম + বোনাস থেকে অনুপস্থিতি (মূল/৩০ × দিন), অগ্রিম ও অন্যান্য কাটা বাদ দিয়ে net নিজে হিসাব হবে। একই কর্মীর একই মাসের বেতন দুইবার দেওয়া যাবে না। বেতন দিলে salary খরচের voucher নিজে তৈরি হবে — <b>আলাদা করে recurring salary খরচও লিখবেন না</b>, নাহলে দুইবার হবে। বাতিলে manager PIN + কারণ লাগবে, অগ্রিম ফেরত যাবে।</p>
         <form id="advance-form" class="form-grid">
           <label>কর্মী / Employee * <input id="adv-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
@@ -591,40 +663,37 @@
         </form>
         <div id="pay-body"></div>
       </div>
-
-      <div class="panel"><h3>🏦 ব্যাংক ও মোবাইল ব্যাংকিং / Bank &amp; MFS Accounts</h3>
-        <p class="muted">দোকানের <b>ব্যাংক / bKash / Nagad / কার্ড</b> অ্যাকাউন্ট যোগ করুন আজকের ব্যালান্স দিয়ে। এরপর ওই মাধ্যমে <b>বিক্রি, বাকি আদায়, খরচ, supplier payment</b> নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে (শুরুর তারিখ থেকে)। <b>ড্রয়ার থেকে জমা</b> দিলে ড্রয়ার থেকে নিজে কমবে, <b>তুললে</b> ড্রয়ারে যোগ হবে — পেটি ক্যাশে আলাদা লিখবেন না। একই ধরনের <b>দুটি</b> অ্যাকাউন্ট থাকলে বিক্রির টাকা কোনটায় গেল app অনুমান করবে না — তখন auto যোগ বন্ধ থাকবে, জমা/তোলা হাতে লিখতে হবে। মাস শেষে <b>statement ব্যালান্স</b> বসিয়ে মিলিয়ে দেখুন, গরমিল থাকলে লাল-হলুদ চিপে দেখাবে।</p>
-        <form id="account-form" class="form-grid">
-          <label>অ্যাকাউন্টের নাম * <input id="acct-name" placeholder="যেমন: Dutch-Bangla চলতি / দোকানের bKash"></label>
-          <label>ধরন / Type <select id="acct-type"><option value="bank">ব্যাংক / Bank</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">কার্ড সেটেলমেন্ট / Card</option></select></label>
-          <label>অ্যাকাউন্ট নম্বর (শেষ ৪ দেখাবে) <input id="acct-no" placeholder="ঐচ্ছিক" inputmode="numeric"></label>
-          <label>শুরুর ব্যালান্স ৳ * <input id="acct-opening" type="number" min="0" step="0.01" inputmode="decimal" placeholder="আজকের ব্যালান্স"></label>
-          <label>শুরুর তারিখ <input id="acct-open-date" type="date"></label>
-          <button class="btn btn-ghost" type="submit">🏦 অ্যাকাউন্ট যোগ করুন</button>
-          <button id="acct-csv" class="btn btn-ghost" type="button">⬇ Account CSV</button>
-        </form>
-        <form id="account-txn-form" class="form-grid pay-form">
-          <label>কাজ / Type <select id="atx-type"><option value="deposit">জমা — ড্রয়ার → অ্যাকাউন্ট</option><option value="withdraw">তোলা — অ্যাকাউন্ট → ড্রয়ার</option><option value="transfer">স্থানান্তর — অ্যাকাউন্ট → অ্যাকাউন্ট</option><option value="interest">মুনাফা/সুদ জমা</option></select></label>
-          <label>কোথা থেকে / From <select id="atx-from"></select></label>
-          <label>কোথায় / To <select id="atx-to"></select></label>
-          <label>পরিমাণ ৳ * <input id="atx-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-          <label>ফি/চার্জ ৳ <input id="atx-fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
-          <label>তারিখ / Date <input id="atx-date" type="date"></label>
-          <label>Slip / Txn ref <input id="atx-ref" placeholder="জমা slip / txn নম্বর"></label>
-          <label>Note <input id="atx-note" placeholder="ঐচ্ছিক"></label>
-          <button class="btn btn-primary" type="submit">🏦 লিখুন / Save</button>
-          <button id="atx-csv" class="btn btn-ghost" type="button">⬇ Txn CSV</button>
-        </form>
-        <form id="account-stmt-form" class="form-grid pay-form">
-          <label>Statement মেলান — অ্যাকাউন্ট <select id="acct-stmt-account"></select></label>
-          <label>Statement ব্যালান্স ৳ <input id="acct-stmt-balance" type="number" step="0.01" inputmode="decimal" placeholder="ব্যাংক/MFS statement অনুযায়ী"></label>
-          <label>Statement তারিখ <input id="acct-stmt-date" type="date"></label>
-          <button class="btn btn-ghost" type="submit">✅ মিলিয়ে দেখুন / Reconcile</button>
-        </form>
-        <div id="acct-body"></div>
+        </div>
+      </section>
+      <section class="rep-group rep-dayend" id="rep-group-dayend">
+        <div class="rep-group-head">
+          <span class="rep-group-ico" aria-hidden="true">🌙</span>
+          <div class="rep-group-titles">
+            <h2 data-bn="দিন শেষ, মজুদ ও সম্পদ" data-en="Day-end, stock &amp; assets">দিন শেষ, মজুদ ও সম্পদ</h2>
+            <p data-bn="দিন বন্ধের হিসাব, সম্পদ ও অবচয়, কম স্টক, বাকির বয়স আর অডিট লগ — দিনের শেষে সব মিলল কিনা।" data-en="Day-end closing, fixed assets &amp; depreciation, low stock, baki ageing and the audit log — does everything match at day end?">দিন বন্ধের হিসাব, সম্পদ ও অবচয়, কম স্টক, বাকির বয়স আর অডিট লগ — দিনের শেষে সব মিলল কিনা।</p>
+          </div>
+          <button class="rep-toggle" type="button" data-rep-toggle="rep-group-dayend" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-dayend-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
+        </div>
+        <div class="rep-group-body" id="rep-group-dayend-body">
+<div class="panel"><h3>🌙 দিন শেষের হিসাব বন্ধ / Day-End Closing</h3>
+        <p class="muted">দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের checklist দেখুন (🔴 blocker ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, blocker override বা একই তারিখ আবার বন্ধ হলে note + manager PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে backup export করতে ভুলবেন না।</p>
+        <div class="form-grid">
+          <label>তারিখ / Date <input id="dayend-date" type="date"></label>
+          <label>ড্রয়ার গুনে নগদ ৳ / Counted cash <input id="dayend-counted" type="number" min="0" step="0.01" placeholder="গুনে বসান"></label>
+          <label>Note (গরমিল/override/re-close-এ বাধ্যতামূলক) <input id="dayend-note" placeholder="কারণ লিখুন"></label>
+          <label><input id="dayend-ack" type="checkbox"> 🟠 সতর্কতাগুলো দেখেছি / Warnings seen</label>
+          <label><input id="dayend-override" type="checkbox"> 🔴 Blocker override (manager PIN লাগবে)</label>
+          <button id="dayend-close" class="btn btn-primary" type="button">🌙 দিন বন্ধ করুন / Close day</button>
+          <button id="dayend-csv" class="btn btn-ghost" type="button">⬇ Day-closing CSV</button>
+        </div>
+        <details class="denom-box">
+          <summary>💵 নোট অনুযায়ী গুনুন / Count by denomination <small>(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, record-এ থেকে যাবে)</small></summary>
+          <div class="denom-grid"><label class="denom-cell"><span>৳1000</span><input class="denom-count" data-denom="1000" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1000 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳500</span><input class="denom-count" data-denom="500" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳500 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳200</span><input class="denom-count" data-denom="200" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳200 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳100</span><input class="denom-count" data-denom="100" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳100 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳50</span><input class="denom-count" data-denom="50" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳50 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳20</span><input class="denom-count" data-denom="20" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳20 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳10</span><input class="denom-count" data-denom="10" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳10 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳5</span><input class="denom-count" data-denom="5" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳5 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳2</span><input class="denom-count" data-denom="2" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳2 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳1</span><input class="denom-count" data-denom="1" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1 নোটের সংখ্যা"><small class="denom-sub"></small></label></div>
+          <div class="denom-foot"><span id="denom-total">নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।</span><button id="denom-clear" class="mini-btn" type="button">মুছুন / Clear</button></div>
+        </details>
+        <div id="dayend-body"></div>
       </div>
-
-      <div class="panel"><h3>🗄️ সম্পদ ও অবচয় / Fixed Assets &amp; Depreciation</h3>
+<div class="panel"><h3>🗄️ সম্পদ ও অবচয় / Fixed Assets &amp; Depreciation</h3>
         <p class="muted">ফ্রিজ, তাক, POS কম্পিউটার, জেনারেটর — বড় কেনাকাটা <b>এক মাসের খরচ নয়</b>। এখানে যোগ করলে কেনা দাম আয়ু (মাস) জুড়ে <b>মাসিক অবচয়</b> হিসেবে লাভ-ক্ষতিতে যাবে, বই মূল্য নিজে কমবে। মাস শেষে <b>অবচয় বসান</b> চাপুন — এটা <b>নগদ খরচ নয়</b>, ড্রয়ার/ব্যাংক ব্যালান্সে প্রভাব পড়বে না, একই মাস দুইবার বসবে না। সম্পদ বিক্রি/বাদ দিলে লাভ-ক্ষতি register-এ থাকবে; বিক্রির নগদ পেলে পেটি ক্যাশ/অ্যাকাউন্টে আলাদা লিখুন।</p>
         <form id="asset-form" class="form-grid">
           <label>সম্পদের নাম * <input id="asset-name" placeholder="যেমন: ডিসপ্লে ফ্রিজ / POS কম্পিউটার"></label>
@@ -645,7 +714,9 @@
         </form>
         <div id="asset-body"></div>
       </div>
-      <div id="report-body"></div>
+        <div id="rep-slot-dayend"></div>
+        </div>
+      </section>
     </section>
 
     <!-- Settings -->
@@ -773,8 +844,11 @@
 <!-- Split payment modal -->
 <div id="pay-modal" class="modal">
   <div class="modal-box">
-    <h3>Split payment — <span id="pay-total"></span></h3>
-    <div class="pay-grid">
+    <h3><span id="pay-title">Split payment</span> — <span id="pay-total"></span></h3>
+    <div id="quote-terms" class="warn" hidden>
+      <p data-bn="এটা কোটেশন — এখন কোনো পেমেন্ট নেওয়া হবে না, স্টকও কমবে না। দাম ও স্টক কোটেশনের তারিখ থেকে ৭ দিন পর্যন্ত প্রযোজ্য (স্টক থাকা সাপেক্ষে); পরে বিক্রিতে রূপান্তর করলে তখনকার দাম/স্টক যাচাই হবে।" data-en="This is a quotation — no payment is taken now and stock does not change. Prices and stock hold for 7 days from the quotation date (subject to availability); converting to a sale later re-checks price and stock.">এটা কোটেশন — এখন কোনো পেমেন্ট নেওয়া হবে না, স্টকও কমবে না। দাম ও স্টক কোটেশনের তারিখ থেকে ৭ দিন পর্যন্ত প্রযোজ্য (স্টক থাকা সাপেক্ষে); পরে বিক্রিতে রূপান্তর করলে তখনকার দাম/স্টক যাচাই হবে।</p>
+    </div>
+    <div class="pay-grid" id="pay-grid">
       <label>Cash ৳ <input id="pay-cash" type="number" step="any" min="0"></label>
       <label>কাস্টমার দিলেন ৳ (tendered) <input id="pay-tendered" type="number" step="any" min="0" placeholder="e.g. 1000"></label>
       <label>bKash ৳ <input id="pay-bkash" type="number" step="any" min="0"></label>
@@ -789,7 +863,7 @@
       <label>🎁 গিফট কার্ড থেকে ৳ <input id="pay-gift-amount" type="number" step="any" min="0" placeholder="0"></label>
       <span class="muted gift-hint" id="gift-hint">Code বসালে balance দেখাবে</span>
     </div>
-    <div class="fill-row">
+    <div class="fill-row" id="pay-fill-row">
       <button class="mini-btn" type="button" data-fill="cash" data-fill-label="Cash">বাকি → Cash</button>
       <button class="mini-btn" type="button" data-fill="bkash" data-fill-label="bKash">বাকি → bKash</button>
       <button class="mini-btn" type="button" data-fill="nagad" data-fill-label="Nagad">বাকি → Nagad</button>
@@ -850,6 +924,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=49"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>

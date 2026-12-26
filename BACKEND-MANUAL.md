@@ -1560,3 +1560,61 @@ COGS stable after price changes — keep it on the server too.
   (collapsible). All ids/forms/handlers preserved; rendered
   sections come from `renderExpenses` with `LB()` strings and
   `expenseHeadLabelLang(head,lang)`.
+
+## Reports grouping & i18n hardening contract (2026-12-26)
+
+- **Reports groups:** `section#screen-reports` is five
+  `.rep-group` sections (`rep-group-money|profit|sales|expense|
+  dayend`), each with icon + `data-bn`/`data-en` title and plain
+  purpose line, a collapse toggle (`data-rep-toggle`, hides the
+  body only — content/ids stay in the DOM) and a sticky
+  `.rep-nav` chip bar (`data-rep-jump`, smooth scroll, active
+  chip via click + IntersectionObserver, 44px targets, mobile
+  horizontal scroll). Static panels (bank/cheque → money,
+  expenses/payroll → expense, day-end/assets → dayend) live in
+  `index.html` inside their group; date/CSV controls moved into
+  a `.rep-toolbar` at the top of their group (cash-flow CSV with
+  money). Dynamic panels render into group slots
+  (`rep-slot-money` = day-book + cash flow; `rep-slot-profit` =
+  P&L + Mushak registers + balance sheet + ratios + product
+  profitability + profit/loyalty; `rep-slot-sales` = heatmap +
+  branch + ABC + cashier + by-payment/category + returns +
+  coupons; `rep-slot-dayend` = low-stock/expiry + baki ageing +
+  shift Z + PO/supplier due + stock count + audit). The old
+  `#report-body` is gone; every other pre-existing id is
+  preserved (structure test asserts the full id list, chips,
+  toggles, slots, sticky nav, mobile scroll, group accents).
+  `initReportsNav()` binds once at startup; `setRepGroupOpen`
+  keeps `aria-expanded` + bilingual toggle label in sync.
+- **i18n hardening:** `translateString` phrase fallback is now
+  word-boundary guarded (a fragment never replaces inside a
+  longer same-script word — the old fallback produced অUsed,
+  বিCost, Salesতে). Order: exact `TR_MAP` → boundary-guarded
+  `TR_PHRASE` → boundary-guarded `TR_PHRASE_EXTRA` (explicit
+  [bangla, english] composed-string fragments incl. inflected
+  forms; domain nouns only, no generic verbs) → units (incl.
+  `/টি`→`/pcs`). Corrupt dictionary rows fixed (কোথায়→Where,
+  দোকানের→the shop's, কর্মীকে→to the employee). Reports panels,
+  day-end checklist (`labelEn`/`detailEn` on every pure item),
+  cheque/payroll/accounts/assets chips+empty states, plan
+  matrix, baki buckets (`BAKI_BUCKETS` third element = English),
+  welcome toast/user chip/login options (`pickName` shows one
+  language side of seeded "Owner / মালিক" names, `roleLabel`)
+  converted to `LB()`. Pure statements gained English fields:
+  balance-sheet `noteEn`/`warningsEn`, cash-flow `warningsEn`,
+  ratios `benchmarkEn`/`adviceEn`/`gradeEn`/`warningsEn` —
+  renders pick by `state.lang`, CSVs unchanged. Rendered scan
+  (jsdom, active screen only, product/customer names exempt):
+  EN-mode Bangla leftovers 132 → 15 unique (all outside
+  Reports: inventory/purchase/settings/transfer composed
+  strings), BN-mode English-only 52 → 37 (mostly codes/proper
+  nouns). Lists: `i18n/en_leftovers_after_run50.json`.
+- **Quotation (DHM pattern):** POS cart header carries
+  `#pos-mode-chip` (sale/quotation, `updatePosMode()` on toggle
+  + every `renderCart`); checkout button relabels to Save
+  quotation in quotation mode. Pay modal: `#pay-title` switches
+  Split payment/Quotation, `#quote-terms` (validity 7 days, no
+  payment, no stock change) shows and `#pay-grid`/`#pay-fill-row`/
+  balance line hide in quotation mode; confirm button bilingual.
+  Product cards already show price + stock; empty-cart hint
+  already present; cart LEFT / grid RIGHT unchanged.

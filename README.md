@@ -204,6 +204,35 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (50) — Reports tab organised into five groups, language leftovers cut, quotation mode clarity
+
+- **📊 Reports tab organised (priority fix):** the long panel
+  stack is now five colour-coded groups with icon, bilingual
+  title and plain purpose line — 💰 Money & accounts (bank/MFS,
+  cheque, day-book, cash flow), 📈 Profit & financial
+  statements (P&L, Mushak registers, balance sheet, ratios,
+  product profitability, loyalty), 📊 Sales analysis (heatmap,
+  branch, ABC/dead-stock, cashier, by-payment/category, returns,
+  coupons), 🧾 Expenses & payroll, 🌙 Day-end, stock & assets.
+  Sticky jump chips (44px, active state, mobile horizontal
+  scroll), collapsible groups (content stays in DOM), date/CSV
+  controls in a toolbar inside their group. No report, button
+  or id removed (`#report-body` replaced by four group slots).
+- **🌐 Language leftovers:** phrase fallback is word-boundary
+  guarded (no more অUsed / বিCost partial-translation
+  corruption) with an explicit fragment dictionary; Reports
+  panels, day-end checklist, cheque/payroll/accounts/assets,
+  plan matrix, baki buckets and the welcome toast converted to
+  bilingual rendering. Rendered scan (jsdom, active screen,
+  product/customer names exempt): EN-mode Bangla leftovers
+  132 → 15 unique (none in Reports), BN-mode English-only
+  52 → 37 (mostly codes/proper nouns).
+- **📋 Quotation clarity (DHM pattern):** POS mode chip
+  (sale/quotation), checkout button relabels to Save quotation,
+  pay modal shows validity/terms (7 days, no payment, no stock
+  change) and hides payment fields in quotation mode.
+- Tests: 216 Node + 6 Apps Script; app.js?v=50, styles.css?v=30.
+
 ### 2026-12-26 (49) — Full language toggle, POS layout swap, expense page organised
 
 - **🌐 Language toggle (priority fix):** Bangla mode = whole site

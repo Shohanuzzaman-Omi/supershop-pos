@@ -449,3 +449,56 @@ details.exp-sec:not([open]) .exp-head{margin-bottom:0}
 details.exp-sec summary .exp-head::after{content:"▾";margin-left:auto;font-size:18px;color:var(--muted)}
 details.exp-sec[open] summary .exp-head::after{content:"▴"}
 @media (max-width:900px){.exp-sec{padding:12px}.exp-head h4{font-size:16px}.exp-cards{grid-template-columns:1fr 1fr}}
+
+/* Reports groups (2026-12-26): five colour-coded groups + jump chips.
+   Colour is identity only here (icon + text carry the meaning);
+   state colours stay reserved for status. */
+.rep-intro{max-width:78ch;line-height:1.55}
+.rep-nav{position:sticky;top:0;z-index:20;display:flex;gap:8px;flex-wrap:wrap;
+  padding:10px 0;margin-bottom:14px;background:var(--bg)}
+.rep-chip{min-height:44px;padding:9px 16px;border-radius:999px;border:1.5px solid var(--line);
+  background:#fff;color:var(--ink);font-weight:700;font-size:14px;white-space:nowrap;
+  transition:background .15s,border-color .15s,color .15s}
+.rep-chip:hover{border-color:var(--primary);background:#eef6f0}
+.rep-chip.active{background:var(--primary);border-color:var(--primary);color:#fff}
+.rep-group{border:1px solid var(--line);border-left:8px solid var(--primary);
+  border-radius:14px;padding:16px 18px 4px;margin-bottom:22px;background:#fbfcfb;
+  scroll-margin-top:76px}
+.rep-group-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:14px}
+.rep-group-ico{font-size:28px;line-height:1.15;flex:0 0 auto}
+.rep-group-titles{flex:1;min-width:0}
+.rep-group-titles h2{margin:0 0 3px;font-size:20px;line-height:1.3}
+.rep-group-titles p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:82ch}
+.rep-toggle{flex:0 0 auto;min-height:44px;display:inline-flex;align-items:center;gap:6px;
+  padding:8px 14px;border-radius:999px;border:1.5px solid var(--line);background:#fff;
+  font-weight:700;font-size:13.5px;color:var(--ink)}
+.rep-toggle:hover{border-color:var(--primary);background:#eef6f0}
+.rep-chev{transition:transform .18s}
+.rep-toggle.rep-collapsed .rep-chev{transform:rotate(-90deg)}
+.rep-toolbar{align-items:end;background:#fff;border:1px dashed var(--line);
+  border-radius:10px;padding:10px 14px;margin-bottom:16px}
+.rep-toolbar label{margin:4px 0}
+.rep-toolbar .btn{min-height:44px}
+.rep-group .panel{box-shadow:0 1px 3px rgba(23,33,26,.05)}
+.rep-money{border-left-color:#0e7a3d;background:#f5fbf6}
+.rep-money .rep-group-titles h2{color:#0a5c2e}
+.rep-profit{border-left-color:#3b4fb8;background:#f5f7fd}
+.rep-profit .rep-group-titles h2{color:#2c3c8f}
+.rep-sales{border-left-color:#d98a00;background:#fffaf0}
+.rep-sales .rep-group-titles h2{color:#8a5a00}
+.rep-expense{border-left-color:#b83a5e;background:#fdf5f8}
+.rep-expense .rep-group-titles h2{color:#8f2c49}
+.rep-dayend{border-left-color:#52606d;background:#f7f9fa}
+.rep-dayend .rep-group-titles h2{color:#37424d}
+@media (max-width:900px){
+  .rep-nav{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;
+    padding-bottom:8px;scrollbar-width:none}
+  .rep-nav::-webkit-scrollbar{display:none}
+  .rep-chip{flex:0 0 auto}
+  .rep-group{padding:12px 12px 2px;border-left-width:6px;scroll-margin-top:68px}
+  .rep-group-ico{font-size:23px}
+  .rep-group-titles h2{font-size:17px}
+  .rep-toggle span[data-bn]{display:none}
+  .rep-toggle{padding:8px 12px}
+}
+@media (prefers-reduced-motion:reduce){.rep-chip,.rep-chev{transition:none}}
