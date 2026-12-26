@@ -1819,3 +1819,9 @@ per-group report sub-nav, shows one `.panel` at a time (selection in
 `repPanelSel`, `-1` = show all) and inserts a BN/EN `.rep-purpose`
 line from `REP_PURPOSES` matched on the panel title. Hidden panels
 stay in the DOM; no data, ids, events or Sheet schema changed.
+
+## Run 76 (2026-12-26) — compact login redesign
+Presentation only (`index.html` login markup + `styles.css?v=64`
+run-76 block): header row, two badges, side-by-side staff/PIN,
+shortened BN/EN notices, ≤640px-height compaction. No auth,
+lockout, session, storage or sync change; all login element ids kept.
