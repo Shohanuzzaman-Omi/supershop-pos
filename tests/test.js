@@ -3250,7 +3250,7 @@ test('pos run54b: charges never clips discount/coupon on short windows', () => {
   assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:150px}'));
   for (const id of ['pos-discount','pos-discount-amt','pos-payable','coupon-code','coupon-apply','coupon-remove'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('styles.css?v=41') || html.includes('styles.css?v=39'));
+  assert.ok(html.includes('styles.css?v=42') || html.includes('styles.css?v=41'));
 });
 
 test('run55: premium sidebar, login language toggle, reports chips', () => {
@@ -3266,7 +3266,7 @@ test('run55: premium sidebar, login language toggle, reports chips', () => {
   assert.ok(css.includes('.rep-nav{flex-wrap:nowrap;overflow-x:auto'));
   for (const id of ['lang-toggle','lock-btn','login-btn','login-pin','rep-group-money','rep-group-dayend','product-grid','cart-lines'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('app.js?v=56') && html.includes('styles.css?v=41'));
+  assert.ok(html.includes('app.js?v=57') && html.includes('styles.css?v=42'));
 });
 
 
@@ -3276,7 +3276,18 @@ test('run56: short-window sidebar never clips lock/foot', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(css.includes('.sidebar{overflow-y:auto'));
   assert.ok(css.includes('@media (min-width:901px) and (max-height:840px)'));
-  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=41'));
+  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=42'));
+});
+
+test('run57: no-photo product shows initial placeholder, no empty img', () => {
+  const fs = require('fs');
+  const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  assert.ok(js.includes("(p.image?'<img src=\"'"));
+  assert.ok(css.includes('.tile-price,.tile-stock{z-index:2}'));
+  assert.ok(html.includes('app.js?v=57') && html.includes('styles.css?v=42'));
+  assert.ok(html.includes('property="og:image"') && html.includes('name="twitter:image"'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
