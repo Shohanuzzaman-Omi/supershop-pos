@@ -7123,7 +7123,7 @@ function applyBranding(){
   $('shop-title').textContent=name;$('shop-title').title=name;
   var mob=$('mobile-shop-title'); if(mob){mob.textContent=name;mob.title=name;}
   document.title=name+' — Super Shop POS';
-  var logo=validateLogoDataUrl(state.settings.logo).ok?state.settings.logo:'';
+  var logo=(state.settings.logo&&validateLogoDataUrl(state.settings.logo).ok)?state.settings.logo:'';
   [['shop-logo','brand-icon'],['shop-logo-mobile','brand-icon-mobile']].forEach(function(pair){
     var img=$(pair[0]); if(!img)return;
     if(logo){img.src=logo;img.alt=name;img.style.display='';}
@@ -10631,7 +10631,7 @@ function printPeriodReport(kind){
     '.shop-logo-print{display:block;margin:0 auto 6px;max-width:170px;max-height:90px;object-fit:contain}'+
     '.sig{margin-top:44px;display:flex;justify-content:space-between}.line{border-top:1px solid #111;padding-top:4px;width:40%}'+
     '@media print{.pr-grid{grid-template-columns:1fr 1fr}}</style></head><body>'+
-    (validateLogoDataUrl(s.logo).ok?logoImgHtml(s.logo,'shop-logo-print',s.shopName):'<img class="shop-logo-print" src="https://shohanuzzaman-omi.github.io/supershop-pos/logo.png" alt="'+esc(s.shopName)+'">')+
+    (s.logo&&validateLogoDataUrl(s.logo).ok?logoImgHtml(s.logo,'shop-logo-print',s.shopName):'<img class="shop-logo-print" src="https://shohanuzzaman-omi.github.io/supershop-pos/logo.png" alt="'+esc(s.shopName)+'">')+
     '<h1>'+esc(s.shopName)+' / '+esc(s.shopNameEn)+'</h1><div class="c">'+esc(s.address)+(s.bin?'<br>BIN: '+esc(s.bin):'')+'</div>'+
     '<h2>'+esc(title)+'</h2><div class="c">সময়কাল / Period: '+esc(period)+
     '<br>ছাপা হয়েছে / Printed: '+new Date().toLocaleString('en-GB')+'</div>'+body+
