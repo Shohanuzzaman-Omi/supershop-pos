@@ -7100,6 +7100,13 @@ function translateString(str,lang){
   return out;
 }
 
+/* Receipt paper formats: 58mm / 80mm thermal + A4. Pure spec so print
+   layout is testable; unknown formats fall back to 80mm (previous default). */
+function receiptFormatSpec(format){
+  if(format===true||format==='a4')return{format:'a4',a4:true,page:'A4',margin:'14mm',width:'',fontPx:13,h1Px:20,logoMaxW:'170px',logoMaxH:'90px',imgPx:34,cellPad:'4px'};
+  if(format==='58'||format===58)return{format:'58',a4:false,page:'58mm auto',margin:'2mm',width:'48mm',fontPx:9,h1Px:12,logoMaxW:'36mm',logoMaxH:'16mm',imgPx:22,cellPad:'2px'};
+  return{format:'80',a4:false,page:'80mm auto',margin:'4mm',width:'72mm',fontPx:11,h1Px:15,logoMaxW:'48mm',logoMaxH:'24mm',imgPx:34,cellPad:'4px'};
+}
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -7168,7 +7175,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
   productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
-  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow};
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -8488,8 +8495,10 @@ function confirmCheckout(){
   $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
   toast((isQuotation?'Quotation ':'Sale ')+sale.invoice+' saved · '+money(sale.total)+(sale.change?' · Change '+money(sale.change):''));
   $('last-sale').innerHTML='<button class="mini-btn" id="print-thermal">Print 80mm Receipt</button> '+
+    '<button class="mini-btn" id="print-thermal58">Print 58mm Receipt</button> '+
     '<button class="mini-btn" id="print-mushak">Print A4 Mushak 6.3-style</button> <span>'+esc(sale.invoice)+' · '+money(sale.total)+'</span>';
-  $('print-thermal').onclick=function(){printReceipt(sale,false);};
+  $('print-thermal').onclick=function(){printReceipt(sale,'80');};
+  $('print-thermal58').onclick=function(){printReceipt(sale,'58');};
   $('print-mushak').onclick=function(){printReceipt(sale,true);};
 }
 
@@ -8575,7 +8584,8 @@ function processReturn(){
 }
 
 /* print */
-function printReceipt(sale,a4){
+function printReceipt(sale,format){
+  var spec=receiptFormatSpec(format),a4=spec.a4;
   var s=state.settings;
   var rows=sale.items.map(function(l){
     var lineVat=l.vatRate?round2(l.price*l.qty*(1-sale.discountPct/100)*l.vatRate/(100+l.vatRate)):0;
@@ -8583,12 +8593,12 @@ function printReceipt(sale,a4){
   }).join('');
   var pays=sale.payments.map(function(p){return '<div>'+esc(p.method.toUpperCase())+': '+money(p.amount)+(p.txnId?' · Txn '+esc(p.txnId):'')+'</div>';}).join('');
   var html='<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>'+esc(sale.invoice)+'</title><style>'+
-    '@page{size:'+(a4?'A4':'80mm auto')+';margin:'+(a4?'14mm':'4mm')+'}'+
-    'body{font-family:"Hind Siliguri",Inter,sans-serif;color:#111;font-size:'+(a4?'13px':'11px')+';'+(a4?'':'width:72mm')+'}'+
-    'h1{font-size:'+(a4?'20px':'15px')+';margin:0;text-align:center} .c{text-align:center} table{width:100%;border-collapse:collapse;margin:10px 0}'+
-    'th,td{border-bottom:1px solid #999;padding:4px;text-align:left} td:nth-child(n+2),th:nth-child(n+2){text-align:right}'+
+    '@page{size:'+spec.page+';margin:'+spec.margin+'}'+
+    'body{font-family:"Hind Siliguri",Inter,sans-serif;color:#111;font-size:'+spec.fontPx+'px;'+(spec.width?'width:'+spec.width:'')+'}'+
+    'h1{font-size:'+spec.h1Px+'px;margin:0;text-align:center} .c{text-align:center} table{width:100%;border-collapse:collapse;margin:10px 0}'+
+    'th,td{border-bottom:1px solid #999;padding:'+spec.cellPad+';text-align:left} td:nth-child(n+2),th:nth-child(n+2){text-align:right}'+
     '.tot{text-align:right} .sig{margin-top:44px;display:flex;justify-content:space-between} .line{border-top:1px solid #111;padding-top:4px;width:40%}'+
-    '.memo-prod-img{width:34px;height:34px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px}'+'.shop-logo-print{display:block;margin:0 auto 6px;max-width:'+(a4?'170px':'48mm')+';max-height:'+(a4?'90px':'24mm')+';object-fit:contain}'+
+    '.memo-prod-img{width:'+spec.imgPx+'px;height:'+spec.imgPx+'px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px}'+'.shop-logo-print{display:block;margin:0 auto 6px;max-width:'+spec.logoMaxW+';max-height:'+spec.logoMaxH+';object-fit:contain}'+
     '</style></head><body>'+
     logoImgHtml(s.logo,'shop-logo-print',s.shopName)+
     '<h1>'+esc(s.shopName)+' / '+esc(s.shopNameEn)+'</h1><div class="c">'+esc(s.address)+'<br>BIN: '+esc(s.bin)+'</div>'+
@@ -8683,8 +8693,10 @@ function viewDocument(d){
       ' · Payments: '+((d.payments||[]).map(function(p){return esc(p.method)+' '+money(p.amount)+
         (p.txnId?' ('+esc(p.txnId)+')':'');}).join(', ')||'—'))+'</p>'+
     '<div class="btn-row"><button class="mini-btn" id="hd-print80">Print 80mm</button>'+
+    '<button class="mini-btn" id="hd-print58">Print 58mm</button>'+
     '<button class="mini-btn" id="hd-printa4">Print A4</button></div>';
-  $('hd-print80').onclick=function(){printReceipt(d,false);};
+  $('hd-print80').onclick=function(){printReceipt(d,'80');};
+  $('hd-print58').onclick=function(){printReceipt(d,'58');};
   $('hd-printa4').onclick=function(){printReceipt(d,true);};
   $('hist-detail').scrollIntoView({behavior:'smooth',block:'nearest'});
 }

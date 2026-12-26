@@ -87,7 +87,7 @@ No build step, no server required:
   invoice/quote number, customer name/phone, item or transaction ID; date-range,
   status (paid / partial-baki / full baki; open / converted / expired / cancelled)
   and payment-method filters; filtered totals (received vs baki due, open-quote
-  value); view detail, reprint 80mm/A4, jump to Return; quotations get their own
+  value); view detail, reprint 58mm/80mm/A4, jump to Return; quotations get their own
   `QTN-<branch>-<seq>` number with 7-day validity, can be duplicated, cancelled
   (manager PIN) or **converted to a sale** (stock-shortage check, quoted prices
   honoured, price drift reported, quote marked converted with the sale invoice).
@@ -161,7 +161,7 @@ No build step, no server required:
 
 ## Printing
 
-After checkout: **Print 80mm Receipt** (thermal) or **Print A4 Mushak 6.3-style**
+After checkout: **Print 80mm Receipt** or **Print 58mm Receipt** (thermal, narrower paper/font/logo) or **Print A4 Mushak 6.3-style**
 invoice. Both show identical totals, BIN, VAT split (net ex-VAT + VAT), amount in
 words in **Bangla and English**, split payments with transaction IDs, and (A4)
 buyer/seller signature lines. Allow popups for the print window.

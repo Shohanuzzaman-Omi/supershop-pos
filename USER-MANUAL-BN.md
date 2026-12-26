@@ -30,7 +30,7 @@
 - **কোটেশন** toggle দিলে স্টক কমবে না; কোটেশন save হয়ে বিক্রি/কোটেশন
   screen-এ থাকে (৭ দিন মেয়াদ), পরে sale-এ convert করা যায়।
 - Hold করে কার্ট রেখে অন্য কাস্টমারকে বিক্রি করা যায়, পরে recall করুন।
-- বিক্রির পর 80mm receipt বা A4 memo print করুন (popup allow করতে হবে)।
+- বিক্রির পর 80mm receipt, ছোট 58mm receipt বা A4 memo print করুন (popup allow করতে হবে)। প্রিন্টারের কাগজ অনুযায়ী বেছে নিন; Sales List থেকেও 58mm/80mm/A4 আবার ছাপা যায়।
 
 ## ৩. ফেরত (Return)
 
