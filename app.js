@@ -7501,7 +7501,10 @@ function applyLang(){
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
-    if(sel){sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
+    if(sel){var staffList=(typeof membershipVerified!=='undefined'&&membershipVerified&&membershipVerified.staff)
+      ?membershipVerified.staff
+      :state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));});
+      sel.innerHTML=staffList.map(function(u){
       return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
       if(keep)sel.value=keep;}
     updateLoginIdentity();updatePinDots();
