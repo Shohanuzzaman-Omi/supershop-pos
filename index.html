@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=52">
+<link rel="stylesheet" href="styles.css?v=53">
 </head>
 <body>
 <div class="layout">
@@ -986,7 +986,7 @@
     <p class="muted" data-bn="নিজের নাম বেছে PIN দিন। ভূমিকা অনুযায়ী স্ক্রিন খুলবে — ক্যাশিয়ার শুধু বিক্রির স্ক্রিন পাবেন, রিপোর্ট/সেটিংস নয়।" data-en="Choose your name and enter your PIN. Screens open by role — a cashier gets sales screens only, not reports or settings.">নিজের নাম বেছে PIN দিন। ভূমিকা অনুযায়ী স্ক্রিন খুলবে — ক্যাশিয়ার শুধু বিক্রির স্ক্রিন পাবেন, রিপোর্ট/সেটিংস নয়।</p>
     <div class="login-identity" id="login-identity">
       <span class="login-avatar" id="login-avatar" aria-hidden="true">👤</span>
-      <span class="login-id-text"><strong id="login-id-name">—</strong><small id="login-id-role">—</small></span>
+      <span class="login-id-text"><strong id="login-id-name">—</strong><small id="login-id-role">—</small><small class="login-last" id="login-last"></small></span>
       <span class="login-countdown" id="login-countdown" hidden></span>
       <span class="login-id-lock" aria-hidden="true">🔒</span>
     </div>
@@ -1001,7 +1001,7 @@
       <span data-bn="⏱️ ৫ বার ভুল PIN = ৫ মিনিট লক" data-en="⏱️ 5 wrong PINs = 5-minute lock">⏱️ ৫ বার ভুল PIN = ৫ মিনিট লক</span>
       <span data-bn="💤 ১৫ মিনিট নিষ্ক্রিয় = অটো-লক" data-en="💤 15 minutes idle = auto-lock">💤 ১৫ মিনিট নিষ্ক্রিয় = অটো-লক</span>
     </div>
-    <p class="login-trust" data-bn="👁️ শুধু নিজের PIN ব্যবহার করুন — PIN কখনো দেখানো হয় না, প্রতিটি লগইন চেষ্টা অডিট লগে থাকে" data-en="👁️ Use only your own PIN — the PIN is never shown, and every sign-in attempt is audit-logged">👁️ শুধু নিজের PIN ব্যবহার করুন — PIN কখনো দেখানো হয় না, প্রতিটি লগইন চেষ্টা অডিট লগে থাকে</p>
+    <p class="login-trust" data-bn="👁️ শুধু নিজের PIN ব্যবহার করুন — PIN কখনো দেখানো হয় না, স্ক্রিন লুকালে PIN মুছে যায়, প্রতিটি লগইন চেষ্টা অডিট লগে থাকে" data-en="👁️ Use only your own PIN — the PIN is never shown, it clears if the screen is hidden, and every sign-in attempt is audit-logged">👁️ শুধু নিজের PIN ব্যবহার করুন — PIN কখনো দেখানো হয় না, স্ক্রিন লুকালে PIN মুছে যায়, প্রতিটি লগইন চেষ্টা অডিট লগে থাকে</p>
     <p class="muted login-demo" data-bn="ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ৫ বার ভুল হলে ৫ মিনিট লক; ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক।" data-en="Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111. 5 wrong PINs lock for 5 minutes; 15 minutes idle auto-locks.">ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ৫ বার ভুল হলে ৫ মিনিট লক; ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক।</p>
   </div>
 </div>
@@ -1016,6 +1016,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=66"></script>
+<script src="app.js?v=67"></script>
 </body>
 </html>

@@ -1762,3 +1762,7 @@ Login presentation/hardening only: `updatePinDots()` toggles `.is-ready` on `#lo
 ## Run 64 UI contract
 
 Pure `loginAttemptsLeft(user,nowMs)` exported (display only; `loginAttempt` remains lockout authority): 0 when inactive/locked, else clamp(5−fails,0,5). `updateLoginShieldRow(user)` renders attempts text + 5 pips + live clock (`loginClockTimer` 15s, started while modal open, cleared on sign-in/close), called from `updateLoginIdentity` (staff switch, wrong PIN, countdown tick, language toggle); `#login-shield-row` walker-exempt for pure BN/EN. No schema/sync/DataLayer change (app.js?v=66, styles.css?v=52).
+
+## Run 65 UI contract
+
+Pure `lastLoginFor(auditLog,user)` exported (display only): newest `login_ok` audit entry whose detail starts with `user.name + ' ('`, returns its ISO `at` or null. `updateLoginIdentity` renders `#login-last` (inside walker-exempt `#login-identity`, pure BN/EN, BN digits via `bnDigits`); clock pill adds DD/MM. `visibilitychange` handler: when `document.hidden` and login modal open, `clearLoginPin()` wipes a half-typed PIN. No schema/sync/DataLayer/auth change (app.js?v=67, styles.css?v=53).

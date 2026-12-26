@@ -1528,3 +1528,23 @@ body.login-locked .layout,body.login-locked .bottom-nav{
   .login-attempts,.login-clock{font-size:12px}}
 @media (prefers-reduced-motion:reduce){
   .login-shield-row{animation:none}.login-pips span{transition:none}}
+
+/* Run 65: verified-staff seal, last-sign-in line, PIN field focus
+   glow. Display/hardening only; auth/lockout/idle unchanged. */
+.login-avatar{position:relative}
+.login-avatar::after{content:'✓';position:absolute;right:-3px;bottom:-3px;
+  width:16px;height:16px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:10px;font-weight:900;color:#fff;
+  background:linear-gradient(145deg,#12a150,#0b7a3e);border:2px solid #fff;
+  box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.login-last{opacity:.82;font-size:11.5px;font-weight:700;
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.login-box #login-pin:focus{box-shadow:0 0 0 4px rgba(245,185,33,.35),
+  inset 0 2px 6px rgba(6,61,34,.12);background:linear-gradient(180deg,#fffdf4,#fff)}
+.login-identity{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),
+  0 10px 24px rgba(6,61,34,.28)}
+@media (max-height:820px){
+  .login-last{font-size:11px}
+  .login-avatar::after{width:13px;height:13px;font-size:8px}}
+@media (prefers-reduced-motion:reduce){.login-box #login-pin{transition:none}}
