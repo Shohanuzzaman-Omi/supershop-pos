@@ -1025,4 +1025,71 @@ test('backup carries expenses + recurring', () => {
 });
 
 
+// Customer / supplier statements
+test('customer statement reconciles to live balance', () => {
+  const cust={id:'C1',name:'রহিম',phone:'0171',balance:1450,limit:5000,points:120,
+    ledger:[{date:'2026-12-01',type:'baki',amount:2000,note:'INV-1'},
+            {date:'2026-12-05',type:'payment',amount:700,method:'bkash',note:'Baki payment'},
+            {date:'2026-12-10',type:'baki',amount:150,note:'INV-2'}]};
+  const st=L.buildCustomerStatement(cust,[],'','');
+  assert.strictEqual(st.opening,0); assert.strictEqual(st.closing,1450);
+  assert.strictEqual(st.totalDebit,2150); assert.strictEqual(st.totalCredit,700);
+  assert.deepStrictEqual(st.entries.map(e=>e.balance),[2000,1300,1450]);
+});
+test('customer statement period opening + sales summary', () => {
+  const cust={id:'C1',name:'R',balance:1450,limit:5000,points:0,
+    ledger:[{date:'2026-12-01',type:'baki',amount:2000,note:'INV-1'},
+            {date:'2026-12-05',type:'payment',amount:700,method:'cash'},
+            {date:'2026-12-10',type:'baki',amount:150,note:'INV-2'}]};
+  const sales=[{customerId:'C1',date:'2026-12-10',total:500,payments:[{method:'cash',amount:350},{method:'baki',amount:150}]},
+               {customerId:'C2',date:'2026-12-10',total:999,payments:[{method:'cash',amount:999}]}];
+  const st=L.buildCustomerStatement(cust,sales,'2026-12-05','2026-12-31');
+  assert.strictEqual(st.opening,2000); assert.strictEqual(st.closing,1450);
+  assert.strictEqual(st.entries.length,2);
+  assert.deepStrictEqual(st.sales,{invoices:1,total:500,paid:350,baki:150});
+  const rev=L.buildCustomerStatement(cust,sales,'2026-12-31','2026-12-05'); // swapped range
+  assert.strictEqual(rev.from,'2026-12-05'); assert.strictEqual(rev.closing,1450);
+});
+test('customer statement pre-system opening baki in opening line', () => {
+  const cust={id:'C1',name:'R',balance:1000,limit:5000,ledger:[{date:'2026-12-02',type:'payment',amount:200,method:'cash'}]};
+  const st=L.buildCustomerStatement(cust,[],'','');
+  assert.strictEqual(st.opening,1200); assert.strictEqual(st.closing,1000);
+  assert.strictEqual(L.buildCustomerStatement(null,[],'','').ok,false);
+});
+test('supplier statement due-added minus payments reconciles', () => {
+  const sup={id:'S1',name:'ঢাকা হোলসেল',phone:'0175',due:24500};
+  const purchases=[{date:'2026-12-02',supplierName:'ঢাকা হোলসেল',productName:'চাল',qty:10,cost:1000,paid:4000},
+                   {date:'2026-12-03',supplierName:'অন্য',productName:'তেল',qty:5,cost:200,paid:0},
+                   {date:'2026-12-04',supplierName:'ঢাকা হোলসেল',productName:'ডাল',qty:2,cost:500,paid:1000,paidMethod:'cash'}];
+  const pays=[{date:'2026-12-06',supplierId:'S1',amount:1500,method:'bkash',txnId:'TX9'}];
+  const st=L.buildSupplierStatement(sup,purchases,pays,'','');
+  assert.strictEqual(st.totalDebit,6000); assert.strictEqual(st.totalCredit,1500);
+  assert.strictEqual(st.opening,20000); assert.strictEqual(st.closing,24500);
+  assert.strictEqual(st.entries.length,3); // due-added, paid-at-once info, payment
+  assert.strictEqual(st.entries[1].info,1000); assert.strictEqual(st.entries[1].balance,26000);
+});
+test('supplier statement period + csv escaping', () => {
+  const sup={id:'S1',name:'A, "B" Traders',phone:'',due:500};
+  const purchases=[{date:'2026-11-01',supplierName:'A, "B" Traders',productName:'X',qty:1,cost:800,paid:0}];
+  const pays=[{date:'2026-12-06',supplierId:'S1',amount:300,method:'cash'}];
+  const st=L.buildSupplierStatement(sup,purchases,pays,'2026-12-01','2026-12-31');
+  assert.strictEqual(st.opening,800); assert.strictEqual(st.closing,500);
+  assert.strictEqual(st.entries.length,1);
+  const csv=L.statementCsv(st);
+  assert.ok(csv.includes('"A, ""B"" Traders"'));
+  assert.ok(csv.includes('Closing balance')); assert.ok(csv.includes(',500'));
+  assert.strictEqual(L.statementCsv(null),'');
+});
+test('customer statement return credit + empty period', () => {
+  const cust={id:'C1',name:'R',balance:300,limit:1000,
+    ledger:[{date:'2026-12-01',type:'baki',amount:500,note:'INV-1'},
+            {date:'2026-12-02',type:'return',amount:200,note:'INV-1'}]};
+  const st=L.buildCustomerStatement(cust,[],'2027-01-01','2027-01-31');
+  assert.strictEqual(st.entries.length,0); assert.strictEqual(st.opening,300);
+  assert.strictEqual(st.closing,300);
+  const all=L.buildCustomerStatement(cust,[],'','');
+  assert.strictEqual(all.totalCredit,200); assert.strictEqual(all.closing,300);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
