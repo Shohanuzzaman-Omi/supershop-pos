@@ -2710,7 +2710,8 @@ function supplierPriceHeaderKey(h){
   for(var i=0;i<fields.length;i++)
     if(SUPPLIER_PRICE_ALIASES[fields[i]].indexOf(k)>=0)return fields[i];
   return '';}
-function parseCsvRecords(text){
+function parseCsvRecords(text,delim){
+  delim=delim||',';
   var s=String(text==null?'':text).replace(/^\ufeff/,'');
   var records=[],row=[],field='',inQuotes=false,line=1,rowLine=1,started=false;
   function endField(){row.push(field);field='';}
@@ -2721,7 +2722,7 @@ function parseCsvRecords(text){
       if(c==='"'){if(s[i+1]==='"'){field+='"';i++;}else inQuotes=false;}
       else{if(c==='\n')line++;field+=c;}
     }else if(c==='"'&&field===''){inQuotes=true;started=true;}
-    else if(c===','){endField();started=true;}
+    else if(c===delim){endField();started=true;}
     else if(c==='\r'){if(s[i+1]==='\n')i++;endRow();line++;rowLine=line;}
     else if(c==='\n'){endRow();line++;rowLine=line;}
     else{field+=c;started=true;}
@@ -2885,6 +2886,278 @@ function applySupplierPriceImport(plan,products,opts){
   return {products:next,records:records,applied:applied,
     appliedCount:applied.length,skipped:skipped,warnings:warnings,
     importId:importId,nextSeq:seq};}
+
+/* Product Excel/CSV import (run81): a new shop's opening catalogue
+   arrives as a spreadsheet. Accepts CSV, TSV/semicolon (Excel paste),
+   Excel .xls HTML tables and .xlsx (sheet XML parsed here; the UI
+   unzips). Header required, aliases EN+BN, Bangla digits accepted.
+   Preview is mandatory in the UI. Barcode match = existing product:
+   mode 'update' (info/prices only, stock untouched, default),
+   'addstock' (also add stock as a new FEFO batch) or 'skip'.
+   No-barcode exact-name match is skipped, never guessed. New rows
+   get opening stock as one batch. Pure: inputs never mutated. */
+var PRODUCT_IMPORT_ALIASES={
+  nameBn:['namebn','banglaname','নাম','বাংলানাম','পণ্যেরনাম'],
+  nameEn:['nameen','englishname','name','product','productname','item','itemname'],
+  barcode:['barcode','ean','sku','code','itemcode','বারকোড'],
+  category:['category','group','ক্যাটাগরি','বিভাগ'],
+  cost:['cost','unitcost','purchaseprice','buyingprice','ক্রয়মূল্য','কেনাদাম'],
+  price:['price','retail','retailprice','sellingprice','mrp','saleprice','বিক্রিরদাম','দাম'],
+  wholesale:['wholesale','wholesaleprice','tradeprice','পাইকারি','পাইকারিদাম'],
+  vatRate:['vat','vatrate','vat%','ভ্যাট'],
+  unit:['unit','uom','একক'],
+  stock:['stock','qty','quantity','openingstock','স্টক','পরিমাণ'],
+  lowAt:['lowat','reorderpoint','minstock','কমস্টক'],
+  expiry:['expiry','expirydate','expdate','মেয়াদ'],
+  packSize:['packsize','pack','packqty','cartonsize'],
+  parLevel:['parlevel','targetstock','par'],
+  leadDays:['leaddays','leadtime']};
+function productImportHeaderKey(h){
+  var k=String(h==null?'':h).trim().toLowerCase().replace(/[\s_\-()]/g,'');
+  var fields=Object.keys(PRODUCT_IMPORT_ALIASES);
+  for(var i=0;i<fields.length;i++)
+    if(PRODUCT_IMPORT_ALIASES[fields[i]].indexOf(k)>=0)return fields[i];
+  return '';}
+function productImportNumber(raw){
+  if(raw===undefined||raw===null)return null;
+  var t=String(raw).trim().replace(/[০-৯]/g,function(c){
+    return '০১২৩৪৫৬৭৮৯'.indexOf(c);}).replace(/[৳,\s%]/g,'');
+  if(t==='')return null;
+  var n=Number(t); return isFinite(n)?n:NaN;}
+function productImportExpiry(raw){
+  var t=String(raw==null?'':raw).trim(); if(!t)return '';
+  var m=t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if(m)return m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2);
+  m=t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if(m)return m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2);
+  var n=Number(t);
+  if(isFinite(n)&&n>20000&&n<80000){ /* Excel serial date */
+    return new Date(Date.UTC(1899,11,30)+Math.floor(n)*864e5).toISOString().slice(0,10);}
+  return null;}
+function productImportFromRecords(records){
+  records=(records||[]).filter(function(r){
+    return r&&r.cells&&r.cells.some(function(c){return String(c).trim()!=='';});});
+  if(!records.length)return {ok:false,rows:[],errors:[
+    'ফাইল খালি — headerসহ পণ্যের তালিকা দিন / Empty file: a header row is required']};
+  var col={};
+  records[0].cells.forEach(function(h,i){
+    var k=productImportHeaderKey(h);
+    if(k&&col[k]===undefined)col[k]=i;});
+  var errors=[];
+  if(col.nameBn===undefined&&col.nameEn===undefined)
+    errors.push('Header-এ name/nameBn column লাগবে / Header needs a name column');
+  if(col.price===undefined)
+    errors.push('Header-এ price column লাগবে / Header needs a price column');
+  if(errors.length)return {ok:false,rows:[],errors:errors};
+  if(records.length-1>2000)return {ok:false,rows:[],errors:[
+    'একবারে সর্বোচ্চ ২০০০ লাইন / Maximum 2000 rows per import']};
+  function cell(cells,f){return col[f]===undefined?'':String(cells[col[f]]==null?'':cells[col[f]]).trim();}
+  var rows=records.slice(1).map(function(r){
+    var row={line:r.line||0,nameBn:cell(r.cells,'nameBn'),nameEn:cell(r.cells,'nameEn'),
+      barcode:cell(r.cells,'barcode').replace(/\s/g,''),category:cell(r.cells,'category'),
+      unit:normalizeUnit(cell(r.cells,'unit')||'pcs'),expiryRaw:cell(r.cells,'expiry'),
+      cost:null,price:null,wholesale:null,vatRate:null,stock:null,lowAt:null,
+      packSize:null,parLevel:null,leadDays:null,expiry:'',errors:[],warnings:[]};
+    if(!row.nameBn&&!row.nameEn)row.errors.push('পণ্যের নাম লাগবে / Product name is required');
+    row.price=productImportNumber(cell(r.cells,'price'));
+    if(row.price===null||isNaN(row.price)||!(row.price>0))
+      row.errors.push('price ০-এর বেশি সংখ্যা হতে হবে / Price must be a number greater than 0');
+    else row.price=round2(row.price);
+    [['cost',2],['wholesale',2],['vatRate',2],['stock',3],['lowAt',3],
+     ['packSize',3],['parLevel',3],['leadDays',0]].forEach(function(pair){
+      var v=productImportNumber(cell(r.cells,pair[0]));
+      if(v===null)return;
+      if(isNaN(v)||v<0)row.errors.push(pair[0]+' ঋণাত্মক/ভুল সংখ্যা হতে পারবে না / '+pair[0]+' cannot be negative or invalid');
+      else row[pair[0]]=pair[1]===3?round3(v):(pair[1]===2?round2(v):Math.round(v));});
+    if(row.vatRate!==null&&row.vatRate>100)
+      row.errors.push('VAT ০–১০০% হতে হবে / VAT must be 0-100%');
+    if(row.wholesale!==null&&row.price!==null&&row.wholesale>row.price)
+      row.errors.push('wholesale খুচরা দামের বেশি হতে পারে না / Wholesale cannot exceed retail price');
+    if(row.stock!==null&&row.stock>0&&!validateQtyForUnit(row.stock,row.unit).ok)
+      row.errors.push(validateQtyForUnit(row.stock,row.unit).errors[0]);
+    var exp=productImportExpiry(row.expiryRaw);
+    if(exp===null)row.errors.push('মেয়াদের তারিখ বোঝা যায়নি (YYYY-MM-DD দিন) / Expiry date not understood, use YYYY-MM-DD');
+    else row.expiry=exp;
+    if(row.cost!==null&&row.price!==null&&row.cost>=row.price)
+      row.warnings.push('⚠️ cost বিক্রির দামের সমান/বেশি — margin থাকবে না / Cost is at or above selling price');
+    return row;});
+  return {ok:true,rows:rows,errors:[]}; }
+function productImportHtmlRecords(text){
+  function dec(s){return String(s).replace(/<[^>]*>/g,' ')
+    .replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<')
+    .replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'")
+    .replace(/\s+/g,' ').trim();}
+  var records=[],trRe=/<tr[^>]*>([\s\S]*?)<\/tr>/gi,m,line=0;
+  while((m=trRe.exec(String(text)))!==null){line++;
+    var cells=[],tdRe=/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi,t;
+    while((t=tdRe.exec(m[1]))!==null)cells.push(dec(t[1]));
+    if(cells.length)records.push({line:line,cells:cells});}
+  return records;}
+function parseProductImport(text){
+  var s=String(text==null?'':text).replace(/^\ufeff/,'');
+  if(/<table[\s>]/i.test(s)||/<tr[\s>]/i.test(s))
+    return productImportFromRecords(productImportHtmlRecords(s));
+  var first=s.split(/\r?\n/)[0]||'';
+  var delim=first.indexOf('\t')>=0?'\t':((first.split(';').length>first.split(',').length)?';':',');
+  return productImportFromRecords(parseCsvRecords(s,delim));}
+function xlsxXmlDecode(s){return String(s==null?'':s)
+  .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"')
+  .replace(/&apos;/g,"'").replace(/&#x([0-9a-f]+);/gi,function(_,h){return String.fromCharCode(parseInt(h,16));})
+  .replace(/&#(\d+);/g,function(_,d){return String.fromCharCode(Number(d));})
+  .replace(/&amp;/g,'&');}
+function xlsxSharedStrings(xml){
+  if(!xml)return [];
+  var out=[],siRe=/<si>([\s\S]*?)<\/si>/g,m;
+  while((m=siRe.exec(String(xml)))!==null){
+    var parts=[],tRe=/<t[^>]*>([\s\S]*?)<\/t>/g,t;
+    while((t=tRe.exec(m[1]))!==null)parts.push(xlsxXmlDecode(t[1]));
+    out.push(parts.join(''));}
+  return out;}
+function xlsxSheetRecords(sheetXml,shared){
+  var records=[],rowRe=/<row[^>]*?(?:\sr="(\d+)")?[^>]*>([\s\S]*?)<\/row>/g,m;
+  function colIdx(ref){var letters=String(ref||'').replace(/[^A-Z]/gi,'').toUpperCase(),n=0;
+    for(var i=0;i<letters.length;i++)n=n*26+(letters.charCodeAt(i)-64);
+    return n-1;}
+  while((m=rowRe.exec(String(sheetXml||'')))!==null){
+    var cells=[],cRe=/<c\s+([^>]*)>([\s\S]*?)<\/c>|<c\s+([^>]*)\/>/g,c;
+    while((c=cRe.exec(m[2]))!==null){
+      var attrs=c[1]||c[3]||'',inner=c[2]||'';
+      var ref=(attrs.match(/\sr="([A-Z]+\d+)"/i)||[])[1]||'';
+      var type=(attrs.match(/\st="([^"]+)"/)||[])[1]||'';
+      var v=(inner.match(/<v>([\s\S]*?)<\/v>/)||[])[1];
+      var val='';
+      if(type==='s'&&v!==undefined)val=(shared||[])[Number(v)]||'';
+      else if(type==='inlineStr'){
+        var parts=[],tRe=/<t[^>]*>([\s\S]*?)<\/t>/g,t;
+        while((t=tRe.exec(inner))!==null)parts.push(xlsxXmlDecode(t[1]));
+        val=parts.join('');}
+      else if(v!==undefined)val=xlsxXmlDecode(v);
+      var idx=ref?colIdx(ref):cells.length;
+      while(cells.length<idx)cells.push('');
+      cells[idx]=val;}
+    records.push({line:Number(m[1])||records.length+1,cells:cells});}
+  return records;}
+function parseProductImportXlsx(sharedXml,sheetXml){
+  return productImportFromRecords(
+    xlsxSheetRecords(sheetXml,xlsxSharedStrings(sharedXml)));}
+function productImportTemplate(){
+  return 'nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,unit,stock,lowAt,expiry,packSize\n'+
+    '"উদাহরণ পণ্য (এই লাইন মুছুন)","Example product (delete this row)",8801001000011,স্ন্যাকস,80,100,92,5,pcs,24,6,2027-06-30,12\n'+
+    'খোলা চাল,Loose Rice,,চাল ও ডাল,78,92,88,0,kg,250.5,30,,5\n';}
+function productImportTemplateXls(){
+  var head=['nameBn','nameEn','barcode','category','cost','price','wholesale','vatRate','unit','stock','lowAt','expiry','packSize'];
+  var row=['উদাহরণ পণ্য (এই লাইন মুছুন)','Example product (delete this row)','8801001000011','স্ন্যাকস',80,100,92,5,'pcs',24,6,'2027-06-30',12];
+  function tr(cells,tag){return '<tr>'+cells.map(function(c){
+    return '<'+tag+'>'+String(c).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</'+tag+'>';}).join('')+'</tr>';}
+  return '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body><table>'+
+    tr(head,'th')+tr(row,'td')+'</table></body></html>';}
+function planProductImport(rows,products,opts){
+  opts=opts||{};
+  var mode=['update','addstock','skip'].indexOf(opts.mode)>=0?opts.mode:'update';
+  var byBarcode={},byName={};
+  (products||[]).forEach(function(p){if(!p)return;
+    var bc=String(p.barcode||'').trim(); if(bc&&!byBarcode[bc])byBarcode[bc]=p;
+    [p.nameBn,p.nameEn].forEach(function(n){
+      var k=String(n||'').trim().toLowerCase(); if(!k)return;
+      if(!byName[k])byName[k]=[]; if(byName[k].indexOf(p)<0)byName[k].push(p);});});
+  var seenBarcode={},seenName={},planned=[];
+  (rows||[]).forEach(function(r){
+    var row=JSON.parse(JSON.stringify(r));
+    row.status='invalid';row.productId='';row.productName='';row.mode=mode;
+    row.warnings=row.warnings||[];row.errors=row.errors||[];
+    if(row.errors.length){planned.push(row);return;}
+    if(row.barcode&&seenBarcode[row.barcode]){row.status='duplicate';
+      row.errors.push('একই barcode আগের লাইনে আছে — এই লাইন বাদ / Duplicate barcode in file, skipped');
+      planned.push(row);return;}
+    var nameKey=String(row.nameBn||row.nameEn||'').trim().toLowerCase();
+    if(row.barcode)seenBarcode[row.barcode]=true;
+    var existing=row.barcode?byBarcode[row.barcode]:null;
+    if(existing){
+      row.productId=existing.id;row.productName=existing.nameBn||existing.nameEn||'';
+      if(mode==='skip'){row.status='exists';
+        row.warnings.push('barcode আগেই আছে — বাদ দেওয়া হবে / Barcode already exists, will skip');}
+      else{row.status='update';
+        row.warnings.push(mode==='addstock'?
+          'আগের পণ্য আপডেট হবে + স্টক নতুন batch হিসেবে যোগ হবে / Existing product updates and stock is added as a new batch':
+          'আগের পণ্যের তথ্য/দাম আপডেট হবে, স্টক বদলাবে না / Existing product info/prices update, stock untouched');}
+      planned.push(row);return;}
+    if(!row.barcode){
+      var hits=byName[String(row.nameBn||'').trim().toLowerCase()]||
+        byName[String(row.nameEn||'').trim().toLowerCase()]||[];
+      if(hits.length){row.status='exists';row.productId=hits[0].id;
+        row.productName=hits[0].nameBn||hits[0].nameEn||'';
+        row.warnings.push('একই নামে পণ্য আগেই আছে, barcode নেই বলে বাদ — আপডেট করতে barcode দিন / Same-name product exists; add its barcode to update it');
+        planned.push(row);return;}}
+    if(!row.barcode&&nameKey&&seenName[nameKey]){row.status='duplicate';
+      row.errors.push('একই নাম আগের লাইনে আছে — এই লাইন বাদ / Duplicate name in file, skipped');
+      planned.push(row);return;}
+    if(nameKey)seenName[nameKey]=true;
+    row.status='new';planned.push(row);});
+  function count(st){return planned.filter(function(r){return r.status===st;}).length;}
+  return {rows:planned,mode:mode,summary:{total:planned.length,
+    created:count('new'),updated:count('update'),exists:count('exists'),
+    duplicate:count('duplicate'),invalid:count('invalid'),
+    ready:count('new')+count('update'),
+    stockQty:round3(planned.filter(function(r){
+      return r.status==='new'||(r.status==='update'&&mode==='addstock');})
+      .reduce(function(a,r){return a+(Number(r.stock)||0);},0)),
+    marginWarnings:planned.filter(function(r){
+      return (r.status==='new'||r.status==='update')&&r.cost!==null&&r.cost>=r.price;}).length}};}
+function applyProductImport(plan,products,opts){
+  opts=opts||{};
+  var today=/^\d{4}-\d{2}-\d{2}$/.test(String(opts.today||''))?opts.today:
+    new Date().toISOString().slice(0,10);
+  var importId=String(opts.importId||('IMP-'+today.replace(/-/g,'')));
+  var next=(products||[]).map(function(p){return JSON.parse(JSON.stringify(p));});
+  var byId={},usedIds={},barcodes=[];
+  next.forEach(function(p){byId[p.id]=p;usedIds[p.id]=true;
+    if(p.barcode)barcodes.push(String(p.barcode));});
+  var seq=Math.max(1,Number(opts.idSeq)||1),created=[],updated=[],skipped=0;
+  function defaultExpiry(){var d=new Date(today+'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate()+90);return d.toISOString().slice(0,10);}
+  ((plan&&plan.rows)||[]).forEach(function(row){
+    if(row.status==='new'){
+      var id; do{id='PI'+String(seq++).padStart(5,'0');}while(usedIds[id]);
+      usedIds[id]=true;
+      var barcode=row.barcode||makeInternalBarcode(barcodes,seq);
+      barcodes.push(barcode);
+      var stock=row.stock===null?0:round3(row.stock);
+      var p={id:id,nameBn:row.nameBn||row.nameEn,nameEn:row.nameEn||row.nameBn,
+        barcode:barcode,category:row.category||'সাধারণ',
+        cost:row.cost===null?0:row.cost,price:row.price,
+        wholesale:row.wholesale===null?0:row.wholesale,
+        vatRate:row.vatRate===null?0:row.vatRate,stock:stock,unit:row.unit||'pcs',
+        lowAt:row.lowAt===null?10:row.lowAt,supplierId:'',
+        parLevel:row.parLevel===null?0:row.parLevel,
+        leadDays:row.leadDays===null?2:row.leadDays,
+        packSize:row.packSize===null||row.packSize===0?1:row.packSize,image:'',
+        batches:stock>0?[{id:id+'-B1',qty:stock,
+          expiry:row.expiry||defaultExpiry(),cost:row.cost===null?0:row.cost}]:[]};
+      next.unshift(p);byId[id]=p;created.push(p);return;}
+    if(row.status==='update'){
+      var ex=byId[row.productId]; if(!ex){skipped++;return;}
+      if(row.nameBn)ex.nameBn=row.nameBn;
+      if(row.nameEn)ex.nameEn=row.nameEn;
+      if(row.category)ex.category=row.category;
+      if(row.cost!==null)ex.cost=row.cost;
+      ex.price=row.price;
+      if(row.wholesale!==null)ex.wholesale=row.wholesale;
+      if(row.vatRate!==null)ex.vatRate=row.vatRate;
+      if(row.lowAt!==null)ex.lowAt=row.lowAt;
+      if(row.packSize!==null&&row.packSize>0)ex.packSize=row.packSize;
+      if(row.parLevel!==null)ex.parLevel=row.parLevel;
+      if(row.leadDays!==null)ex.leadDays=row.leadDays;
+      if(plan.mode==='addstock'&&row.stock!==null&&row.stock>0){
+        ex.batches=(ex.batches||[]).concat([{id:ex.id+'-B'+importId+'-'+row.line,
+          qty:round3(row.stock),expiry:row.expiry||defaultExpiry(),
+          cost:row.cost===null?Number(ex.cost)||0:row.cost}]);
+        ex.stock=round3((Number(ex.stock)||0)+row.stock);}
+      updated.push(ex);return;}
+    skipped++;});
+  return {products:next,created:created,updated:updated,
+    createdCount:created.length,updatedCount:updated.length,
+    skipped:skipped,importId:importId,nextIdSeq:seq};}
+
 /* Day-end backup health: localStorage is one cleared-browser away from
    gone, so the dashboard nags honestly — never / due (>24h) / overdue
    (>72h). Pure so the same rule can drive a server reminder later. */
@@ -6840,6 +7113,9 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
+  parseProductImport:parseProductImport,parseProductImportXlsx:parseProductImportXlsx,
+  productImportTemplate:productImportTemplate,productImportTemplateXls:productImportTemplateXls,
+  planProductImport:planProductImport,applyProductImport:applyProductImport,
   parseStaffLabel:parseStaffLabel,
   cashierPerformance:cashierPerformance,cashierCsv:cashierCsv,
   closingNumber:closingNumber,drawerForDate:drawerForDate,dayEndSummary:dayEndSummary,
@@ -8266,7 +8542,7 @@ function duplicateQuotation(q){
 /* Inventory hub: one task open at a time, so the screen is never a
    wall of panels. Every feature stays — batch/expiry/FEFO stock table,
    add product, label wizard, count/write-off, price, reorder, transfer. */
-var INV_PANELS=['stock','label','add','count','price','reorder','transfer','photo'];
+var INV_PANELS=['stock','label','add','import','count','price','reorder','transfer','photo'];
 function showInvPanel(key,scroll){
   if(INV_PANELS.indexOf(key)<0)key='stock';
   document.querySelectorAll('[data-invpanel-body]').forEach(function(el){
@@ -8920,6 +9196,114 @@ function applySupplierPriceListFromUi(){
   renderPurchase();renderInventory();renderPOS();
   toast('🏷️ Price list apply হয়েছে: '+r.appliedCount+'টি পণ্য, '+r.skipped+
     ' লাইন বাদ'+(r.warnings?', ⚠️ margin সতর্কতা '+r.warnings+'টি':''));}
+
+
+/* Product Excel/CSV import UI (Inventory hub): file or paste, preview
+   bound to exact text+mode, apply only after preview. .xlsx is
+   unzipped locally (no library, no upload anywhere). */
+var impPlan=null,impPlanKey='',impParsedRows=null;
+function impCurrentKey(){return (($('imp-mode')||{}).value||'update')+'\n'+
+  (($('imp-text')||{}).value||'');}
+function invalidateImpPreview(msg,keepParsed){impPlan=null;impPlanKey='';if(!keepParsed)impParsedRows=null;
+  var b=$('imp-apply'); if(b)b.disabled=true;
+  if(msg&&$('imp-summary'))$('imp-summary').textContent=msg;}
+function previewProductImport(){
+  var parsed=impParsedRows?{ok:true,rows:impParsedRows,errors:[]}:
+    parseProductImport($('imp-text').value);
+  if(!parsed.ok){invalidateImpPreview('',true);
+    $('imp-summary').textContent='⚠️ '+parsed.errors.join('; ');
+    $('imp-preview').innerHTML='';return;}
+  impPlan=planProductImport(parsed.rows,state.products,
+    {mode:($('imp-mode')||{}).value||'update'});
+  impPlanKey=impCurrentKey();
+  var s=impPlan.summary;
+  $('imp-apply').disabled=!(s.ready>0);
+  $('imp-summary').innerHTML=LB(
+    'Preview: মোট <b>'+s.total+'</b> লাইন · 🆕 নতুন পণ্য <b>'+s.created+'</b> · ♻️ আপডেট <b>'+s.updated+'</b> · ⏭️ বাদ '+(s.exists+s.duplicate)+' · ⚠️ ভুল '+s.invalid+(s.marginWarnings?' · 🔴 margin সতর্কতা '+s.marginWarnings+'টি':'')+'। Apply না করা পর্যন্ত কিছু বদলাবে না।',
+    'Preview: <b>'+s.total+'</b> rows · 🆕 new products <b>'+s.created+'</b> · ♻️ updates <b>'+s.updated+'</b> · ⏭️ skipped '+(s.exists+s.duplicate)+' · ⚠️ invalid '+s.invalid+(s.marginWarnings?' · 🔴 margin warnings '+s.marginWarnings:'')+'. Nothing changes until you apply.');
+  var stLabel={new:LB('🆕 নতুন','🆕 New'),update:LB('♻️ আপডেট','♻️ Update'),
+    exists:LB('⏭️ আগেই আছে','⏭️ Exists'),duplicate:LB('⏭️ Duplicate','⏭️ Duplicate'),
+    invalid:LB('⚠️ ভুল','⚠️ Invalid')};
+  $('imp-preview').innerHTML=impPlan.rows.length?
+    '<table class="table dense"><tr><th>'+LB('লাইন','Line')+'</th><th>'+LB('পণ্য','Product')+'</th><th>'+LB('অবস্থা','Status')+'</th><th>'+LB('দাম / স্টক','Price / stock')+'</th></tr>'+
+    impPlan.rows.slice(0,200).map(function(r){
+      return '<tr><td>'+r.line+'</td><td>'+esc(r.nameBn||r.nameEn||'—')+
+        '<br><small>'+esc(r.barcode||LB('barcode নেই — নিজে তৈরি হবে','no barcode — one will be generated'))+
+        (r.category?' · '+esc(r.category):'')+'</small></td><td>'+
+        esc(stLabel[r.status]||r.status)+
+        (r.errors.length?'<br><small>'+esc(r.errors.join('; '))+'</small>':'')+
+        (r.warnings.length?'<br><small>'+esc(r.warnings.join('; '))+'</small>':'')+
+        '</td><td>'+money(r.price||0)+'<br><small>'+LB('স্টক','stock')+' '+
+        (r.stock===null?'—':esc(r.stock))+' '+esc(unitLabel(r.unit,state.lang))+'</small></td></tr>';}).join('')+'</table>'+
+    (impPlan.rows.length>200?'<p class="muted">'+LB('প্রথম ২০০ লাইন দেখানো হলো — মোট ','Showing first 200 rows of ')+impPlan.rows.length+'</p>':'')
+    :'<p class="muted">'+LB('কোনো data লাইন নেই — header-এর নিচে পণ্যের লাইন দিন।','No data rows — add product rows under the header.')+'</p>';}
+function applyProductImportFromUi(){
+  if(!impPlan||impPlanKey!==impCurrentKey()){
+    invalidateImpPreview(LB('লেখা/mode বদলেছে — আবার Preview চাপুন','Changed since preview — preview again'));
+    toast(LB('আগে আবার Preview দেখুন','Preview again before applying'));return;}
+  if(!impPlan.summary.ready){toast(LB('Apply করার মতো লাইন নেই','No rows to apply'));return;}
+  var today=new Date().toISOString().slice(0,10);
+  var importId='IMP-'+today.replace(/-/g,'')+'-'+Date.now().toString().slice(-4);
+  var r=applyProductImport(impPlan,state.products,
+    {today:today,importId:importId,idSeq:state.products.length+1});
+  state.products=r.products;
+  r.created.concat(r.updated).forEach(function(p){
+    emitEvent('PRODUCT_UPSERT',p.id,catalogPayload(p),0);});
+  audit('product_import',importId+' · created '+r.createdCount+
+    ' · updated '+r.updatedCount+' · skipped '+r.skipped+' · mode '+impPlan.mode);
+  save();invalidateImpPreview();
+  $('imp-summary').textContent='✅ '+importId+': '+LB(
+    r.createdCount+'টি নতুন পণ্য যোগ, '+r.updatedCount+'টি আপডেট, '+r.skipped+' লাইন বাদ।',
+    r.createdCount+' new products added, '+r.updatedCount+' updated, '+r.skipped+' rows skipped.');
+  $('imp-preview').innerHTML='';
+  renderInventory();renderPOS();renderPurchase();
+  toast('📥 '+LB('Import হয়েছে: '+r.createdCount+' নতুন, '+r.updatedCount+' আপডেট',
+    'Imported: '+r.createdCount+' new, '+r.updatedCount+' updated'));}
+function readXlsxProductRows(file,done){
+  file.arrayBuffer().then(function(buf){
+    var bytes=new Uint8Array(buf),view=new DataView(buf),entries={};
+    var eocd=-1;
+    for(var i=bytes.length-22;i>=Math.max(0,bytes.length-66000);i--){
+      if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}}
+    if(eocd<0)throw new Error('not a zip');
+    var count=view.getUint16(eocd+10,true),off=view.getUint32(eocd+16,true);
+    for(var n=0;n<count;n++){
+      if(view.getUint32(off,true)!==0x02014b50)break;
+      var method=view.getUint16(off+10,true),
+        compSize=view.getUint32(off+20,true),
+        nameLen=view.getUint16(off+28,true),
+        extraLen=view.getUint16(off+30,true),
+        commentLen=view.getUint16(off+32,true),
+        localOff=view.getUint32(off+42,true);
+      var name=new TextDecoder().decode(bytes.subarray(off+46,off+46+nameLen));
+      var lNameLen=view.getUint16(localOff+26,true),
+        lExtraLen=view.getUint16(localOff+28,true);
+      var dataStart=localOff+30+lNameLen+lExtraLen;
+      entries[name]={method:method,
+        data:bytes.subarray(dataStart,dataStart+compSize)};
+      off+=46+nameLen+extraLen+commentLen;}
+    function entryText(name){
+      var e=entries[name]; if(!e)return Promise.resolve('');
+      if(e.method===0)return Promise.resolve(new TextDecoder().decode(e.data));
+      if(e.method!==8||typeof DecompressionStream==='undefined')
+        return Promise.reject(new Error('inflate unsupported'));
+      var ds=new DecompressionStream('deflate-raw');
+      var writer=ds.writable.getWriter();
+      writer.write(e.data); writer.close();
+      var reader=ds.readable.getReader(),chunks=[],total=0;
+      function pump(){return reader.read().then(function(r){
+        if(r.done){var out=new Uint8Array(total),pos=0;
+          chunks.forEach(function(c){out.set(c,pos);pos+=c.length;});
+          return new TextDecoder().decode(out);}
+        chunks.push(r.value);total+=r.value.length;return pump();});}
+      return pump();}
+    var sheetName=entries['xl/worksheets/sheet1.xml']?'xl/worksheets/sheet1.xml':
+      Object.keys(entries).filter(function(k){
+        return /^xl\/worksheets\/[^/]+\.xml$/.test(k);}).sort()[0];
+    if(!sheetName)throw new Error('no sheet');
+    return Promise.all([entryText('xl/sharedStrings.xml'),entryText(sheetName)]);
+  }).then(function(parts){done(null,parseProductImportXlsx(parts[0],parts[1]));})
+  .catch(function(err){done(err);});}
 
 /* Price control UI (Inventory): single change + bulk % preview/apply +
    history. Every applied change writes a PRC record, a PRICE_CHANGED
@@ -11507,6 +11891,39 @@ document.addEventListener('DOMContentLoaded',function(){
     reader.onload=function(){$('spl-text').value=String(reader.result||'');
       invalidateSplPreview('ফাইল তোলা হয়েছে: '+f.name+' — এখন Preview চাপুন');
       toast('CSV ফাইল তোলা হয়েছে — Preview দেখুন');};
+    reader.readAsText(f);});
+
+  if($('imp-template-csv'))$('imp-template-csv').onclick=function(){
+    downloadTextFile('product-import-template.csv',productImportTemplate());
+    toast(LB('Template CSV download হয়েছে — Excel-এ খুলে পণ্য বসান','Template CSV downloaded — open it in Excel and fill in products'));};
+  if($('imp-template-xls'))$('imp-template-xls').onclick=function(){
+    downloadTextFile('product-import-template.xls',productImportTemplateXls());
+    toast(LB('Template Excel download হয়েছে','Template Excel downloaded'));};
+  if($('imp-preview-btn'))$('imp-preview-btn').onclick=previewProductImport;
+  if($('imp-apply'))$('imp-apply').onclick=applyProductImportFromUi;
+  if($('imp-text'))$('imp-text').addEventListener('input',function(){invalidateImpPreview();});
+  if($('imp-mode'))$('imp-mode').addEventListener('change',function(){invalidateImpPreview('',true);});
+  if($('imp-file'))$('imp-file').addEventListener('change',function(e){
+    var f=e.target.files&&e.target.files[0]; if(!f)return;
+    if(/\.xlsx$/i.test(f.name)){
+      readXlsxProductRows(f,function(err,parsed){
+        if(err||!parsed||!parsed.ok){invalidateImpPreview();
+          $('imp-summary').textContent='⚠️ '+LB(
+            'Excel ফাইল পড়া যায়নি — ফাইলটি Excel-এ খুলে CSV হিসেবে Save করে আবার তুলুন।',
+            'Could not read this Excel file — open it in Excel, save as CSV, and upload again.')+
+            (parsed&&parsed.errors?' '+parsed.errors.join('; '):'');
+          return;}
+        impParsedRows=parsed.rows;impPlan=null;impPlanKey='';
+        $('imp-text').value='[Excel: '+f.name+' · '+parsed.rows.length+' rows]';
+        $('imp-apply').disabled=true;
+        $('imp-summary').textContent=LB('Excel ফাইল তোলা হয়েছে: ','Excel file loaded: ')+
+          f.name+' — '+LB('এখন Preview চাপুন','now tap Preview');
+        toast(LB('Excel ফাইল তোলা হয়েছে — Preview দেখুন','Excel file loaded — tap Preview'));});
+      return;}
+    var reader=new FileReader();
+    reader.onload=function(){$('imp-text').value=String(reader.result||'');
+      invalidateImpPreview(LB('ফাইল তোলা হয়েছে: ','File loaded: ')+f.name+' — '+LB('এখন Preview চাপুন','now tap Preview'));
+      toast(LB('ফাইল তোলা হয়েছে — Preview দেখুন','File loaded — tap Preview'));};
     reader.readAsText(f);});
   $('export-csv').onclick=exportCSV;
   if($('export-excel'))$('export-excel').onclick=exportExcel;

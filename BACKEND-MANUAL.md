@@ -1907,3 +1907,30 @@ Exact-barcode row gets `tr.inv-exact`; empty result renders one
 no new state. app.js?v=84, styles.css?v=68. Auto-sync toggle still
 visible and default OFF in the demo; hubs/login/cart-not-sticky/
 10-per-page/cashier-12h unchanged, nothing removed.
+
+## Run 81 (2026-12-26) — Product Excel/CSV import
+
+Inventory hub gains an `import` panel (`#product-import-panel`,
+`INV_PANELS` + `import`). Pure, exported: `parseProductImport(text)`
+(CSV, TSV/semicolon Excel paste, Excel .xls HTML tables; header
+aliases EN+BN, Bangla digits, expiry YYYY-MM-DD / DD/MM/YYYY / Excel
+serial, max 2000 rows, name+price required, wholesale<=price,
+VAT 0-100, fractional-unit stock check, cost>=price margin warning),
+`parseProductImportXlsx(sharedStringsXml, sheetXml)` (shared/inline
+strings, sparse cells), `productImportTemplate()` /
+`productImportTemplateXls()`, `planProductImport(rows,products,
+{mode})` (mode update|addstock|skip; barcode match = update/exists,
+no-barcode exact-name match = exists-skip, in-file duplicates
+skipped), `applyProductImport(plan,products,{today,importId,idSeq})`
+(new ids `PI#####`, internal barcode when blank, opening stock one
+batch, expiry default today+90d; update mode never touches stock,
+addstock appends one FEFO batch; inputs never mutated). UI:
+`.xlsx` unzipped locally (central-directory parse +
+`DecompressionStream('deflate-raw')`, first worksheet, no library,
+nothing uploaded); preview bound to exact text+mode, Apply disabled
+until preview, first 200 preview rows rendered, all file text
+escaped. Apply emits `PRODUCT_UPSERT` per created/updated product
+(existing sync contract, no Code.gs change) + `product_import`
+audit. app.js?v=85, styles.css?v=68. Auto-sync toggle still visible
+and default OFF in the demo; hubs/login/cart-not-sticky/10-per-page/
+cashier-12h unchanged, nothing removed, no secrets in repo.

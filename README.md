@@ -204,6 +204,23 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (81) — Product Excel/CSV import
+- **📥 Inventory → Excel/CSV থেকে পণ্য তুলুন / Import products:** upload
+  Excel (.xlsx/.xls) or CSV, or paste (copying from Excel works).
+  Columns nameBn, nameEn, barcode, category, cost, price, wholesale,
+  vatRate, unit, stock, lowAt, expiry, packSize — name + price
+  required, Bangla digits and DD/MM/YYYY or Excel serial expiry
+  accepted, template CSV + template Excel downloads.
+- **Preview is mandatory:** every row shows new / update / exists /
+  duplicate / invalid with reasons and margin warnings; nothing
+  changes until Apply, and editing the text or mode invalidates the
+  preview. Barcode match updates info/prices with stock untouched by
+  default; optional modes add stock as a new FEFO batch or skip.
+  Same-name without barcode is skipped, never guessed. New products
+  get opening stock as one batch; audit + PRODUCT_UPSERT sync events.
+- Hubs, login + logo, cart not sticky, 10/page, cashier 12h,
+  auto-sync toggle visible and OFF by default unchanged; nothing removed.
+
 ### 2026-12-26 (80) — View Stock search
 - **🔎 Inventory → স্টক দেখুন / View stock now has a big search box:**
   type a Bangla/English name, barcode (Bangla digits work too),

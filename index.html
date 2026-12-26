@@ -186,6 +186,7 @@
         <button class="inv-task is-active" type="button" data-invpanel="stock" aria-expanded="true"><span class="inv-task-icon" aria-hidden="true">📦</span><span class="inv-task-text"><strong data-bn="স্টক দেখুন" data-en="View stock">স্টক দেখুন</strong><small data-bn="সব পণ্য, কম স্টক, মেয়াদ (FEFO)" data-en="All products, low stock, expiry (FEFO)">সব পণ্য, কম স্টক, মেয়াদ (FEFO)</small></span></button>
         <button class="inv-task" type="button" data-invpanel="label" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🏷️</span><span class="inv-task-text"><strong data-bn="বারকোড লেবেল ছাপান" data-en="Print barcode labels">বারকোড লেবেল ছাপান</strong><small data-bn="পণ্য বাছুন → কয়টা → সাইজ → ছাপান" data-en="Pick product → how many → size → print">পণ্য বাছুন → কয়টা → সাইজ → ছাপান</small></span></button>
         <button class="inv-task" type="button" data-invpanel="add" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">➕</span><span class="inv-task-text"><strong data-bn="নতুন পণ্য যোগ করুন" data-en="Add a new product">নতুন পণ্য যোগ করুন</strong><small data-bn="নাম, দাম, স্টক, মেয়াদ" data-en="Name, price, stock, expiry">নাম, দাম, স্টক, মেয়াদ</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="import" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">📥</span><span class="inv-task-text"><strong data-bn="Excel/CSV থেকে পণ্য তুলুন" data-en="Import products from Excel/CSV">Excel/CSV থেকে পণ্য তুলুন</strong><small data-bn="একসাথে অনেক পণ্য, preview দেখে" data-en="Many products at once, with preview">একসাথে অনেক পণ্য, preview দেখে</small></span></button>
         <button class="inv-task" type="button" data-invpanel="photo" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">📷</span><span class="inv-task-text"><strong data-bn="পণ্যের ছবি বদলান" data-en="Edit product photo">পণ্যের ছবি বদলান</strong><small data-bn="ছবি দিন / বদলান / সরান — POS, স্টক ও মেমোতে দেখাবে" data-en="Add / change / remove a photo — shows in POS, stock &amp; memo">ছবি দিন / বদলান / সরান — POS, স্টক ও মেমোতে দেখাবে</small></span></button>
         <button class="inv-task" type="button" data-invpanel="count" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🧮</span><span class="inv-task-text"><strong data-bn="স্টক গণনা / বাদ দিন" data-en="Stock count / write-off">স্টক গণনা / বাদ দিন</strong><small data-bn="গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ" data-en="Count and reconcile, remove spoiled/expired">গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="price" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">💲</span><span class="inv-task-text"><strong data-bn="দাম বদলান" data-en="Change prices">দাম বদলান</strong><small data-bn="একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ" data-en="One product or a whole category, with history">একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ</small></span></button>
@@ -229,6 +230,27 @@
         </div>
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
+      <div class="panel inv-panel" id="product-import-panel" data-invpanel-body="import" hidden>
+        <h3><span data-bn="📥 Excel/CSV থেকে পণ্য ইমপোর্ট" data-en="📥 Import products from Excel/CSV">📥 Excel/CSV থেকে পণ্য ইমপোর্ট</span></h3>
+        <p class="muted"><span data-bn="নতুন দোকানের সব পণ্য একবারে তুলুন — Excel (.xlsx/.xls) বা CSV ফাইল দিন, অথবা Excel থেকে copy করে paste করুন। Column: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize — নাম ও price বাধ্যতামূলক, বাকি ঐচ্ছিক। Preview-তে প্রতিটি লাইন দেখাবে; Apply না করা পর্যন্ত কিছু বদলাবে না। barcode মিললে আগের পণ্য আপডেট হবে (স্টক বদলাবে না, যদি না আপনি স্টক যোগের mode বাছেন)।" data-en="Bring in a whole opening catalogue at once — upload an Excel (.xlsx/.xls) or CSV file, or copy from Excel and paste. Columns: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize — name and price are required, the rest optional. Preview shows every row; nothing changes until you apply. A matching barcode updates the existing product (stock untouched unless you choose the add-stock mode).">নতুন দোকানের সব পণ্য একবারে তুলুন — Excel (.xlsx/.xls) বা CSV ফাইল দিন, অথবা Excel থেকে copy করে paste করুন। Column: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize — নাম ও price বাধ্যতামূলক, বাকি ঐচ্ছিক। Preview-তে প্রতিটি লাইন দেখাবে; Apply না করা পর্যন্ত কিছু বদলাবে না। barcode মিললে আগের পণ্য আপডেট হবে (স্টক বদলাবে না, যদি না আপনি স্টক যোগের mode বাছেন)।</span></p>
+        <div class="form-grid">
+          <label><span data-bn="Excel/CSV ফাইল" data-en="Excel/CSV file">Excel/CSV ফাইল</span> <input id="imp-file" type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,text/csv"></label>
+          <label><span data-bn="barcode মিললে কী হবে" data-en="If the barcode already exists">barcode মিললে কী হবে</span>
+            <select id="imp-mode">
+              <option value="update" data-bn="তথ্য/দাম আপডেট, স্টক আগেরটাই" data-en="Update info/prices, keep stock">তথ্য/দাম আপডেট, স্টক আগেরটাই</option>
+              <option value="addstock" data-bn="আপডেট + স্টক নতুন batch হিসেবে যোগ" data-en="Update + add stock as a new batch">আপডেট + স্টক নতুন batch হিসেবে যোগ</option>
+              <option value="skip" data-bn="বাদ দিন (কিছু বদলাবেন না)" data-en="Skip (change nothing)">বাদ দিন (কিছু বদলাবেন না)</option>
+            </select></label>
+          <button id="imp-template-csv" class="btn btn-ghost" type="button"><span data-bn="⬇ Template CSV" data-en="⬇ Template CSV">⬇ Template CSV</span></button>
+          <button id="imp-template-xls" class="btn btn-ghost" type="button"><span data-bn="⬇ Template Excel" data-en="⬇ Template Excel">⬇ Template Excel</span></button>
+          <button id="imp-preview-btn" class="btn btn-ghost" type="button"><span data-bn="👁 Preview দেখুন" data-en="👁 Preview">👁 Preview দেখুন</span></button>
+          <button id="imp-apply" class="btn btn-primary" type="button" disabled><span data-bn="✅ Apply করুন" data-en="✅ Apply">✅ Apply করুন</span></button>
+        </div>
+        <label><span data-bn="অথবা এখানে paste করুন (Excel থেকে copy করলেও চলবে)" data-en="Or paste here (copying from Excel works too)">অথবা এখানে paste করুন (Excel থেকে copy করলেও চলবে)</span>
+          <textarea id="imp-text" rows="6" placeholder="nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,unit,stock,lowAt,expiry,packSize" style="width:100%"></textarea></label>
+        <p id="imp-summary" class="muted" role="status"></p>
+        <div id="imp-preview" class="table-wrap"></div>
+      </div>
       <div class="panel inv-panel" id="reorder-settings-panel" data-invpanel-body="reorder" hidden>
         <h3>🔁 Reorder Settings — পণ্যের supplier ও অর্ডার সেটিং</h3>
         <p class="muted">পুরনো পণ্যে supplier বসানো না থাকলে Reorder Plan থেকে PO তৈরি হবে না। এখানে পণ্য বেছে supplier, target stock, lead days আর pack size বসিয়ে সেভ করুন।</p>
@@ -1163,6 +1185,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=84"></script>
+<script src="app.js?v=85"></script>
 </body>
 </html>
