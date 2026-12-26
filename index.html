@@ -6,14 +6,32 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=37">
+<meta name="description" content="Super Shop POS — sales, stock, baki, quotation and reports for Bangladeshi super shops. Bangla + English.">
+<meta name="theme-color" content="#063d22">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Super Shop POS">
+<meta property="og:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
+<meta property="og:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
+<meta property="og:url" content="https://shohanuzzaman-omi.github.io/supershop-pos/">
+<meta property="og:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Super Shop POS logo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
+<meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
+<meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
+<link rel="stylesheet" href="styles.css?v=38">
 </head>
 <body>
 <div class="layout">
   <aside class="sidebar">
     <div class="brand">
       <img id="shop-logo" class="shop-logo" alt="" style="display:none">
-      <svg id="brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.5 9h-13z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="20" r="1.6" fill="currentColor"/><circle cx="17" cy="20" r="1.6" fill="currentColor"/><path d="M4 7L3 3H1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <img id="brand-icon" class="brand-logo" src="logo.svg" alt="Super Shop POS logo">
       <div class="brand-text"><strong id="shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS</small></div>
       <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-expanded="true" aria-label="Collapse or expand sidebar"><span aria-hidden="true">◀</span></button>
     </div>
@@ -39,14 +57,25 @@
 
   <main class="main">
     <div class="mobile-brand">
+      <img id="brand-icon-mobile" class="brand-logo" src="logo.svg" alt="Super Shop POS logo">
       <img id="shop-logo-mobile" class="shop-logo" alt="" style="display:none">
       <div><strong id="mobile-shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS · <span id="mobile-user-chip"></span></small></div>
       <button id="mobile-lock-btn" class="mini-btn" type="button">🔒 Lock</button>
     </div>
     <!-- Dashboard -->
     <section id="screen-dashboard" class="screen active">
-      <h1 data-i18n="dashboard">ড্যাশবোর্ড</h1>
-      <div id="dash-cards" class="cards"></div>
+      <div class="dash-head">
+        <img class="dash-logo" src="logo.svg" alt="Super Shop POS logo">
+        <div class="dash-head-text"><h1 data-i18n="dashboard">ড্যাশবোর্ড</h1>
+        <p><span id="dash-date"></span> · <span data-bn="আজকের বিক্রি, স্টক, বাকি ও সতর্কতা এক নজরে" data-en="Today's sales, stock, baki and alerts at a glance">আজকের বিক্রি, স্টক, বাকি ও সতর্কতা এক নজরে</span></p></div>
+        <div class="dash-quick">
+          <button type="button" class="btn btn-primary" data-nav="pos"><span data-bn="🧾 বিক্রি শুরু" data-en="🧾 Start sale">🧾 বিক্রি শুরু</span></button>
+          <button type="button" class="btn btn-ghost" data-nav="inventory"><span data-bn="📦 স্টক" data-en="📦 Stock">📦 স্টক</span></button>
+          <button type="button" class="btn btn-ghost" data-nav="customers"><span data-bn="👥 বাকি" data-en="👥 Baki">👥 বাকি</span></button>
+          <button type="button" class="btn btn-ghost" data-nav="reports"><span data-bn="📊 রিপোর্ট" data-en="📊 Reports">📊 রিপোর্ট</span></button>
+        </div>
+      </div>
+      <div id="dash-cards" class="cards dash-cards"></div>
       <div class="panel"><h3>Last 7 days sales (৳)</h3><div id="dash-chart" class="chart"></div></div>
       <div class="grid-2">
         <div class="panel"><h3 data-i18n="lowStock">কম স্টক</h3><table class="table"><thead><tr><th>Product</th><th>Stock</th><th>Low at</th></tr></thead><tbody id="dash-low"></tbody></table></div>
@@ -58,7 +87,7 @@
     <section id="screen-pos" class="screen pos-workspace">
       <div class="pos-topbar">
         <div class="pos-top-main">
-          <span class="pos-top-icon" aria-hidden="true">🧾</span>
+          <span class="pos-top-icon"><img class="pos-logo" src="logo.svg" alt="Super Shop POS logo"></span>
           <div>
             <h1 data-i18n="pos">POS / বিক্রি</h1>
             <p data-bn="কার্ট বাঁয়ে, পণ্য ডানে — বারকোড স্ক্যান করুন অথবা পণ্যে চাপ দিন" data-en="Cart on the left, products on the right — scan a barcode or tap a product">কার্ট বাঁয়ে, পণ্য ডানে — বারকোড স্ক্যান করুন অথবা পণ্যে চাপ দিন</p>
@@ -613,6 +642,7 @@
           <label>পর্যন্ত / to <input id="cashier-to" type="date"></label>
           <button id="cashier-csv" class="btn btn-ghost" type="button">⬇ Cashier CSV</button>
           <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
+          <button id="export-excel" class="btn btn-amber" type="button"><span data-bn="Excel এক্সপোর্ট (লোগোসহ)" data-en="Export Excel (with logo)">Excel এক্সপোর্ট (লোগোসহ)</span></button>
         </div>
         <div id="rep-slot-sales"></div>
         </div>
@@ -945,7 +975,9 @@
 <!-- Staff login (RBAC) -->
 <div id="login-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
   <div class="modal-box login-box">
-    <h3 id="login-title">🔒 Staff Login / কর্মী লগইন</h3>
+    <img class="login-logo" src="logo.svg" alt="Super Shop POS logo">
+    <h3 id="login-title"><span data-bn="🔒 কর্মী লগইন" data-en="🔒 Staff Login">🔒 কর্মী লগইন</span></h3>
+    <p class="login-sub" data-bn="Super Shop POS — বিক্রি, স্টক, বাকি, রিপোর্ট" data-en="Super Shop POS — sales, stock, baki, reports">Super Shop POS — বিক্রি, স্টক, বাকি, রিপোর্ট</p>
     <p class="muted">নিজের নাম বেছে PIN দিন। Role অনুযায়ী screen খুলবে — cashier শুধু বিক্রির screen পাবেন, reports/settings নয়।</p>
     <label>Staff <select id="login-user"></select></label>
     <label>PIN <input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••"></label>
@@ -965,6 +997,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>

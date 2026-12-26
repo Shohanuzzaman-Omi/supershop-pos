@@ -1703,3 +1703,15 @@ COGS stable after price changes — keep it on the server too.
   existing `.panel` markup — no report query, collection or
   export changed. New strings follow the run-52 i18n rule
   (`data-bn`/`data-en` or TR_PAIRS); static scan enforces it.
+
+## Run 54 contract (logo / dashboard / POS layout)
+- Static brand assets in repo root: `logo.svg`, `logo.png` (512),
+  `og-image.png` (1200×630), `favicon.png`, `apple-touch-icon.png`.
+  OG/Twitter meta in `index.html` point at the absolute GitHub Pages
+  `og-image.png`. A shop-uploaded logo (`settings.logo`) still
+  overrides the default in sidebar/mobile headers and prints.
+- `exportExcel()` writes an HTML-table `.xls` (logo image URL +
+  shop name + sales rows); CSV export unchanged. No data model,
+  sync event or DataLayer change in this run.
+- Dashboard grouping is render-only (`dash-group-head` rows inside
+  `#dash-cards`); quick actions reuse `data-nav` role gating.

@@ -6815,11 +6815,11 @@ function applyBranding(){
   var mob=$('mobile-shop-title'); if(mob)mob.textContent=name;
   document.title=name+' — Super Shop POS';
   var logo=validateLogoDataUrl(state.settings.logo).ok?state.settings.logo:'';
-  [['shop-logo','brand-icon'],['shop-logo-mobile',null]].forEach(function(pair){
+  [['shop-logo','brand-icon'],['shop-logo-mobile','brand-icon-mobile']].forEach(function(pair){
     var img=$(pair[0]); if(!img)return;
     if(logo){img.src=logo;img.alt=name;img.style.display='';}
     else{img.removeAttribute('src');img.style.display='none';}
-    if(pair[1])$(pair[1]).style.display=logo?'none':'';
+    if(pair[1]&&$(pair[1]))$(pair[1]).style.display=logo?'none':'';
   });
 }
 function updateLogoPreview(){
@@ -6905,18 +6905,20 @@ function renderDashboard(){
   var low=state.products.filter(function(p){return p.stock<=p.lowAt;});
   var exp=[];state.products.forEach(function(p){p.batches.forEach(function(b){if(b.qty>0&&daysTo(b.expiry)<=7)exp.push({p:p,b:b});});});
   var bakiTotal=state.customers.reduce(function(a,c){return a+c.balance;},0);
-  $('dash-cards').innerHTML=
+  var dd=$('dash-date'); if(dd)dd.textContent=new Date().toLocaleDateString(state.lang==='bn'?'bn-BD':'en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  var gh=function(icon,bn,en,cls){return '<div class="dash-group-head '+cls+'"><span aria-hidden="true">'+icon+'</span>'+LB(bn,en)+'</div>';};
+  $('dash-cards').innerHTML=gh('💰','আজ ও টাকা','Today & money','dash-g-money')+
     card(t('todaySales'),money(salesTotal),todays.length+LB('টি ইনভয়েস',' invoices'))+
     card(t('stockValue'),money(stockVal),state.products.length+LB('টি পণ্য',' products'))+
-    card(t('lowStock'),low.length,low.slice(0,3).map(function(p){return esc(p.nameBn);}).join(', '))+
+    gh('📦','স্টক সতর্কতা','Stock alerts','dash-g-stock')+card(t('lowStock'),low.length,low.slice(0,3).map(function(p){return esc(p.nameBn);}).join(', '))+
     card(t('expiring'),exp.length,LB('≤ ৭ দিনে','≤ 7 days'))+
-    card(LB('বাকি পাওনা','Baki receivable'),money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+LB(' জন কাস্টমার',' customers'))+
+    gh('👥','বাকি ও কাস্টমার','Baki & customers','dash-g-baki')+card(LB('বাকি পাওনা','Baki receivable'),money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+LB(' জন কাস্টমার',' customers'))+
     (function(){var bs=bakiAgingSummary(state.customers,today);return card(LB('⏰ বাকি মেয়াদোত্তীর্ণ (৩০+ দিন)','⏰ Baki overdue (30+ days)'),money(round2(bs.buckets.d31_60+bs.buckets.d61_90+bs.buckets.d90p)),(bs.overdue+bs.critical)+LB(' জন কাস্টমার · কাস্টমার পর্দায় মনে করান',' customers · remind from Customers screen'));})()+
     (function(){var ab=abcAnalysis(state.products,state.sales,state.returns,{windowDays:90,today:today});
       return card(LB('🧊 মৃত স্টক (৬০+ দিন বিক্রি নেই)','🧊 Dead stock (no sale in 60+ days)'),money(ab.deadCapital),
         ab.deadCount+LB('টি পণ্য · স্টকের ',' products · ')+ab.deadShareOfStockPct+LB('% টাকা আটকে · রিপোর্টে ABC','% of stock money stuck · ABC in Reports'));})()+
     (function(){var gs=giftSummary(state.giftCards,today);return card(LB('🎁 গিফট কার্ড দায়','🎁 Gift card liability'),money(gs.outstanding),(gs.active+gs.partial)+LB('টি কার্ড চালু',' cards active')+(gs.expiring30?' · ⚠️ '+gs.expiring30+LB('টি ৩০ দিনে শেষ (',' expire in 30 days (')+money(gs.expiring30Amount)+')':'') +LB(' · কাস্টমার পর্দায়',' · Customers screen'));})()+
-    (function(){var bh=backupHealth(state.settings.lastBackupAt,Date.now());
+    gh('🛡️','সিস্টেম ও প্ল্যান','System & plan','dash-g-system')+(function(){var bh=backupHealth(state.settings.lastBackupAt,Date.now());
       return card(LB('💾 ব্যাকআপ / ডেটা সুরক্ষা','💾 Backup / data safety'),state.lang==='en'?(bh.labelEn||bh.labelBn):bh.labelBn,
         bh.status==='never'?LB('সেটিংস → আজই ব্যাকআপ এক্সপোর্ট করুন','Settings → export a backup today'):
         (LB('শেষ ব্যাকআপ ','Last backup ')+bh.ageHours+LB(' ঘণ্টা আগে',' hours ago')+(bh.due?LB(' · সেটিংস থেকে এক্সপোর্ট করুন',' · export from Settings'):LB(' · ঠিক আছে',' · OK'))));})()+
@@ -9769,6 +9771,19 @@ function exportCSV(){
   a.download='supershop-sales.csv';a.click();URL.revokeObjectURL(a.href);
 }
 
+function exportExcel(){
+  var name=state.lang==='bn'?state.settings.shopName:state.settings.shopNameEn;
+  var logo=validateLogoDataUrl(state.settings.logo).ok?state.settings.logo:'https://shohanuzzaman-omi.github.io/supershop-pos/logo.png';
+  var rows=state.sales.map(function(s){return '<tr><td>'+esc(s.invoice)+'</td><td>'+esc(s.date)+'</td><td>'+esc(s.customerName)+'</td><td>'+s.total+'</td><td>'+s.vat+'</td><td>'+s.discount+'</td><td>'+esc(s.payments.map(function(p){return p.method+':'+p.amount;}).join(' | '))+'</td></tr>';}).join('');
+  var html='<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body>'+
+    '<table><tr><td colspan="7"><img src="'+logo+'" width="72" height="72" alt="Super Shop POS logo"></td></tr>'+
+    '<tr><td colspan="7"><b>'+esc(name)+' — Super Shop POS</b></td></tr>'+
+    '<tr><th>Invoice</th><th>Date</th><th>Customer</th><th>Total</th><th>VAT</th><th>Discount</th><th>Payments</th></tr>'+rows+'</table></body></html>';
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+html],{type:'application/vnd.ms-excel'}));
+  a.download='supershop-sales.xls';a.click();URL.revokeObjectURL(a.href);
+  audit('sales_excel_export',state.sales.length+' sales');save();
+}
+
 /* Reports group nav: jump chips, collapse toggles, active chip.
    Collapsing only hides the group body (content stays in the DOM,
    every id/render keeps working). */
@@ -10366,6 +10381,7 @@ document.addEventListener('DOMContentLoaded',function(){
       toast('CSV ফাইল তোলা হয়েছে — Preview দেখুন');};
     reader.readAsText(f);});
   $('export-csv').onclick=exportCSV;
+  if($('export-excel'))$('export-excel').onclick=exportExcel;
   ['daybook-from','daybook-to'].forEach(function(id){var el=$(id);
     if(el){el.addEventListener('change',renderReports);}});
   var dbCsv=$('daybook-csv');

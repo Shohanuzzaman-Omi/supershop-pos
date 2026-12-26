@@ -204,6 +204,28 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (54) — POS photo fix, dashboard organised, simple logo + share preview
+
+- **🛒 POS photo fix:** cart items area taller (lines ≥206px desktop,
+  ≥168px short windows), totals strip + grand total smaller, cart
+  sticky/fixed column, products scroll independently, product cards
+  fixed image box with clamped name/ellipsis meta and pills kept
+  inside the image — no overlap, no hover lift. Mobile: checkout
+  actions sticky above the bottom nav.
+- **📊 Dashboard organised:** logo header with date + quick actions
+  (sale/stock/baki/reports, role-gated like the sidebar); all 12
+  existing cards kept, grouped Today & money / Stock alerts / Baki &
+  customers / System & plan.
+- **🎨 Simple logo:** new basket logo (`logo.svg`/`logo.png`) in
+  sidebar, mobile header, POS topbar, dashboard and login (shop's own
+  uploaded logo still overrides in headers/prints). Link-share
+  preview: Open Graph + Twitter card meta with `og-image.png`
+  (1200×630 logo card), SVG/PNG favicon + Apple touch icon.
+  Excel export (`.xls`, beside CSV) carries the logo + shop name.
+- **✨ Premium sidebar/login:** gradient sidebar, pill language
+  toggle, centred logo login card. BN+EN for all new strings;
+  nothing removed. `app.js?v=55`, `styles.css?v=38`.
+
 ### 2026-12-26 (53) — POS 50/50 fixed cart, collapsible sidebar, Reports deep panels
 
 - **🛒 POS 50/50 fixed cart (Omi 13:05):** desktop cart LEFT half /
