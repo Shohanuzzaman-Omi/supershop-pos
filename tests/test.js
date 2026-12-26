@@ -1410,4 +1410,151 @@ test('gift: day-book books issue as liability money-in, redeem non-cash, store c
 });
 
 
+test('prt: debit-note number is branch-prefixed and zero-padded', () => {
+  assert.strictEqual(L.purchaseReturnNumber('MAIN',1),'PRT-MAIN-000001');
+  assert.strictEqual(L.purchaseReturnNumber('mirpur 2',42),'PRT-MIRPUR2-000042');
+  assert.deepStrictEqual(L.PURCHASE_RETURN_REASONS.map(r=>r.id),
+    ['damaged','expired','wrong_item','short_delivery','quality','other']);
+  assert.ok(L.PURCHASE_RETURN_REASONS.every(r=>r.bn&&r.en));
+});
+test('prt: validation — qty over stock, no reason, bkash without txn, bad settlement/cost', () => {
+  const sup={id:'S1',name:'Sup',due:1000,creditBalance:0};
+  const prod={id:'P1',nameBn:'চাল',nameEn:'Rice',stock:5,cost:100,unit:'pcs'};
+  assert.strictEqual(L.makePurchaseReturn({qty:6,reason:'damaged'},sup,prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePurchaseReturn({qty:0,reason:'damaged'},sup,prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePurchaseReturn({qty:1},sup,prod,'MAIN',1,'2026-12-26').ok,false); // reason required
+  assert.strictEqual(L.makePurchaseReturn({qty:1,reason:'nope'},sup,prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePurchaseReturn({qty:1,reason:'expired',settlement:'bkash'},sup,prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePurchaseReturn({qty:1,reason:'expired',settlement:'bank',txnId:'B1'},sup,prod,'MAIN',1,'2026-12-26').ok,true);
+  assert.strictEqual(L.makePurchaseReturn({qty:1,reason:'damaged',settlement:'card'},sup,prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePurchaseReturn({qty:1,reason:'damaged',unitCost:-5},sup,prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePurchaseReturn({qty:1,reason:'damaged'},null,prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makePurchaseReturn({qty:1,reason:'damaged'},sup,null,'MAIN',1,'2026-12-26').ok,false);
+});
+test('prt: due_adjust splits value into due reduced + credit added, cost defaults to product cost', () => {
+  const sup={id:'S1',name:'Sup',due:300,creditBalance:50};
+  const prod={id:'P1',nameBn:'তেল',nameEn:'Oil',stock:10,cost:100,unit:'pcs'};
+  const r=L.makePurchaseReturn({qty:5,reason:'damaged'},sup,prod,'MAIN',3,'2026-12-26');
+  assert.strictEqual(r.ok,true);
+  assert.strictEqual(r.record.id,'PRT-MAIN-000003');
+  assert.strictEqual(r.record.value,500); // default unit cost = product.cost
+  assert.strictEqual(r.dueReduced,300); assert.strictEqual(r.creditAdded,200);
+  assert.strictEqual(r.refundAmount,0); assert.strictEqual(r.stockOut,5);
+  assert.strictEqual(r.record.dueAfter,0); assert.strictEqual(r.record.creditAfter,250);
+});
+test('prt: cash/bkash refund leaves due and credit untouched', () => {
+  const sup={id:'S1',name:'Sup',due:300,creditBalance:50};
+  const prod={id:'P1',nameBn:'তেল',nameEn:'Oil',stock:10,cost:100,unit:'pcs'};
+  const r=L.makePurchaseReturn({qty:2,unitCost:90,reason:'quality',settlement:'bkash',txnId:'BK9'},sup,prod,'MAIN',4,'2026-12-26');
+  assert.strictEqual(r.ok,true);
+  assert.strictEqual(r.refundAmount,180); assert.strictEqual(r.dueReduced,0); assert.strictEqual(r.creditAdded,0);
+  assert.strictEqual(r.record.dueAfter,300); assert.strictEqual(r.record.creditAfter,50);
+  assert.strictEqual(r.record.txnId,'BK9');
+});
+test('prt: applyPurchaseReturnToSupplier is immutable and writes a ledger entry', () => {
+  const sup={id:'S1',name:'Sup',due:300,creditBalance:50,ledger:[]};
+  const prod={id:'P1',nameBn:'তেল',nameEn:'Oil',stock:10,cost:100,unit:'pcs'};
+  const rec=L.makePurchaseReturn({qty:5,reason:'expired'},sup,prod,'MAIN',5,'2026-12-26').record;
+  const next=L.applyPurchaseReturnToSupplier(sup,rec);
+  assert.strictEqual(next.due,0); assert.strictEqual(next.creditBalance,250);
+  assert.strictEqual(sup.due,300); assert.strictEqual(sup.creditBalance,50); // input untouched
+  assert.strictEqual(next.ledger.length,1);
+  assert.strictEqual(next.ledger[0].type,'purchase_return');
+  assert.strictEqual(next.ledger[0].ref,'PRT-MAIN-000005');
+  assert.strictEqual(next.ledger[0].creditAdded,200);
+});
+test('prt: applySupplierCredit consumes credit before due grows', () => {
+  const sup={id:'S1',name:'Sup',due:100,creditBalance:250,ledger:[]};
+  const a=L.applySupplierCredit(sup,400,'2026-12-26');
+  assert.strictEqual(a.creditUsed,250); assert.strictEqual(a.dueAdded,150);
+  assert.strictEqual(a.supplier.due,250); assert.strictEqual(a.supplier.creditBalance,0);
+  assert.strictEqual(sup.due,100); assert.strictEqual(sup.creditBalance,250); // input untouched
+  assert.strictEqual(a.supplier.ledger[0].type,'credit_applied');
+  const b=L.applySupplierCredit({id:'S2',name:'X',due:0,creditBalance:900},300);
+  assert.strictEqual(b.creditUsed,300); assert.strictEqual(b.dueAdded,0);
+  assert.strictEqual(b.supplier.due,0); assert.strictEqual(b.supplier.creditBalance,600);
+  const c=L.applySupplierCredit({id:'S3',name:'Y',due:50},200); // no creditBalance field yet
+  assert.strictEqual(c.creditUsed,0); assert.strictEqual(c.supplier.due,250);
+  assert.strictEqual(c.supplier.creditBalance,0);
+});
+test('prt: summary by reason/settlement and csv quoting', () => {
+  const sup={id:'S1',name:'Sup, Ltd',due:10000,creditBalance:0};
+  const prod={id:'P1',nameBn:'চাল',nameEn:'Rice',stock:50,cost:100,unit:'pcs'};
+  const a=L.makePurchaseReturn({qty:2,reason:'damaged'},sup,prod,'MAIN',1,'2026-12-26').record;
+  const b=L.makePurchaseReturn({qty:3,reason:'damaged',settlement:'cash'},sup,prod,'MAIN',2,'2026-12-26').record;
+  const c=L.makePurchaseReturn({qty:1,reason:'expired'},sup,prod,'MAIN',3,'2026-12-26').record;
+  const sum=L.summarizePurchaseReturns([a,b,c]);
+  assert.strictEqual(sum.count,3); assert.strictEqual(sum.totalValue,600);
+  assert.strictEqual(sum.dueReduced,300); assert.strictEqual(sum.refundAmount,300);
+  assert.strictEqual(sum.byReason.damaged.count,2); assert.strictEqual(sum.byReason.damaged.value,500);
+  assert.strictEqual(sum.byReason.expired.value,100);
+  assert.strictEqual(sum.bySettlement.cash.value,300);
+  const csv=L.purchaseReturnCsv([a]);
+  assert.ok(csv.includes('"Debit note","Date","Supplier"'));
+  assert.ok(csv.includes('"PRT-MAIN-000001"')); assert.ok(csv.includes('"Sup, Ltd"'));
+  assert.strictEqual(L.summarizePurchaseReturns([]).totalValue,0);
+});
+test('prt: day-book — due_adjust non-cash, refund money-in, credit used on next purchase', () => {
+  const sup={id:'S1',name:'Sup',due:300,creditBalance:0};
+  const prod={id:'P1',nameBn:'তেল',nameEn:'Oil',stock:20,cost:100,unit:'pcs'};
+  const debit=L.makePurchaseReturn({qty:5,reason:'damaged'},sup,prod,'MAIN',1,'2026-12-26').record; // 500: due 300 + credit 200
+  const refund=L.makePurchaseReturn({qty:2,reason:'quality',settlement:'bkash',txnId:'BK1'},sup,prod,'MAIN',2,'2026-12-26').record; // 200 in
+  const book=L.buildDayBook({purchaseReturns:[debit,refund],
+    purchases:[{date:'2026-12-26',supplierName:'Sup',productName:'তেল',qty:10,cost:100,paid:0,creditUsed:200,batchId:'B9'}],
+    sales:[],returns:[],customers:[],supplierPayments:[],cashMovements:[],expenses:[],stockAdjustments:[],giftCards:[]},
+    '2026-12-26','2026-12-26');
+  assert.strictEqual(book.totals.purchaseReturns,700);
+  assert.strictEqual(book.totals.purchaseReturnCredit,200);
+  assert.strictEqual(book.totals.purchaseReturnRefund,200);
+  assert.strictEqual(book.totals.supplierCreditUsed,200);
+  assert.strictEqual(book.totals.supplierDueAdded,800); // 1000 purchase - 200 credit
+  assert.strictEqual(book.totals.moneyIn,200); // bkash refund in; debit note is non-cash
+  assert.strictEqual(book.totals.moneyOut,0);
+  assert.ok(book.entries.some(e=>e.type==='purchase_return_due'&&e.nonCash&&e.out===500));
+  assert.ok(book.entries.some(e=>e.type==='purchase_return_refund'&&e.in===200&&e.method==='bkash'&&e.txnId==='BK1'));
+  assert.ok(L.dayBookCsv(book).includes('"purchase_returns","700"'));
+  const d=L.drawerExpected({float:500,cashSales:0,cashRefunds:0,bakiCash:0,movements:[],purchaseReturnCash:200});
+  assert.strictEqual(d.expected,700); // cash supplier refund sits in the drawer
+});
+test('prt: supplier statement shows debit note, credit note and refund; reconciles', () => {
+  const sup={id:'S1',name:'Sup',phone:'01',due:0,creditBalance:200};
+  const prod={id:'P1',nameBn:'তেল',nameEn:'Oil',stock:20,cost:100,unit:'pcs'};
+  const debit=L.makePurchaseReturn({qty:5,reason:'damaged'},
+    {id:'S1',name:'Sup',due:300,creditBalance:0},prod,'MAIN',1,'2026-12-20').record;
+  const refund=L.makePurchaseReturn({qty:1,reason:'quality',settlement:'cash'},
+    sup,prod,'MAIN',2,'2026-12-21').record;
+  const purchases=[{date:'2026-12-10',supplierName:'Sup',productName:'তেল',qty:3,cost:100,paid:0,batchId:'B1'}];
+  const st=L.buildSupplierStatement(sup,purchases,[],'','',[debit,refund]);
+  assert.strictEqual(st.ok,true);
+  assert.strictEqual(st.closing,0); assert.strictEqual(st.currentBalance,0);
+  assert.strictEqual(st.creditBalance,200);
+  const row=st.entries.find(e=>e.type==='purchase_return');
+  assert.ok(row); assert.strictEqual(row.credit,300); assert.strictEqual(row.info,200);
+  assert.ok(row.label.includes('credit note 200'));
+  const rrow=st.entries.find(e=>e.type==='purchase_return_refund');
+  assert.ok(rrow); assert.strictEqual(rrow.credit,0); assert.strictEqual(rrow.info,100); // refund never cuts due
+  const legacy=L.buildSupplierStatement({id:'S1',name:'Sup',due:300},purchases,[],'','');
+  assert.strictEqual(legacy.closing,300); // omitted param = old behaviour
+});
+test('prt: backup carries purchaseReturns/prtSeq and supplier creditBalance', () => {
+  const state={products:[{id:'P1',price:10}],customers:[{id:'C1'}],
+    users:[{id:'U1',role:'owner',pinHash:'x'}],settings:{branchId:'MAIN'},
+    suppliers:[{id:'S1',name:'Sup',due:0,creditBalance:200,ledger:[]}],
+    purchaseReturns:[{id:'PRT-MAIN-000001',value:500}],prtSeq:1};
+  const bk=L.makeBackup(state);
+  assert.strictEqual(bk.counts.purchaseReturns,1);
+  const rs=L.restoreBackup(JSON.parse(JSON.stringify(bk)));
+  assert.strictEqual(rs.ok,true);
+  assert.strictEqual(rs.state.purchaseReturns.length,1);
+  assert.strictEqual(rs.state.prtSeq,1);
+  assert.strictEqual(rs.state.suppliers[0].creditBalance,200);
+  const old=JSON.parse(JSON.stringify(state)); delete old.purchaseReturns; delete old.prtSeq;
+  delete old.suppliers[0].creditBalance;
+  const rs2=L.restoreBackup(L.makeBackup(old));
+  assert.deepStrictEqual(rs2.state.purchaseReturns,[]);
+  assert.strictEqual(rs2.state.prtSeq,0);
+  assert.strictEqual(rs2.state.suppliers[0].creditBalance,0);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
