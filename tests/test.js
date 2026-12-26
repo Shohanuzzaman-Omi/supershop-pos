@@ -2663,4 +2663,57 @@ test('balance sheet: empty shop safe, input not mutated', () => {
 });
 
 
+test('cash flow: direct method, non-cash and internal principal excluded', () => {
+  const data={
+    sales:[{date:'2026-12-10',invoice:'S1',total:1000,vat:0,discount:0,profit:300,
+      payments:[{method:'cash',amount:600},{method:'baki',amount:400}]}],
+    customers:[{name:'A',ledger:[{type:'payment',date:'2026-12-11',amount:250,method:'bkash'}]}],
+    returns:[{date:'2026-12-11',invoice:'S1',refundTotal:100,method:'cash'}],
+    purchases:[{date:'2026-12-10',qty:10,cost:50,paid:200,paidMethod:'cash',supplierName:'Sup'}],
+    supplierPayments:[{date:'2026-12-12',amount:150,method:'bank',supplierName:'Sup'}],
+    expenses:[{date:'2026-12-12',amount:300,method:'cash',head:'rent'},
+      {date:'2026-12-12',amount:500,method:'depreciation',head:'other'}],
+    giftCards:[{code:'G1',amount:1000,balance:1000,method:'cash',issuedDate:'2026-12-09'}],
+    staffAdvances:[{date:'2026-12-12',amount:700,method:'bkash'},
+      {date:'2026-12-12',amount:200,method:'cash',voided:true}],
+    cashMovements:[{date:'2026-12-13',type:'out',amount:5000,reason:'bank deposit'}],
+    moneyAccounts:[{id:'ACC-1',type:'bank',active:true}],
+    accountTxns:[
+      {date:'2026-12-13',type:'deposit',amount:5000,fee:50,toAccountId:'ACC-1'},
+      {date:'2026-12-13',type:'interest',amount:120,fee:0,toAccountId:'ACC-1'},
+      {date:'2026-12-13',type:'transfer',amount:9000,fee:20,fromAccountId:'ACC-1',toAccountId:'ACC-2'}],
+    fixedAssets:[{purchaseDate:'2026-12-05',cost:80000,status:'active'}],
+    purchaseReturns:[]};
+  const cf=L.buildCashFlow(data,{from:'2026-12-01',to:'2026-12-31'});
+  // operating: 600+250+1000 -100-200-150-300-700 = 400 (baki 400, due 300,
+  // depreciation 500 are non-cash and absent)
+  assert.strictEqual(cf.operatingNet,400);
+  // other: interest 120 - fees 70; deposit principal 5000 internal, excluded
+  assert.strictEqual(cf.otherNet,50);
+  assert.strictEqual(cf.netChange,450);
+  assert.deepStrictEqual([cf.totalIn,cf.totalOut],[1970,1520]);
+  assert.strictEqual(cf.memo.internalPrincipal,5000);
+  assert.strictEqual(cf.memo.bakiGiven,400);
+  assert.strictEqual(cf.memo.supplierDueAdded,300);
+  assert.strictEqual(cf.memo.assetPurchases,80000);
+  assert.strictEqual(cf.memo.voidedAdvances,200);
+  assert.strictEqual(cf.methodRows.find(m=>m.method==='cash').net,1000);
+  assert.strictEqual(cf.daily[cf.daily.length-1].cumulative,450);
+  assert.ok(cf.warnings.some(w=>w.includes('memo')));
+  assert.ok(L.cashFlowCsv(cf).includes('Net operating cash flow'));
+});
+test('cash flow: negative operating warns, empty safe, input not mutated', () => {
+  const data={sales:[],expenses:[{date:'2026-12-02',amount:900,method:'cash',head:'rent'}]};
+  const before=JSON.stringify(data);
+  const cf=L.buildCashFlow(data,{from:'2026-12-31',to:'2026-12-01'}); // swapped range
+  assert.deepStrictEqual([cf.from,cf.to,cf.operatingNet,cf.netChange],
+    ['2026-12-01','2026-12-31',-900,-900]);
+  assert.ok(cf.warnings.some(w=>w.includes('ঋণাত্মক')));
+  assert.strictEqual(JSON.stringify(data),before);
+  const empty=L.buildCashFlow({},{});
+  assert.deepStrictEqual([empty.netChange,empty.daily.length,empty.bestDay],[0,0,null]);
+  assert.ok(L.cashFlowCsv(empty).includes('Cash Flow'));
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
