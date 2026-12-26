@@ -562,7 +562,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -611,6 +611,8 @@ function restoreBackup(obj){
   if(typeof data.poSeq!=='number')data.poSeq=data.purchaseOrders.length;
   if(typeof data.adjSeq!=='number')data.adjSeq=data.stockAdjustments.length;
   if(typeof data.expenseSeq!=='number')data.expenseSeq=data.expenses.length;
+  if(typeof data.holdSeq!=='number')data.holdSeq=data.holds.length;
+  data.holds=data.holds.map(function(h,i){return migrateHold(h,i,data.settings&&data.settings.branchId);});
   if(!data.settings.expenseBudgets||typeof data.settings.expenseBudgets!=='object')data.settings.expenseBudgets={};
   data.settings=data.settings||{};
   if(!data.settings.branchId)data.settings.branchId='MAIN';
@@ -1591,13 +1593,125 @@ function reorderCsv(rows){
   return lines.join('\n');
 }
 
+/* Named hold / park (multi-counter): a parked cart keeps customer,
+   discount, coupon and quotation mode, not just lines. Holds are
+   device-local working state (no stock/money moves, no sync event —
+   syncing a draft would double-count at HQ); the branch+seq id and
+   pure shape are server-ready so a future backend can share holds
+   across counters behind the same DataLayer calls. Recall never
+   destroys the cart on screen: it swaps (auto-parks current) or
+   merges. Stock/price drift since parking is flagged, never
+   silently repriced. */
+function holdNumber(branchId,seq){
+  var n=String(Math.max(1,Number(seq)||1)); while(n.length<4)n='0'+n;
+  return 'HOLD-'+sanitizeBranchId(branchId)+'-'+n;
+}
+function makeHold(input,existing,seq,at){
+  input=input||{}; var errors=[];
+  var cart=(input.cart||[]).filter(function(l){return l&&(Number(l.qty)||0)>0;})
+    .map(function(l){return JSON.parse(JSON.stringify(l));});
+  if(!cart.length)errors.push('Cart is empty — nothing to hold');
+  cart.forEach(function(l){if(!l.productId)errors.push('Cart line is missing product');
+    if((Number(l.price)||0)<0)errors.push('Cart line price cannot be negative');});
+  var id=holdNumber(input.branchId,seq);
+  var name=String(input.name||'').trim()||String(input.customerName||'').trim()||id;
+  if(name.length>60)errors.push('Hold name is too long (max 60 characters)');
+  var dup=(existing||[]).some(function(h){
+    return String(h.name||'').trim().toLowerCase()===name.toLowerCase();});
+  if(dup)errors.push('A held cart named "'+name+'" already exists — recall it or use another name');
+  if(errors.length)return {ok:false,errors:errors,hold:null};
+  var tot=calcTotals(cart,input.discount);
+  return {ok:true,errors:[],hold:{id:id,name:name,
+    note:String(input.note||'').trim().slice(0,120),
+    customerId:String(input.customerId||''),customerName:String(input.customerName||''),
+    customerPhone:String(input.customerPhone||''),
+    cart:cart,discount:Math.max(0,Math.min(100,Number(input.discount)||0)),
+    couponCode:normalizeCouponCode(input.couponCode||''),
+    quotation:!!input.quotation,
+    total:input.total!=null?round2(input.total):tot.total,
+    itemCount:tot.itemCount,lineCount:cart.length,
+    heldBy:String(input.heldBy||''),branchId:sanitizeBranchId(input.branchId),
+    deviceId:String(input.deviceId||''),
+    heldAt:at||new Date().toISOString()}};
+}
+function holdAge(hold,nowMs){
+  var t=Date.parse((hold||{}).heldAt||'');
+  if(isNaN(t))return {minutes:null,status:'unknown',label:'সময় জানা নেই'};
+  var mins=Math.max(0,Math.floor(((Number(nowMs)||Date.now())-t)/60000));
+  var status=mins>=1440?'expired':mins>=240?'stale':'fresh';
+  var label=mins<1?'এইমাত্র':mins<60?mins+' মিনিট আগে'
+    :mins<1440?Math.floor(mins/60)+' ঘণ্টা '+(mins%60)+' মিনিট আগে'
+    :Math.floor(mins/1440)+' দিন আগে';
+  return {minutes:mins,status:status,label:label};
+}
+function holdSummary(holds,nowMs){
+  var s={count:0,value:0,stale:0,expired:0,oldestMinutes:null};
+  (holds||[]).forEach(function(h){s.count++;
+    s.value=round2(s.value+(Number(h.total)||calcTotals(h.cart,h.discount).total));
+    var a=holdAge(h,nowMs);
+    if(a.status==='stale')s.stale++;
+    if(a.status==='expired')s.expired++;
+    if(a.minutes!=null&&(s.oldestMinutes==null||a.minutes>s.oldestMinutes))
+      s.oldestMinutes=a.minutes;});
+  return s;
+}
+function searchHolds(holds,query){
+  var q=String(query||'').trim().toLowerCase();
+  var rows=(holds||[]).slice().sort(function(a,b){
+    return String(a.heldAt||'').localeCompare(String(b.heldAt||''));});
+  if(!q)return rows;
+  return rows.filter(function(h){
+    return [h.id,h.name,h.note,h.customerName,h.customerPhone,h.heldBy]
+      .join(' ').toLowerCase().indexOf(q)>=0;});
+}
+function mergeCartLines(current,incoming){
+  var out=(current||[]).map(function(l){return JSON.parse(JSON.stringify(l));});
+  (incoming||[]).forEach(function(l){
+    var hit=out.find(function(x){return x.productId===l.productId&&
+      Number(x.price)===Number(l.price)&&normalizeUnit(x.unit)===normalizeUnit(l.unit);});
+    if(hit)hit.qty=round3((Number(hit.qty)||0)+(Number(l.qty)||0));
+    else out.push(JSON.parse(JSON.stringify(l)));});
+  return out;
+}
+function holdRecallCheck(hold,products){
+  var warnings=[];
+  ((hold||{}).cart||[]).forEach(function(l){
+    var p=(products||[]).find(function(x){return x.id===l.productId;});
+    if(!p){warnings.push((l.nameBn||l.productId)+' — পণ্যটি আর নেই');return;}
+    if(!(hold||{}).quotation&&(Number(l.qty)||0)>(Number(p.stock)||0))
+      warnings.push((l.nameBn||p.nameBn)+' — স্টক মাত্র '+fmtQty(p.stock,p.unit)+
+        ', হোল্ডে '+fmtQty(l.qty,l.unit));
+    if(Number(p.price)!==Number(l.price))
+      warnings.push((l.nameBn||p.nameBn)+' — দাম বদলেছে: হোল্ডে ৳'+l.price+
+        ', এখন ৳'+p.price+' (হোল্ডের দামই থাকবে)');});
+  return {ok:warnings.length===0,warnings:warnings};
+}
+function migrateHold(hold,index,branchId){
+  var h=hold&&typeof hold==='object'?hold:{};
+  var cart=Array.isArray(h.cart)?h.cart:[];
+  var tot=calcTotals(cart,h.discount);
+  return Object.assign({},h,{
+    id:h.id||holdNumber(branchId,(Number(index)||0)+1),
+    name:String(h.name||'').trim()||('Hold #'+((Number(index)||0)+1)),
+    note:String(h.note||''),customerId:String(h.customerId||''),
+    customerName:String(h.customerName||''),customerPhone:String(h.customerPhone||''),
+    cart:cart,discount:Number(h.discount)||0,
+    couponCode:normalizeCouponCode(h.couponCode||''),
+    quotation:!!h.quotation,
+    total:h.total!=null?round2(h.total):tot.total,
+    itemCount:h.itemCount!=null?h.itemCount:tot.itemCount,
+    lineCount:cart.length,heldBy:String(h.heldBy||''),
+    branchId:h.branchId||sanitizeBranchId(branchId),
+    deviceId:String(h.deviceId||''),heldAt:h.heldAt||''});
+}
+
 
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1663,7 +1777,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -1697,6 +1811,9 @@ if(!Array.isArray(state.recurringExpenses))state.recurringExpenses=[];
 if(!Array.isArray(state.outbox))state.outbox=[];
 if(!Array.isArray(state.deadLetter))state.deadLetter=[];
 if(typeof state.deviceSeq!=='number')state.deviceSeq=0;
+if(!Array.isArray(state.holds))state.holds=[];
+state.holds=state.holds.map(function(h,i){return migrateHold(h,i,state.settings&&state.settings.branchId);});
+if(typeof state.holdSeq!=='number'||state.holdSeq<state.holds.length)state.holdSeq=state.holds.length;
 state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
@@ -1918,7 +2035,8 @@ function renderDashboard(){
     card(t('lowStock'),low.length,low.slice(0,3).map(function(p){return esc(p.nameBn);}).join(', '))+
     card(t('expiring'),exp.length,'≤ 7 days')+
     card(t('baki')+' receivable',money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+' customers')+
-    card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync');
+    card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync')+
+    (function(){var hs=holdSummary(state.holds,Date.now());return card('⏸ Held carts',hs.count+' · '+money(hs.value),(hs.expired?hs.expired+' expired (>1 day) · ':'')+(hs.stale?hs.stale+' stale (>4h)':'POS-এ recall করুন'));})();
   // 7-day bar chart
   var days=[];for(var i=6;i>=0;i--){var dt=new Date();dt.setDate(dt.getDate()-i);var ds=dt.toISOString().slice(0,10);
     days.push({label:ds.slice(5),value:state.sales.filter(function(s){return s.date===ds;}).reduce(function(a,s){return a+s.total;},0)});}
@@ -2025,10 +2143,117 @@ function renderCart(){
     (tot.couponDiscount?'<div><span>🎟 Coupon '+esc(tot.couponCode)+'</span><b>−'+money(tot.couponDiscount)+'</b></div>':'')+
     '<div><span>'+t('vat')+'</span><b>'+money(tot.vat)+'</b></div>'+
     '<div class="grand"><span>'+t('total')+'</span><b>'+money(tot.total)+'</b></div>';
-  $('hold-list').innerHTML=state.holds.map(function(h,i){
-    return '<button class="mini-btn" data-recall="'+i+'">'+t('recall')+' #'+(i+1)+' ('+h.cart.length+' items)</button>';}).join('');
-  document.querySelectorAll('[data-recall]').forEach(function(b){b.onclick=function(){
-    var h=state.holds.splice(+b.dataset.recall,1)[0];cart=h.cart;$('pos-discount').value=h.discount||0;save();renderCart();toast('Hold recalled');};});
+  renderHolds();
+}
+
+/* Named hold / park UI */
+function currentCustomer(){return state.customers.find(function(c){return c.id===$('pos-customer').value;})||null;}
+function snapshotHold(name,note){
+  var cust=currentCustomer(),tot=cartTotals();
+  state.holdSeq=(state.holdSeq||0)+1;
+  var r=makeHold({name:name,note:note,cart:cart,
+    customerId:cust?cust.id:'',customerName:cust&&!cust.walkIn?cust.name:'',
+    customerPhone:cust?cust.phone:'',discount:Number($('pos-discount').value)||0,
+    couponCode:appliedCouponCode,quotation:isQuotation,total:tot.total,
+    heldBy:currentUser?currentUser.name+' ('+currentUser.role+')':'',
+    branchId:state.settings.branchId,deviceId:state.settings.deviceId},
+    state.holds,state.holdSeq);
+  if(!r.ok){state.holdSeq--;return r;}
+  state.holds.push(r.hold);return r;
+}
+function clearCartState(){
+  cart=[];appliedCouponCode='';pendingQuoteId=null;
+  var ci=$('coupon-code');if(ci)ci.value='';
+  $('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
+  isQuotation=false;var qt=$('quotation-toggle');if(qt)qt.checked=false;
+  var walk=state.customers.find(function(c){return c.walkIn;});
+  if(walk)$('pos-customer').value=walk.id;
+}
+function parkCart(){
+  if(!cart.length){toast('Cart is empty — hold করার কিছু নেই');return;}
+  var nameEl=$('hold-name'),noteEl=$('hold-note');
+  var r=snapshotHold(nameEl?nameEl.value:'',noteEl?noteEl.value:'');
+  if(!r.ok){toast(r.errors.join('; '));return;}
+  audit('hold_parked',r.hold.id+' "'+r.hold.name+'" '+money(r.hold.total)+' ('+r.hold.lineCount+' lines)');
+  if(nameEl)nameEl.value='';if(noteEl)noteEl.value='';
+  clearCartState();save();renderCart();
+  toast('⏸ Held: '+r.hold.name+' · '+money(r.hold.total));
+}
+function applyHold(h){
+  cart=JSON.parse(JSON.stringify(h.cart||[]));
+  $('pos-discount').value=h.discount||0;
+  appliedCouponCode=h.couponCode||'';
+  var ci=$('coupon-code');if(ci)ci.value=appliedCouponCode;
+  isQuotation=!!h.quotation;var qt=$('quotation-toggle');if(qt)qt.checked=isQuotation;
+  pendingQuoteId=null;
+  if(h.customerId&&state.customers.some(function(c){return c.id===h.customerId;}))
+    $('pos-customer').value=h.customerId;
+}
+function recallHold(id,mode){
+  var idx=state.holds.findIndex(function(h){return h.id===id;});
+  if(idx<0)return;
+  var h=state.holds[idx];
+  var chk=holdRecallCheck(h,state.products);
+  if(mode==='merge'){
+    if(!cart.length){recallHold(id,'recall');return;}
+    cart=mergeCartLines(cart,h.cart);
+    state.holds.splice(idx,1);
+    audit('hold_merged',h.id+' "'+h.name+'" merged into current cart '+money(h.total));
+    save();renderCart();
+    toast('➕ Merged held cart: '+h.name+(chk.warnings.length?' · ⚠ '+chk.warnings[0]:''));
+    return;
+  }
+  var swapped='';
+  if(cart.length){
+    var cust=currentCustomer();
+    var base=(cust&&!cust.walkIn?cust.name:'Current cart')+' (swap)';
+    var r=snapshotHold(base,'Recall-এর সময় auto-park');
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    swapped=r.hold.name;
+    audit('hold_parked',r.hold.id+' "'+r.hold.name+'" auto-parked on recall swap '+money(r.hold.total));
+    idx=state.holds.findIndex(function(x){return x.id===id;});
+  }
+  state.holds.splice(idx,1);
+  applyHold(h);
+  audit('hold_recalled',h.id+' "'+h.name+'" '+money(h.total)+(swapped?' · swapped with "'+swapped+'"':''));
+  save();renderCart();
+  toast('▶ Recalled: '+h.name+' · '+money(h.total)+
+    (swapped?' · আগের cart "'+swapped+'" নামে held':'')+
+    (chk.warnings.length?' · ⚠ '+chk.warnings.join(' · '):''));
+}
+function deleteHold(id){
+  var idx=state.holds.findIndex(function(h){return h.id===id;});
+  if(idx<0)return;
+  var h=state.holds[idx];
+  if(!requirePin('delete held cart '+h.id+' "'+h.name+'" '+money(h.total)))return;
+  state.holds.splice(idx,1);
+  audit('hold_deleted',h.id+' "'+h.name+'" '+money(h.total));
+  save();renderCart();toast('Held cart deleted: '+h.name);
+}
+function renderHolds(){
+  var box=$('hold-list');if(!box)return;
+  var qEl=$('hold-search'),q=qEl?qEl.value:'';
+  var rows=searchHolds(state.holds,q),sum=holdSummary(state.holds,Date.now());
+  if(!state.holds.length){box.innerHTML='';return;}
+  box.innerHTML='<div class="hold-head"><strong>⏸ Held carts ('+sum.count+')</strong>'+
+    '<span>'+money(sum.value)+(sum.expired?' · <span class="danger">'+sum.expired+' expired</span>':'')+
+    (sum.stale?' · '+sum.stale+' stale':'')+'</span></div>'+
+    (rows.length?rows.map(function(h){
+      var age=holdAge(h,Date.now());
+      var cls=age.status==='expired'?' hold-expired':age.status==='stale'?' hold-stale':'';
+      return '<div class="hold-card'+cls+'"><div class="hold-main"><strong>'+esc(h.name)+'</strong>'+
+      '<small>'+esc(h.id)+' · '+h.lineCount+' lines · '+fmtQty(h.itemCount,'pcs')+' items · <b>'+money(h.total)+'</b>'+
+      (h.quotation?' · Quotation':'')+(h.couponCode?' · 🎟 '+esc(h.couponCode):'')+
+      (h.discount?' · −'+h.discount+'%':'')+'</small>'+
+      '<small>'+(h.customerName?esc(h.customerName)+(h.customerPhone?' · '+esc(h.customerPhone):'')+' · ':'')+
+      esc(age.label)+(h.heldBy?' · '+esc(h.heldBy):'')+(h.note?' · '+esc(h.note):'')+'</small></div>'+
+      '<div class="hold-actions"><button class="mini-btn" type="button" data-recall="'+esc(h.id)+'">▶ Recall</button>'+
+      '<button class="mini-btn" type="button" data-holdmerge="'+esc(h.id)+'">➕ Merge</button>'+
+      '<button class="mini-btn" type="button" data-holddel="'+esc(h.id)+'">🗑</button></div></div>';
+    }).join(''):'<p class="muted">এই খোঁজে কোনো held cart নেই।</p>');
+  box.querySelectorAll('[data-recall]').forEach(function(b){b.onclick=function(){recallHold(b.dataset.recall,'recall');};});
+  box.querySelectorAll('[data-holdmerge]').forEach(function(b){b.onclick=function(){recallHold(b.dataset.holdmerge,'merge');};});
+  box.querySelectorAll('[data-holddel]').forEach(function(b){b.onclick=function(){deleteHold(b.dataset.holddel);};});
 }
 
 function editCartLine(i,field,value){
@@ -3266,7 +3491,9 @@ document.addEventListener('DOMContentLoaded',function(){
   $('pos-discount-amt').addEventListener('change',function(){syncDiscountFrom('amount');});
   $('pos-payable').addEventListener('change',function(){syncDiscountFrom('total');});
   $('quotation-toggle').onchange=function(e){isQuotation=e.target.checked;toast(isQuotation?'Quotation mode — stock will NOT change':'Sale mode');};
-  $('hold-btn').onclick=function(){if(!cart.length)return;state.holds.push({cart:cart,discount:Number($('pos-discount').value)||0});cart=[];save();renderCart();toast('Cart held');};
+  $('hold-btn').onclick=parkCart;
+  if($('hold-search'))$('hold-search').addEventListener('input',renderHolds);
+  ['hold-name','hold-note'].forEach(function(id){var el=$(id);if(el)el.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();parkCart();}});});
   $('checkout-btn').onclick=openCheckout;
   $('return-find').onclick=findReturnSale;
   if($('lbl-add'))$('lbl-add').onclick=addLabelToQueue;

@@ -478,3 +478,41 @@ Existing products are edited in Inventory → Reorder Settings
 (`PRODUCT_REORDER_UPDATED` event + audit); without a preferred
 supplier a suggested line groups under "No supplier set" and no PO
 button is offered, by design.
+
+## Named hold / park contract (2026-12-26)
+
+Device-local working state, deliberately **not** a sync event:
+parking moves no stock or money, and syncing a draft cart to HQ
+would double-count when the sale later syncs as `SALE_CREATED`.
+Holds live in `state.holds[]` (+ `state.holdSeq`), ride along in
+backup/restore (counted in `backupCounts`), and are audit-logged
+locally (`hold_parked` / `hold_recalled` / `hold_merged` /
+`hold_deleted`, actor from RBAC session).
+
+Shape: `{id: HOLD-<branch>-<seq4>, name (unique among active
+holds, case-insensitive), note, customerId/Name/Phone, cart[]
+(deep copy), discount %, couponCode, quotation, total snapshot,
+itemCount, lineCount, heldBy, branchId, deviceId, heldAt}`.
+Legacy holds (`{cart, discount}` only) migrate via `migrateHold`
+on load and on restore; unknown age shows as such, never faked.
+
+Pure contract (`app.js`, inputs untouched): `makeHold(input,
+existing, seq, at)` validates non-empty cart / name length /
+duplicate active name and defaults the name to the customer;
+`holdAge` → fresh <4h, stale ≥4h, expired ≥24h; `holdSummary`
+count/value/stale/expired; `searchHolds` oldest-first over
+id/name/note/customer/phone/heldBy; `mergeCartLines` merges same
+product+price+unit only (price overrides stay separate lines);
+`holdRecallCheck(hold, products)` warns on missing product,
+stock below held qty (skipped for quotation holds) and price
+drift — recall keeps held prices, checkout guards still apply.
+
+UI: POS hold name/note fields, search, card list with Recall
+(swap: a non-empty current cart auto-parks as "<customer>
+(swap)" — recall never destroys work), Merge into current cart
+(current customer/discount/coupon win), PIN-gated delete;
+dashboard Held carts card. Server migration: the same shape maps
+to a `holds` table keyed by id with branch/device columns —
+`POST /holds`, `GET /holds?branch=`, `DELETE /holds/:id` behind
+membership auth lets counters share parked carts; screens and
+pure functions stay unchanged, only the DataLayer adapter moves.

@@ -48,7 +48,7 @@ No build step, no server required:
   Customers screen: name/BD-mobile/address/baki-limit/opening-baki, phone
   canonicalised +880→01…, duplicate phone blocked with one-tap select-existing,
   opening baki manager-PIN gated, cart preserved, new customer auto-selected,
-  `CUSTOMER_CREATED` sync event + audit); hold & recall carts; **quotation mode (stock does not change)**; discount %;
+  `CUSTOMER_CREATED` sync event + audit); **named hold/park carts** (customer/discount/coupon kept, swap-recall, merge, stale flags); **quotation mode (stock does not change)**; discount %;
   VAT-inclusive totals; split-payment modal (cash / bKash / Nagad / card / baki)
   with transaction ID required for bKash/Nagad/card and duplicate-Txn-ID blocking,
   change calculation, manager-PIN gates, audit log.
@@ -170,6 +170,28 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (23) — Named Hold / Park carts (mega upgrade)
+- **POS → ⏸ Hold with a name**: park a cart under a customer /
+  counter / phone-order name (+ note); customer, discount, coupon
+  and quotation mode are kept, not just lines. Duplicate active
+  hold names are blocked. Held-cart cards show total, age, who
+  parked it; search by name/phone/`HOLD-<branch>-<seq>` id.
+- **Recall never destroys work**: recalling while another cart is
+  on screen auto-parks that cart as "(swap)"; **Merge** folds a
+  held cart into the current one (same product+price+unit merges,
+  price overrides stay separate); delete is PIN-gated. Stale
+  (>4h, amber) and expired (>24h, red) holds are flagged, with a
+  dashboard Held carts card. Stock/price drift since parking is
+  warned on recall, held prices kept.
+- Holds are device-local (no stock/money move, no sync event —
+  the eventual sale syncs once), audit-logged, in backup/restore,
+  legacy holds migrated. Pure `makeHold` / `holdAge` /
+  `holdSummary` / `searchHolds` / `mergeCartLines` /
+  `holdRecallCheck` / `migrateHold`; frontend otherwise as-is,
+  DataLayer boundary kept (server-ready hold shape for shared
+  multi-counter holds later). Manuals: USER-MANUAL-BN.md §২২,
+  BACKEND-MANUAL.md hold contract. `app.js?v=25`, `styles.css?v=14`.
 
 ### 2026-12-26 (22) — Reorder Plan / বিক্রির গতি দেখে অর্ডার (mega upgrade)
 - **Purchase → 🔁 Reorder Plan**: suggested order quantities from

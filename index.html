@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
 <div class="layout">
@@ -85,10 +85,15 @@
           <p id="coupon-status" class="muted" role="status"></p>
           <label class="check-row"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
           <div id="cart-totals" class="totals"></div>
+          <div class="hold-form">
+            <label>⏸ Hold নাম / Name <input id="hold-name" placeholder="যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার" autocomplete="off" maxlength="60"></label>
+            <label>Note <input id="hold-note" placeholder="যেমন: টাকা আনতে গেছেন" autocomplete="off" maxlength="120"></label>
+          </div>
           <div class="btn-row">
             <button id="hold-btn" class="btn btn-ghost" data-i18n="hold">হোল্ড</button>
             <button id="checkout-btn" class="btn btn-primary" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
           </div>
+          <label class="hold-search-wrap">🔎 Held cart খুঁজুন <input id="hold-search" type="search" placeholder="নাম / ফোন / HOLD নম্বর" autocomplete="off"></label>
           <div id="hold-list" class="hold-list"></div>
           <div id="last-sale" class="last-sale"></div>
           <hr>
@@ -562,6 +567,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>
