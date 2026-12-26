@@ -589,10 +589,19 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    a deactivated account or a role change kills it. Client-side gate
    only; production must use a server-issued session token. */
 var CASHIER_SESSION_MS=12*60*60000,MANAGER_IDLE_MIN=15;
+/* Run69: session fingerprint = hash of the stored PIN hash + salt.
+   Never the PIN or its hash itself; if the owner resets the cashier
+   PIN (new salt+hash) the fingerprint changes and any stored session
+   is dead on next load — a reset really revokes the 12h session. */
+function sessionFp(user){
+  return user&&user.pinHash?pinHash(user.pinHash,'sess|'+(user.salt||'')):'';
+}
 function makeCashierSession(user,nowMs){
   if(!user||!user.active||user.role!=='cashier')return null;
   var now=Number(nowMs)||Date.now();
-  return {v:1,userId:user.id,role:'cashier',issuedAt:now,expiresAt:now+CASHIER_SESSION_MS};
+  var sess={v:1,userId:user.id,role:'cashier',issuedAt:now,expiresAt:now+CASHIER_SESSION_MS};
+  var fp=sessionFp(user); if(fp)sess.fp=fp;
+  return sess;
 }
 function validateCashierSession(sess,users,nowMs){
   var now=Number(nowMs)||Date.now();
@@ -603,6 +612,7 @@ function validateCashierSession(sess,users,nowMs){
   if(issued>now+60000||now>=expires||now-issued>=CASHIER_SESSION_MS)return null;
   var user=(users||[]).find(function(u){return u.id===sess.userId;})||null;
   if(!user||!user.active||user.role!=='cashier')return null;
+  if(sessionFp(user)!==String(sess.fp||''))return null; // PIN reset / pre-run69 record
   return {user:user,issuedAt:issued,expiresAt:expires};
 }
 function idleAutoLockDue(role,lastActiveMs,nowMs){
@@ -6494,7 +6504,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -6729,9 +6739,10 @@ try{try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}
 }catch(e){currentUser=null;clearStoredSession();}
 function persistSession(){
   if(currentUser&&currentUser.role==='cashier'&&sessionExpiresAt>Date.now()){
-    try{localStorage.setItem(CASHIER_SESSION_KEY,JSON.stringify(
-      {v:1,userId:currentUser.id,role:'cashier',
-       issuedAt:sessionIssuedAt,expiresAt:sessionExpiresAt}));}catch(e){}
+    try{var rec={v:1,userId:currentUser.id,role:'cashier',
+       issuedAt:sessionIssuedAt,expiresAt:sessionExpiresAt};
+      var fp=sessionFp(currentUser); if(fp)rec.fp=fp;
+      localStorage.setItem(CASHIER_SESSION_KEY,JSON.stringify(rec));}catch(e){}
   }else clearStoredSession();
 }
 function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail,
@@ -6876,7 +6887,7 @@ function applyLang(){
     updateLoginIdentity();updatePinDots();
     var le=$('login-error');
     if(le&&lastLockReason)le.textContent=LB(lastLockReason.bn,lastLockReason.en);}
-  renderStatus();
+  applyRoleUI();renderStatus();
 }
 function renderStatus(){
   var on=isOnline();
@@ -6922,6 +6933,10 @@ function applyRoleUI(){
   document.querySelectorAll('[data-nav]').forEach(function(b){
     b.style.display=(currentUser&&canAccess(currentUser.role,b.dataset.nav))?'':'none';});
   var label=currentUser?pickName(currentUser.name)+' · '+roleLabel(currentUser.role):'';
+  if(currentUser&&currentUser.role==='cashier'&&sessionExpiresAt){
+    var d=new Date(sessionExpiresAt);
+    var hhmm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+    label+=' · 🕐 '+LB(bnDigits(hhmm)+' পর্যন্ত','until '+hhmm);}
   var chip=$('user-chip'); if(chip)chip.textContent=label;
   var mchip=$('mobile-user-chip'); if(mchip)mchip.textContent=label;
 }
@@ -11135,6 +11150,20 @@ document.addEventListener('DOMContentLoaded',function(){
       if(Date.now()-lastActiveMs>30000){lastActiveMs=Date.now();persistSession();}
     },{passive:true});});
   setInterval(checkSessionExpiry,30000);
+  /* Run69 cross-tab lock sync: manual lock / expiry / PIN-reset clear
+     in another tab removes or replaces the stored cashier record —
+     this tab locks too instead of staying open on a dead session.
+     Lock-only sync: another tab signing in never unlocks this one. */
+  window.addEventListener('storage',function(e){
+    if(e.key!==CASHIER_SESSION_KEY)return;
+    if(!currentUser||currentUser.role!=='cashier')return;
+    var ok=false;
+    try{var rec=JSON.parse(e.newValue||'null');
+      ok=!!(rec&&rec.userId===currentUser.id&&rec.expiresAt===sessionExpiresAt
+        &&validateCashierSession(rec,state.users,Date.now()));}catch(err){ok=false;}
+    if(!ok){audit('auto_lock','cashier session cleared in another tab');save();
+      lockApp('অন্য ট্যাবে লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।',
+        'Locked in another tab — enter your PIN to sign in again.');}});
   applyLang();applyRoleUI();initReportsNav();
   if(currentUser)showScreen(defaultScreenFor(currentUser.role)); else lockApp();
 });
