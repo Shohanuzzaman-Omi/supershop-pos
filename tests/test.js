@@ -1228,4 +1228,60 @@ test('legacy hold migration + backup carries holds/holdSeq', () => {
   assert.strictEqual(restored.state.holds[0].name,'Hold #1');
 });
 
+test('baki aging FIFO: payments clear oldest tranche first, buckets reconcile', () => {
+  const c={id:'C1',name:'রহিম',phone:'01711000001',balance:700,limit:5000,ledger:[
+    {date:'2026-10-01',type:'baki',amount:1000},
+    {date:'2026-12-20',type:'baki',amount:500},
+    {date:'2026-12-22',type:'payment',amount:800,method:'cash'}]};
+  const a=L.bakiAging(c,'2026-12-26');
+  // 800 payment clears 1000-old tranche down to 200 (86 days), 500 is 6 days
+  assert.strictEqual(a.buckets.d61_90,200);
+  assert.strictEqual(a.buckets.d0_7,500);
+  assert.strictEqual(a.oldestDays,86); assert.strictEqual(a.status,'critical');
+  assert.strictEqual(a.lastPaymentDate,'2026-12-22'); assert.strictEqual(a.daysSincePayment,4);
+  const sum=Object.values(a.buckets).reduce((s,x)=>s+x,0);
+  assert.strictEqual(Math.round(sum*100)/100,700); // reconciles to balance
+  assert.strictEqual(c.ledger.length,3); // inputs untouched
+});
+test('baki aging: undated opening -> unknown, over-limit critical, no balance none', () => {
+  const a=L.bakiAging({id:'C2',name:'x',phone:'',balance:1500,limit:1000,ledger:[]},'2026-12-26');
+  assert.strictEqual(a.buckets.unknown,1500); assert.strictEqual(a.oldestDays,null);
+  assert.ok(a.overLimit); assert.strictEqual(a.status,'critical');
+  assert.strictEqual(a.utilisationPct,150);
+  assert.strictEqual(L.bakiAging({id:'C3',balance:0,limit:1000,ledger:[]},'2026-12-26').status,'none');
+  // ledger above live balance: oldest trimmed as assumed paid
+  const b=L.bakiAging({id:'C4',balance:100,limit:0,ledger:[
+    {date:'2026-11-01',type:'baki',amount:900},
+    {date:'2026-12-24',type:'baki',amount:100}]},'2026-12-26');
+  assert.strictEqual(b.buckets.d0_7,100); assert.strictEqual(b.oldestDays,2);
+});
+test('baki reminder draft: wa.me link, polite Bangla, guards, cooldown flag', () => {
+  const c={id:'C1',name:'রহিম উদ্দিন',phone:'+8801711000001',balance:1450,limit:5000,
+    ledger:[{date:'2026-12-01',type:'baki',amount:1450}],
+    reminders:[{date:'2026-12-25',channel:'whatsapp_opened',amount:1450}]};
+  const r=L.bakiReminder(c,'আল-মদিনা সুপার শপ','2026-12-26');
+  assert.ok(r.ok); assert.strictEqual(r.phone,'01711000001');
+  assert.ok(r.whatsappUrl.startsWith('https://wa.me/8801711000001?text='));
+  assert.ok(decodeURIComponent(r.whatsappUrl).includes('৳1,450.00'));
+  assert.ok(r.message.includes('ভুল মনে হলে জানাবেন'));
+  assert.ok(r.sms.length<r.message.length);
+  assert.ok(r.aging.reminderTooSoon); // yesterday -> warn, not block
+  assert.ok(!L.bakiReminder({id:'C9',name:'x',phone:'01711000009',balance:0,ledger:[]},'Shop','2026-12-26').ok);
+  assert.ok(!L.bakiReminder({id:'C8',name:'x',phone:'123',balance:100,ledger:[]},'Shop','2026-12-26').ok);
+});
+test('baki aging summary + csv: oldest first, totals, quoting', () => {
+  const customers=[
+    {id:'C1',name:'New, A',phone:'01711000001',balance:300,limit:1000,ledger:[{date:'2026-12-24',type:'baki',amount:300}]},
+    {id:'C2',name:'Old B',phone:'',balance:2000,limit:1000,ledger:[{date:'2026-09-01',type:'baki',amount:2000}]},
+    {id:'C3',name:'Clear',phone:'01822000002',balance:0,limit:1000,ledger:[]}];
+  const s=L.bakiAgingSummary(customers,'2026-12-26');
+  assert.strictEqual(s.total,2300); assert.strictEqual(s.customers,2);
+  assert.strictEqual(s.critical,1); assert.strictEqual(s.noPhone,1);
+  assert.strictEqual(s.rows[0].name,'Old B'); // oldest first
+  assert.strictEqual(s.buckets.d90p,2000);
+  const csv=L.bakiAgingCsv(customers,'2026-12-26');
+  assert.ok(csv.includes('"New, A"')); assert.ok(csv.startsWith('Customer,Phone,Balance'));
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
