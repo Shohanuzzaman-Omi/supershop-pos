@@ -1092,4 +1092,76 @@ test('customer statement return credit + empty period', () => {
 });
 
 
+test('reorder velocity: window, returns netted, quotation ignored', () => {
+  const sales=[
+    {date:'2026-12-20',items:[{productId:'P1',qty:30},{productId:'P2',qty:10}]},
+    {date:'2026-11-01',items:[{productId:'P1',qty:99}]},           // outside 30d window
+    {date:'2026-12-25',quotation:true,items:[{productId:'P1',qty:50}]}]; // quotation not a sale
+  const returns=[{date:'2026-12-22',items:[{productId:'P1',qty:6}]}];
+  const v=L.salesVelocity(sales,returns,30,'2026-12-26');
+  assert.strictEqual(v.P1.soldQty,24); assert.strictEqual(v.P1.perDay,0.8);
+  assert.strictEqual(v.P2.perDay,0.333);
+});
+test('reorder plan: pack rounding, on-order deducted, target from velocity', () => {
+  const products=[{id:'P1',nameEn:'Rice',nameBn:'চাল',unit:'pcs',cost:100,stock:5,lowAt:10,
+    supplierId:'S1',parLevel:20,leadDays:2,packSize:12}];
+  const sales=[{date:'2026-12-20',items:[{productId:'P1',qty:60}]}]; // 2/day over 30d
+  const pos=[{id:'PO-1',status:'partial',items:[{productId:'P1',qty:10,receivedQty:4}]},
+             {id:'PO-2',status:'cancelled',items:[{productId:'P1',qty:50,receivedQty:0}]}];
+  const rows=L.reorderPlan(products,sales,[],pos,{windowDays:30,coverDays:14,today:'2026-12-26'});
+  const r=rows[0];
+  assert.strictEqual(r.onOrder,6);                 // cancelled PO ignored
+  assert.strictEqual(r.target,28);                 // max(par 20, 2/day x 14)
+  assert.strictEqual(r.reorderPoint,10);           // max(lowAt 10, 2 x lead 2)
+  assert.strictEqual(r.suggested,24);              // need 28-5-6=17 -> 2 packs of 12
+  assert.strictEqual(r.estCost,2400); assert.strictEqual(r.daysCover,2.5);
+  assert.strictEqual(r.status,'low');              // 5 <= reorder point, > lead demand 4
+});
+test('reorder statuses: out, critical, dead, overstock, ok + sort order', () => {
+  const mk=(id,stock,extra)=>Object.assign({id,nameEn:id,nameBn:id,unit:'pcs',cost:10,stock,lowAt:5,supplierId:'S1'},extra||{});
+  const products=[mk('OK',50,{parLevel:60}),mk('OUT',0),mk('CRIT',3,{leadDays:2}),
+    mk('DEAD',100,{parLevel:15}),mk('OVER',200,{parLevel:20})];
+  const sales=[{date:'2026-12-20',items:[{productId:'OK',qty:30},{productId:'CRIT',qty:60},
+    {productId:'OVER',qty:30}]}]; // OK/OVER 1/day, CRIT 2/day, DEAD/OUT none
+  const rows=L.reorderPlan(products,sales,[],[],{windowDays:30,coverDays:14,today:'2026-12-26'});
+  const by={}; rows.forEach(r=>by[r.productId]=r.status);
+  assert.deepStrictEqual(by,{OK:'ok',OUT:'out',CRIT:'critical',DEAD:'dead',OVER:'overstock'});
+  assert.strictEqual(rows[0].productId,'OUT'); assert.strictEqual(rows[1].productId,'CRIT');
+  assert.strictEqual(rows.find(r=>r.productId==='DEAD').suggested,0); // never order dead stock
+  assert.strictEqual(rows.find(r=>r.productId==='OVER').suggested,0);
+});
+test('reorder defaults + weighed product fractional pack', () => {
+  assert.deepStrictEqual(L.reorderCfg({lowAt:10}),
+    {supplierId:'',lowAt:10,parLevel:30,leadDays:2,packSize:1});
+  const products=[{id:'P9',nameEn:'Loose rice',nameBn:'খোলা চাল',unit:'kg',cost:78,stock:8.5,
+    lowAt:30,supplierId:'S1',parLevel:90,leadDays:2,packSize:5}];
+  const rows=L.reorderPlan(products,[],[],[],{windowDays:30,coverDays:14,today:'2026-12-26'});
+  assert.strictEqual(rows[0].suggested,85); // need 81.5 -> 17 x 5kg packs
+  assert.strictEqual(rows[0].status,'low'); // no sales yet but below reorder point: order to par
+});
+test('reorder groups by supplier + csv', () => {
+  const rows=L.reorderPlan([
+    {id:'A',nameEn:'A, "x"',nameBn:'ক',unit:'pcs',cost:10,stock:0,lowAt:5,supplierId:'S1',parLevel:10,packSize:1},
+    {id:'B',nameEn:'B',nameBn:'খ',unit:'pcs',cost:20,stock:0,lowAt:5,supplierId:'S2',parLevel:10,packSize:1},
+    {id:'C',nameEn:'C',nameBn:'গ',unit:'pcs',cost:5,stock:0,lowAt:5,parLevel:10,packSize:1},
+    {id:'D',nameEn:'D',nameBn:'ঘ',unit:'pcs',cost:5,stock:99,lowAt:5,supplierId:'S1',parLevel:10,packSize:1}],
+    [],[],[],{windowDays:30,coverDays:14,today:'2026-12-26'});
+  const groups=L.reorderGroups(rows,[{id:'S1',name:'One'},{id:'S2',name:'Two'}]);
+  assert.strictEqual(groups.length,3); // D needs nothing
+  assert.strictEqual(groups[0].supplierName,'Two'); // highest est cost first (200)
+  assert.strictEqual(groups.find(g=>g.supplierId==='').supplierName,'No supplier set');
+  const csv=L.reorderCsv(rows);
+  assert.ok(csv.startsWith('Product,Supplier ID,Status'));
+  assert.ok(csv.includes('"A, ""x"""'));
+});
+test('reorder plan does not mutate inputs', () => {
+  const products=[{id:'P1',nameEn:'Rice',nameBn:'চাল',unit:'pcs',cost:100,stock:5,lowAt:10,supplierId:'S1'}];
+  const before=JSON.stringify(products);
+  L.reorderPlan(products,[{date:'2026-12-20',items:[{productId:'P1',qty:30}]}],[],[],
+    {windowDays:30,coverDays:14,today:'2026-12-26'});
+  assert.strictEqual(JSON.stringify(products),before);
+});
+
+
+
 console.log('\nAll ' + passed + ' tests passed.');
