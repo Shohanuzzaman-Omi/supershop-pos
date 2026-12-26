@@ -1071,6 +1071,68 @@ function handoversCsv(rows){
       r.expected,r.counted,r.variance,r.holds,r.lowStock,r.outbox,r.status,
       r.acceptedBy,r.note].map(escCsv).join(',');})).join('\n');}
 
+/* Owner daily summary (run93): one-glance owner dashboard text for
+   WhatsApp/copy — today's sales, payment split, estimated profit,
+   expenses, baki + overdue, stock alerts, holds and sync pending.
+   Pure/read-only; sending stays in the user's hands (wa.me share). */
+function ownerDailySummary(data,today){
+  data=data||{}; today=today||new Date().toISOString().slice(0,10);
+  var sales=(data.sales||[]).filter(function(s){return s&&s.date===today;});
+  var pay={cash:0,bkash:0,nagad:0,card:0,baki:0,other:0},total=0,profit=0,top={};
+  sales.forEach(function(s){total+=Number(s.total)||0;
+    profit+=Number(s.profit)||0;
+    (s.payments||[]).forEach(function(x){var m=String(x.method||'other').toLowerCase();
+      if(!pay.hasOwnProperty(m))m='other';pay[m]=round2(pay[m]+(Number(x.amount)||0));});
+    (s.items||[]).forEach(function(l){var n=l.nameBn||l.nameEn||l.productId||'';
+      if(n)top[n]=(top[n]||0)+(Number(l.qty)||0);});});
+  var returns=(data.returns||[]).filter(function(r){return r&&r.date===today;});
+  var refund=returns.reduce(function(a,r){return a+(Number(r.refundTotal)||0);},0);
+  var expenses=(data.expenses||[]).filter(function(x){return x&&x.date===today&&!x.voided;})
+    .reduce(function(a,x){return a+(Number(x.amount)||0);},0);
+  var aging=bakiAgingSummary(data.customers||[],today);
+  var overdueAmt=round2((aging.buckets.d31_60||0)+(aging.buckets.d61_90||0)+(aging.buckets.d90p||0));
+  var low=0,out=0,exp7=0,expired=0;
+  (data.products||[]).forEach(function(p){if(!p)return;
+    if((Number(p.stock)||0)<=0)out++;else if((Number(p.stock)||0)<=(Number(p.lowAt)||0))low++;
+    (p.batches||[]).forEach(function(b){if(b&&b.qty>0&&b.expiry){
+      var d=Math.round((Date.parse(b.expiry)-Date.parse(today))/864e5);
+      if(d<0)expired++;else if(d<=7)exp7++;}});});
+  var holds=(data.holds||[]).filter(function(h){return h&&h.status!=='recalled'&&h.status!=='cancelled';}).length;
+  var topName='',topQty=0;Object.keys(top).forEach(function(n){if(top[n]>topQty){topQty=top[n];topName=n;}});
+  var shop=(data.settings&&(data.settings.shopNameBn||data.settings.shopNameEn))||'Super Shop POS';
+  var tk=function(v){return '৳'+round2(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  var alertsBn=[],alertsEn=[];
+  if(out){alertsBn.push('স্টক শেষ '+out+'টি');alertsEn.push(out+' out of stock');}
+  if(low){alertsBn.push('কম স্টক '+low+'টি');alertsEn.push(low+' low stock');}
+  if(expired){alertsBn.push('মেয়াদ শেষ ব্যাচ '+expired+'টি');alertsEn.push(expired+' expired batches');}
+  if(exp7){alertsBn.push('৭ দিনে মেয়াদ শেষ '+exp7+'টি ব্যাচ');alertsEn.push(exp7+' batches expiring in 7 days');}
+  if(holds){alertsBn.push('হোল্ড কার্ট '+holds+'টি');alertsEn.push(holds+' held carts');}
+  var outbox=(data.outbox||[]).length;
+  if(outbox){alertsBn.push('সিঙ্ক বাকি '+outbox+'টি');alertsEn.push(outbox+' sync pending');}
+  var textBn='👑 '+shop+' — আজকের সারাংশ ('+today+')\n'+
+    '🧾 বিক্রি: '+tk(total)+' ('+sales.length+'টি ইনভয়েস)\n'+
+    '💵 নগদ '+tk(pay.cash)+' · bKash '+tk(pay.bkash)+' · Nagad '+tk(pay.nagad)+' · কার্ড '+tk(pay.card)+' · বাকি '+tk(pay.baki)+'\n'+
+    '📈 আনুমানিক লাভ: '+tk(profit)+' · খরচ: '+tk(expenses)+(returns.length?' · ফেরত: '+tk(refund)+' ('+returns.length+'টি)':'')+'\n'+
+    '👥 মোট বাকি পাওনা: '+tk(aging.total)+' ('+aging.customers+' জন) · ৩০+ দিনের পুরোনো: '+tk(overdueAmt)+'\n'+
+    (topName?'🏆 আজকের সেরা পণ্য: '+topName+' ('+topQty+'টি)\n':'')+
+    (alertsBn.length?'⚠️ খেয়াল করুন: '+alertsBn.join(' · '):'✅ কোনো সতর্কতা নেই');
+  var textEn='👑 '+shop+' — Today summary ('+today+')\n'+
+    '🧾 Sales: '+tk(total)+' ('+sales.length+' invoices)\n'+
+    '💵 Cash '+tk(pay.cash)+' · bKash '+tk(pay.bkash)+' · Nagad '+tk(pay.nagad)+' · Card '+tk(pay.card)+' · Baki '+tk(pay.baki)+'\n'+
+    '📈 Estimated profit: '+tk(profit)+' · Expenses: '+tk(expenses)+(returns.length?' · Returns: '+tk(refund)+' ('+returns.length+')':'')+'\n'+
+    '👥 Baki receivable: '+tk(aging.total)+' ('+aging.customers+' customers) · Overdue 30+ days: '+tk(overdueAmt)+'\n'+
+    (topName?'🏆 Top product today: '+topName+' ('+topQty+')\n':'')+
+    (alertsEn.length?'⚠️ Attention: '+alertsEn.join(' · '):'✅ No alerts');
+  return {date:today,shop:shop,invoices:sales.length,salesTotal:round2(total),
+    payments:pay,profit:round2(profit),expenses:round2(expenses),
+    returns:returns.length,refund:round2(refund),
+    bakiTotal:aging.total,bakiCustomers:aging.customers,overdueAmt:overdueAmt,
+    low:low,out:out,exp7:exp7,expired:expired,holds:holds,outbox:outbox,
+    topName:topName,topQty:topQty,alertsBn:alertsBn,alertsEn:alertsEn,
+    textBn:textBn,textEn:textEn,
+    whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
+    whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};}
+
 /* Branch stock transfer: two legs, one transferId. Out leg deducts at the
    sending branch (FEFO batches), in leg adds at the receiving branch.
    Neither leg may apply twice locally; HQ replay flags orphan/duplicate
@@ -1972,7 +2034,18 @@ var HELP_TOPICS=[
  ['পরের জন এসে তালিকা থেকে ✅ গ্রহণ করুন চাপবেন। তখনই হ্যান্ডওভার সম্পূর্ণ — কে, কখন, কত টাকা সব থেকে যাবে।','The next person taps ✅ Accept in the list. Only then is the handover complete — who, when and how much all stay recorded.']],
  tipBn:'হ্যান্ডওভার মানে শিফট বন্ধ নয় — দোকান চলতেই থাকে, শুধু দায়িত্ব বদলায়। দিন শেষে আগের মতোই দিন বন্ধ করুন।',
  tipEn:'Handover does not close the shift — the shop keeps running, only responsibility changes. Close the day as usual at night.',
- kw:'shift handover cash drawer counted variance accept শিফট হ্যান্ডওভার ক্যাশ বুঝিয়ে গরমিল'}];
+ kw:'shift handover cash drawer counted variance accept শিফট হ্যান্ডওভার ক্যাশ বুঝিয়ে গরমিল'},
+{id:'owner',icon:'👑',bn:'মালিকের আজকের সারাংশ (WhatsApp-এ পাঠানো)',en:'Owner daily summary (send on WhatsApp)',
+ purposeBn:'দোকানে না থেকেও মালিক যাতে এক নজরে আজকের বিক্রি, লাভ, বাকি আর সতর্কতা দেখতে পারেন — ড্যাশবোর্ডের উপরে সারাংশ তৈরি থাকে, WhatsApp-এ পাঠানো বা copy করা যায়।',
+ purposeEn:'So the owner can see today\u2019s sales, profit, baki and alerts at a glance without being at the shop — the summary sits on top of the dashboard, ready to send on WhatsApp or copy.',
+ steps:[
+ ['ড্যাশবোর্ড খুলুন — উপরে 👑 মালিকের আজকের সারাংশ ঘরে বিক্রি, নগদ/bKash/Nagad/কার্ড/বাকি ভাগ, আনুমানিক লাভ, খরচ, মোট বাকি ও ৩০+ দিনের পুরোনো বাকি দেখবেন।','Open the dashboard — the 👑 Owner summary box on top shows sales, the cash/bKash/Nagad/card/baki split, estimated profit, expenses, total baki and 30+ day overdue baki.'],
+ ['⚠️ লাইনে কম স্টক, স্টক শেষ, মেয়াদ শেষের পথে, হোল্ড কার্ট আর সিঙ্ক বাকি থাকলে দেখাবে।','The ⚠️ line shows low stock, out of stock, expiring batches, held carts and pending sync when any exist.'],
+ ['💬 WhatsApp-এ পাঠান চাপলে সারাংশ সাজানো অবস্থায় WhatsApp খুলবে — কাকে পাঠাবেন বেছে নিজে পাঠান। 📋 Copy চাপলে লেখা copy হয়ে যাবে, যেকোনো জায়গায় paste করা যাবে।','Tap 💬 Send on WhatsApp and WhatsApp opens with the summary ready — pick who to send it to and send it yourself. 📋 Copy copies the text to paste anywhere.'],
+ ['লাভের হিসাব আনুমানিক (বিক্রির সময়ের কেনা দাম ধরে) — মাস শেষের আসল লাভ রিপোর্ট → লাভ-ক্ষতিতে দেখুন।','Profit here is an estimate (from cost at sale time) — see the real month-end profit in Reports → Profit & loss.']],
+ tipBn:'প্রতিদিন রাতে দোকান বন্ধের আগে সারাংশটা মালিককে পাঠিয়ে দিলে দূর থেকেও হিসাব পরিষ্কার থাকে।',
+ tipEn:'Sending this summary to the owner every night before closing keeps the accounts clear even from a distance.',
+ kw:'owner dashboard daily summary whatsapp copy profit baki alerts মালিক সারাংশ হোয়াটসঅ্যাপ'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -7688,7 +7761,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -8098,7 +8171,7 @@ function applyLang(){
    real screen when the role may open it. */
 var HELP_GO={sale:'pos',barcode:'pos','product-add':'inventory',import:'inventory',
   stock:'inventory',baki:'customers',reports:'reports','day-end':'reports',
-  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings','data-health':'settings',handover:'settings'};
+  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings','data-health':'settings',handover:'settings',owner:'dashboard'};
 var helpOpenId='';
 function renderHelp(){
   var box=$('help-list'); if(!box)return;
@@ -8606,7 +8679,7 @@ function renderUsers(){
 }
 
 /* dashboard */
-function renderDashboard(){
+function renderDashboard(){renderOwnerSummary();
   var today=new Date().toISOString().slice(0,10);
   var todays=state.sales.filter(function(s){return s.date===today;});
   var salesTotal=todays.reduce(function(a,s){return a+s.total;},0);
@@ -8648,6 +8721,31 @@ function renderDashboard(){
   $('dash-low').innerHTML=low.length?low.map(function(p){return '<tr><td>'+esc(p.nameBn)+'</td><td>'+p.stock+'</td><td>'+p.lowAt+'</td></tr>';}).join(''):'<tr><td colspan="3">—</td></tr>';
   $('dash-exp').innerHTML=exp.length?exp.map(function(x){return '<tr><td>'+esc(x.p.nameBn)+'</td><td>'+esc(x.b.id)+'</td><td>'+x.b.qty+'</td><td>'+x.b.expiry+' ('+daysTo(x.b.expiry)+'d)</td></tr>';}).join(''):'<tr><td colspan="4">—</td></tr>';
   renderStatus();
+}
+/* Run93 owner summary panel (dashboard top): WhatsApp/copy daily text. */
+function renderOwnerSummary(){
+  var box=$('owner-summary-box'); if(!box||typeof state==='undefined'||!state)return;
+  var s=ownerDailySummary(state,new Date().toISOString().slice(0,10));
+  var en=state.lang==='en';
+  var alerts=en?s.alertsEn:s.alertsBn;
+  box.innerHTML='<div class="owner-sum-head"><h3>'+LB('👑 মালিকের আজকের সারাংশ','👑 Owner daily summary')+'</h3>'+
+    '<span class="muted">'+esc(s.date)+'</span></div>'+
+    '<div class="owner-sum-grid">'+
+    '<div><span>'+LB('আজকের বিক্রি','Sales today')+'</span><strong>'+money(s.salesTotal)+'</strong><small>'+s.invoices+LB('টি ইনভয়েস',' invoices')+'</small></div>'+
+    '<div><span>'+LB('আনুমানিক লাভ','Est. profit')+'</span><strong>'+money(s.profit)+'</strong><small>'+LB('খরচ ','Expenses ')+money(s.expenses)+'</small></div>'+
+    '<div><span>'+LB('বাকি পাওনা','Baki receivable')+'</span><strong>'+money(s.bakiTotal)+'</strong><small>'+LB('৩০+ দিনের ','30+ days ')+money(s.overdueAmt)+'</small></div>'+
+    '<div><span>'+LB('নগদ আজ','Cash today')+'</span><strong>'+money(s.payments.cash)+'</strong><small>bKash '+money(s.payments.bkash)+' · Nagad '+money(s.payments.nagad)+'</small></div></div>'+
+    '<p class="owner-sum-alerts">'+(alerts.length?'⚠️ '+esc(alerts.join(' · ')):LB('✅ কোনো সতর্কতা নেই','✅ No alerts'))+'</p>'+
+    '<div class="owner-sum-btns"><a class="btn btn-primary" target="_blank" rel="noopener" href="'+(en?s.whatsappUrlEn:s.whatsappUrlBn)+'">'+LB('💬 WhatsApp-এ পাঠান','💬 Send on WhatsApp')+'</a>'+
+    '<button type="button" class="btn btn-ghost" id="owner-sum-copy">'+LB('📋 Copy করুন','📋 Copy summary')+'</button>'+
+    '<button type="button" class="btn btn-ghost" data-nav="help">'+LB('❓ সাহায্য','❓ Help')+'</button></div>';
+  var cp=$('owner-sum-copy');
+  if(cp)cp.onclick=function(){var txt=en?s.textEn:s.textBn;
+    var done=function(){toast(LB('সারাংশ copy হয়েছে — যেকোনো জায়গায় paste করুন','Summary copied — paste it anywhere'));};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(txt).then(done,function(){toast(txt);});
+    else toast(txt);};
+  box.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
 }
 function card(label,value,sub){return '<div class="stat-card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(sub||'')+'</small></div>';}
 

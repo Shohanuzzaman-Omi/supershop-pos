@@ -1637,3 +1637,19 @@ closing stock value; monthly adds sales by day. CSV included.
 - Help topic `handover` added (16 topics) + PDF manual rebuilt with
   flow diagram. Nothing removed; demo auto-sync stays default OFF,
   real always auto. `app.js?v=98`, `styles.css?v=75`.
+
+## Run92 — Login declutter
+- Clean premium short login (no-scroll), shop logo from Settings,
+  BN shop-code labels; nothing removed. `app.js?v=100`, `styles.css?v=76`.
+
+## Run93 — Owner daily summary (dashboard + WhatsApp)
+- Dashboard top 👑 Owner daily summary: today's sales/invoices,
+  cash/bKash/Nagad/card/baki split, estimated profit, expenses,
+  returns, baki receivable + 30+ day overdue, top product, alerts
+  (out/low stock, expired/expiring batches, held carts, sync pending).
+- 💬 Send on WhatsApp (wa.me share, user picks recipient and sends)
+  + 📋 Copy summary, BN/EN pure. Pure `ownerDailySummary`, read-only.
+- Help topic `owner` added (17 topics) + PDF manual rebuilt.
+  Nothing removed; membership/admin separate, demo auto-sync default
+  OFF, real always auto, hubs/cart/10-per-page kept.
+  `app.js?v=101`, `styles.css?v=77`.
