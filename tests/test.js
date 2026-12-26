@@ -2561,4 +2561,52 @@ test('assets: disposal gain/loss, summary, csv', () => {
   assert.ok(L.fixedAssetsCsv([d.asset],'2026-07').includes('Book Value'));
 });
 
+test('heatmap: UTC timestamp converts to shop-local weekday/hour', () => {
+  // 2026-12-26 is a Saturday; 04:30 UTC = 10:30 in Dhaka (+360).
+  const rep=L.salesHeatmap({sales:[
+    {date:'2026-12-26',at:'2026-12-26T04:30:00.000Z',total:1000},
+    {date:'2026-12-26',at:'2026-12-26T13:15:00.000Z',total:500}, // 19:15 Dhaka
+  ],returns:[]},{from:'2026-12-26',to:'2026-12-26'});
+  assert.strictEqual(rep.cells[6][10].net,1000);
+  assert.strictEqual(rep.cells[6][19].net,500);
+  assert.strictEqual(rep.peakCell.hour,10);
+  assert.strictEqual(rep.peakCell.weekdayBn,'শনিবার');
+  assert.strictEqual(L.heatHourLabel(19),'19:00–20:00');
+});
+test('heatmap: returns subtract, quotation excluded, unknown time honest', () => {
+  const rep=L.salesHeatmap({sales:[
+    {date:'2026-12-25',at:'2026-12-25T12:00:00.000Z',total:2000}, // Fri 18:00 Dhaka
+    {date:'2026-12-25',total:700},                                  // no timestamp
+    {date:'2026-12-25',at:'2026-12-25T12:30:00.000Z',total:9999,quotation:true},
+  ],returns:[
+    {date:'2026-12-25',at:'2026-12-25T12:45:00.000Z',refundTotal:300},
+  ]},{from:'2026-12-01',to:'2026-12-28'});
+  assert.strictEqual(rep.cells[5][18].net,1700);
+  assert.deepStrictEqual([rep.unknown.invoices,rep.unknown.net],[1,700]);
+  assert.deepStrictEqual([rep.totals.invoices,rep.totals.net],[2,2400]);
+  assert.ok(L.salesHeatmapCsv(rep).includes('Unknown time'));
+});
+test('heatmap: weekday occurrences fairness, peak hour, top-3 share', () => {
+  const sales=[];
+  // 28 days 2026-11-29..12-26: every weekday occurs exactly 4 times.
+  for(let i=0;i<4;i++)sales.push({date:'x',at:new Date(Date.UTC(2026,11,5+i*7,4,0)).toISOString(),total:1000}); // Sat 10:00 Dhaka
+  sales.push({date:'x',at:'2026-12-25T04:00:00.000Z',total:4000}); // Fri 10:00 Dhaka
+  const rep=L.salesHeatmap({sales,returns:[]},{from:'2026-11-29',to:'2026-12-26'});
+  assert.strictEqual(rep.spanDays,28);
+  const sat=rep.weekdayRows.find(w=>w.dow===6),fri=rep.weekdayRows.find(w=>w.dow===5);
+  assert.deepStrictEqual([sat.occurrences,sat.net,sat.avgPerDay],[4,4000,1000]);
+  assert.deepStrictEqual([fri.net,fri.avgPerDay],[4000,1000]);
+  assert.strictEqual(rep.peakHour.hour,10);
+  assert.strictEqual(rep.top3SharePct,100); // only two active slots
+  assert.strictEqual(rep.minHour,10);assert.strictEqual(rep.maxHour,10);
+});
+test('heatmap: empty + out-of-range safe, input not mutated', () => {
+  const data={sales:[{date:'2020-01-01',at:'2020-01-01T04:00:00.000Z',total:500}],returns:[]};
+  const before=JSON.stringify(data);
+  const rep=L.salesHeatmap(data,{from:'2026-12-01',to:'2026-12-28'});
+  assert.deepStrictEqual([rep.totals.invoices,rep.peakCell,rep.peakHour],[0,null,null]);
+  assert.strictEqual(JSON.stringify(data),before);
+  assert.ok(L.salesHeatmapCsv(rep).startsWith('"Weekday"'));
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
