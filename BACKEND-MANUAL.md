@@ -798,3 +798,57 @@ and returns tables gain `sold_by_id` / `processed_by_id` FKs to
 `sales`/`returns`/`audit_log` with the same flag thresholds, and
 role gating stays owner/manager (cashiers never see other staff's
 numbers — the Reports screen is already manager/owner only).
+
+## Day-end closing contract (2026-12-26)
+
+Collections: `dayClosings[]`, `closingSeq`. Pure API:
+`closingNumber(branchId, seq)` (`CLS-<BRANCH>-000001`),
+`drawerForDate(data, date)` (date-scoped version of the shift
+drawer formula — float + cash sales − cash refunds + baki cash
+± petty − cash expenses + gift cash + supplier-return cash),
+`dayEndSummary(data, date)` (day-book totals for one date +
+drawer), `dayEndChecklist(data, date, nowMs)` →
+`{date, items[], blockers[], warnings[], ready, summary}` where
+each item is `{id, level: ok|warn|block, labelBn, detail, count,
+amount, action}`, `makeDayEndClosing(data, input)` →
+`{ok, errors, record, requiresPin, checklist, variance}`,
+`dayClosingsCsv(records)`.
+
+Checklist rules: blockers = expired batches with qty > 0,
+held carts older than 1 day, sync dead-letters. Warnings =
+shift still open (closing the day closes it), any held cart,
+batches expiring ≤ 7 days, unsynced outbox, backup not fresh
+(`backupHealth`), low stock, baki > 30 days or over limit,
+recurring bills due/overdue, open/partial POs, date already
+closed. Gift-card liability is reported as an `ok` info line.
+
+Closing rules: date required and not in the future; counted
+cash required (explicit 0 allowed, blank refused); warnings
+must be acknowledged; blockers refuse unless
+`overrideBlockers` + note; `requiresPin` when overriding
+blockers, re-closing a date, or |variance| > ৳500 (note
+mandatory in all three). The record snapshots summary, drawer,
+checklist, counted/expected/variance, overridden blocker ids,
+acknowledged warning ids, `pinReasons`, `supersedes` (previous
+closing id for the same date, never edited/deleted),
+`shiftWasOpen`, `closedBy`/`closedAt`. UI: Reports panel,
+manager/owner only (Reports screen gating), supervisor PIN via
+the existing `requirePin` flow when `requiresPin`; on success
+the open shift is closed, event `DAY_CLOSED` (entity = CLS id,
+payload = full record) is emitted and audit `day_closed` (CSV
+export audits `day_closing_csv`). Backup counts/restore carry
+`dayClosings`/`closingSeq`; pre-existing state migrates to an
+empty history (never invented).
+
+Server migration: `day_closings` table (CLS id PK = idempotency
+key, branch, date, summary/checklist JSONB snapshot, counted,
+expected, variance, overridden/acknowledged arrays,
+supersedes FK, closed_by FK to users, closed_at) with a unique
+partial index on the latest closing per (branch, date) — a
+re-close inserts a new row, never updates. The server must
+recompute the checklist/summary from its own tables at close
+time and reject a client snapshot that disagrees beyond
+rounding, enforce owner/manager role + supervisor credential
+for override/re-close/large-variance server-side, and lock
+sales dated on/before a closed date to manager-only backdating
+(the client currently only records, it does not lock).

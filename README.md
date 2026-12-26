@@ -175,6 +175,27 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (30) — Day-end closing checklist + counted-cash sign-off (mega upgrade)
+
+- **Reports → 🌙 Day-End Closing**: count the drawer, see expected
+  cash (float + cash sales − refunds + baki cash ± petty − cash
+  expenses + gift cash) and the variance live, then close the day
+  into a signed `CLS-<branch>-000001` snapshot (sales/refunds/
+  baki/expenses/net, checklist state, who closed it). Closing
+  also closes an open shift; CSV export of all closings.
+- **Checklist with teeth**: 🔴 blockers (expired batches, held
+  carts > 1 day, sync dead-letters) refuse closing unless
+  overridden with a note + manager PIN (override stays on the
+  record); 🟠 warnings (open shift, expiring ≤ 7d, unsynced
+  outbox, stale backup, low stock, old/over-limit baki, due
+  recurring bills, open POs) must be acknowledged. Variance
+  over ৳500 or re-closing a date needs note + PIN; a re-close
+  supersedes, never edits, the earlier record.
+- Manuals: USER-MANUAL-BN.md §২৯, BACKEND-MANUAL.md day-end
+  closing contract. `app.js?v=32`. Tests: 152 Node + 6 Apps
+  Script.
+
+
 ### 2026-12-26 (29) — Cashier / staff performance report (mega upgrade)
 
 - **Reports → 👥 Staff Performance** (date range, default last 30

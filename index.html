@@ -460,6 +460,19 @@
           <button class="btn btn-ghost" type="submit">বাজেট বসান / Set budget</button>
         </form>
       </div>
+                  <div class="panel"><h3>🌙 দিন শেষের হিসাব বন্ধ / Day-End Closing</h3>
+        <p class="muted">দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের checklist দেখুন (🔴 blocker ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, blocker override বা একই তারিখ আবার বন্ধ হলে note + manager PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে backup export করতে ভুলবেন না।</p>
+        <div class="form-grid">
+          <label>তারিখ / Date <input id="dayend-date" type="date"></label>
+          <label>ড্রয়ার গুনে নগদ ৳ / Counted cash <input id="dayend-counted" type="number" min="0" step="0.01" placeholder="গুনে বসান"></label>
+          <label>Note (গরমিল/override/re-close-এ বাধ্যতামূলক) <input id="dayend-note" placeholder="কারণ লিখুন"></label>
+          <label><input id="dayend-ack" type="checkbox"> 🟠 সতর্কতাগুলো দেখেছি / Warnings seen</label>
+          <label><input id="dayend-override" type="checkbox"> 🔴 Blocker override (manager PIN লাগবে)</label>
+          <button id="dayend-close" class="btn btn-primary" type="button">🌙 দিন বন্ধ করুন / Close day</button>
+          <button id="dayend-csv" class="btn btn-ghost" type="button">⬇ Day-closing CSV</button>
+        </div>
+        <div id="dayend-body"></div>
+      </div>
       <div id="report-body"></div>
     </section>
 
@@ -649,6 +662,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=31"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>
