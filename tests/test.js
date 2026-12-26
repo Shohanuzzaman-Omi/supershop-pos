@@ -1985,4 +1985,56 @@ test('customer insights: empty inputs honest, no mutation', () => {
 });
 
 
+/* ---- backdating / period lock ---- */
+const CLOSINGS=[{id:'CLS-MAIN-000001',date:'2026-12-24',closedAt:'2026-12-24T16:00:00Z'},
+  {id:'CLS-MAIN-000002',date:'2026-12-25',closedAt:'2026-12-25T16:00:00Z'},
+  {id:'CLS-MAIN-000003',date:'2026-12-25',closedAt:'2026-12-26T05:00:00Z',supersedes:'CLS-MAIN-000002'}];
+test('period lock: latest closed date wins, re-close id shown', () => {
+  assert.deepStrictEqual(L.latestClosedDate(CLOSINGS),
+    {date:'2026-12-25',closingId:'CLS-MAIN-000003'});
+  assert.deepStrictEqual(L.latestClosedDate([]),{date:'',closingId:''});
+  assert.strictEqual(L.latestClosedDate([{date:'junk'}]).date,'');
+});
+test('period lock: on/before closed date locked, after open, no closings open', () => {
+  assert.strictEqual(L.closedDateLock(CLOSINGS,'2026-12-25').locked,true);
+  assert.strictEqual(L.closedDateLock(CLOSINGS,'2026-12-20').locked,true);
+  assert.strictEqual(L.closedDateLock(CLOSINGS,'2026-12-26').locked,false);
+  assert.strictEqual(L.closedDateLock([],'2026-12-20').locked,false);
+  assert.strictEqual(L.closedDateLock(CLOSINGS,'').locked,false);
+  const l=L.closedDateLock(CLOSINGS,'2026-12-25');
+  assert.strictEqual(l.requiresPin,true); assert.strictEqual(l.requiresReason,true);
+  assert.ok(l.labelBn.includes('CLS-MAIN-000003'));
+});
+test('period lock: override needs reason, record shape for server', () => {
+  assert.strictEqual(L.makeLockOverride(CLOSINGS,{date:'2026-12-25',reason:'  '}).ok,false);
+  assert.strictEqual(L.makeLockOverride(CLOSINGS,{date:'2026-12-26',reason:'late entry'}).ok,false);
+  const r=L.makeLockOverride(CLOSINGS,{date:'2026-12-25',action:'expense EXP-1',
+    reason:'বিদ্যুৎ বিল দেরিতে এসেছে',by:'Owner (owner)',branchId:'MAIN',
+    nowMs:Date.parse('2026-12-26T06:00:00Z')});
+  assert.strictEqual(r.ok,true);
+  assert.ok(r.record.id.startsWith('LKO-MAIN-'));
+  assert.strictEqual(r.record.closingId,'CLS-MAIN-000003');
+  assert.strictEqual(r.record.at,'2026-12-26T06:00:00.000Z');
+});
+test('period lock: pending re-close until a newer closing supersedes', () => {
+  const ov=[{date:'2026-12-25',action:'expense',at:'2026-12-26T06:00:00Z',closingId:'CLS-MAIN-000003'},
+    {date:'2026-12-25',action:'sale',at:'2026-12-26T07:00:00Z',closingId:'CLS-MAIN-000003'}];
+  const pend=L.pendingReclose(CLOSINGS,ov);
+  assert.strictEqual(pend.length,1); assert.strictEqual(pend[0].overrides,2);
+  assert.deepStrictEqual(pend[0].actions.sort(),['expense','sale']);
+  const reclosed=CLOSINGS.concat([{id:'CLS-MAIN-000004',date:'2026-12-25',
+    closedAt:'2026-12-26T09:00:00Z'}]);
+  assert.strictEqual(L.pendingReclose(reclosed,ov).length,0);
+  assert.strictEqual(L.pendingReclose(CLOSINGS,[]).length,0);
+});
+test('period lock: override CSV quoting, inputs not mutated', () => {
+  const before=JSON.stringify(CLOSINGS);
+  const csv=L.lockOverridesCsv([{id:'LKO-1',date:'2026-12-25',closingId:'CLS-1',
+    action:'expense',reason:'bill, "late"',by:'Owner',at:'2026-12-26T06:00:00Z'}]);
+  assert.ok(csv.startsWith('"Override ID","Entry date"'));
+  assert.ok(csv.includes('"bill, ""late"""'));
+  assert.strictEqual(JSON.stringify(CLOSINGS),before);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
