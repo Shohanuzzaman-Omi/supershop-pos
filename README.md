@@ -168,6 +168,27 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (21) — Customer & Supplier Statements / হিসাব বিবরণী (mega upgrade)
+- **Customers screen → 🧾 Statement** per customer and **Purchase →
+  Supplier due → 🧾 Statement** per supplier, with optional date
+  range (empty = all history): A4 print with shop header/logo,
+  opening balance, every baki taken / payment / return (invoice,
+  method, txn ID), running balance per line, period purchase
+  summary for customers, paid-at-once purchases shown for suppliers,
+  closing balance in figures + Bangla words, and signature lines for
+  both sides. **CSV** button beside each exports the same statement.
+- Reconciliation guarantee: opening is derived from the live
+  balance/due minus net movement in range, so pre-system opening
+  baki shows in the opening line and the paper always matches the
+  screen. Read-only — no money moves, no sync event, audit entry
+  only. Pure `buildCustomerStatement` / `buildSupplierStatement` /
+  `statementCsv` so a future server returns the same shape.
+- Fix: demo recurring-expense templates now seed when
+  `state.recurringExpenses` is absent (pre-expense saved state), like
+  coupons; an owner-emptied list stays empty. Frontend otherwise
+  as-is; DataLayer boundary kept. Manuals: USER-MANUAL-BN.md §২০,
+  BACKEND-MANUAL.md statement contract. `app.js?v=22`.
+
 ### 2026-12-26 (20) — Expense Heads / খরচের খাত (mega upgrade)
 - Reports → 🧾 **খরচের খাত / Expenses**: rent, salary, utilities,
   internet/mobile, transport, repair, marketing, licence/tax and

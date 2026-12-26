@@ -258,7 +258,13 @@
       </div>
       <div class="grid-2">
         <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
-        <div class="panel"><h3>Supplier due</h3><table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
+        <div class="panel"><h3>Supplier due</h3>
+          <p class="muted">🧾 Statement: তারিখ বেছে (খালি = শুরু থেকে আজ) সাপ্লায়ারের পাশে চাপুন — ক্রয় বাকি, পরিশোধ আর মোট পাওনা A4-তে ছাপা হবে, CSV-ও হবে।</p>
+          <div class="form-grid">
+            <label>থেকে / From <input id="sup-stmt-from" type="date"></label>
+            <label>পর্যন্ত / To <input id="sup-stmt-to" type="date"></label>
+          </div>
+          <table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due</th><th>Statement</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
       </div>
     </section>
 
@@ -292,8 +298,14 @@
     <section id="screen-customers" class="screen">
       <h1 data-i18n="customers">কাস্টমার / বাকি</h1>
       <div class="btn-row"><button id="add-customer-btn" class="btn btn-primary" type="button">+ নতুন কাস্টমার যোগ করুন</button></div>
+      <div class="panel"><h3>🧾 বাকি বিবরণী / Customer Statement</h3>
+        <p class="muted">তারিখ বেছে (খালি রাখলে শুরু থেকে আজ পর্যন্ত) কাস্টমারের পাশে <b>🧾 Statement</b> চাপুন — আগের বাকি, প্রতিটা বাকি/পরিশোধ, মোট বাকি স্বাক্ষরের জায়গাসহ A4-তে ছাপা হবে। CSV-ও নেওয়া যাবে।</p>
+        <div class="form-grid">
+          <label>থেকে / From <input id="stmt-from" type="date"></label>
+          <label>পর্যন্ত / To <input id="stmt-to" type="date"></label>
+        </div></div>
       <div class="panel table-wrap"><table class="table dense">
-        <thead><tr><th>Customer</th><th>Baki balance</th><th>Limit</th><th>Ledger (recent)</th><th>Receive payment</th></tr></thead>
+        <thead><tr><th>Customer</th><th>Baki balance</th><th>Limit</th><th>Ledger (recent)</th><th>Statement / Receive payment</th></tr></thead>
         <tbody id="cust-table"></tbody></table></div>
     </section>
 
@@ -519,6 +531,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

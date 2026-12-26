@@ -406,3 +406,32 @@ validation server-side; recurring templates become a scheduler that
 creates due reminders (and optionally draft vouchers) — the voucher
 contract does not change. Salary/rent are operating expenses, not
 VAT/Mushak sales documents; keep paper vouchers for audit.
+
+## Customer / supplier statements (হিসাব বিবরণী)
+
+Read-only reporting over existing records — no new collections, no
+sync events (printing moves no money; UI writes only an audit entry
+`statement_printed` / `statement_csv`). Pure builders in `app.js`:
+`buildCustomerStatement(customer, sales, from, to)` — entries from
+`customer.ledger` (`baki` = debit, `payment`/`return` = credit),
+plus period sales summary (invoices, total, paid non-baki/loyalty,
+baki) from `sales[]`; `buildSupplierStatement(supplier, purchases,
+supplierPayments, from, to)` — debit = purchase due-added
+(`qty×cost − paid`, matched by `supplierName`, PO receipts included
+via their purchase records), paid-at-once purchases appear as info
+lines, credit = `supplierPayments` by `supplierId` with txn ID.
+Reconciliation contract: `opening = currentBalance/due − net(debit−
+credit from `from` onward)`, so pre-system opening baki/due lands in
+the opening line and `closing` always equals the live balance when
+`to` is today/empty — the paper can never disagree with the screen.
+Ranges are inclusive, swapped from/to is normalised, empty = all
+history. `statementCsv(stmt)` emits opening/entries/totals/closing
+with RFC-style quoting. Print is an A4 window (shop header + logo,
+running balance, amount in Bangla words, signature lines) reusing
+the receipt print path. Server migration: same builders run over
+`ledger_entries` / `purchases` / `supplier_payments` tables, or the
+server returns the identical statement shape from
+`GET /customers/:id/statement?from&to` — frontend print/CSV unchanged.
+Note: purchase rows match suppliers by name (legacy shape); a server
+schema should carry `supplierId` on purchases and the builder then
+matches on id.
