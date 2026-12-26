@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=72">
+<link rel="stylesheet" href="styles.css?v=73">
 </head>
 <body>
 <div class="layout">
@@ -1083,9 +1083,12 @@
       <div class="panel" id="backup-panel">
         <h3>Backup &amp; Restore / ব্যাকআপ</h3>
         <p id="backup-status" class="muted" role="status"></p>
+        <p id="snapshot-status" class="muted" role="status"></p>
+        <div id="snapshot-list"></div>
         <p class="muted">Export = পুরো দোকানের data (পণ্য, কাস্টমার/বাকি, বিক্রি, কোটেশন, staff) একটা JSON file-এ, checksum সহ — file নষ্ট/বদল হলে restore আটকে যাবে। Branch sync token ও plain PIN file-এ যায় না। Restore করলে current data বদলে backup-এর data বসবে, তাই আগে export করে নিন। দুটোতেই manager/owner PIN লাগবে। সপ্তাহে অন্তত একবার backup নিয়ে Google Drive/pen-drive-এ রাখুন।</p>
         <div class="btn-row">
           <button id="backup-export" class="btn btn-primary" type="button">⬇ Backup export (JSON)</button>
+          <button id="snapshot-now" class="btn btn-ghost" type="button"><span data-bn="📸 এখনই আজকের ব্যাকআপ রাখুন" data-en="📸 Save today’s backup now">📸 এখনই আজকের ব্যাকআপ রাখুন</span></button>
           <label class="btn btn-ghost" for="backup-import-file" style="cursor:pointer">⬆ Backup restore…</label>
           <button id="exit-export-json" class="btn btn-ghost" type="button"><span data-bn="⬇ Full exit export (JSON — সব ডেটা, PIN ছাড়া)" data-en="⬇ Full exit export (JSON — all data, no PINs)">⬇ Full exit export (JSON — সব ডেটা, PIN ছাড়া)</span></button>
           <button id="exit-export-csv" class="btn btn-ghost" type="button"><span data-bn="⬇ Exit export CSV (প্রতি টেবিল)" data-en="⬇ Exit export CSV (per table)">⬇ Exit export CSV (প্রতি টেবিল)</span></button>
@@ -1319,6 +1322,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=95"></script>
+<script src="app.js?v=96"></script>
 </body>
 </html>

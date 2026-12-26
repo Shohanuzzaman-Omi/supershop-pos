@@ -1596,3 +1596,17 @@ closing stock value; monthly adds sales by day. CSV included.
   (owner/manager only). BN+EN pure. Help topic + PDF manual updated
   (14 topics). Demo auto-sync stays default OFF; real always auto.
   `app.js?v=95`, `styles.css?v=72`.
+
+## Run89 — Daily auto-backup snapshots
+- First login each day the app saves a backup snapshot by itself
+  (day-end closing refreshes today's; Settings → Backup →
+  📸 Save today's backup now forces one). Last 7 days kept on this
+  device (IndexedDB, localStorage fallback), older pruned
+  automatically (pure `dailyBackupDecision`/`pruneSnapshotDates`/
+  `snapshotMeta`, `SNAPSHOT_KEEP=7`).
+- Settings → Backup lists each day (products/sales/size) with
+  Download (same checksummed JSON as Export, token/plain PIN never
+  inside) and Restore (confirm + membership guard + manager/owner
+  PIN, then re-login). Audit-logged. BN+EN pure; Help backup topic
+  + PDF manual updated. Demo auto-sync stays default OFF; real
+  always auto. `app.js?v=96`, `styles.css?v=73`.

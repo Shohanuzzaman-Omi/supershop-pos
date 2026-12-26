@@ -787,6 +787,39 @@ function restoreBackup(obj){
   if(!data.lang)data.lang='bn';
   return {ok:true,errors:[],state:data,counts:v.counts};}
 
+/* Daily auto-backup snapshots (run89): one snapshot per day kept on this
+   device (IndexedDB, localStorage fallback), newest SNAPSHOT_KEEP days.
+   A snapshot is the same checksummed backup envelope as Export — branch
+   token/plain PIN stripped — so it can be downloaded or restored exactly
+   like a backup file. Pure decision/prune/meta helpers are unit-tested;
+   storage + UI live with the browser code below. */
+var SNAPSHOT_KEEP=7;
+function snapshotDateKey(d){
+  if(typeof d==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d))return d.slice(0,10);
+  var dt=d instanceof Date?d:new Date(d==null?Date.now():d);
+  if(isNaN(dt.getTime()))return '';
+  var p=function(n){return String(n).padStart(2,'0');};
+  return dt.getFullYear()+'-'+p(dt.getMonth()+1)+'-'+p(dt.getDate());}
+function pruneSnapshotDates(dates,keep){
+  keep=Math.max(1,Number(keep)||SNAPSHOT_KEEP);
+  var uniq={};(dates||[]).forEach(function(d){var k=snapshotDateKey(d);if(k)uniq[k]=1;});
+  var sorted=Object.keys(uniq).sort().reverse(); // newest first
+  return {keep:sorted.slice(0,keep),prune:sorted.slice(keep)};}
+function dailyBackupDecision(input){
+  input=input||{};var today=snapshotDateKey(input.today||new Date());
+  var dates=(input.snapshotDates||[]).map(snapshotDateKey).filter(Boolean);
+  var hasToday=dates.indexOf(today)>=0;
+  var plan=pruneSnapshotDates(hasToday||input.force?dates.concat([today]):dates,input.keep);
+  return {today:today,take:!!input.force||!hasToday,
+    reason:input.force?'forced':(hasToday?'already-today':'new-day'),
+    keep:plan.keep,prune:plan.prune};}
+function snapshotMeta(backup,bytes){
+  backup=backup||{};var c=backup.counts||{};
+  return {date:snapshotDateKey(backup.exportedAt||''),exportedAt:backup.exportedAt||'',
+    branchId:backup.branchId||'MAIN',shopName:backup.shopName||'',
+    checksum:backup.checksum||'',bytes:Math.max(0,Number(bytes)||0),
+    products:c.products||0,customers:c.customers||0,sales:c.sales||0,users:c.users||0};}
+
 /* Branch stock transfer: two legs, one transferId. Out leg deducts at the
    sending branch (FEFO batches), in leg adds at the receiving branch.
    Neither leg may apply twice locally; HQ replay flags orphan/duplicate
@@ -1644,6 +1677,7 @@ var HELP_TOPICS=[
  purposeBn:'ফোন নষ্ট হলেও হিসাব যাতে না হারায়, আর অ্যাপটা যাতে হোম স্ক্রিন থেকে খোলে।',
  purposeEn:'So accounts survive a broken phone, and the app opens from the home screen.',
  steps:[
+ ['প্রতিদিন প্রথম লগইনে অ্যাপ নিজে একটা ব্যাকআপ রেখে দেয় (শেষ ৭ দিনেরটা থাকে) — দিন শেষ করলেও আজকেরটা হালনাগাদ হয়। সেটিংস → ব্যাকআপে তালিকা দেখে যেকোনো দিনেরটা ডাউনলোড বা ফেরত আনা যায়।','On the first login each day the app keeps a backup by itself (last 7 days kept) — closing the day refreshes today\u2019s. In Settings \u2192 Backup you can download or restore any day.'],
  ['সেটিংস → ব্যাকআপ থেকে Export চাপুন — পুরো দোকানের হিসাব এক ফাইলে নামবে। সপ্তাহে একবার Google Drive বা পেনড্রাইভে রাখুন।','Settings → Backup → Export downloads the whole shop in one file. Keep a copy weekly on Google Drive or a pen drive.'],
  ['নতুন ফোনে হিসাব ফেরাতে একই জায়গা থেকে Restore করুন। Restore-এর আগে বর্তমান হিসাবেরও একটা Export নিয়ে রাখুন।','On a new phone, Restore from the same place. Export the current data first, just in case.'],
  ['ফোনে অ্যাপ বসাতে সেটিংস → 📲 ফোনে অ্যাপ বসান চাপুন, অথবা ব্রাউজার মেনু থেকে "Add to Home screen" করুন।','Install via Settings → 📲 Install as app, or the browser menu\u2019s "Add to Home screen".'],
@@ -7379,7 +7413,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -7973,6 +8007,7 @@ function finishLogin(user,note){
   applyRoleUI();showScreen(defaultScreenFor(user.role));
   var until=sessionExpiresAt?new Date(sessionExpiresAt):null;
   var hhmm=until?String(until.getHours()).padStart(2,'0')+':'+String(until.getMinutes()).padStart(2,'0'):'';
+  maybeAutoSnapshot();
   toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')'+
     (until?LB(' · ১২ ঘণ্টার সেশন, '+bnDigits(hhmm)+' পর্যন্ত',' · 12-hour session until '+hhmm):''));}
 function doRealLogin(){
@@ -8234,6 +8269,7 @@ function doLogin(){
   applyRoleUI();showScreen(defaultScreenFor(user.role));
   var until=sessionExpiresAt?new Date(sessionExpiresAt):null;
   var hhmm=until?String(until.getHours()).padStart(2,'0')+':'+String(until.getMinutes()).padStart(2,'0'):'';
+  maybeAutoSnapshot();
   toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')'+
     (until?LB(' · ১২ ঘণ্টার সেশন, '+bnDigits(hhmm)+' পর্যন্ত',' · 12-hour session until '+hhmm):''));
 }
@@ -10557,7 +10593,7 @@ function closeDayFromUi(){
     ' variance '+money(r.record.variance)+
     ((r.record.denominations||[]).length?' notes '+denominationText(r.record.denominations):'')+
     (r.record.overriddenBlockers.length?' override '+r.record.overriddenBlockers.join(','):''));
-  save();renderReports();renderSettings();
+  save();renderReports();renderSettings();takeSnapshot(true,'day-end');
   toast('🌙 দিন বন্ধ হয়েছে: '+r.record.id+' — এখন Settings থেকে backup export করে রাখুন');
 }
 
@@ -11879,6 +11915,115 @@ function finishSetupWizard(){
   save();closeSetupWizard();applyLang();renderSettings();renderSetupPanel();
   toast(LB('🎉 সেটআপ সেভ হয়েছে — এখন বিক্রি শুরু করতে পারেন!','🎉 Setup saved — you can start selling!'));
 }
+
+/* Daily auto-backup snapshots: IndexedDB store, localStorage fallback.
+   Never blocks login/sale; failures only update the status line. */
+var SNAP_DB='supershop-pos-backups',SNAP_LS='supershop-pos-snapshots-v1',snapshotBusy=false;
+function snapIdb(){return new Promise(function(resolve){
+  if(typeof indexedDB==='undefined')return resolve(null);
+  try{var rq=indexedDB.open(SNAP_DB,1);
+    rq.onupgradeneeded=function(){rq.result.createObjectStore('snapshots',{keyPath:'date'});};
+    rq.onsuccess=function(){resolve(rq.result);};rq.onerror=function(){resolve(null);};
+  }catch(e){resolve(null);}});}
+function snapLsAll(){try{return JSON.parse(localStorage.getItem(SNAP_LS)||'{}')||{};}catch(e){return {};}}
+function snapList(){return snapIdb().then(function(db){
+  if(!db){var all=snapLsAll();return Object.keys(all).sort().reverse().map(function(d){
+    return {date:d,meta:all[d].meta};});}
+  return new Promise(function(resolve){
+    var out=[],tx=db.transaction('snapshots','readonly').objectStore('snapshots').openCursor();
+    tx.onsuccess=function(){var cur=tx.result;
+      if(cur){out.push({date:cur.value.date,meta:cur.value.meta});cur.continue();}
+      else resolve(out.sort(function(a,b){return b.date.localeCompare(a.date);}));};
+    tx.onerror=function(){resolve(out);};});});}
+function snapGet(date){return snapIdb().then(function(db){
+  if(!db){var r=snapLsAll()[date];return r?r.json:null;}
+  return new Promise(function(resolve){
+    var rq=db.transaction('snapshots','readonly').objectStore('snapshots').get(date);
+    rq.onsuccess=function(){resolve(rq.result?rq.result.json:null);};
+    rq.onerror=function(){resolve(null);};});});}
+function snapPut(date,json,meta){return snapIdb().then(function(db){
+  if(!db){var all=snapLsAll();all[date]={json:json,meta:meta};
+    try{localStorage.setItem(SNAP_LS,JSON.stringify(all));return true;}
+    catch(e){return false;}}
+  return new Promise(function(resolve){
+    var tx=db.transaction('snapshots','readwrite');
+    tx.objectStore('snapshots').put({date:date,json:json,meta:meta});
+    tx.oncomplete=function(){resolve(true);};tx.onerror=function(){resolve(false);};});});}
+function snapDelete(date){return snapIdb().then(function(db){
+  if(!db){var all=snapLsAll();delete all[date];
+    try{localStorage.setItem(SNAP_LS,JSON.stringify(all));}catch(e){}return true;}
+  return new Promise(function(resolve){
+    var tx=db.transaction('snapshots','readwrite');
+    tx.objectStore('snapshots').delete(date);
+    tx.oncomplete=function(){resolve(true);};tx.onerror=function(){resolve(false);};});});}
+function takeSnapshot(force,reason){
+  if(snapshotBusy||typeof state==='undefined'||!state)return Promise.resolve(false);
+  snapshotBusy=true;
+  return snapList().then(function(list){
+    var dec=dailyBackupDecision({today:new Date(),force:!!force,
+      snapshotDates:list.map(function(x){return x.date;})});
+    if(!dec.take){snapshotBusy=false;return false;}
+    var bk=makeBackup(state);var json=JSON.stringify(bk);
+    var meta=snapshotMeta(bk,json.length);
+    return snapPut(dec.today,json,meta).then(function(ok){
+      if(!ok){snapshotBusy=false;renderSnapshots();return false;}
+      state.settings.lastSnapshotAt=bk.exportedAt;
+      audit('backup_snapshot',dec.today+' ('+(reason||dec.reason)+') '+meta.products+
+        ' products, '+meta.sales+' sales, checksum '+meta.checksum);
+      save();
+      return Promise.all(dec.prune.map(snapDelete)).then(function(){
+        snapshotBusy=false;renderSnapshots();return true;});});
+  }).catch(function(){snapshotBusy=false;return false;});}
+function maybeAutoSnapshot(){return takeSnapshot(false,'daily-auto');}
+function fmtBytes(n){n=Number(n)||0;
+  return n>=1048576?(Math.round(n/104857.6)/10)+' MB':Math.max(1,Math.round(n/1024))+' KB';}
+function renderSnapshots(){
+  var box=$('snapshot-list'),st=$('snapshot-status'); if(!box&&!st)return;
+  snapList().then(function(list){
+    var today=snapshotDateKey(new Date());
+    var hasToday=list.some(function(x){return x.date===today;});
+    if(st)st.textContent=hasToday
+      ?LB('✅ আজকের অটো ব্যাকআপ রাখা আছে — শেষ '+bnDigits(Math.min(list.length,SNAPSHOT_KEEP))+' দিনের ব্যাকআপ এই ডিভাইসে আছে। সপ্তাহে একবার Export করে Drive/পেনড্রাইভেও রাখুন।',
+          '✅ Today’s auto backup is saved — last '+Math.min(list.length,SNAPSHOT_KEEP)+' day(s) kept on this device. Still Export weekly to Drive/pen drive.')
+      :LB('📸 আজকের অটো ব্যাকআপ এখনো হয়নি — লগইনেই নিজে হবে, অথবা নিচের বাটনে এখনই রাখুন।',
+          '📸 No auto backup yet today — it happens on login, or tap below to save now.');
+    if(!box)return;
+    if(!list.length){box.innerHTML='<p class="muted">'+LB('এখনো কোনো দৈনিক ব্যাকআপ নেই।','No daily backups yet.')+'</p>';return;}
+    box.innerHTML=list.map(function(x){var m=x.meta||{};
+      return '<div class="snapshot-row"><div class="snapshot-info"><strong>'+
+        (x.date===today?'📸 ':'🗂️ ')+esc(state.lang==='en'?x.date:bnDigits(x.date))+'</strong> '+
+        '<span class="muted">'+LB('পণ্য ','products ')+esc(state.lang==='en'?String(m.products||0):bnDigits(m.products||0))+
+        ' · '+LB('বিক্রি ','sales ')+esc(state.lang==='en'?String(m.sales||0):bnDigits(m.sales||0))+
+        ' · '+esc(fmtBytes(m.bytes))+'</span></div>'+
+        '<button class="mini-btn" type="button" data-snap-download="'+esc(x.date)+'">⬇ '+LB('ডাউনলোড','Download')+'</button>'+
+        '<button class="mini-btn" type="button" data-snap-restore="'+esc(x.date)+'">↩ '+LB('ফেরত আনুন','Restore')+'</button></div>';}).join('');
+    box.querySelectorAll('[data-snap-download]').forEach(function(b){b.onclick=function(){
+      if(!requirePin('backup snapshot download (contains baki + staff PIN hashes)'))return;
+      snapGet(b.dataset.snapDownload).then(function(json){
+        if(!json){toast(LB('ব্যাকআপটা পাওয়া গেল না','Snapshot not found'));return;}
+        var blob=new Blob([json],{type:'application/json'});
+        var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+        a.download='supershop-pos-backup-'+state.settings.branchId+'-'+b.dataset.snapDownload+'.json';
+        document.body.appendChild(a);a.click();a.remove();
+        setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+        audit('backup_snapshot_download',b.dataset.snapDownload);save();});};});
+    box.querySelectorAll('[data-snap-restore]').forEach(function(b){b.onclick=function(){
+      snapGet(b.dataset.snapRestore).then(function(json){
+        if(!json){toast(LB('ব্যাকআপটা পাওয়া গেল না','Snapshot not found'));return;}
+        var res=DataLayer.importBackup(json);
+        if(!res.ok){toast('Restore blocked: '+res.errors.join('; '));return;}
+        var c=res.counts;
+        if(!window.confirm(LB('এই দিনের ব্যাকআপ ফেরত আনবেন? বর্তমান হিসাব বদলে যাবে।','Restore this day’s backup? Current data will be REPLACED.')+'\n'+
+          b.dataset.snapRestore+' · '+c.products+' products · '+c.customers+' customers · '+c.sales+' sales'))return;
+        if(!guardMembershipWrite('backup snapshot restore'))return;
+        if(!requirePin('backup snapshot restore (replaces all data)'))return;
+        state=res.state;
+        audit('backup_snapshot_restore',b.dataset.snapRestore+' '+c.products+' products, '+c.sales+' sales');
+        if(!save()){toast('Could not save restored data — browser storage full');return;}
+        clearStoredSession();
+        toast(LB('ব্যাকআপ ফেরত এসেছে — আবার PIN দিয়ে লগইন করুন','Backup restored — sign in again with your PIN'));
+        setTimeout(function(){location.reload();},600);});};});
+  }).catch(function(){});}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -11903,6 +12048,7 @@ function renderSettings(){
       (bh2.labelBn+' · Last backup: '+state.settings.lastBackupAt+' ('+bh2.ageHours+' ঘণ্টা আগে) · branch '+state.settings.branchId+
        (bh2.due?' — দিন শেষে export করে Google Drive/pen-drive-এ রাখুন।':''));}
   renderAutoSyncStatus();
+  renderSnapshots();
   renderSetupPanel();
   renderMembershipSettings();renderMembershipBanner();
   renderCashMovements();
@@ -12938,6 +13084,10 @@ document.addEventListener('DOMContentLoaded',function(){
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
     toast('Backup downloaded — branch token/PIN file-এ নেই, নিরাপদে রাখুন');};
+  if($('snapshot-now'))$('snapshot-now').onclick=function(){
+    takeSnapshot(true,'manual').then(function(ok){
+      toast(ok?LB('📸 আজকের ব্যাকআপ রাখা হয়েছে','📸 Today’s backup saved')
+              :LB('ব্যাকআপ রাখা গেল না — ডিভাইসে জায়গা আছে কিনা দেখুন','Could not save backup — check device storage'));});};
   $('backup-import-file').onchange=function(e){
     var f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f)return;
     if(f.size>20*1024*1024){toast('Backup file too large (max 20MB)');return;}

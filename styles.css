@@ -2002,3 +2002,8 @@ tr.inv-exact td{background:#eaf5ec}
 .wiz-step h4{margin:0 0 6px;font-size:19px;color:#0b3d22}
 .wiz-nav{justify-content:flex-end;margin-top:14px}
 @media (max-width:640px){.setup-banner{font-size:15px}.wiz-nav .btn{flex:1}}
+
+/* run89 daily backup snapshots */
+.snapshot-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:6px 0;border:1px solid var(--border,#d8e2d8);border-radius:10px;background:var(--surface,#fff)}
+.snapshot-info{flex:1 1 180px;min-width:0;font-variant-numeric:tabular-nums}
+.snapshot-row .mini-btn{min-height:40px}
