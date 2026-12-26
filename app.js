@@ -2399,7 +2399,7 @@ function duplicateQuotation(q){
 }
 
 /* inventory */
-function renderInventory(){renderTransfers();renderLabels();renderStockAdjust();
+function renderInventory(){renderTransfers();renderLabels();renderStockAdjust();renderReorderSettings();
   var nps=$('np-supplier');if(nps){var keepNps=nps.value;nps.innerHTML='<option value="">Supplier (reorder-এর জন্য)</option>'+state.suppliers.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');nps.value=keepNps;}
   var list=state.products.filter(function(p){
     if(invFilter==='low')return p.stock<=p.lowAt;
@@ -2745,6 +2745,37 @@ function renderSupplierPayments(){
     :'<p class="muted">No supplier payments yet.</p>';
 }
 
+
+
+function renderReorderSettings(){
+  var sel=$('rp-product'); if(!sel)return;
+  var keep=sel.value;
+  sel.innerHTML=state.products.map(function(p){
+    return '<option value="'+esc(p.id)+'">'+esc(p.nameBn)+(p.supplierId?'':' — supplier নেই')+'</option>';}).join('');
+  if(keep&&productById(keep))sel.value=keep;
+  var sup=$('rp-supplier');
+  sup.innerHTML='<option value="">Supplier বাছুন</option>'+state.suppliers.map(function(x){
+    return '<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>';}).join('');
+  fillReorderSettings();
+}
+function fillReorderSettings(){
+  var p=productById(($('rp-product')||{}).value); if(!p)return;
+  var cfg=reorderCfg(p);
+  $('rp-supplier').value=cfg.supplierId;$('rp-low').value=cfg.lowAt;
+  $('rp-par').value=cfg.parLevel;$('rp-lead').value=cfg.leadDays;$('rp-pack').value=cfg.packSize;
+}
+function saveReorderSettings(){
+  var p=productById(($('rp-product')||{}).value); if(!p)return;
+  p.supplierId=$('rp-supplier').value||'';
+  p.lowAt=Math.max(0,Number($('rp-low').value)||0);
+  p.parLevel=Math.max(0,Number($('rp-par').value)||0);
+  p.leadDays=Math.max(0,Number($('rp-lead').value)||0);
+  p.packSize=Math.max(0.001,Number($('rp-pack').value)||1);
+  emitEvent('PRODUCT_REORDER_UPDATED',p.id,{productId:p.id,supplierId:p.supplierId,
+    lowAt:p.lowAt,parLevel:p.parLevel,leadDays:p.leadDays,packSize:p.packSize});
+  audit('reorder_settings',p.nameEn+' supplier '+(p.supplierId||'none')+' par '+p.parLevel+' pack '+p.packSize);
+  save();renderInventory();toast('🔁 Reorder settings সেভ হয়েছে: '+p.nameBn);
+}
 
 /* Reorder plan UI: velocity-based suggestions grouped by preferred
    supplier; one tap creates a real PO (stock/due move only on receive,
@@ -3323,6 +3354,8 @@ document.addEventListener('DOMContentLoaded',function(){
     emitEvent('PO_CREATED',r.po.id,r.po);
     audit('po_created',r.po.id+' '+r.po.supplierName+' '+money(r.po.total));
     save();renderPurchase();toast('📦 '+r.po.id+' তৈরি — stock এখনো বদলায়নি, গ্রহণের সময় বদলাবে');};
+  var rpProd=$('rp-product');if(rpProd)rpProd.addEventListener('change',fillReorderSettings);
+  var rpSave=$('rp-save');if(rpSave)rpSave.onclick=saveReorderSettings;
   ['reorder-window','reorder-cover'].forEach(function(id){var el=$(id);if(el)el.addEventListener('change',renderReorder);});
   var reorderCsvBtn=$('reorder-csv');
   if(reorderCsvBtn)reorderCsvBtn.onclick=function(){

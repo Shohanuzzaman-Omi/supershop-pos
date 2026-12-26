@@ -474,3 +474,7 @@ Server migration: same pure functions run over `products` / `sales`
 identical row shape from `GET /reorder-plan?window&cover` — frontend
 unchanged. A server can also schedule the plan (e.g. nightly draft
 POs) because it is side-effect free.
+Existing products are edited in Inventory → Reorder Settings
+(`PRODUCT_REORDER_UPDATED` event + audit); without a preferred
+supplier a suggested line groups under "No supplier set" and no PO
+button is offered, by design.

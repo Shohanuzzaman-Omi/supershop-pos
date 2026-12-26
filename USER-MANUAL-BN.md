@@ -393,3 +393,7 @@ Settings → **HQ থেকে Catalog Pull করুন** চাপলে head 
   Lead days** (supplier মাল পাঠাতে কত দিন নেয়) আর **Pack size**
   বসিয়ে দিন — সাজেশন ততই ঠিক হবে। পুরনো পণ্যে এগুলো না থাকলে
   সিস্টেম low-stock সীমা থেকে আন্দাজ ধরে নেয়।
+- পুরনো পণ্যে supplier না থাকলে **ইনভেন্টরি → 🔁 Reorder
+  Settings**-এ পণ্য বেছে supplier, low-at, target, lead days,
+  pack size বসিয়ে সেভ করুন — তারপর Reorder Plan-এ ওই
+  supplier-এর PO বোতাম আসবে।

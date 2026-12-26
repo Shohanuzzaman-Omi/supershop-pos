@@ -193,7 +193,7 @@ conflict, rollup, legacy v1 payload).
   Pure `salesVelocity` / `onOrderQty` / `reorderPlan` /
   `reorderGroups` / `reorderCsv`; frontend otherwise as-is,
   DataLayer boundary kept. Manuals: USER-MANUAL-BN.md §২১,
-  BACKEND-MANUAL.md reorder contract. `app.js?v=23`.
+  BACKEND-MANUAL.md reorder contract. `app.js?v=24` (incl. Inventory reorder-settings editor for existing products).
 
 ### 2026-12-26 (21) — Customer & Supplier Statements / হিসাব বিবরণী (mega upgrade)
 - **Customers screen → 🧾 Statement** per customer and **Purchase →

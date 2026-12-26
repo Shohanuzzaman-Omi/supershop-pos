@@ -138,6 +138,19 @@
         <input id="np-expiry" type="date">
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
+      <div class="panel" id="reorder-settings-panel">
+        <h3>🔁 Reorder Settings — পণ্যের supplier ও অর্ডার সেটিং</h3>
+        <p class="muted">পুরনো পণ্যে supplier বসানো না থাকলে Reorder Plan থেকে PO তৈরি হবে না। এখানে পণ্য বেছে supplier, target stock, lead days আর pack size বসিয়ে সেভ করুন।</p>
+        <div class="form-grid">
+          <label>Product <select id="rp-product"></select></label>
+          <label>Supplier <select id="rp-supplier"></select></label>
+          <label>Low at / Reorder point ভিত্তি <input id="rp-low" type="number" step="any" min="0"></label>
+          <label>Target stock (par) <input id="rp-par" type="number" step="any" min="0"></label>
+          <label>Lead days <input id="rp-lead" type="number" step="any" min="0"></label>
+          <label>Pack size <input id="rp-pack" type="number" step="any" min="0"></label>
+          <button class="btn btn-primary" id="rp-save" type="button">সেভ করুন / Save reorder settings</button>
+        </div>
+      </div>
       <div class="panel" id="stock-adjust-panel">
         <h3>🧮 Stock Count &amp; Write-off — স্টক গণনা ও বাদ দেওয়া</h3>
         <p class="muted">মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO batch থেকে মিলবে, ক্ষতি টাকায় (cost দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। Manager/Owner ছাড়া হবে না, প্রতিটা audit-এ থাকবে।</p>
@@ -549,6 +562,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
