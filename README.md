@@ -168,6 +168,30 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (20) — Expense Heads / খরচের খাত (mega upgrade)
+- Reports → 🧾 **খরচের খাত / Expenses**: rent, salary, utilities,
+  internet/mobile, transport, repair, marketing, licence/tax and
+  other running costs as proper vouchers (`EXP-<branch>-<seq>`) with
+  payee, method (cash/bKash/Nagad/bank/card), txn ID required and
+  duplicate-blocked for non-cash, note mandatory for Other, manager
+  PIN above ৳5,000, and **void-not-delete** with reason + PIN so the
+  audit trail survives mistakes.
+- **Monthly budget per head** with used-% and over-budget warning;
+  **recurring monthly templates** (demo: rent day 1, salary day 5,
+  electricity day 10) showing paid ✅ / overdue 🔴 / due today /
+  upcoming, one-tap prefill to pay. Panel header shows this month's
+  total expense and gross profit minus expenses.
+- Money reconciles: cash expenses reduce expected drawer cash + Z
+  report, every expense lands in the day-book (`totals.expenses`,
+  CSV included), voided excluded everywhere. Petty cash stays for
+  small till movements — the UI warns never to record the same taka
+  in both. Sync events `EXPENSE_RECORDED` / `EXPENSE_VOIDED` /
+  `RECURRING_EXPENSE_CREATED`; backup carries expenses, templates,
+  sequence and budgets. Frontend otherwise as-is; DataLayer boundary
+  kept. Manuals: USER-MANUAL-BN.md §১৯, BACKEND-MANUAL.md expense
+  contract. `app.js?v=21`.
+
+
 ### 2026-12-26 (19) — Units & Weighing / ওজন ও একক (mega upgrade)
 - Every product now has a **unit**: টি/pcs, কেজি/kg, লিটার/litre,
   ডজন/dozen, প্যাকেট/packet, বক্স/box, মিটার/metre. Price, cost and

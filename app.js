@@ -115,8 +115,9 @@ function drawerExpected(o){
     if(m.type==='in')pettyIn+=Number(m.amount)||0;
     else if(m.type==='out')pettyOut+=Number(m.amount)||0;});
   var r={float:round2(o.float),cashSales:round2(o.cashSales),cashRefunds:round2(o.cashRefunds),
-    bakiCash:round2(o.bakiCash),pettyIn:round2(pettyIn),pettyOut:round2(pettyOut)};
-  r.expected=round2(r.float+r.cashSales-r.cashRefunds+r.bakiCash+r.pettyIn-r.pettyOut);
+    bakiCash:round2(o.bakiCash),pettyIn:round2(pettyIn),pettyOut:round2(pettyOut),
+    cashExpenses:round2(o.cashExpenses)};
+  r.expected=round2(r.float+r.cashSales-r.cashRefunds+r.bakiCash+r.pettyIn-r.pettyOut-r.cashExpenses);
   return r;
 }
 function quotationStockEffect(products,quoteItems){
@@ -561,7 +562,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -601,7 +602,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -609,6 +610,8 @@ function restoreBackup(obj){
   if(typeof data.transferSeq!=='number')data.transferSeq=data.transfers.length;
   if(typeof data.poSeq!=='number')data.poSeq=data.purchaseOrders.length;
   if(typeof data.adjSeq!=='number')data.adjSeq=data.stockAdjustments.length;
+  if(typeof data.expenseSeq!=='number')data.expenseSeq=data.expenses.length;
+  if(!data.settings.expenseBudgets||typeof data.settings.expenseBudgets!=='object')data.settings.expenseBudgets={};
   data.settings=data.settings||{};
   if(!data.settings.branchId)data.settings.branchId='MAIN';
   data.settings.branchToken=''; // re-entered from HQ after restore, never from file
@@ -1091,7 +1094,7 @@ function buildDayBook(data,from,to){
   var totals={invoices:0,salesTotal:0,salesVat:0,salesDiscount:0,grossProfit:0,
     moneyIn:0,moneyOut:0,net:0,bakiGiven:0,bakiCollected:0,bakiAdjust:0,
     loyaltyRedeemed:0,refunds:0,purchaseValue:0,purchasePaid:0,
-    supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0,stockLoss:0,stockGain:0};
+    supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0,stockLoss:0,stockGain:0,expenses:0};
   function methodRow(m){m=String(m||'cash').toLowerCase();
     if(!byMethod[m])byMethod[m]={method:m,in:0,out:0,net:0};return byMethod[m];}
   function add(e){e.in=round2(e.in||0);e.out=round2(e.out||0);
@@ -1171,6 +1174,14 @@ function buildDayBook(data,from,to){
       add({date:m.date,at:m.at||'',type:'petty_out',label:'পেটি ক্যাশ খরচ / Petty cash out',
         ref:m.reason||'',party:'',method:'cash',out:amt});}
   });
+  (data.expenses||[]).forEach(function(x){
+    if(!x||x.voided||!inRange(x.date))return;
+    var amt=round2(x.amount); if(amt<=0)return;
+    totals.expenses=round2(totals.expenses+amt);
+    add({date:x.date,at:x.at||'',type:'expense',
+      label:'খরচ / Expense — '+expenseHeadLabel(x.head),
+      ref:x.id,party:x.payee||'',method:x.method||'cash',out:amt,txnId:x.txnId||''});
+  });
   (data.stockAdjustments||[]).forEach(function(a){
     if(!a||!inRange(a.date))return;
     var loss=round2(a.loss),gain=round2(a.gain);
@@ -1201,7 +1212,7 @@ function dayBookCsv(book){
     'money_out',t.moneyOut||0,'net',t.net||0]);
   rows.push(['','baki_given',t.bakiGiven||0,'baki_collected',t.bakiCollected||0,
     'supplier_due_added',t.supplierDueAdded||0,'supplier_paid',t.supplierPaid||0,
-    'stock_loss',t.stockLoss||0,'stock_gain',t.stockGain||0]);
+    'stock_loss',t.stockLoss||0,'stock_gain',t.stockGain||0,'expenses',t.expenses||0]);
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');
 }
 
@@ -1255,12 +1266,119 @@ function quickWeights(unit){
   return [];}
 
 
+/* Expense heads (খরচের খাত): rent/salary/utilities and the rest of the
+   shop's running costs as proper vouchers — EXP-<branch>-<seq>, payee,
+   method with txn ID for bKash/Nagad/bank/card (duplicate-blocked),
+   monthly budget per head, recurring monthly templates (rent on the
+   1st, salary on the 5th…) with due/overdue tracking, and void-not-
+   delete so the audit trail survives a mistake. Cash expenses reduce
+   the expected drawer cash and every expense lands in the day-book;
+   petty cash stays for small till movements — never record the same
+   taka in both. Pure: a future server validates identical vouchers. */
+var EXPENSE_HEADS={
+  rent:{bn:'দোকান ভাড়া',en:'Shop rent'},
+  salary:{bn:'বেতন',en:'Salary'},
+  utilities:{bn:'ইউটিলিটি (বিদ্যুৎ/পানি/গ্যাস)',en:'Utilities'},
+  internet:{bn:'ইন্টারনেট/মোবাইল',en:'Internet/mobile'},
+  transport:{bn:'পরিবহন',en:'Transport'},
+  repair:{bn:'মেরামত',en:'Repair & maintenance'},
+  marketing:{bn:'মার্কেটিং',en:'Marketing'},
+  licence:{bn:'লাইসেন্স/কর/ফি',en:'Licence/tax/fees'},
+  other:{bn:'অন্যান্য',en:'Other'}};
+function expenseHeadLabel(head){var h=EXPENSE_HEADS[head];return h?h.bn+' / '+h.en:String(head||'other');}
+function expenseNumber(branchId,seq){
+  return 'EXP-'+sanitizeBranchId(branchId)+'-'+String(Math.max(1,Math.floor(Number(seq)||1))).padStart(4,'0');}
+function validDateStr(d){return /^\d{4}-\d{2}-\d{2}$/.test(String(d||''))&&!isNaN(Date.parse(d));}
+function makeExpense(input,branchId,seq,date,existingTxnIds){
+  input=input||{}; var errors=[];
+  var head=String(input.head||'').trim().toLowerCase();
+  if(!EXPENSE_HEADS[head])errors.push('খরচের খাত বেছে দিন / Choose an expense head');
+  var amount=round2(input.amount);
+  if(!(amount>0))errors.push('পরিমাণ ০-এর বেশি হতে হবে / Amount must be above 0');
+  var payee=String(input.payee||'').trim();
+  if(!payee)errors.push('কাকে দেওয়া হলো লিখুন / Payee is required (voucher)');
+  var method=String(input.method||'cash').trim().toLowerCase();
+  if(['cash','bkash','nagad','bank','card'].indexOf(method)<0)errors.push('মাধ্যম ঠিক নয় / Invalid method');
+  var txnId=String(input.txnId||'').trim();
+  if(method!=='cash'&&!txnId)errors.push(method+' transaction ID required');
+  if(txnId&&checkDuplicateTxn([{txnId:txnId}],existingTxnIds||[]).duplicate)
+    errors.push('Duplicate transaction ID: '+txnId);
+  var note=String(input.note||'').trim();
+  if(head==='other'&&!note)errors.push('অন্যান্য খরচে Note লিখুন / Note required for Other');
+  var d=String(input.date||date||'').slice(0,10);
+  if(!validDateStr(d))errors.push('তারিখ ঠিক নয় / Invalid date');
+  if(errors.length)return {ok:false,errors:errors,expense:null};
+  return {ok:true,errors:[],expense:{id:expenseNumber(branchId,seq),head:head,
+    amount:amount,payee:payee,method:method,txnId:txnId,note:note,date:d,
+    recurringId:String(input.recurringId||''),voided:false,voidReason:'',voidedAt:''}};
+}
+function voidExpense(expense,reason,date){
+  if(!expense)return {ok:false,errors:['Expense not found'],expense:null};
+  if(expense.voided)return {ok:false,errors:['Already voided: '+expense.id],expense:null};
+  if(!String(reason||'').trim())return {ok:false,errors:['Void-এর কারণ লিখুন / Void reason required'],expense:null};
+  var x=JSON.parse(JSON.stringify(expense));
+  x.voided=true;x.voidReason=String(reason).trim();x.voidedAt=String(date||'');
+  return {ok:true,errors:[],expense:x};
+}
+function summarizeExpenses(expenses,from,to,budgets){
+  var f=String(from||''),t=String(to||'');
+  var byHead={},total=0,count=0,voidedTotal=0,voidedCount=0;
+  (expenses||[]).forEach(function(x){
+    if(!x)return; var d=String(x.date||'').slice(0,10);
+    if((f&&d<f)||(t&&d>t))return;
+    if(x.voided){voidedTotal=round2(voidedTotal+(Number(x.amount)||0));voidedCount++;return;}
+    var amt=round2(x.amount); if(amt<=0)return;
+    total=round2(total+amt);count++;
+    if(!byHead[x.head])byHead[x.head]={head:x.head,label:expenseHeadLabel(x.head),total:0,count:0};
+    byHead[x.head].total=round2(byHead[x.head].total+amt);byHead[x.head].count++;
+  });
+  var rows=Object.keys(EXPENSE_HEADS).map(function(h){
+    var r=byHead[h]||{head:h,label:expenseHeadLabel(h),total:0,count:0};
+    var budget=round2(budgets&&budgets[h]);
+    r.budget=budget;r.remaining=budget?round2(budget-r.total):null;
+    r.overBudget=budget>0&&r.total>budget;
+    r.usedPct=budget>0?Math.round(r.total/budget*100):null;
+    return r;}).filter(function(r){return r.total>0||r.budget>0;});
+  rows.sort(function(a,b){return b.total-a.total;});
+  return {from:f,to:t,total:total,count:count,byHead:rows,
+    voidedTotal:voidedTotal,voidedCount:voidedCount};
+}
+function makeRecurringExpense(input,id){
+  input=input||{}; var errors=[];
+  var head=String(input.head||'').trim().toLowerCase();
+  if(!EXPENSE_HEADS[head])errors.push('খরচের খাত বেছে দিন / Choose an expense head');
+  var amount=round2(input.amount);
+  if(!(amount>0))errors.push('পরিমাণ ০-এর বেশি হতে হবে / Amount must be above 0');
+  var payee=String(input.payee||'').trim();
+  if(!payee)errors.push('কাকে দেওয়া হবে লিখুন / Payee is required');
+  var dueDay=Math.floor(Number(input.dueDay)||0);
+  if(dueDay<1||dueDay>28)errors.push('Due day ১–২৮-এর মধ্যে / Due day must be 1-28');
+  if(errors.length)return {ok:false,errors:errors,template:null};
+  return {ok:true,errors:[],template:{id:String(id||''),head:head,amount:amount,
+    payee:payee,dueDay:dueDay,active:true}};
+}
+function recurringDue(templates,expenses,month,today){
+  // month 'YYYY-MM'; a template is paid when a non-void expense carries
+  // its id in that month. Due date clamps to dueDay (<=28, always valid).
+  month=String(month||String(today||'').slice(0,7));
+  return (templates||[]).filter(function(x){return x&&x.active!==false;}).map(function(x){
+    var paid=(expenses||[]).find(function(e){return e&&!e.voided&&
+      e.recurringId===x.id&&String(e.date||'').slice(0,7)===month;});
+    var dueDate=month+'-'+String(x.dueDay).padStart(2,'0');
+    var status=paid?'paid':(String(today||'')>dueDate?'overdue':
+      (String(today||'')===dueDate?'due':'upcoming'));
+    return {template:x,dueDate:dueDate,status:status,
+      paidExpenseId:paid?paid.id:'',paidAmount:paid?round2(paid.amount):0};
+  }).sort(function(a,b){return a.dueDate.localeCompare(b.dueDate);});
+}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1323,8 +1441,8 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20},
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
   };
@@ -1347,6 +1465,9 @@ if(typeof state.poSeq!=='number')state.poSeq=state.purchaseOrders.length;
 if(!Array.isArray(state.supplierPayments))state.supplierPayments=[];
 if(!Array.isArray(state.stockAdjustments))state.stockAdjustments=[];
 if(typeof state.adjSeq!=='number')state.adjSeq=state.stockAdjustments.length;
+if(!Array.isArray(state.expenses))state.expenses=[];
+if(typeof state.expenseSeq!=='number')state.expenseSeq=state.expenses.length;
+if(!Array.isArray(state.recurringExpenses))state.recurringExpenses=[];
 (state.suppliers||[]).forEach(function(x){if(!Array.isArray(x.ledger))x.ledger=[];});
 if(!Array.isArray(state.outbox))state.outbox=[];
 if(!Array.isArray(state.deadLetter))state.deadLetter=[];
@@ -1354,6 +1475,7 @@ if(typeof state.deviceSeq!=='number')state.deviceSeq=0;
 state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
+if(!state.settings.expenseBudgets||typeof state.settings.expenseBudgets!=='object')state.settings.expenseBudgets={rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000};
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
 if(state.settings.loyaltyEarnPer100==null)state.settings.loyaltyEarnPer100=1;if(state.settings.loyaltyPointValue==null)state.settings.loyaltyPointValue=1;if(state.settings.loyaltyMinRedeem==null)state.settings.loyaltyMinRedeem=50;if(state.settings.loyaltyMaxPct==null)state.settings.loyaltyMaxPct=20;
 if(typeof state.settings.logo!=='string'||!validateLogoDataUrl(state.settings.logo).ok)state.settings.logo='';
@@ -2450,8 +2572,10 @@ function todayDrawer(){
   var bakiCash=0; state.customers.forEach(function(c){(c.ledger||[]).forEach(function(l){
     if(l.date===today&&l.type==='payment'&&(!l.method||l.method==='cash'))bakiCash+=Number(l.amount)||0;});});
   var movements=state.cashMovements.filter(function(m){return m.date===today;});
+  var cashExpenses=(state.expenses||[]).filter(function(x){return x.date===today&&!x.voided&&x.method==='cash';})
+    .reduce(function(a,x){return a+(Number(x.amount)||0);},0);
   return drawerExpected({float:state.shift.float,cashSales:cashSales,cashRefunds:cashRefunds,
-    bakiCash:bakiCash,movements:movements});
+    bakiCash:bakiCash,movements:movements,cashExpenses:cashExpenses});
 }
 function renderCashMovements(){
   var el=$('cash-movements'); if(!el)return;
@@ -2460,8 +2584,54 @@ function renderCashMovements(){
     return '<div><small>'+esc(m.date)+'</small> <b>'+(m.type==='in'?'＋ In':'－ Out')+'</b> '+money(m.amount)+' — '+esc(m.reason)+'</div>';}).join('');
   el.innerHTML='<p>Expected cash in drawer now: <b>'+money(d.expected)+'</b> <small>(float '+money(d.float)+
     ' + cash sales '+money(d.cashSales)+' − cash refunds '+money(d.cashRefunds)+' + baki cash '+money(d.bakiCash)+
-    ' + petty in '+money(d.pettyIn)+' − petty out '+money(d.pettyOut)+')</small></p>'+
+    ' + petty in '+money(d.pettyIn)+' − petty out '+money(d.pettyOut)+' − cash expenses '+money(d.cashExpenses)+')</small></p>'+
     (rows?'<div class="audit">'+rows+'</div>':'<p class="muted">No petty-cash movements yet — rickshaw fare, bank deposit, change top-up এখানে লিখুন।</p>');
+}
+
+/* expenses */
+function renderExpenses(){
+  var box=$('expense-body'); if(!box)return;
+  var today=new Date().toISOString().slice(0,10),month=today.slice(0,7);
+  var sum=summarizeExpenses(state.expenses,month+'-01',month+'-31',state.settings.expenseBudgets);
+  var gross=state.sales.filter(function(x){return String(x.date||'').slice(0,7)===month;})
+    .reduce(function(a,x){return a+(Number(x.profit)||0);},0);
+  var due=recurringDue(state.recurringExpenses,state.expenses,month,today);
+  var dueHtml=due.length?'<table class="table dense"><tr><th>প্রতি মাসে / Recurring</th><th>Due</th><th>পরিমাণ</th><th>অবস্থা</th><th></th></tr>'+
+    due.map(function(d){var st=d.status==='paid'?'✅ দেওয়া হয়েছে ('+esc(d.paidExpenseId)+')':
+      d.status==='overdue'?'🔴 বাকি — তারিখ পেরিয়েছে':d.status==='due'?'🟠 আজই দিতে হবে':'⏳ আসছে';
+      return '<tr><td>'+esc(expenseHeadLabel(d.template.head))+' · '+esc(d.template.payee)+'</td><td>'+esc(d.dueDate)+'</td><td>'+money(d.template.amount)+'</td><td>'+st+'</td><td>'+
+      (d.status==='paid'?'':'<button class="mini-btn" type="button" data-exp-pay="'+esc(d.template.id)+'">এখন দিন</button>')+'</td></tr>';}).join('')+'</table>'
+    :'<p class="muted">কোনো recurring খরচ নেই — নিচে ভাড়া/বেতন যোগ করুন, প্রতি মাসে মনে করিয়ে দেবে।</p>';
+  var headRows=sum.byHead.length?'<table class="table dense"><tr><th>খাত / Head</th><th>এই মাসে</th><th>বাজেট</th><th>বাকি</th></tr>'+
+    sum.byHead.map(function(r){return '<tr><td>'+esc(r.label)+' ('+r.count+')</td><td><b>'+money(r.total)+'</b></td><td>'+
+      (r.budget?money(r.budget):'—')+'</td><td>'+(r.budget?(r.overBudget?'🔴 বাজেটের বেশি '+money(-r.remaining):money(r.remaining)+' ('+r.usedPct+'% ব্যবহৃত)'):'—')+'</td></tr>';}).join('')+'</table>'
+    :'<p class="muted">এই মাসে এখনো কোনো খরচ লেখা হয়নি।</p>';
+  var list=(state.expenses||[]).slice(0,20);
+  var listHtml=list.length?'<div class="table-wrap"><table class="table dense"><tr><th>Voucher</th><th>তারিখ</th><th>খাত</th><th>কাকে</th><th>মাধ্যম</th><th>পরিমাণ</th><th></th></tr>'+
+    list.map(function(x,i){return '<tr'+(x.voided?' style="opacity:.55"':'')+'><td>'+esc(x.id)+'</td><td>'+esc(x.date)+'</td><td>'+esc(expenseHeadLabel(x.head))+(x.note?' · '+esc(x.note):'')+'</td><td>'+esc(x.payee)+'</td><td>'+esc(x.method)+(x.txnId?' · '+esc(x.txnId):'')+'</td><td>'+money(x.amount)+(x.voided?' (void: '+esc(x.voidReason)+')':'')+'</td><td>'+
+      (x.voided?'':'<button class="mini-btn" type="button" data-exp-void="'+i+'">Void</button>')+'</td></tr>';}).join('')+'</table></div>'
+    :'<p class="muted">কোনো খরচের voucher নেই — উপরে প্রথমটা লিখুন।</p>';
+  box.innerHTML='<p>এই মাসে মোট খরচ <b>'+money(sum.total)+'</b> ('+sum.count+'টি voucher'+
+    (sum.voidedCount?' · void '+sum.voidedCount+'টি '+money(sum.voidedTotal):'')+')'+
+    ' · এই মাসের gross profit (est.) '+money(gross)+' · খরচ বাদে <b>'+money(round2(gross-sum.total))+'</b></p>'+
+    headRows+'<h4>🔁 মাসিক খরচ / Recurring due — '+month+'</h4>'+dueHtml+
+    '<h4>সাম্প্রতিক voucher</h4>'+listHtml;
+  box.querySelectorAll('[data-exp-void]').forEach(function(b){b.onclick=function(){
+    var x=state.expenses[+b.dataset.expVoid]; if(!x)return;
+    var reason=window.prompt('Void-এর কারণ লিখুন — '+x.id+' '+money(x.amount));
+    if(reason===null)return;
+    var r=voidExpense(x,reason,new Date().toISOString());
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    if(!requirePin('void expense '+x.id+' '+money(x.amount)))return;
+    state.expenses[+b.dataset.expVoid]=r.expense;
+    emitEvent('EXPENSE_VOIDED',x.id,{id:x.id,amount:x.amount,head:x.head,reason:r.expense.voidReason});
+    audit('expense_void',x.id+' '+money(x.amount)+' — '+r.expense.voidReason);
+    save();renderReports();toast('Void হয়েছে: '+x.id+' — হিসাব থেকে বাদ, রেকর্ড থাকল');};});
+  box.querySelectorAll('[data-exp-pay]').forEach(function(b){b.onclick=function(){
+    var t=(state.recurringExpenses||[]).find(function(x){return x.id===b.dataset.expPay;}); if(!t)return;
+    $('exp-head').value=t.head;$('exp-payee').value=t.payee;$('exp-amount').value=t.amount;
+    $('exp-recurring-id').value=t.id;$('exp-date').value=today;
+    toast('ফর্মে বসেছে — মাধ্যম বেছে Save করুন');$('exp-amount').focus();};});
 }
 
 /* reports */
@@ -2493,6 +2663,7 @@ function renderReports(){
     '<p>বাকি দেওয়া '+money(bt.bakiGiven)+' · বাকি আদায় '+money(bt.bakiCollected)+' · ফেরত '+money(bt.refunds)+
     ' · ক্রয় '+money(bt.purchaseValue)+' (পরিশোধ '+money(bt.purchasePaid)+' · সাপ্লায়ার বাকি +'+money(bt.supplierDueAdded)+')'+
     ' · সাপ্লায়ার পরিশোধ '+money(bt.supplierPaid)+' · পেটি ক্যাশ +'+money(bt.pettyIn)+' / −'+money(bt.pettyOut)+
+    (bt.expenses?' · খরচ −'+money(bt.expenses):'')+
     (bt.stockLoss||bt.stockGain?' · স্টক ক্ষতি (non-cash) −'+money(bt.stockLoss)+(bt.stockGain?' · গণনায় বেশি +'+money(bt.stockGain):''):'')+'</p>'+
     (book.byMethod.length?'<table class="table dense"><tr><th>মাধ্যম / Method</th><th>ঢুকেছে / In</th><th>বেরিয়েছে / Out</th><th>নিট / Net</th></tr>'+
       book.byMethod.map(function(m){return '<tr><td>'+esc(m.method)+'</td><td>'+money(m.in)+'</td><td>'+money(m.out)+'</td><td><b>'+money(m.net)+'</b></td></tr>';}).join('')+'</table>'
@@ -2501,6 +2672,7 @@ function renderReports(){
       book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
       (book.entries.length>100?'<p class="muted">শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।</p>':'')
       :'')+'</div>';
+  renderExpenses();
   $('report-body').innerHTML=dayBookHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
@@ -2510,7 +2682,7 @@ function renderReports(){
     '<div class="panel"><h3>Baki ageing</h3><table class="table"><tr><th>Customer</th><th>Balance</th><th>Age</th><th>Bucket</th></tr>'+(ageing||'<tr><td colspan="4">—</td></tr>')+'</table></div></div>'+
     '<div class="panel"><h3>Shift Z report — '+today+'</h3><p>Invoices: '+zSales.length+' · Total: '+money(zTotal)+' · Cash: '+money(zCash)+
     ' · Float: '+money(drawer.float)+' · Cash refunds: −'+money(drawer.cashRefunds)+' · Baki cash: +'+money(drawer.bakiCash)+
-    ' · Petty in/out: +'+money(drawer.pettyIn)+' / −'+money(drawer.pettyOut)+
+    ' · Petty in/out: +'+money(drawer.pettyIn)+' / −'+money(drawer.pettyOut)+' · Cash expenses: −'+money(drawer.cashExpenses)+
     ' · <b>Expected cash in drawer: '+money(drawer.expected)+'</b></p></div>'+
     '<div class="panel"><h3>Sales returns / ফেরত ('+state.returns.length+') — refunded '+money(state.returns.reduce(function(a,r){return a+r.refundTotal;},0))+'</h3>'+
     (state.returns.length?'<table class="table dense"><tr><th>Return</th><th>Invoice</th><th>Date</th><th>Items</th><th>Refund</th><th>Method</th><th>Reason</th></tr>'+
@@ -2823,6 +2995,42 @@ document.addEventListener('DOMContentLoaded',function(){
     setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
     audit('daybook_export',book.from+' -> '+book.to+' · '+book.entries.length+' entries · net '+money(book.totals.net));save();
     toast('📒 Day-book CSV downloaded ('+book.entries.length+' entries)');};
+
+  var expForm=$('expense-form');
+  if(expForm){var ed=$('exp-date'); if(ed&&!ed.value)ed.value=new Date().toISOString().slice(0,10);
+    expForm.onsubmit=function(e){e.preventDefault();
+    var txns=existingTxnIds()
+      .concat((state.supplierPayments||[]).map(function(x){return x.txnId;}).filter(Boolean))
+      .concat((state.expenses||[]).filter(function(x){return !x.voided;}).map(function(x){return x.txnId;}).filter(Boolean));
+    var r=makeExpense({head:$('exp-head').value,payee:$('exp-payee').value,amount:$('exp-amount').value,
+      method:$('exp-method').value,txnId:$('exp-txn').value,date:$('exp-date').value,
+      note:$('exp-note').value,recurringId:$('exp-recurring-id').value},
+      state.settings.branchId,(state.expenseSeq||0)+1,new Date().toISOString().slice(0,10),txns);
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    if(r.expense.amount>5000&&!requirePin('expense '+money(r.expense.amount)+' > ৳5,000'))return;
+    r.expense.at=new Date().toISOString();
+    state.expenseSeq=(state.expenseSeq||0)+1;state.expenses.unshift(r.expense);
+    emitEvent('EXPENSE_RECORDED',r.expense.id,r.expense);
+    audit('expense',r.expense.id+' '+expenseHeadLabel(r.expense.head)+' '+money(r.expense.amount)+' → '+r.expense.payee+' via '+r.expense.method);
+    save();expForm.reset();$('exp-date').value=new Date().toISOString().slice(0,10);$('exp-recurring-id').value='';
+    renderReports();toast('🧾 খরচ লেখা হয়েছে: '+r.expense.id+' '+money(r.expense.amount));};}
+  var recForm=$('recurring-expense-form');
+  if(recForm)recForm.onsubmit=function(e){e.preventDefault();
+    var r=makeRecurringExpense({head:$('rec-head').value,payee:$('rec-payee').value,
+      amount:$('rec-amount').value,dueDay:$('rec-due-day').value},
+      'REC-'+Date.now().toString(36).toUpperCase());
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    state.recurringExpenses.push(r.template);
+    emitEvent('RECURRING_EXPENSE_CREATED',r.template.id,r.template);
+    audit('recurring_expense',expenseHeadLabel(r.template.head)+' '+money(r.template.amount)+' due day '+r.template.dueDay);
+    save();recForm.reset();renderReports();toast('🔁 প্রতি মাসে মনে করিয়ে দেবে: '+r.template.payee);};
+  var budForm=$('expense-budget-form');
+  if(budForm)budForm.onsubmit=function(e){e.preventDefault();
+    var head=$('bud-head').value,amt=round2($('bud-amount').value);
+    if(!EXPENSE_HEADS[head]||amt<0){toast('খাত ও বাজেট ঠিকমতো দিন');return;}
+    state.settings.expenseBudgets[head]=amt;
+    audit('expense_budget',expenseHeadLabel(head)+' budget '+money(amt)+'/month');
+    save();renderReports();toast('বাজেট বসেছে: '+expenseHeadLabel(head)+' '+money(amt)+'/মাস');};
   var applyCouponBtn=$('coupon-apply');
   if(applyCouponBtn)applyCouponBtn.onclick=function(){
     appliedCouponCode=normalizeCouponCode($('coupon-code').value);

@@ -306,6 +306,33 @@
         <button id="daybook-csv" class="btn btn-ghost" type="button">📒 Day-book CSV</button>
         <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
       </div>
+            <div class="panel"><h3>🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল</h3>
+        <p class="muted">প্রতিটা খরচ voucher হিসেবে লিখুন (EXP- নম্বর)। নগদ খরচ ড্রয়ারের হিসাব থেকে কমবে, সব খরচ হিসাব খাতায় যাবে। একই টাকা পেটি ক্যাশেও লিখবেন না। ৳5,000-এর বেশি হলে manager PIN লাগবে।</p>
+        <form id="expense-form" class="form-grid">
+          <label>খাত / Head <select id="exp-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
+          <label>কাকে দেওয়া হলো / Payee <input id="exp-payee" placeholder="যেমন: দোকান মালিক"></label>
+          <label>পরিমাণ ৳ / Amount <input id="exp-amount" type="number" min="0" step="0.01"></label>
+          <label>মাধ্যম / Method <select id="exp-method"><option value="cash">নগদ / Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">ব্যাংক / Bank</option><option value="card">Card</option></select></label>
+          <label>Txn ID (bKash/Nagad/bank/card) <input id="exp-txn" placeholder="Transaction ID"></label>
+          <label>তারিখ / Date <input id="exp-date" type="date"></label>
+          <label>Note <input id="exp-note" placeholder="অন্যান্য খরচে বাধ্যতামূলক"></label>
+          <input id="exp-recurring-id" type="hidden">
+          <button class="btn btn-primary" type="submit">🧾 খরচ লিখুন / Save expense</button>
+        </form>
+        <div id="expense-body"></div>
+        <form id="recurring-expense-form" class="form-grid">
+          <label>প্রতি মাসে / Recurring head <select id="rec-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
+          <label>কাকে / Payee <input id="rec-payee" placeholder="যেমন: স্টাফ বেতন"></label>
+          <label>পরিমাণ ৳ <input id="rec-amount" type="number" min="0" step="0.01"></label>
+          <label>মাসের কত তারিখে / Due day (1-28) <input id="rec-due-day" type="number" min="1" max="28"></label>
+          <button class="btn btn-ghost" type="submit">🔁 Recurring যোগ করুন</button>
+        </form>
+        <form id="expense-budget-form" class="form-grid">
+          <label>মাসিক বাজেট — খাত <select id="bud-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
+          <label>বাজেট ৳/মাস <input id="bud-amount" type="number" min="0" step="1"></label>
+          <button class="btn btn-ghost" type="submit">বাজেট বসান / Set budget</button>
+        </form>
+      </div>
       <div id="report-body"></div>
     </section>
 
@@ -492,6 +519,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

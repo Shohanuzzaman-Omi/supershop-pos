@@ -370,3 +370,39 @@ to 3dp. Backup/restore carry `unit` inside product rows unchanged.
 Server migration: store `unit` on the product row and validate
 quantities with the same `validateQtyForUnit` rules server-side;
 membership/branch pricing stays per-unit.
+
+## Expense heads (খরচের খাত)
+
+Collections: `expenses[]`, `recurringExpenses[]`, `expenseSeq`,
+`settings.expenseBudgets{head: amount}`. Voucher id
+`EXP-<branch>-<seq>` (`expenseNumber`). Heads registry
+`EXPENSE_HEADS`: `rent|salary|utilities|internet|transport|repair|
+marketing|licence|other`. Pure helpers: `makeExpense(input, branchId,
+seq, date, existingTxnIds)` — payee required, amount > 0, method
+`cash|bkash|nagad|bank|card`, txn ID required + duplicate-blocked
+(case-insensitive, checked against sale/supplier/expense txns) for
+non-cash, note required for `other`, valid `YYYY-MM-DD` date;
+`voidExpense(expense, reason, date)` — soft void with reason, never
+delete, double-void refused, input untouched;
+`summarizeExpenses(expenses, from, to, budgets)` — per-head totals,
+budget/remaining/usedPct/overBudget, voided excluded but reported;
+`makeRecurringExpense(input, id)` — dueDay clamped 1–28 so every
+month has that date; `recurringDue(templates, expenses, month,
+today)` — paid when a non-void expense carries `recurringId` in that
+month, else overdue/due/upcoming. UI gates: amount > ৳5,000 and void
+need `requirePin` (manager/owner). Integration: cash expenses feed
+`drawerExpected({cashExpenses})` (expected drawer cash and Z report);
+`buildDayBook` adds `expense` entries + `totals.expenses` (voided
+excluded) and the CSV totals row carries `expenses`. Petty cash stays
+separate — recording the same taka in both double-counts, the UI and
+user manual say so. Sync events: `EXPENSE_RECORDED` (full voucher),
+`EXPENSE_VOIDED {id, amount, head, reason}`,
+`RECURRING_EXPENSE_CREATED` (template) — append-only like every other
+event, idempotent per UUID, so HQ rollup can sum expenses per
+branch/head/month from the event log. Backup counts/restore carry
+`expenses` + `recurringExpenses` + `expenseSeq` + budgets. Server
+migration: `expenses` table keyed by voucher id + branch, same
+validation server-side; recurring templates become a scheduler that
+creates due reminders (and optionally draft vouchers) — the voucher
+contract does not change. Salary/rent are operating expenses, not
+VAT/Mushak sales documents; keep paper vouchers for audit.
