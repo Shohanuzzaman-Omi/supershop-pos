@@ -343,6 +343,21 @@
         <p id="prt-summary" class="muted"></p>
         <div id="prt-list" class="table-wrap"></div>
       </div>
+      <div class="panel" id="spl-panel">
+        <h3>🏷️ Supplier price list import — সাপ্লায়ারের নতুন দামের তালিকা (CSV)</h3>
+        <p class="muted">সাপ্লায়ার নতুন cost-এর তালিকা পাঠালে CSV ফাইল তুলুন বা লেখা paste করুন। Column: <b>barcode,name,cost,price,wholesale,packSize</b> — cost বাধ্যতামূলক, বাকিগুলো ঐচ্ছিক। <b>Preview</b> চাপলে প্রতিটি লাইন দেখাবে (কোন পণ্য মিলেছে, পুরনো → নতুন cost, কত % বদল, margin সতর্কতা) — <b>Apply না করা পর্যন্ত কোনো দাম বদলাবে না</b>, আর stock/supplier due কখনোই বদলাবে না। মেলা পণ্যের preferred supplier হিসেবে বেছে নেওয়া supplier বসবে এবং প্রতিটি বদল price history-তে (PRC) record হবে।</p>
+        <div class="form-grid">
+          <label>Supplier <select id="spl-supplier"></select></label>
+          <label>CSV ফাইল / File <input id="spl-file" type="file" accept=".csv,text/csv,text/plain"></label>
+          <button id="spl-template" class="btn btn-ghost" type="button">⬇ Template CSV</button>
+          <button id="spl-preview-btn" class="btn btn-ghost" type="button">👁 Preview দেখুন</button>
+          <button id="spl-apply" class="btn btn-primary" type="button" disabled>✅ Apply করুন</button>
+        </div>
+        <label>অথবা CSV এখানে paste করুন / Paste CSV
+          <textarea id="spl-text" rows="6" placeholder="barcode,name,cost,price,wholesale,packSize&#10;8801001000011,Miniket Rice,450,495,470,12" style="width:100%"></textarea></label>
+        <p id="spl-summary" class="muted"></p>
+        <div id="spl-preview" class="table-wrap"></div>
+      </div>
       <div class="grid-2">
         <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
         <div class="panel"><h3>Supplier due</h3>
@@ -662,6 +677,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

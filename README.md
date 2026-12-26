@@ -73,6 +73,16 @@ No build step, no server required:
   refused, cancel only before any receipt) and **supplier payments**
   (cash/bKash/Nagad/bank/card, txn ID required + duplicate-blocked for
   non-cash, overpay refused, due-after ledger; Reports PO/due panel).
+  **🏷️ Supplier price list import (CSV)** — upload/paste a supplier's
+  `barcode,name,cost,price,wholesale,packSize` sheet (template download,
+  header aliases, quoted commas/BOM/CRLF tolerated), mandatory preview
+  (barcode-first then exact-name matching, unmatched/duplicate/invalid
+  flagged, old→new cost + % change, margin warning when new cost ≥
+  selling price), then apply: updates cost/optional price/wholesale/
+  packSize + preferred supplier only — never stock or supplier due —
+  one PRC price-history record + `PRICE_CHANGED` event per change
+  (reason `supplier_price_list`), manager PIN for large/margin-risk
+  batches, stale previews cannot apply.
 - **Sales / Quotations** — saved **Sales List + Quotation List**: search by
   invoice/quote number, customer name/phone, item or transaction ID; date-range,
   status (paid / partial-baki / full baki; open / converted / expired / cancelled)
@@ -174,6 +184,37 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (31) — Supplier price-list CSV import (mega upgrade)
+
+- **Purchase → 🏷️ Supplier price list import**: supplier select,
+  CSV file upload or paste, template CSV download, mandatory
+  preview, then apply. Columns
+  `barcode,name,cost,price,wholesale,packSize` (header required,
+  case-insensitive with common aliases — unit cost/MRP/trade
+  price/pack size — extra columns ignored, quoted commas, BOM,
+  CRLF and blank lines tolerated). Cost required > 0;
+  price/wholesale/packSize optional > 0 when given.
+- **Preview with teeth**: barcode matches first, then exact
+  trimmed case-insensitive name; unmatched, duplicate (later row
+  skipped), ambiguous-name and invalid rows flagged with reasons;
+  old→new cost with % change; 🔴 margin warning when the new cost
+  reaches the selling price. Editing the CSV or supplier after
+  previewing invalidates the preview — a stale preview can never
+  apply, and Apply stays disabled until a valid preview exists.
+- **Apply is surgical**: only matched valid non-duplicate rows;
+  updates cost + optional price/wholesale/packSize and sets the
+  preferred supplier (`supplierId`); stock, batches, supplier due
+  and credit never move. Each price/cost/wholesale change writes a
+  `PRC-<branch>-<seq>` record (reason `supplier_price_list`,
+  shared `SPL-…` import id) + `PRICE_CHANGED` sync event + audit;
+  large jumps (≥20% cost / ≥10% price) or margin-risk rows need a
+  manager PIN. Pure `parseSupplierPriceList` /
+  `planSupplierPriceImport` / `applySupplierPriceImport` so a
+  future server runs the same import.
+- Manuals: USER-MANUAL-BN.md §৩০, BACKEND-MANUAL.md supplier
+  price-list contract. `app.js?v=33`. Tests: 158 Node + 6 Apps
+  Script + 27 jsdom E2E checks.
 
 ### 2026-12-26 (30) — Day-end closing checklist + counted-cash sign-off (mega upgrade)
 

@@ -852,3 +852,77 @@ rounding, enforce owner/manager role + supervisor credential
 for override/re-close/large-variance server-side, and lock
 sales dated on/before a closed date to manager-only backdating
 (the client currently only records, it does not lock).
+
+## Supplier price-list import contract (2026-12-26)
+
+Purchase screen panel (`#spl-panel`): supplier select, CSV file
+input + paste textarea, template download, Preview, Apply
+(disabled until a valid preview). No new collection and no new
+sync event type — the import rides the existing price-control
+machinery. Frontend otherwise as-is; all logic is pure functions
+in the data layer, exported via `Pure` for Node tests and a future
+server.
+
+CSV format: header row required, case-insensitive, normalised by
+stripping non-alphanumerics and mapped through
+`SUPPLIER_PRICE_ALIASES` (`barcode|ean|sku|code`,
+`name|product|productname|nameen|namebn|item`,
+`cost|unitcost|purchaseprice|buyingprice|rate|supplierprice`,
+`price|retail|retailprice|sellingprice|mrp|saleprice`,
+`wholesale|wholesaleprice|tradeprice`,
+`packsize|pack|packqty|cartonsize|caseqty`). Extra columns are
+ignored; quoted fields (embedded commas/quotes/newlines), BOM,
+CRLF and blank lines are tolerated by `parseCsvRecords`.
+`cost` is required > 0; `price`/`wholesale`/`packSize` optional
+> 0 when present; each row needs a barcode or a name. Numbers may
+carry `৳`/thousand separators. `parseSupplierPriceList(text)`
+returns `{ok, errors, rows:[{line,barcode,name,cost,price,
+wholesale,packSize,errors}]}` — `ok:false` only for structural
+problems (empty file, missing cost column, missing barcode+name
+columns); row-level problems stay on the row.
+
+`planSupplierPriceImport(rows, products)` matches barcode first
+(exact trimmed), then exact trimmed case-insensitive name against
+`nameEn`/`nameBn`. Row statuses: `ready`, `unmatched`,
+`duplicate` (same product already claimed by an earlier ready row
+— later row never applies), `ambiguous` (name hits 2+ products),
+`invalid` (parse errors, non-positive numbers, wholesale above
+the effective retail price). Ready rows carry `oldCost/newCost/
+costChangePct`, `effectivePrice` (row price or current price),
+`marginWarning` (new cost ≥ effective price), `unchanged`, and
+`requiresPin` (margin warning, ≥10% price move or ≥20% cost
+move — same thresholds as single price changes). Summary counts
+plus `summary.requiresPin` drive the UI; preview HTML escapes
+all CSV text via `esc()`.
+
+`applySupplierPriceImport(plan, products, opts)` is pure (inputs
+never mutated) and applies only `ready` rows: updates `cost`,
+optional `price`/`wholesale`/`packSize`, and the preferred
+supplier field `supplierId` when `opts.supplierId` is given.
+Stock, batches, supplier due and credit are never touched. A row
+whose price/cost/wholesale actually changes goes through
+`makePriceChange` + `applyPriceChange`, producing a
+`PRC-<branch>-<seq>` record with reason `supplier_price_list`
+(added to `PRICE_CHANGE_REASONS`), `bulkId` = the import id
+(`SPL-YYYYMMDD-<firstSeq>`), and a note naming the supplier and
+CSV line; pack/supplier-only changes apply without a PRC record,
+fully unchanged rows are skipped. Returns `{products, records,
+applied, appliedCount, skipped, warnings, importId, nextSeq}`.
+The UI then emits one `PRICE_CHANGED` event per record (entity =
+PRC id, payload = record — already replayed by client + Apps
+Script, no server change), audits `supplier_price_import`, and
+requires the supervisor PIN once when `summary.requiresPin`.
+The preview is bound to the exact supplier + CSV text previewed;
+editing either invalidates it (`splPlanKey`), so a stale preview
+cannot apply.
+
+Server migration: `POST /supplier-price-lists` accepting the raw
+CSV + supplier id; the server runs the same parse/plan, returns
+the plan for confirmation, then applies in one transaction
+writing `price_changes` rows (reason `supplier_price_list`,
+import id as batch key = idempotency key) and updating
+`products.cost/price/wholesale/pack_size/supplier_id`. Reject
+apply if the product set changed since preview (plan hash /
+row versions), enforce manager role for `requiresPin` batches
+server-side, and never let the import touch stock or payable
+ledgers.

@@ -2278,6 +2278,7 @@ function abcCsv(analysis){
    the same record against its product master (optimistic version). */
 var PRICE_CHANGE_REASONS=[
   {id:'supplier_cost',bn:'সাপ্লায়ারের দাম বদলেছে',en:'Supplier cost changed'},
+  {id:'supplier_price_list',bn:'সাপ্লায়ার price list (CSV import)',en:'Supplier price list import'},
   {id:'market',bn:'বাজারদর বদলেছে',en:'Market price changed'},
   {id:'promotion',bn:'অফার / প্রমোশন',en:'Promotion'},
   {id:'clearance',bn:'স্টক ছাড় (clearance)',en:'Clearance'},
@@ -2390,6 +2391,207 @@ function priceHistoryCsv(records){
     round3(r.stockAtChange),round2(r.retailValueImpact),r.reason||'',r.bulkId||'',
     r.by||'',r.note||'']);});
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+/* Supplier price-list import (CSV): a supplier sends a sheet of new
+   costs; the shop previews every row before anything changes.
+   Columns: barcode,name,cost,price,wholesale,packSize (header
+   required, case-insensitive, common aliases accepted, extra columns
+   ignored). Cost is required > 0; price/wholesale/packSize optional
+   > 0 when present. Matching is barcode first, then exact trimmed
+   case-insensitive name (nameEn or nameBn). Applying updates
+   cost/price/wholesale/packSize + preferred supplier (supplierId)
+   only — never stock, batches, supplier due or credit — and writes
+   one PRC record per price/cost/wholesale change (reason
+   supplier_price_list, shared importId as bulkId) so the existing
+   PRICE_CHANGED sync + price history carry it. Pure: inputs are
+   never mutated, so a future server runs the same plan/apply. */
+var SUPPLIER_PRICE_ALIASES={
+  barcode:['barcode','ean','sku','code','itemcode'],
+  name:['name','product','productname','nameen','namebn','item','itemname'],
+  cost:['cost','unitcost','purchaseprice','buyingprice','rate','supplierprice'],
+  price:['price','retail','retailprice','sellingprice','mrp','saleprice'],
+  wholesale:['wholesale','wholesaleprice','tradeprice'],
+  packSize:['packsize','pack','packqty','cartonsize','caseqty']};
+function supplierPriceHeaderKey(h){
+  var k=String(h==null?'':h).toLowerCase().replace(/[^a-z0-9]/g,'');
+  var fields=Object.keys(SUPPLIER_PRICE_ALIASES);
+  for(var i=0;i<fields.length;i++)
+    if(SUPPLIER_PRICE_ALIASES[fields[i]].indexOf(k)>=0)return fields[i];
+  return '';}
+function parseCsvRecords(text){
+  var s=String(text==null?'':text).replace(/^\ufeff/,'');
+  var records=[],row=[],field='',inQuotes=false,line=1,rowLine=1,started=false;
+  function endField(){row.push(field);field='';}
+  function endRow(){endField();records.push({line:rowLine,cells:row});row=[];started=false;}
+  for(var i=0;i<s.length;i++){
+    var c=s[i];
+    if(inQuotes){
+      if(c==='"'){if(s[i+1]==='"'){field+='"';i++;}else inQuotes=false;}
+      else{if(c==='\n')line++;field+=c;}
+    }else if(c==='"'&&field===''){inQuotes=true;started=true;}
+    else if(c===','){endField();started=true;}
+    else if(c==='\r'){if(s[i+1]==='\n')i++;endRow();line++;rowLine=line;}
+    else if(c==='\n'){endRow();line++;rowLine=line;}
+    else{field+=c;started=true;}
+  }
+  if(started||field!==''||row.length)endRow();
+  return records;}
+function supplierPriceNumber(raw){
+  if(raw===undefined||raw===null)return null;
+  var t=String(raw).trim().replace(/[৳,\s]/g,'');
+  if(t==='')return null;
+  var n=Number(t);
+  return isFinite(n)?n:NaN;}
+function parseSupplierPriceList(text){
+  var records=parseCsvRecords(text).filter(function(r){
+    return r.cells.some(function(c){return String(c).trim()!=='';});});
+  if(!records.length)return {ok:false,rows:[],
+    errors:['CSV খালি — headerসহ price list দিন / Empty CSV: a header row is required']};
+  var header=records[0],col={};
+  header.cells.forEach(function(h,i){
+    var k=supplierPriceHeaderKey(h);
+    if(k&&col[k]===undefined)col[k]=i;});
+  var errors=[];
+  if(col.cost===undefined)errors.push('Header-এ cost column নেই / Missing required cost column');
+  if(col.barcode===undefined&&col.name===undefined)
+    errors.push('Header-এ barcode বা name column লাগবে / Header needs a barcode or name column');
+  if(errors.length)return {ok:false,rows:[],errors:errors};
+  function cell(cells,field){
+    return col[field]===undefined?'':String(cells[col[field]]==null?'':cells[col[field]]).trim();}
+  var rows=records.slice(1).map(function(r){
+    var row={line:r.line,barcode:cell(r.cells,'barcode'),name:cell(r.cells,'name'),
+      cost:null,price:null,wholesale:null,packSize:null,errors:[]};
+    if(!row.barcode&&!row.name)
+      row.errors.push('barcode বা name একটি লাগবে / Barcode or name is required');
+    row.cost=supplierPriceNumber(cell(r.cells,'cost'));
+    if(row.cost===null||isNaN(row.cost)||!(row.cost>0))
+      row.errors.push('cost ০-এর বেশি সংখ্যা হতে হবে / Cost must be a number greater than 0');
+    else row.cost=round2(row.cost);
+    ['price','wholesale','packSize'].forEach(function(f){
+      var v=supplierPriceNumber(cell(r.cells,f));
+      if(v===null)return;
+      if(isNaN(v)||!(v>0))row.errors.push(f+' দিলে ০-এর বেশি হতে হবে / '+f+' must be greater than 0 when given');
+      else row[f]=(f==='packSize'?round3(v):round2(v));});
+    return row;});
+  return {ok:true,rows:rows,errors:[]};}
+function supplierPriceListTemplate(){
+  return 'barcode,name,cost,price,wholesale,packSize\n'+
+    '8801001000011,"Example product (delete this row)",450,495,470,12\n'+
+    ',Another Example,80,,,\n';}
+function planSupplierPriceImport(rows,products){
+  var list=products||[];
+  var byBarcode={},byName={};
+  list.forEach(function(p){
+    if(!p)return;
+    var bc=String(p.barcode||'').trim();
+    if(bc&&!byBarcode[bc])byBarcode[bc]=p;
+    [p.nameEn,p.nameBn].forEach(function(n){
+      var k=String(n||'').trim().toLowerCase(); if(!k)return;
+      if(!byName[k])byName[k]=[];
+      if(byName[k].indexOf(p)<0)byName[k].push(p);});});
+  var seen={},planned=[];
+  (rows||[]).forEach(function(r){
+    var row={line:r.line||0,barcode:String(r.barcode||'').trim(),
+      name:String(r.name||'').trim(),cost:(r.cost==null?null:round2(r.cost)),
+      price:(r.price==null?null:round2(r.price)),
+      wholesale:(r.wholesale==null?null:round2(r.wholesale)),
+      packSize:(r.packSize==null?null:round3(r.packSize)),
+      status:'invalid',matchedBy:'',productId:'',productName:'',
+      oldCost:null,newCost:(r.cost==null?null:round2(r.cost)),
+      costChangePct:null,oldPrice:null,effectivePrice:null,
+      marginWarning:false,unchanged:false,requiresPin:false,
+      warnings:[],errors:(r.errors||[]).slice()};
+    if(!(row.cost>0)&&!row.errors.length)
+      row.errors.push('cost ০-এর বেশি সংখ্যা হতে হবে / Cost must be a number greater than 0');
+    ['price','wholesale','packSize'].forEach(function(f){
+      if(row[f]!==null&&!(row[f]>0))
+        row.errors.push(f+' দিলে ০-এর বেশি হতে হবে / '+f+' must be greater than 0 when given');});
+    if(!row.barcode&&!row.name&&!row.errors.length)
+      row.errors.push('barcode বা name একটি লাগবে / Barcode or name is required');
+    if(row.errors.length){planned.push(row);return;}
+    var p=null;
+    if(row.barcode&&byBarcode[row.barcode]){p=byBarcode[row.barcode];row.matchedBy='barcode';}
+    if(!p&&row.name){
+      var hits=byName[row.name.toLowerCase()]||[];
+      if(hits.length>1){
+        row.status='ambiguous';
+        row.errors.push('একই নামে '+hits.length+'টি পণ্য — barcode দিয়ে নির্দিষ্ট করুন / Name matches '+hits.length+' products, use barcode');
+        planned.push(row);return;}
+      if(hits.length===1){p=hits[0];row.matchedBy='name';}}
+    if(!p){row.status='unmatched';
+      row.errors.push('পণ্য পাওয়া যায়নি / No product matches this barcode/name');
+      planned.push(row);return;}
+    row.productId=p.id;row.productName=p.nameBn||p.nameEn||'';
+    row.oldCost=round2(p.cost);row.oldPrice=round2(p.price);
+    row.effectivePrice=row.price!==null?row.price:round2(p.price);
+    row.costChangePct=row.oldCost>0?round2((row.newCost-row.oldCost)/row.oldCost*100):100;
+    if(row.wholesale!==null&&row.wholesale>row.effectivePrice){
+      row.errors.push('wholesale খুচরা দামের বেশি হতে পারে না / Wholesale cannot exceed retail price');
+      planned.push(row);return;}
+    if(seen[p.id]){row.status='duplicate';
+      row.errors.push('একই পণ্য আগের লাইনে আছে — এই লাইন বাদ / Duplicate product row, skipped');
+      planned.push(row);return;}
+    seen[p.id]=true;
+    row.status='ready';
+    row.marginWarning=row.newCost>=row.effectivePrice;
+    if(row.marginWarning)row.warnings.push(
+      '⚠️ নতুন cost বিক্রির দামের সমান/বেশি — margin থাকবে না / New cost is at or above selling price');
+    row.unchanged=row.newCost===row.oldCost&&
+      (row.price===null||row.price===row.oldPrice)&&
+      (row.wholesale===null||row.wholesale===round2(p.wholesale))&&
+      (row.packSize===null||row.packSize===round3(p.packSize||1));
+    var pricePct=row.price!==null&&row.oldPrice>0?
+      Math.abs(round2((row.price-row.oldPrice)/row.oldPrice*100)):0;
+    row.requiresPin=row.marginWarning||pricePct>=10||Math.abs(row.costChangePct)>=20;
+    planned.push(row);});
+  function count(st){return planned.filter(function(r){return r.status===st;}).length;}
+  var ready=planned.filter(function(r){return r.status==='ready';});
+  return {rows:planned,summary:{total:planned.length,ready:ready.length,
+    unmatched:count('unmatched'),duplicate:count('duplicate'),
+    invalid:count('invalid'),ambiguous:count('ambiguous'),
+    marginWarnings:ready.filter(function(r){return r.marginWarning;}).length,
+    unchanged:ready.filter(function(r){return r.unchanged;}).length,
+    requiresPin:ready.some(function(r){return r.requiresPin;})}};}
+function applySupplierPriceImport(plan,products,opts){
+  opts=opts||{};
+  var supplierId=String(opts.supplierId||'').trim();
+  var importId=String(opts.importId||('SPL-'+String(opts.date||'').replace(/-/g,'')));
+  var seq=Math.max(1,Number(opts.seqStart)||1);
+  var byId={};(products||[]).forEach(function(p){if(p)byId[p.id]=p;});
+  var next=(products||[]).slice(),records=[],applied=[],skipped=0,warnings=0;
+  ((plan&&plan.rows)||[]).forEach(function(row){
+    if(row.status!=='ready'){skipped++;return;}
+    var p=byId[row.productId]; if(!p){skipped++;return;}
+    var idx=next.indexOf(p);
+    var updated=JSON.parse(JSON.stringify(p));
+    var priceTouched=row.newCost!==round2(p.cost)||
+      (row.price!==null&&row.price!==round2(p.price))||
+      (row.wholesale!==null&&row.wholesale!==round2(p.wholesale));
+    var packTouched=row.packSize!==null&&row.packSize!==round3(p.packSize||1);
+    var supplierTouched=!!supplierId&&String(p.supplierId||'')!==supplierId;
+    if(!priceTouched&&!packTouched&&!supplierTouched){skipped++;return;}
+    var record=null;
+    if(priceTouched){
+      var r=makePriceChange({newCost:row.newCost,
+        newPrice:(row.price===null?undefined:row.price),
+        newWholesale:(row.wholesale===null?undefined:row.wholesale),
+        reason:'supplier_price_list',bulkId:importId,
+        note:'Supplier price list'+(opts.supplierName?' — '+opts.supplierName:'')+
+          ' (line '+row.line+')'},
+        p,opts.branchId,seq,opts.date,opts.by);
+      if(!r.ok){skipped++;return;}
+      record=r.record;seq++;
+      updated=applyPriceChange(updated,record);
+      records.push(record);}
+    if(packTouched)updated.packSize=row.packSize;
+    if(supplierTouched)updated.supplierId=supplierId;
+    next[idx]=updated;byId[p.id]=updated;
+    if(row.marginWarning)warnings++;
+    applied.push({productId:p.id,productName:row.productName,line:row.line,
+      oldCost:row.oldCost,newCost:row.newCost,costChangePct:row.costChangePct,
+      marginWarning:row.marginWarning,prcId:record?record.id:''});});
+  return {products:next,records:records,applied:applied,
+    appliedCount:applied.length,skipped:skipped,warnings:warnings,
+    importId:importId,nextSeq:seq};}
 /* Day-end backup health: localStorage is one cleared-browser away from
    gone, so the dashboard nags honestly — never / due (>24h) / overdue
    (>72h). Pure so the same rule can drive a server reminder later. */
@@ -2738,7 +2940,11 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,parseStaffLabel:parseStaffLabel,
+  backupHealth:backupHealth,parseSupplierPriceList:parseSupplierPriceList,
+  supplierPriceListTemplate:supplierPriceListTemplate,
+  planSupplierPriceImport:planSupplierPriceImport,
+  applySupplierPriceImport:applySupplierPriceImport,
+  parseStaffLabel:parseStaffLabel,
   cashierPerformance:cashierPerformance,cashierCsv:cashierCsv,
   closingNumber:closingNumber,drawerForDate:drawerForDate,dayEndSummary:dayEndSummary,
   dayEndChecklist:dayEndChecklist,makeDayEndClosing:makeDayEndClosing,
@@ -3976,7 +4182,7 @@ function renderPurchase(){
     var st=supplierStatementFromUi(b.dataset.supstmtcsv);
     downloadTextFile('supplier-statement-'+st.partyId+'.csv',statementCsv(st));
     audit('statement_csv','supplier '+st.partyName);save();toast('CSV download হয়েছে: '+st.partyName);};});
-  renderPurchaseOrders(); renderSupplierPayments(); renderReorder(); renderPurchaseReturns();
+  renderPurchaseOrders(); renderSupplierPayments(); renderReorder(); renderPurchaseReturns(); renderSupplierPriceList();
 }
 var poLines=[];
 function renderPoLines(){
@@ -4101,6 +4307,88 @@ function renderPurchaseReturns(){
           :('— / — / '+money(r.refundAmount)))+'</td></tr>';}).join('')+'</table>'
     :'<p class="muted">No purchase returns yet.</p>';
 }
+
+/* Supplier price-list import UI (Purchase): preview is mandatory and
+   bound to the exact supplier + CSV text previewed — editing either
+   invalidates it, so a stale preview can never apply. All CSV text
+   is escaped in the preview table. */
+var splPlan=null,splPlanKey='';
+function splCurrentKey(){
+  return (($('spl-supplier')||{}).value||'')+'\n'+(($('spl-text')||{}).value||'');}
+function invalidateSplPreview(msg){
+  splPlan=null;splPlanKey='';
+  var b=$('spl-apply'); if(b)b.disabled=true;
+  if(msg&&$('spl-summary'))$('spl-summary').textContent=msg;}
+function renderSupplierPriceList(){
+  var sel=$('spl-supplier'); if(!sel)return;
+  var keep=sel.value;
+  sel.innerHTML='<option value="">Supplier বাছুন / Select supplier</option>'+
+    state.suppliers.map(function(x){
+      return '<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>';}).join('');
+  if(keep)sel.value=keep;}
+var SPL_STATUS={ready:'✅ মিলেছে / Ready',unmatched:'❌ পণ্য নেই / Unmatched',
+  duplicate:'♻️ Duplicate — বাদ',invalid:'⚠️ ভুল / Invalid',
+  ambiguous:'⚠️ একই নামে একাধিক / Ambiguous'};
+function previewSupplierPriceList(){
+  var supId=($('spl-supplier')||{}).value||'';
+  if(!supId){toast('আগে supplier বেছে দিন / Select a supplier first');return;}
+  var parsed=parseSupplierPriceList($('spl-text').value);
+  if(!parsed.ok){invalidateSplPreview();
+    $('spl-summary').textContent='⚠️ '+parsed.errors.join('; ');
+    $('spl-preview').innerHTML='';return;}
+  splPlan=planSupplierPriceImport(parsed.rows,state.products);
+  splPlanKey=splCurrentKey();
+  var s=splPlan.summary;
+  $('spl-apply').disabled=!(s.ready>0);
+  $('spl-summary').innerHTML='Preview: মোট <b>'+s.total+'</b> লাইন · ✅ apply হবে <b>'+s.ready+
+    '</b> · ❌ মেলেনি '+s.unmatched+' · ♻️ duplicate '+s.duplicate+' · ⚠️ ভুল '+(s.invalid+s.ambiguous)+
+    (s.marginWarnings?' · 🔴 margin সতর্কতা '+s.marginWarnings+'টি (নতুন cost ≥ বিক্রির দাম)':'')+
+    (s.unchanged?' · অপরিবর্তিত '+s.unchanged+'টি':'')+
+    (s.requiresPin?' · বড় বদল আছে — Apply-তে manager PIN লাগবে':'')+
+    '। Apply না করা পর্যন্ত কিছু বদলাবে না।';
+  $('spl-preview').innerHTML=splPlan.rows.length?
+    '<table class="table dense"><tr><th>লাইন</th><th>CSV-তে</th><th>অবস্থা</th><th>পণ্য</th><th>Cost পুরনো → নতুন</th><th>নতুন price/WS/pack</th></tr>'+
+    splPlan.rows.map(function(r){
+      return '<tr><td>'+r.line+'</td><td>'+esc(r.barcode||'—')+'<br><small>'+esc(r.name||'')+
+        '</small></td><td>'+esc(SPL_STATUS[r.status]||r.status)+
+        (r.errors.length?'<br><small>'+esc(r.errors.join('; '))+'</small>':'')+
+        (r.warnings.length?'<br><small>'+esc(r.warnings.join('; '))+'</small>':'')+
+        '</td><td>'+esc(r.productName||'—')+
+        (r.matchedBy?'<br><small>'+esc(r.matchedBy)+' দিয়ে মিলেছে</small>':'')+
+        '</td><td>'+(r.oldCost===null?'—':money(r.oldCost))+' → <b>'+money(r.newCost)+'</b>'+
+        (r.costChangePct===null?'':'<br><small>'+(r.costChangePct>0?'+':'')+r.costChangePct+'%</small>')+
+        '</td><td>'+(r.price===null?'—':money(r.price))+' / '+
+        (r.wholesale===null?'—':money(r.wholesale))+' / '+
+        (r.packSize===null?'—':esc(r.packSize))+'</td></tr>';}).join('')+'</table>'
+    :'<p class="muted">কোনো data লাইন নেই — header-এর নিচে পণ্যের লাইন দিন।</p>';}
+function applySupplierPriceListFromUi(){
+  if(!splPlan||splPlanKey!==splCurrentKey()){
+    invalidateSplPreview('লেখা/supplier বদলেছে — আবার Preview চাপুন / Changed since preview, preview again');
+    toast('আগে আবার Preview দেখুন / Preview again before applying');return;}
+  var sup=state.suppliers.find(function(x){return x.id===$('spl-supplier').value;});
+  if(!sup){toast('আগে supplier বেছে দিন / Select a supplier first');return;}
+  if(!splPlan.summary.ready){toast('Apply করার মতো লাইন নেই');return;}
+  if(splPlan.summary.requiresPin&&
+     !requirePin('supplier price list import with large/margin-risk changes'))return;
+  var today=new Date().toISOString().slice(0,10);
+  var importId='SPL-'+today.replace(/-/g,'')+'-'+((state.priceSeq||0)+1);
+  var r=applySupplierPriceImport(splPlan,state.products,{supplierId:sup.id,
+    supplierName:sup.name,branchId:state.settings.branchId,
+    seqStart:(state.priceSeq||0)+1,date:today,importId:importId,
+    by:currentUser?currentUser.name+' ('+currentUser.role+')':''});
+  state.products=r.products;
+  state.priceSeq=r.nextSeq-1;
+  state.priceChanges=r.records.concat(state.priceChanges||[]);
+  r.records.forEach(function(rec){emitEvent('PRICE_CHANGED',rec.id,rec);});
+  audit('supplier_price_import',importId+' '+sup.name+' · applied '+r.appliedCount+
+    ' · skipped '+r.skipped+' · margin warnings '+r.warnings);
+  save();invalidateSplPreview();
+  $('spl-summary').textContent='✅ '+importId+': '+r.appliedCount+'টি পণ্যের দাম বদলেছে, '+
+    r.skipped+' লাইন বাদ, margin সতর্কতা '+r.warnings+'টি। Stock ও supplier due বদলায়নি।';
+  $('spl-preview').innerHTML='';
+  renderPurchase();renderInventory();renderPOS();
+  toast('🏷️ Price list apply হয়েছে: '+r.appliedCount+'টি পণ্য, '+r.skipped+
+    ' লাইন বাদ'+(r.warnings?', ⚠️ margin সতর্কতা '+r.warnings+'টি':''));}
 
 /* Price control UI (Inventory): single change + bulk % preview/apply +
    history. Every applied change writes a PRC record, a PRICE_CHANGED
@@ -5185,6 +5473,21 @@ document.addEventListener('DOMContentLoaded',function(){
     downloadTextFile('purchase-returns.csv',purchaseReturnCsv(state.purchaseReturns));
     audit('purchase_return_csv','purchase returns csv');save();
     toast('CSV download হয়েছে: purchase-returns.csv');};
+  if($('spl-template'))$('spl-template').onclick=function(){
+    downloadTextFile('supplier-price-list-template.csv',supplierPriceListTemplate());
+    toast('Template CSV download হয়েছে — Excel-এ খুলে দাম বসান');};
+  if($('spl-preview-btn'))$('spl-preview-btn').onclick=previewSupplierPriceList;
+  if($('spl-apply'))$('spl-apply').onclick=applySupplierPriceListFromUi;
+  ['spl-text','spl-supplier'].forEach(function(id){var el=$(id);
+    if(el){el.addEventListener('input',function(){invalidateSplPreview();});
+      el.addEventListener('change',function(){invalidateSplPreview();});}});
+  if($('spl-file'))$('spl-file').addEventListener('change',function(e){
+    var f=e.target.files&&e.target.files[0]; if(!f)return;
+    var reader=new FileReader();
+    reader.onload=function(){$('spl-text').value=String(reader.result||'');
+      invalidateSplPreview('ফাইল তোলা হয়েছে: '+f.name+' — এখন Preview চাপুন');
+      toast('CSV ফাইল তোলা হয়েছে — Preview দেখুন');};
+    reader.readAsText(f);});
   $('export-csv').onclick=exportCSV;
   ['daybook-from','daybook-to'].forEach(function(id){var el=$(id);
     if(el){el.addEventListener('change',renderReports);}});
