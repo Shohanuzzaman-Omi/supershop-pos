@@ -178,4 +178,36 @@ test('legacy v1 sales payload still ingests idempotently', () => {
   assert.deepStrictEqual(w.post({ type: 'sales', sales: [sale] }).skippedDuplicates, ['old-1']);
 });
 
+test('run77 product+customer+sale reach tabs, price change keeps catalog, pull has customers', () => {
+  const w = makeWorld();
+  const r = w.post({ type: 'events', branchId: 'MAIN', events: [
+    ev('e-s1', 'MAIN', 1, 'PRODUCT_UPSERT', 'P9',
+      { productId:'P9', nameBn:'চাল', nameEn:'Rice', barcode:'123', category:'মুদি', cost:50, price:70, wholesale:65, vatRate:5 }, 0),
+    ev('e-s2', 'MAIN', 2, 'CUSTOMER_CREATED', 'C9',
+      { id:'C9', name:'Sync Customer', phone:'01710000009', balance:0, limit:1000 }),
+    ev('e-s3', 'MAIN', 3, 'SALE_CREATED', 'INV-MAIN-000009',
+      { uuid:'u9', invoice:'INV-MAIN-000009', date:'2026-12-26', customerName:'Sync Customer',
+        subtotal:70, discount:0, vat:0, total:70,
+        items:[{productId:'P9',nameEn:'Rice',qty:1,price:70,vatRate:5}],
+        payments:[{method:'cash',amount:70}] }),
+  ]});
+  assert.deepStrictEqual(r.acks.map(x => x.status), ['inserted','inserted','inserted']);
+  assert.strictEqual(w.sheets.Catalog.rows[1][0], 'P9');
+  assert.strictEqual(w.sheets.Customers.rows[1][1], 'Sync Customer');
+  assert.strictEqual(w.sheets.Sales.rows[1][1], 'INV-MAIN-000009');
+  // price change: new* fields map in, barcode/vat preserved, version bumps
+  const r2 = w.post({ type: 'events', branchId: 'MAIN', events: [
+    ev('e-s4', 'MAIN', 4, 'PRICE_CHANGED', 'PRC-1',
+      { id:'PRC-1', productId:'P9', nameBn:'চাল', nameEn:'Rice', category:'মুদি',
+        oldPrice:70, newPrice:75, oldCost:50, newCost:52, oldWholesale:65, newWholesale:68 }, 1),
+  ]});
+  assert.strictEqual(r2.acks[0].status, 'inserted');
+  const cat = w.sheets.Catalog.rows[1];
+  assert.strictEqual(cat[3], '123'); assert.strictEqual(cat[5], 52);
+  assert.strictEqual(cat[6], 75); assert.strictEqual(cat[8], 5); assert.strictEqual(cat[9], 2);
+  const pull = w.get({ action: 'pull', branchId: 'TEST-02' });
+  assert.strictEqual(pull.catalog.length, 1); assert.strictEqual(pull.catalog[0].price, 75);
+  assert.strictEqual(pull.customers.length, 1); assert.strictEqual(pull.customers[0].id, 'C9');
+});
+
 console.log('\nAll ' + passed + ' Apps Script tests passed.');
