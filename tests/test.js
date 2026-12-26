@@ -1346,4 +1346,68 @@ test('abc: window excludes old sales, empty shop is honest, csv quoting', () => 
   assert.strictEqual(P[0].stock,3); // inputs untouched
 });
 
+test('gift: issue validates amount/method/txn/expiry, code is branch-prefixed', () => {
+  const r=L.makeGiftCard({amount:1000,method:'bkash',txnId:'BK1',buyer:'A',recipient:'B',expiryMonths:12},[],7,'MAIN','2026-12-26',[]);
+  assert.strictEqual(r.ok,true);
+  assert.ok(r.card.code.startsWith('GC-MAIN-000007-'));
+  assert.strictEqual(r.card.balance,1000);
+  assert.strictEqual(r.card.expiryDate,'2027-12-26');
+  assert.strictEqual(L.makeGiftCard({amount:20,method:'cash'},[],8,'MAIN','2026-12-26',[]).ok,false); // under 50
+  assert.strictEqual(L.makeGiftCard({amount:500,method:'bkash'},[],8,'MAIN','2026-12-26',[]).ok,false); // txn required
+  assert.strictEqual(L.makeGiftCard({amount:500,method:'bkash',txnId:'BK1'},[],8,'MAIN','2026-12-26',['bk1']).ok,false); // duplicate txn
+  assert.strictEqual(L.makeGiftCard({amount:500,method:'cash',expiryMonths:99},[],8,'MAIN','2026-12-26',[]).ok,false);
+  assert.strictEqual(L.giftExpiryDate('2026-01-31',1),'2026-02-28'); // month-end clamp
+  const sc=L.makeGiftCard({amount:350,method:'store-credit',sourceInvoice:'MAIN-000001'},[],9,'MAIN','2026-12-26',[]);
+  assert.strictEqual(sc.ok,true); // store credit needs no txn
+});
+test('gift: partial redeem keeps remainder, over-balance/over-bill/expired/void blocked', () => {
+  const c=L.makeGiftCard({amount:1000,method:'cash'},[],1,'MAIN','2026-01-01',[]).card;
+  assert.strictEqual(L.giftRedeemCheck(c,400,900,'2026-06-01').ok,true);
+  const after=L.applyGiftRedeem(c,400,'MAIN-000010','2026-06-01');
+  assert.strictEqual(after.balance,600);
+  assert.strictEqual(L.giftCardStatus(after,'2026-06-01'),'partial');
+  assert.strictEqual(c.balance,1000); // input untouched
+  assert.strictEqual(L.giftRedeemCheck(after,700,900,'2026-06-01').ok,false); // over balance
+  assert.strictEqual(L.giftRedeemCheck(after,600,500,'2026-06-01').ok,false); // over bill, no cash back
+  assert.strictEqual(L.giftRedeemCheck(after,100,500,'2027-01-02').ok,false); // expired (expiry 2027-01-01)
+  assert.strictEqual(L.giftCardStatus(after,'2027-01-02'),'expired');
+  const v=L.voidGiftCard(after,'lost card','2026-06-02T10:00:00Z');
+  assert.strictEqual(v.ok,true);
+  assert.strictEqual(L.giftRedeemCheck(v.card,100,500,'2026-06-03').ok,false);
+  assert.strictEqual(L.voidGiftCard(after,'','2026-06-02').ok,false); // reason required
+  assert.strictEqual(L.findGiftCard([after],' '+after.code.toLowerCase()+' ').code,after.code);
+});
+test('gift: summary liability, expiring soon, redeemed after partial void, csv', () => {
+  const a=L.makeGiftCard({amount:1000,method:'cash',buyer:'Rahim, Sr'},[],1,'MAIN','2026-12-01',[]).card;
+  const b=L.applyGiftRedeem(L.makeGiftCard({amount:500,method:'cash'},[],2,'MAIN','2026-01-10',[]).card,200,'INV1','2026-02-01');
+  const vd=L.voidGiftCard(b,'refunded','2026-03-01T00:00:00Z').card; // 300 unspent voided, 200 was redeemed
+  const sum=L.giftSummary([a,vd],'2026-12-26');
+  assert.strictEqual(sum.outstanding,1000);
+  assert.strictEqual(sum.redeemed,200);
+  assert.strictEqual(sum.voidedBalance,300);
+  assert.strictEqual(sum.issued,1500);
+  const soon=L.makeGiftCard({amount:200,method:'cash',expiryMonths:1},[],3,'MAIN','2026-12-10',[]).card;
+  assert.strictEqual(L.giftSummary([soon],'2026-12-26').expiring30,1);
+  const csv=L.giftCsv([a],'2026-12-26');
+  assert.ok(csv.includes('"Code","Status"')); assert.ok(csv.includes('"Rahim, Sr"'));
+});
+test('gift: day-book books issue as liability money-in, redeem non-cash, store credit once', () => {
+  const card=L.makeGiftCard({amount:1000,method:'cash',buyer:'A'},[],1,'MAIN','2026-12-26',[]).card;
+  const sc=L.makeGiftCard({amount:350,method:'store-credit',sourceInvoice:'MAIN-000001'},[],2,'MAIN','2026-12-26',[]).card;
+  const book=L.buildDayBook({sales:[{invoice:'MAIN-000002',date:'2026-12-26',total:400,profit:100,
+      items:[],payments:[{method:'giftcard',amount:400,txnId:card.code}]}],
+    returns:[{invoice:'MAIN-000001',date:'2026-12-26',refundTotal:350,method:'store-credit',giftCode:sc.code,customerName:'A'}],
+    giftCards:[card,sc],customers:[],purchases:[],supplierPayments:[],cashMovements:[],expenses:[],stockAdjustments:[]},
+    '2026-12-26','2026-12-26');
+  assert.strictEqual(book.totals.giftIssued,1000);
+  assert.strictEqual(book.totals.giftRedeemed,400);
+  assert.strictEqual(book.totals.storeCreditIssued,350);
+  assert.strictEqual(book.totals.moneyIn,1000); // cash for card in; redeem is non-cash
+  assert.strictEqual(book.totals.moneyOut,0); // store credit is not cash out
+  assert.strictEqual(book.totals.salesTotal,400); // issue never inflates sales
+  const d=L.drawerExpected({float:500,cashSales:0,cashRefunds:0,bakiCash:0,movements:[],cashExpenses:0,giftCash:1000});
+  assert.strictEqual(d.expected,1500);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
