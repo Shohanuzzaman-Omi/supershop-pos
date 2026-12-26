@@ -39,6 +39,7 @@ function makeSheet(name) {
             v.forEach((cell, j) => { sheet.rows[idx][col - 1 + j] = cell; });
           });
         },
+        setNumberFormat() { return this; },
         setValue(v) {
           sheet.rows[row - 1] = sheet.rows[row - 1] || [];
           sheet.rows[row - 1][col - 1] = v;
@@ -208,6 +209,13 @@ test('run77 product+customer+sale reach tabs, price change keeps catalog, pull h
   const pull = w.get({ action: 'pull', branchId: 'TEST-02' });
   assert.strictEqual(pull.catalog.length, 1); assert.strictEqual(pull.catalog[0].price, 75);
   assert.strictEqual(pull.customers.length, 1); assert.strictEqual(pull.customers[0].id, 'C9');
+});
+
+test('run77b catalog/customer writes keep barcode+phone as text', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
+  assert.ok(src.includes("writeRowText_(catalog,catRow[pid],row,[1,4])"));
+  assert.ok(src.includes("writeRowText_(custSheet,custRow[cid],crow,[1,3])"));
+  assert.ok(src.includes("setNumberFormat('@')"));
 });
 
 console.log('\nAll ' + passed + ' Apps Script tests passed.');
