@@ -284,3 +284,28 @@ Printing moves no stock or money. A future server can enforce
 barcode uniqueness per tenant and sync `PRODUCT_BARCODE_GENERATED`
 like other master-data events. Frontend otherwise unchanged; data
 still flows through the DataLayer boundary.
+
+## Accounts day-book
+
+No new collections. Pure logic in `app.js`: `buildDayBook(data, from, to)`
+(reads `sales` payments split by method, `returns`, customer `ledger`
+`payment` rows, `purchases` paid/due split, `supplierPayments`,
+`cashMovements`; range inclusive, swapped bounds normalised, quotations
+excluded) and `dayBookCsv(book)`. Money-in/out/net count only real
+payment methods; non-cash legs (`baki_given`, `loyalty_redeemed`,
+`baki_adjust`, `supplier_due_added`) carry `nonCash:true` and are excluded
+from `byMethod` and the money totals, so each method row reconciles
+against the physical drawer / mobile-banking balance. Legacy rows
+without a method: baki-collection ledger rows default to `cash`
+(pre-method UI was cash-only), purchase `paid` without `paidMethod`
+reports under method `paid` — never silently reclassified as cash.
+Schema additions: customer ledger payment rows may carry
+`method`/`at`; `purchases[]` rows may carry `paidMethod`/`at`. New sync
+event `BAKI_PAYMENT` `{customerId,amount,method,balance}` (baki
+collection previously emitted no event — a future server/HQ rollup
+should apply it as a receivable decrement keyed by customer, idempotent
+per event UUID like every BranchLedger event) and audit
+`daybook_export`. Drawer expected-cash now counts only cash-method baki
+collections. A server/membership backend should compute the identical
+book from its event log (same classification rules) rather than storing
+a second ledger; the frontend panel only renders `buildDayBook` output.

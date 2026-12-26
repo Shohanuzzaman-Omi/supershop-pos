@@ -966,12 +966,132 @@ function duplicateBarcodes(products){
   return Object.keys(dups);
 }
 
+/* Accounts day-book (হিসাব খাতা): one date-range ledger over every money
+   movement the POS already records — sale payments by method, baki given
+   vs collected, refunds, purchase paid-at-once vs supplier due added,
+   supplier payments and petty cash. Non-cash legs (baki given, loyalty
+   redeemed, baki-adjust refunds, supplier due added) are reported
+   separately and never counted as money in/out, so the cash/bKash/Nagad
+   columns reconcile against the drawer and the mobile-banking balance.
+   Quotations move no money and are excluded. Pure: reads collections,
+   mutates nothing — a future server can compute the same book from its
+   event log with identical rules. */
+function buildDayBook(data,from,to){
+  data=data||{};
+  var f=String(from||''),t=String(to||'');
+  if(f&&t&&f>t){var tmp=f;f=t;t=tmp;}
+  function inRange(d){d=String(d||'').slice(0,10);return d&&(!f||d>=f)&&(!t||d<=t);}
+  var entries=[],byMethod={};
+  var totals={invoices:0,salesTotal:0,salesVat:0,salesDiscount:0,grossProfit:0,
+    moneyIn:0,moneyOut:0,net:0,bakiGiven:0,bakiCollected:0,bakiAdjust:0,
+    loyaltyRedeemed:0,refunds:0,purchaseValue:0,purchasePaid:0,
+    supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0};
+  function methodRow(m){m=String(m||'cash').toLowerCase();
+    if(!byMethod[m])byMethod[m]={method:m,in:0,out:0,net:0};return byMethod[m];}
+  function add(e){e.in=round2(e.in||0);e.out=round2(e.out||0);
+    if(!e.in&&!e.out&&!e.nonCash)return;
+    entries.push(e);
+    if(e.nonCash)return;
+    var r=methodRow(e.method);r.in=round2(r.in+e.in);r.out=round2(r.out+e.out);
+    r.net=round2(r.in-r.out);
+    totals.moneyIn=round2(totals.moneyIn+e.in);
+    totals.moneyOut=round2(totals.moneyOut+e.out);}
+  (data.sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||!inRange(sale.date))return;
+    totals.invoices++;totals.salesTotal=round2(totals.salesTotal+(Number(sale.total)||0));
+    totals.salesVat=round2(totals.salesVat+(Number(sale.vat)||0));
+    totals.salesDiscount=round2(totals.salesDiscount+(Number(sale.discount)||0)+
+      (sale.coupon?Number(sale.coupon.amount)||0:0));
+    totals.grossProfit=round2(totals.grossProfit+(Number(sale.profit)||0));
+    (sale.payments||[]).forEach(function(pay){
+      var amt=round2(pay.amount),m=String(pay.method||'cash').toLowerCase();
+      if(amt<=0)return;
+      if(m==='baki'){totals.bakiGiven=round2(totals.bakiGiven+amt);
+        add({date:sale.date,at:sale.at||'',type:'baki_given',label:'বাকি দেওয়া / Baki given',
+          ref:sale.invoice,party:sale.customerName||'',method:'baki',in:amt,nonCash:true});}
+      else if(m==='loyalty'){totals.loyaltyRedeemed=round2(totals.loyaltyRedeemed+amt);
+        add({date:sale.date,at:sale.at||'',type:'loyalty_redeemed',label:'লয়্যালটি পয়েন্ট / Loyalty redeemed',
+          ref:sale.invoice,party:sale.customerName||'',method:'loyalty',in:amt,nonCash:true});}
+      else add({date:sale.date,at:sale.at||'',type:'sale',label:'বিক্রি / Sale',
+        ref:sale.invoice,party:sale.customerName||'',method:m,in:amt,txnId:pay.txnId||''});
+    });
+  });
+  (data.returns||[]).forEach(function(r){
+    if(!r||!inRange(r.date))return;
+    var amt=round2(r.refundTotal); if(amt<=0)return;
+    totals.refunds=round2(totals.refunds+amt);
+    if(r.method==='baki-adjust'){totals.bakiAdjust=round2(totals.bakiAdjust+amt);
+      add({date:r.date,at:r.at||'',type:'baki_adjust',label:'ফেরত বাকি থেকে কাটা / Return baki-adjust',
+        ref:r.invoice,party:r.customerName||'',method:'baki',out:amt,nonCash:true});}
+    else add({date:r.date,at:r.at||'',type:'refund',label:'ফেরত / Refund',
+      ref:r.invoice,party:r.customerName||'',method:r.method||'cash',out:amt});
+  });
+  (data.customers||[]).forEach(function(c){
+    ((c&&c.ledger)||[]).forEach(function(l){
+      if(!l||l.type!=='payment'||!inRange(l.date))return;
+      var amt=round2(l.amount); if(amt<=0)return;
+      totals.bakiCollected=round2(totals.bakiCollected+amt);
+      add({date:l.date,at:l.at||'',type:'baki_collected',label:'বাকি আদায় / Baki collected',
+        ref:l.note||'',party:c.name||'',method:l.method||'cash',in:amt,txnId:l.txnId||''});
+    });
+  });
+  (data.purchases||[]).forEach(function(x){
+    if(!x||!inRange(x.date))return;
+    var value=round2((Number(x.qty)||0)*(Number(x.cost)||0));
+    var paid=round2(Math.min(Math.max(Number(x.paid)||0,0),value));
+    totals.purchaseValue=round2(totals.purchaseValue+value);
+    totals.purchasePaid=round2(totals.purchasePaid+paid);
+    totals.supplierDueAdded=round2(totals.supplierDueAdded+Math.max(0,value-paid));
+    if(paid>0)add({date:x.date,at:x.at||'',type:'purchase_paid',label:'ক্রয়ে পরিশোধ / Paid at purchase',
+      ref:x.poId||x.batchId||'',party:x.supplierName||'',method:x.paidMethod||'paid',out:paid});
+    if(value-paid>0)add({date:x.date,at:x.at||'',type:'supplier_due_added',
+      label:'সাপ্লায়ার বাকি বেড়েছে / Supplier due added',ref:x.poId||x.batchId||'',
+      party:x.supplierName||'',method:'due',out:round2(value-paid),nonCash:true});
+  });
+  (data.supplierPayments||[]).forEach(function(x){
+    if(!x||!inRange(x.date))return;
+    var amt=round2(x.amount); if(amt<=0)return;
+    totals.supplierPaid=round2(totals.supplierPaid+amt);
+    add({date:x.date,at:x.at||'',type:'supplier_payment',label:'সাপ্লায়ার পরিশোধ / Supplier payment',
+      ref:x.note||'',party:x.supplierName||'',method:x.method||'cash',out:amt,txnId:x.txnId||''});
+  });
+  (data.cashMovements||[]).forEach(function(m){
+    if(!m||!inRange(m.date))return;
+    var amt=round2(m.amount); if(amt<=0)return;
+    if(m.type==='in'){totals.pettyIn=round2(totals.pettyIn+amt);
+      add({date:m.date,at:m.at||'',type:'petty_in',label:'পেটি ক্যাশ জমা / Petty cash in',
+        ref:m.reason||'',party:'',method:'cash',in:amt});}
+    else{totals.pettyOut=round2(totals.pettyOut+amt);
+      add({date:m.date,at:m.at||'',type:'petty_out',label:'পেটি ক্যাশ খরচ / Petty cash out',
+        ref:m.reason||'',party:'',method:'cash',out:amt});}
+  });
+  entries.sort(function(a,b){return String(a.date).localeCompare(String(b.date))||
+    String(a.at||'').localeCompare(String(b.at||''));});
+  totals.net=round2(totals.moneyIn-totals.moneyOut);
+  var methods=Object.keys(byMethod).sort().map(function(k){return byMethod[k];});
+  return {from:f,to:t,entries:entries,byMethod:methods,totals:totals};
+}
+function dayBookCsv(book){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['date','type','label','ref','party','method','money_in','money_out','non_cash','txn_id']];
+  ((book&&book.entries)||[]).forEach(function(e){
+    rows.push([e.date,e.type,e.label,e.ref,e.party,e.method,
+      e.nonCash?'':e.in,e.nonCash?'':e.out,
+      e.nonCash?(e.in||-e.out):'',e.txnId||'']);});
+  var t=(book&&book.totals)||{};
+  rows.push([]);rows.push(['TOTALS','sales_total',t.salesTotal||0,'money_in',t.moneyIn||0,
+    'money_out',t.moneyOut||0,'net',t.net||0]);
+  rows.push(['','baki_given',t.bakiGiven||0,'baki_collected',t.bakiCollected||0,
+    'supplier_due_added',t.supplierDueAdded||0,'supplier_paid',t.supplierPaid||0]);
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -2052,14 +2172,16 @@ function renderCustomers(){
     var ledger=c.ledger.slice(-4).map(function(l){return esc(l.date)+' '+esc(l.type)+' '+money(l.amount)+' '+esc(l.note||'');}).join('<br>');
     return '<tr><td><strong>'+esc(c.name)+'</strong><br><small>'+esc(c.phone)+'</small><br><small>⭐ '+(c.points||0)+' pts</small></td><td>'+money(c.balance)+'</td><td>'+money(c.limit)+'</td>'+
     '<td><small>'+(ledger||'—')+'</small></td>'+
-    '<td><input type="number" min="0" placeholder="Pay ৳" id="paycust-'+c.id+'" style="width:90px"> <button class="mini-btn" data-custpay="'+c.id+'">Receive</button></td></tr>';
+    '<td><input type="number" min="0" placeholder="Pay ৳" id="paycust-'+c.id+'" style="width:90px"> <select id="paycust-method-'+c.id+'" aria-label="Baki payment method"><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">Card</option></select> <button class="mini-btn" data-custpay="'+c.id+'">Receive</button></td></tr>';
   }).join('');
   document.querySelectorAll('[data-custpay]').forEach(function(b){b.onclick=function(){
     var c=state.customers.find(function(x){return x.id===b.dataset.custpay;});
     var amt=Number($('paycust-'+c.id).value)||0;if(amt<=0){toast('Enter amount');return;}
+    var methodEl=$('paycust-method-'+c.id),method=methodEl?methodEl.value:'cash';
     c.balance=round2(Math.max(0,c.balance-amt));
-    c.ledger.push({date:new Date().toISOString().slice(0,10),type:'payment',amount:amt,note:'Baki payment'});
-    audit('baki_payment',c.name+' '+money(amt));save();renderCustomers();toast('Payment received from '+c.name);};});
+    c.ledger.push({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),type:'payment',amount:amt,method:method,note:'Baki payment'});
+    emitEvent('BAKI_PAYMENT',c.id,{customerId:c.id,amount:amt,method:method,balance:c.balance});
+    audit('baki_payment',c.name+' '+money(amt)+' via '+method);save();renderCustomers();toast('Payment received from '+c.name+' ('+method+')');};});
 }
 
 /* cash drawer */
@@ -2070,7 +2192,7 @@ function todayDrawer(){
   var cashRefunds=state.returns.filter(function(r){return r.date===today&&r.method==='cash';})
     .reduce(function(a,r){return a+(r.refundTotal||0);},0);
   var bakiCash=0; state.customers.forEach(function(c){(c.ledger||[]).forEach(function(l){
-    if(l.date===today&&l.type==='payment')bakiCash+=Number(l.amount)||0;});});
+    if(l.date===today&&l.type==='payment'&&(!l.method||l.method==='cash'))bakiCash+=Number(l.amount)||0;});});
   var movements=state.cashMovements.filter(function(m){return m.date===today;});
   return drawerExpected({float:state.shift.float,cashSales:cashSales,cashRefunds:cashRefunds,
     bakiCash:bakiCash,movements:movements});
@@ -2104,7 +2226,25 @@ function renderReports(){
   var zTotal=zSales.reduce(function(a,s){return a+s.total;},0);
   var zCash=zSales.reduce(function(a,s){return a+s.payments.filter(function(p){return p.method==='cash';}).reduce(function(x,p){return x+p.amount;},0);},0);
   var drawer=todayDrawer();
-  $('report-body').innerHTML=
+  var dbFromEl=$('daybook-from'),dbToEl=$('daybook-to');
+  if(dbFromEl&&!dbFromEl.value)dbFromEl.value=today;
+  if(dbToEl&&!dbToEl.value)dbToEl.value=today;
+  var book=buildDayBook(state,dbFromEl?dbFromEl.value:today,dbToEl?dbToEl.value:today);
+  var bt=book.totals;
+  var dayBookHtml='<div class="panel"><h3>📒 হিসাব খাতা / Accounts Day-Book — '+esc(book.from||'…')+' → '+esc(book.to||'…')+'</h3>'+
+    '<p>বিক্রি <b>'+money(bt.salesTotal)+'</b> ('+bt.invoices+' invoice · VAT '+money(bt.salesVat)+' · discount '+money(bt.salesDiscount)+' · profit est. '+money(bt.grossProfit)+')'+
+    ' · টাকা ঢুকেছে <b>'+money(bt.moneyIn)+'</b> · টাকা বেরিয়েছে <b>'+money(bt.moneyOut)+'</b> · <b>নিট '+money(bt.net)+'</b></p>'+
+    '<p>বাকি দেওয়া '+money(bt.bakiGiven)+' · বাকি আদায় '+money(bt.bakiCollected)+' · ফেরত '+money(bt.refunds)+
+    ' · ক্রয় '+money(bt.purchaseValue)+' (পরিশোধ '+money(bt.purchasePaid)+' · সাপ্লায়ার বাকি +'+money(bt.supplierDueAdded)+')'+
+    ' · সাপ্লায়ার পরিশোধ '+money(bt.supplierPaid)+' · পেটি ক্যাশ +'+money(bt.pettyIn)+' / −'+money(bt.pettyOut)+'</p>'+
+    (book.byMethod.length?'<table class="table dense"><tr><th>মাধ্যম / Method</th><th>ঢুকেছে / In</th><th>বেরিয়েছে / Out</th><th>নিট / Net</th></tr>'+
+      book.byMethod.map(function(m){return '<tr><td>'+esc(m.method)+'</td><td>'+money(m.in)+'</td><td>'+money(m.out)+'</td><td><b>'+money(m.net)+'</b></td></tr>';}).join('')+'</table>'
+      :'<p class="muted">এই সময়ে কোনো টাকার লেনদেন নেই।</p>')+
+    (book.entries.length?'<div class="table-wrap"><table class="table dense"><tr><th>তারিখ</th><th>খাত</th><th>Ref / কার</th><th>মাধ্যম</th><th>ঢুকেছে</th><th>বেরিয়েছে</th></tr>'+
+      book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
+      (book.entries.length>100?'<p class="muted">শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।</p>':'')
+      :'')+'</div>';
+  $('report-body').innerHTML=dayBookHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -2348,8 +2488,9 @@ document.addEventListener('DOMContentLoaded',function(){
     var batchId=p.id+'-B'+Date.now().toString().slice(-5);
     p.batches.push({id:batchId,qty:qty,expiry:expiry,cost:cost});p.stock+=qty;p.cost=cost;
     var dueAdd=Math.max(0,qty*cost-paid);if(sup)sup.due=round2(sup.due+dueAdd);
-    state.purchases.unshift({date:new Date().toISOString().slice(0,10),supplierName:sup?sup.name:'',productName:p.nameBn,
-      qty:qty,cost:cost,paid:paid,batchId:batchId,expiry:expiry});
+    var paidMethodEl=$('pur-paid-method'),paidMethod=paidMethodEl?paidMethodEl.value:'cash';
+    state.purchases.unshift({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),supplierName:sup?sup.name:'',productName:p.nameBn,
+      qty:qty,cost:cost,paid:paid,paidMethod:paid>0?paidMethod:'',batchId:batchId,expiry:expiry});
     emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid});
     audit('purchase',p.nameEn+' ×'+qty);save();renderPurchase();toast('Purchase saved — stock & batch updated, supplier due +'+money(dueAdd));};
   document.querySelectorAll('[data-histtab]').forEach(function(b){b.onclick=function(){
@@ -2398,6 +2539,18 @@ document.addEventListener('DOMContentLoaded',function(){
     $('sp-amount').value='';$('sp-txn').value='';$('sp-note').value='';
     save();renderPurchase();toast('💸 পরিশোধ হয়েছে — বাকি due '+money(r.payment.dueAfter));};
   $('export-csv').onclick=exportCSV;
+  ['daybook-from','daybook-to'].forEach(function(id){var el=$(id);
+    if(el){el.addEventListener('change',renderReports);}});
+  var dbCsv=$('daybook-csv');
+  if(dbCsv)dbCsv.onclick=function(){
+    var book=buildDayBook(state,$('daybook-from').value,$('daybook-to').value);
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob(['\ufeff'+dayBookCsv(book)],{type:'text/csv'}));
+    a.download='supershop-daybook-'+(book.from||'all')+'-'+(book.to||'all')+'.csv';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+    audit('daybook_export',book.from+' -> '+book.to+' · '+book.entries.length+' entries · net '+money(book.totals.net));save();
+    toast('📒 Day-book CSV downloaded ('+book.entries.length+' entries)');};
   var applyCouponBtn=$('coupon-apply');
   if(applyCouponBtn)applyCouponBtn.onclick=function(){
     appliedCouponCode=normalizeCouponCode($('coupon-code').value);

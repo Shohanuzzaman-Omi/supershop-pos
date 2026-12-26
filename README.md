@@ -72,7 +72,16 @@ No build step, no server required:
   honoured, price drift reported, quote marked converted with the sale invoice).
 - **Customers / Baki** — add customer (same quick-add form), balance vs limit,
   address, recent ledger, receive baki payment.
-- **Reports** — sales by payment method & category, profit estimate, low/expiry,
+- **Reports** — **📒 Accounts Day-Book (হিসাব খাতা)**: pick a date range and
+  see every money movement in one ledger — sale payments by method, baki
+  given vs collected, refunds, purchase paid-at-once vs supplier due added,
+  supplier payments, petty cash — with money-in / money-out / net and a
+  per-method (cash/bKash/Nagad/card/bank) reconciliation table; non-cash
+  legs (baki given, loyalty redeemed, baki-adjust, supplier due) are shown
+  separately and never counted as money, and the book exports to CSV.
+  Baki collection now records its method (cash/bKash/Nagad/card) and a
+  purchase records how the paid part was paid. Also: sales by payment
+  method & category, profit estimate, low/expiry,
   baki ageing buckets (0–7d / 8–30d / 31d+), shift Z report (expected drawer cash
   incl. cash refunds, baki cash and petty in/out), audit log, CSV export.
 - **Settings** — **staff login & roles (RBAC)** panel (owner-only add staff /
@@ -150,6 +159,26 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (17) — Accounts Day-Book / হিসাব খাতা (mega upgrade)
+- Reports → 📒 Day-Book with date-range picker (defaults today): one
+  ledger over sale payments by method, baki given vs collected, refunds
+  (incl. baki-adjust), purchase paid-at-once vs supplier due added,
+  supplier payments and petty cash; money-in / money-out / net totals,
+  per-method reconciliation table (cash drawer and bKash/Nagad balances
+  check against their rows), entry list (last 100 on screen) and CSV
+  export with totals. Non-cash legs (baki given, loyalty redeemed,
+  baki-adjust refunds, supplier due added) are labelled and never
+  counted as money in/out; quotations excluded. Pure `buildDayBook()` /
+  `dayBookCsv()` — a future server computes the same book from its event
+  log. Baki collection now asks the method (cash/bKash/Nagad/card,
+  stored in the customer ledger + `BAKI_PAYMENT` sync event — previously
+  no event and the drawer assumed cash, so a bKash baki collection
+  inflated expected drawer cash; fixed) and a purchase records
+  `paidMethod` for the paid part (legacy rows show as `paid`, never
+  faked as cash). Frontend otherwise unchanged; DataLayer boundary kept.
+  Tests: 80 Node + 6 mocked-Apps-Script + headless DOM E2E + mobile/
+  desktop CSS audit.
 
 ### 2026-12-26 (16) — Barcode label print (mega upgrade)
 - Inventory → 🏷 Barcode Label Print: own offline Code 128 encoder

@@ -187,6 +187,7 @@
         <input id="pur-cost" type="number" step="any" placeholder="Unit cost ৳ *" required>
         <input id="pur-total" type="number" step="any" placeholder="Total ৳ (auto)">
         <input id="pur-paid" type="number" step="any" placeholder="Paid now ৳">
+        <label>Paid via <select id="pur-paid-method"><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option><option value="card">Card</option></select></label>
         <input id="pur-due" type="number" step="any" placeholder="Supplier due ৳ (auto)">
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
         <button class="btn btn-primary" type="submit">Save purchase</button>
@@ -262,7 +263,12 @@
     <!-- Reports -->
     <section id="screen-reports" class="screen">
       <h1 data-i18n="reports">রিপোর্ট</h1>
-      <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
+      <div class="form-grid">
+        <label>হিসাব খাতা — থেকে / Day-book from <input id="daybook-from" type="date"></label>
+        <label>পর্যন্ত / to <input id="daybook-to" type="date"></label>
+        <button id="daybook-csv" class="btn btn-ghost" type="button">📒 Day-book CSV</button>
+        <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
+      </div>
       <div id="report-body"></div>
     </section>
 
@@ -449,6 +455,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
