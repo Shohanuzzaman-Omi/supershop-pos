@@ -4767,6 +4767,158 @@ function cashFlowCsv(cf){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+
+/* ---------- Financial health ratios (read-only) ----------
+   আর্থিক স্বাস্থ্য: the three statements read together — P&L margins
+   for the period, balance-sheet liquidity/leverage today, cash-flow
+   quality for the period, and the working-capital cycle in days
+   (মজুদ দিন + বাকি দিন − সাপ্লায়ার দিন). Every ratio is derived
+   from buildProfitLoss / buildBalanceSheet / buildCashFlow so the
+   panels can never disagree; no new collection, no sync event.
+   Benchmarks are plain super-shop rules of thumb, labelled as
+   such — a status is a prompt to look, never a verdict. Days
+   ratios need a dated period; without one they stay null (—),
+   never guessed. */
+function buildFinancialRatios(data,opts){
+  data=data||{};opts=opts||{};
+  var pl=buildProfitLoss(data,{from:opts.from,to:opts.to});
+  var bs=buildBalanceSheet(data,{asOf:opts.asOf,
+    drawerCash:opts.drawerCash});
+  var cf=buildCashFlow(data,{from:opts.from,to:opts.to});
+  var span=pl.spanDays||null;
+  function lineAmt(lines,key){var l=(lines||[]).filter(function(x){
+    return x.key===key;})[0];return l?l.amount:0;}
+  var inventory=lineAmt(bs.assetLines,'inventory');
+  var baki=lineAmt(bs.assetLines,'baki');
+  var cashLike=round2(lineAmt(bs.assetLines,'bank')+
+    lineAmt(bs.assetLines,'drawer'));
+  var supplierDue=lineAmt(bs.liabilityLines,'supplierDue');
+  var quickAssets=round2(bs.currentAssets-inventory);
+  function div(a,b){return b>0?round2(a/b):null;}
+  function pctOf(a,b){return b>0?round2(a/b*100):null;}
+  function days(balance,flow){return (span&&flow>0)
+    ?round2(balance/(flow/span)):null;}
+  var invDays=days(inventory,pl.netCogs);
+  var recDays=days(baki,pl.netSalesInclVat);
+  var payDays=days(supplierDue,pl.purchaseValue);
+  var ccc=(invDays!=null&&recDays!=null&&payDays!=null)
+    ?round2(invDays+recDays-payDays):null;
+  /* status: hi = higher is healthier, lo = lower is healthier */
+  function hi(v,good,watch){return v==null?'na'
+    :v>=good?'good':v>=watch?'watch':'risk';}
+  function lo(v,good,watch){return v==null?'na'
+    :v<=good?'good':v<=watch?'watch':'risk';}
+  var ratios=[
+    {key:'grossMargin',group:'লাভ / Profitability',bn:'মোট লাভের হার',
+     en:'Gross margin',value:pl.grossMarginPct,unit:'%',
+     status:hi(pl.grossMarginPct,18,10),benchmark:'≥18% সুস্থ',
+     advice:'কম হলে দাম/cost/ছাড়ের হিসাব দেখুন।'},
+    {key:'netMargin',group:'লাভ / Profitability',bn:'নিট লাভের হার',
+     en:'Net margin',value:pl.netMarginPct,unit:'%',
+     status:hi(pl.netMarginPct,5,0),benchmark:'≥5% সুস্থ',
+     advice:'ঋণাত্মক মানে খরচ লাভ খেয়ে ফেলছে।'},
+    {key:'expenseRatio',group:'লাভ / Profitability',bn:'খরচের হার',
+     en:'Expense ratio',value:pl.expenseRatioPct,unit:'%',
+     status:lo(pl.expenseRatioPct,10,15),benchmark:'≤10% সুস্থ',
+     advice:'বেশি হলে বড় খরচের খাত আগে দেখুন।'},
+    {key:'roa',group:'লাভ / Profitability',bn:'সম্পদে লাভ (এই সময়ে)',
+     en:'Return on assets (period)',
+     value:pctOf(pl.netProfit,bs.totalAssets),unit:'%',
+     status:hi(pctOf(pl.netProfit,bs.totalAssets),3,0),
+     benchmark:'≥3% (সময় অনুযায়ী)',
+     advice:'সময় যত লম্বা, অঙ্ক তত বড় — একই মাপের সময় মেলান।'},
+    {key:'currentRatio',group:'তারল্য / Liquidity',bn:'চলতি অনুপাত',
+     en:'Current ratio',value:bs.currentRatio,unit:'x',
+     status:hi(bs.currentRatio,1.5,1),benchmark:'≥1.5 : 1 সুস্থ',
+     advice:'1-এর নিচে চলতি দায় চলতি সম্পদের বেশি।'},
+    {key:'quickRatio',group:'তারল্য / Liquidity',bn:'দ্রুত অনুপাত (মজুদ বাদে)',
+     en:'Quick ratio',value:div(quickAssets,bs.totalLiabilities),
+     unit:'x',status:hi(div(quickAssets,bs.totalLiabilities),1,0.6),
+     benchmark:'≥1 : 1 সুস্থ',
+     advice:'মজুদ বিক্রি না করেই দায় মেটানো যায় কিনা।'},
+    {key:'cashRatio',group:'তারল্য / Liquidity',bn:'নগদ অনুপাত',
+     en:'Cash ratio',value:div(cashLike,bs.totalLiabilities),unit:'x',
+     status:hi(div(cashLike,bs.totalLiabilities),0.3,0.1),
+     benchmark:'≥0.3 : 1 সুস্থ',
+     advice:'ব্যাংক+ড্রয়ারের টাকা দায়ের কত অংশ এখনই মেটাতে পারে।'},
+    {key:'debtRatio',group:'দায় / Leverage',bn:'দায়ের হার',
+     en:'Debt ratio',value:bs.debtRatioPct,unit:'%',
+     status:lo(bs.debtRatioPct,50,70),benchmark:'≤50% সুস্থ',
+     advice:'বেশি মানে দোকান অন্যের টাকায় চলছে।'},
+    {key:'inventoryDays',group:'কার্যকরী মূলধন / Working capital',
+     bn:'মজুদ দিন',en:'Inventory days',value:invDays,unit:'দিন',
+     status:lo(invDays,45,75),benchmark:'≤45 দিন সুস্থ',
+     advice:'বেশি দিন মানে তাকে টাকা আটকে আছে — ABC/dead-stock দেখুন।'},
+    {key:'receivableDays',group:'কার্যকরী মূলধন / Working capital',
+     bn:'বাকি আদায়ের দিন',en:'Receivable (baki) days',value:recDays,
+     unit:'দিন',status:lo(recDays,15,30),benchmark:'≤15 দিন সুস্থ',
+     advice:'বেশি হলে বাকি আদায়ে জোর দিন, নতুন বাকিতে সাবধান।'},
+    {key:'payableDays',group:'কার্যকরী মূলধন / Working capital',
+     bn:'সাপ্লায়ার পরিশোধের দিন',en:'Payable days',value:payDays,
+     unit:'দিন',status:lo(payDays,60,90),benchmark:'≤60 দিন নিরাপদ',
+     advice:'খুব বেশি দিন সাপ্লায়ার সম্পর্ক ও সরবরাহে ঝুঁকি।'},
+    {key:'ccc',group:'কার্যকরী মূলধন / Working capital',
+     bn:'নগদ চক্র (মজুদ+বাকি−সাপ্লায়ার)',en:'Cash conversion cycle',
+     value:ccc,unit:'দিন',status:lo(ccc,30,60),
+     benchmark:'≤30 দিন সুস্থ',
+     advice:'যত কম, নিজের টাকা তত কম দিন আটকে থাকে।'},
+    {key:'operatingCashMargin',group:'নগদ মান / Cash quality',
+     bn:'পরিচালন নগদ হার',en:'Operating cash margin',
+     value:pctOf(cf.operatingNet,pl.netSalesInclVat),unit:'%',
+     status:hi(pctOf(cf.operatingNet,pl.netSalesInclVat),5,0),
+     benchmark:'≥5% সুস্থ',
+     advice:'বিক্রির কত অংশ আসলে নগদ হয়ে থাকল।'},
+    {key:'cashConversion',group:'নগদ মান / Cash quality',
+     bn:'লাভ থেকে নগদ রূপান্তর',en:'Cash conversion of profit',
+     value:pl.netProfit>0?round2(cf.operatingNet/pl.netProfit):null,
+     unit:'x',
+     status:hi(pl.netProfit>0
+       ?round2(cf.operatingNet/pl.netProfit):null,0.8,0),
+     benchmark:'≥0.8x সুস্থ',
+     advice:'কম মানে লাভ কাগজে, টাকা বাকি/মজুদে আটকে।'}];
+  var scored=ratios.filter(function(r){return r.status!=='na';});
+  var points=scored.reduce(function(a,r){
+    return a+(r.status==='good'?2:r.status==='watch'?1:0);},0);
+  var scorePct=scored.length
+    ?Math.round(points/(scored.length*2)*100):null;
+  var warnings=[];
+  if(!span)warnings.push('তারিখের সময় বেছে নিলে মজুদ/বাকি/সাপ্লায়ার '+
+    'দিন ও নগদ চক্র হিসাব হবে — তারিখ ছাড়া দিনের অনুপাত অনুমান করা হয়নি।');
+  else if(span<7)warnings.push('সময় মাত্র '+span+' দিন — অনুপাতগুলো '+
+    'অস্থির হতে পারে; অন্তত ৩০ দিনের সময়ে বিচার করা ভালো।');
+  if(bs.equity<0)warnings.push('মালিকানা ঋণাত্মক — অনুপাতের আগে '+
+    'সাপ্লায়ার বাকি ও বাকি আদায় ঠিক করুন।');
+  if(pl.netProfit>0&&cf.operatingNet<0)warnings.push(
+    'লাভ ধনাত্মক কিন্তু পরিচালন নগদ ঋণাত্মক — টাকা বাকি/মজুদে '+
+    'আটকে আছে, আদায় ও ক্রয়ের গতি দেখুন।');
+  return {from:pl.from,to:pl.to,spanDays:span,ratios:ratios,
+    scorePct:scorePct,
+    grade:scorePct==null?'—':scorePct>=75?'সুস্থ':scorePct>=50
+      ?'মোটামুটি':scorePct>=30?'ঝুঁকিতে':'সংকটে',
+    counts:{good:ratios.filter(function(r){return r.status==='good';}).length,
+      watch:ratios.filter(function(r){return r.status==='watch';}).length,
+      risk:ratios.filter(function(r){return r.status==='risk';}).length,
+      na:ratios.filter(function(r){return r.status==='na';}).length},
+    inputs:{netSalesInclVat:pl.netSalesInclVat,netProfit:pl.netProfit,
+      operatingNet:cf.operatingNet,totalAssets:bs.totalAssets,
+      totalLiabilities:bs.totalLiabilities,equity:bs.equity,
+      inventory:inventory,baki:baki,cashLike:cashLike,
+      supplierDue:supplierDue,workingCapital:bs.workingCapital},
+    warnings:warnings};}
+function financialRatiosCsv(rep){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  rep=rep||{};
+  var rows=[['Financial Health Ratios / আর্থিক স্বাস্থ্য','From',
+      rep.from||'','To',rep.to||'','Score %',
+      rep.scorePct==null?'':rep.scorePct,'Grade',rep.grade||''],
+    ['Group','Ratio (Bangla)','Ratio','Value','Unit','Status',
+     'Benchmark (rule of thumb)','Advice']];
+  (rep.ratios||[]).forEach(function(r){rows.push([r.group,r.bn,r.en,
+    r.value==null?'':r.value,r.unit,r.status,r.benchmark,r.advice]);});
+  (rep.warnings||[]).forEach(function(w){
+    rows.push(['Warning',w,'','','','','','']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -4827,7 +4979,9 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   HEAT_WEEKDAYS:HEAT_WEEKDAYS,heatHourLabel:heatHourLabel,
   salesHeatmap:salesHeatmap,salesHeatmapCsv:salesHeatmapCsv,
   buildBalanceSheet:buildBalanceSheet,balanceSheetCsv:balanceSheetCsv,
-  buildCashFlow:buildCashFlow,cashFlowCsv:cashFlowCsv};
+  buildCashFlow:buildCashFlow,cashFlowCsv:cashFlowCsv,
+  buildFinancialRatios:buildFinancialRatios,
+  financialRatiosCsv:financialRatiosCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -7786,7 +7940,65 @@ function renderReports(){
       money(cfFlow.memo.disposalProceeds):'')+'</p>'+
     cfFlow.warnings.map(function(w){return '<p class="bs-warn">⚠️ '+
       esc(w)+'</p>';}).join('')+'</div>';
-  $('report-body').innerHTML=pnlHtml+regHtml+bsHtml+cfHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
+
+  var fr=buildFinancialRatios(state,{from:pfEl?pfEl.value:'',
+    to:ptEl?ptEl.value:'',asOf:today,drawerCash:drawer.expected});
+  function frVal(r){return r.value==null?'—'
+    :r.unit==='%'?r.value+'%':r.unit==='x'?r.value+' : 1'
+    :r.value+' দিন';}
+  function frChip(r){var m={good:['✅ সুস্থ','fr-good'],
+      watch:['⚠️ নজর দিন','fr-watch'],risk:['🔴 ঝুঁকি','fr-risk'],
+      na:['— তথ্য নেই','fr-na']}[r.status];
+    return '<span class="fr-chip '+m[1]+'">'+m[0]+'</span>';}
+  var frGroups=[];fr.ratios.forEach(function(r){
+    if(frGroups.indexOf(r.group)<0)frGroups.push(r.group);});
+  var frHtml='<div class="panel"><h3>🩺 আর্থিক স্বাস্থ্য / Financial '+
+    'Ratios — লাভ, তারল্য, দায় ও নগদ চক্র এক নজরে</h3>'+
+    '<p class="muted">উপরের তিন হিসাব (লাভ-ক্ষতি, ব্যালান্স শিট, নগদ '+
+    'প্রবাহ) মিলিয়ে অনুপাত — একই তারিখের সময়, ব্যালান্স আজকের। '+
+    'মানদণ্ডগুলো সুপার শপের সাধারণ নিয়ম (rule of thumb), চূড়ান্ত '+
+    'রায় নয়: 🔴 দেখলে ওই খাতটা আগে খুলে দেখুন।</p>'+
+    '<div class="cards pl-cards">'+
+    '<div class="stat-card'+(fr.scorePct!=null&&fr.scorePct<50
+      ?' pl-loss':'')+'"><span>স্বাস্থ্য স্কোর / Health score</span>'+
+      '<strong>'+(fr.scorePct==null?'—':fr.scorePct+' / 100')+
+      '</strong><small>'+esc(fr.grade)+' · ✅ '+fr.counts.good+
+      ' · ⚠️ '+fr.counts.watch+' · 🔴 '+fr.counts.risk+
+      (fr.counts.na?' · — '+fr.counts.na:'')+'</small></div>'+
+    '<div class="stat-card"><span>নগদ চক্র / Cash cycle</span><strong>'+
+      (fr.ratios.filter(function(r){return r.key==='ccc';})[0].value==null
+        ?'—':fr.ratios.filter(function(r){
+          return r.key==='ccc';})[0].value+' দিন')+
+      '</strong><small>মজুদ + বাকি − সাপ্লায়ার দিন</small></div>'+
+    '<div class="stat-card"><span>চলতি / দ্রুত অনুপাত</span><strong>'+
+      frVal(fr.ratios.filter(function(r){
+        return r.key==='currentRatio';})[0])+' · '+
+      frVal(fr.ratios.filter(function(r){
+        return r.key==='quickRatio';})[0])+
+      '</strong><small>দায় মেটানোর ক্ষমতা</small></div>'+
+    '<div class="stat-card"><span>নিট লাভের হার / নগদ হার</span><strong>'+
+      frVal(fr.ratios.filter(function(r){
+        return r.key==='netMargin';})[0])+' · '+
+      frVal(fr.ratios.filter(function(r){
+        return r.key==='operatingCashMargin';})[0])+
+      '</strong><small>কাগজের লাভ বনাম আসল নগদ</small></div></div>'+
+    (fr.scorePct==null?'':'<div class="fr-score" role="img" '+
+      'aria-label="স্বাস্থ্য স্কোর '+fr.scorePct+' শতাংশ"><span style="width:'+
+      Math.max(2,fr.scorePct)+'%"></span></div>')+
+    frGroups.map(function(g){
+      return '<h3 style="margin-top:14px">'+esc(g)+'</h3>'+
+      '<div class="table-wrap"><table class="table dense pl-table fr-table">'+
+      '<tr><th>অনুপাত / Ratio</th><th class="num">মান</th>'+
+      '<th>অবস্থা</th><th class="fr-advice">মানদণ্ড ও করণীয়</th></tr>'+
+      fr.ratios.filter(function(r){return r.group===g;}).map(function(r){
+        return '<tr><td>'+esc(r.bn)+' <small class="muted">'+esc(r.en)+
+          '</small></td><td class="num"><b>'+frVal(r)+'</b></td><td>'+
+          frChip(r)+'</td><td class="fr-advice"><small>'+esc(r.benchmark)+
+          ' — '+esc(r.advice)+'</small></td></tr>';}).join('')+
+      '</table></div>';}).join('')+
+    fr.warnings.map(function(w){return '<p class="bs-warn">⚠️ '+
+      esc(w)+'</p>';}).join('')+'</div>';
+  $('report-body').innerHTML=pnlHtml+regHtml+bsHtml+cfHtml+frHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -8042,6 +8254,17 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('cash_flow_csv',(rep.from||'all')+' -> '+(rep.to||'all')+
       ' · operating '+rep.operatingNet+' · net '+rep.netChange);
     save();toast('💧 Cash Flow CSV download হয়েছে');};
+
+  if($('fr-csv'))$('fr-csv').onclick=function(){
+    var pf=$('pnl-from'),pt=$('pnl-to');
+    var today3=new Date().toISOString().slice(0,10);
+    var rep=buildFinancialRatios(state,{from:pf?pf.value:'',
+      to:pt?pt.value:'',asOf:today3,drawerCash:todayDrawer().expected});
+    downloadTextFile('financial-ratios-'+(rep.from||'all')+'-'+
+      (rep.to||'all')+'.csv',financialRatiosCsv(rep));
+    audit('financial_ratios_csv',(rep.from||'all')+' -> '+(rep.to||'all')+
+      ' · score '+(rep.scorePct==null?'—':rep.scorePct));
+    save();toast('🩺 Financial Ratios CSV download হয়েছে');};
   if($('heat-csv'))$('heat-csv').onclick=function(){
     var hf=$('heat-from'),ht=$('heat-to');
     var rep=salesHeatmap(state,{from:hf?hf.value:'',to:ht?ht.value:'',

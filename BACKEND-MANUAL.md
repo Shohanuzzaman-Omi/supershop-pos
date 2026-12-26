@@ -1480,3 +1480,32 @@ COGS stable after price changes — keep it on the server too.
 - Server path: same aggregation over the ledger tables per
   branch/company; frontend unchanged. Membership: core
   reporting, every tier.
+
+
+## Financial ratios contract (2026-12-26)
+
+- Read-only derivation, no new collection and no sync event.
+  Pure `buildFinancialRatios(data,{from,to,asOf,drawerCash})` +
+  `financialRatiosCsv`. It calls `buildProfitLoss`,
+  `buildBalanceSheet` and `buildCashFlow` internally — ratios
+  therefore always agree with the three statement panels, and a
+  server port computes the identical ratios from the same three
+  aggregates (no schema change).
+- Ratio set: gross/net margin, expense ratio, period ROA
+  (net profit / total assets), current ratio, quick ratio
+  ((current assets − inventory at cost) / liabilities), cash
+  ratio ((bank/MFS + drawer) / liabilities), debt ratio,
+  inventory days (inventory / (net COGS/span)), receivable days
+  (baki / (net sales incl. VAT/span)), payable days (supplier
+  due / (purchase value/span)), cash conversion cycle
+  (inv + rec − pay), operating cash margin (operating cash flow
+  / net sales), cash conversion of profit (operating cash flow
+  / net profit, only when profit > 0).
+- Honesty rules: days ratios are `null` without a dated period
+  (span from the P&L), never estimated; balance-sheet inputs are
+  today's snapshot while flows are period figures (labelled in
+  the UI); benchmarks are documented rules of thumb in the
+  ratio objects (`benchmark`/`advice`), status good/watch/risk/
+  na, health score = points/(2×scored) as a percentage.
+  Warnings cover missing/short period, negative equity and
+  positive profit with negative operating cash.

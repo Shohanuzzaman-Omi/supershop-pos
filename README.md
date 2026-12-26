@@ -204,6 +204,32 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (47) — Financial health ratios (mega upgrade)
+
+- **🩺 আর্থিক স্বাস্থ্য / Financial Ratios (Reports)**: the three
+  statements read together — pure `buildFinancialRatios` derives
+  every ratio from `buildProfitLoss` + `buildBalanceSheet` +
+  `buildCashFlow`, so the panels can never disagree. Profitability
+  (gross/net margin, expense ratio, period return on assets),
+  liquidity (current, quick = current assets minus inventory,
+  cash ratio), leverage (debt ratio), working-capital cycle in
+  days (inventory days on net COGS, baki receivable days on net
+  sales, supplier payable days on purchases, cash conversion
+  cycle = inv + rec − pay), and cash quality (operating cash
+  margin, cash conversion of profit).
+- Each ratio carries a plain super-shop rule-of-thumb benchmark
+  and ✅/⚠️/🔴 status with a Bangla next step; a 0–100 health
+  score (good 2 / watch 1 / risk 0 over scored ratios) with
+  grade. Days ratios need a dated period — without one they stay
+  null with a warning, never guessed; short periods, negative
+  equity and profit-with-negative-operating-cash all warn.
+  CSV export (`financialRatiosCsv`, 🩺 button). Read-only, no new
+  collection or sync event; frontend/DataLayer unchanged — a
+  server computes the same ratios from the same aggregates.
+- Design increment: score bar, status pills (icon + text, never
+  colour alone), tabular values, grouped ratio tables; advice
+  column folds away on phone, reduced-motion respected.
+
 ### 2026-12-26 (46) — Cash Flow statement (mega upgrade)
 
 - **💧 নগদ প্রবাহ / Cash Flow (Reports)**: the third statement
