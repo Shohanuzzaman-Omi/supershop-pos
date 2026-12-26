@@ -1557,3 +1557,10 @@ cash/bKash/Nagad/card/baki split, returns, purchases/stock-in,
 sold qty, expenses by head, gross/net profit, top-10 products,
 closing stock value; monthly adds sales by day. CSV included.
 `app.js?v=80`, `styles.css?v=66`.
+
+## Membership (run82, 2026-12-26)
+- Separate provider page `membership-admin.html` (noindex, admin key never stored; 30-min signed token in tab memory). Backend `apps-script/Membership.gs` on its own Sheet; `ADMIN_KEY_HASH` + `ADMIN_SIGNING_SECRET` only in Script Properties — never in GitHub. Run `setupMembership()` + `installDailyBackup()` once; daily Drive backup at 03:00.
+- Client login: shop code -> Verify -> Owner/Manager/Salesman dropdown -> PIN (server-verified, salesman = cashier permissions). First login Owner only; Owner adds staff via `addStaff` (owner PIN re-verified).
+- Plans 1/3/6/12/24 months; early renewal keeps paid days. Expiry day active, then 7-day read-only grace, then blocked; suspended blocks immediately.
+- Sync: demo separate, toggle default OFF; real shop always auto-sync, toggle hidden.
+- EXIT POINT: Settings full exit export JSON + per-table CSV (schemaVersion 1, see MEMBERSHIP.md) plus admin export; staff metadata only, no PIN/hash/salt/token anywhere. Regular backup prompted when >=24h old.

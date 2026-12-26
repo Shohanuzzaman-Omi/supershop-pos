@@ -1941,3 +1941,16 @@ tr.inv-exact td{background:#eaf5ec}
   .inv-stock-tools{grid-template-columns:1fr}
   .inv-stock-search{font-size:17px}
 }
+
+/* Membership (run82): shop-code login step, grace banner, admin separation */
+.login-shop{margin:10px 0 2px}
+.login-shop-row{display:flex;gap:8px}
+.login-shop-row input{flex:1;min-width:0;text-transform:uppercase}
+.login-shop-row .btn{min-height:44px;white-space:nowrap}
+.login-shop-status{margin:6px 0 0;font-size:13px;min-height:18px}
+.login-shop-status.is-ok{color:#0b6b3a;font-weight:700}
+.login-shop-status.is-err{color:#b3261e;font-weight:700}
+.membership-banner{margin:10px 14px 0;padding:12px 14px;border-radius:12px;font-weight:700;
+  background:#fdf0d8;color:#7a4a00;border:1px solid #e8c87a}
+.membership-banner.is-blocked{background:#fbe3e1;color:#8c1d18;border-color:#e5a49f}
+@media(max-width:640px){.membership-banner{margin:8px 8px 0}.login-shop-row .btn{padding:10px 12px}}

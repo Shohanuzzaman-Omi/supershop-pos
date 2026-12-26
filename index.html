@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=68">
+<link rel="stylesheet" href="styles.css?v=69">
 </head>
 <body>
 <div class="layout">
@@ -56,6 +56,7 @@
   </aside>
 
   <main class="main">
+    <div id="membership-banner" class="membership-banner" role="status" hidden></div>
     <div class="mobile-brand">
       <img id="brand-icon-mobile" class="brand-logo" src="logo.svg" alt="Super Shop POS logo">
       <img id="shop-logo-mobile" class="shop-logo" alt="" style="display:none">
@@ -1030,6 +1031,17 @@
           <button id="plan-csv" class="btn btn-ghost" type="button">⬇ Plan CSV</button>
         </div>
       </div>
+      <div class="panel" id="membership-panel">
+        <h3 data-bn="🔐 মেম্বারশিপ (আসল দোকান)" data-en="🔐 Membership (real shop)">🔐 মেম্বারশিপ (আসল দোকান)</h3>
+        <p class="muted"><span data-bn="ডেমো আলাদা থাকে: অটো সিঙ্ক নিজে চালু না করলে বন্ধ। আসল (পেইড) দোকানে shop code দিয়ে Verify করে Owner/Manager/Salesman বেছে PIN দিতে হয়, অটো সিঙ্ক সবসময় চালু থাকে (টগল দেখায় না), মেয়াদ শেষে ৭ দিন শুধু দেখা যাবে। সাবস্ক্রিপশন পরিচালনা client POS-এ নয় — আলাদা membership-admin.html পেজে, শুধু provider-এর জন্য।" data-en="Demo stays separate: auto-sync is OFF unless switched on manually. A real (paid) shop verifies its shop code, picks Owner/Manager/Salesman and enters a PIN; auto-sync is always on (no toggle) and expiry gives 7 read-only grace days. Subscriptions are managed on the separate membership-admin.html page (provider only), never inside the client POS.">ডেমো আলাদা থাকে: অটো সিঙ্ক নিজে চালু না করলে বন্ধ। আসল (পেইড) দোকানে shop code দিয়ে Verify করে Owner/Manager/Salesman বেছে PIN দিতে হয়, অটো সিঙ্ক সবসময় চালু থাকে (টগল দেখায় না), মেয়াদ শেষে ৭ দিন শুধু দেখা যাবে। সাবস্ক্রিপশন পরিচালনা client POS-এ নয় — আলাদা membership-admin.html পেজে, শুধু provider-এর জন্য।</span></p>
+        <div class="form-grid">
+          <label><span data-bn="মোড" data-en="Mode">মোড</span> <select id="mem-mode"><option value="demo">Demo</option><option value="real">Real / আসল</option></select></label>
+          <label>Shop code <input id="mem-shop-code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off"></label>
+          <label class="span-2">Membership Apps Script URL <input id="mem-api-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+        </div>
+        <p id="mem-status" class="muted" role="status"></p>
+        <div class="btn-row"><button id="mem-save" class="btn btn-primary" type="button"><span data-bn="মেম্বারশিপ সেটিং সেভ করুন (Owner PIN লাগবে)" data-en="Save membership settings (Owner PIN)">মেম্বারশিপ সেটিং সেভ করুন (Owner PIN লাগবে)</span></button></div>
+      </div>
       <div class="panel" id="backup-panel">
         <h3>Backup &amp; Restore / ব্যাকআপ</h3>
         <p id="backup-status" class="muted" role="status"></p>
@@ -1037,6 +1049,8 @@
         <div class="btn-row">
           <button id="backup-export" class="btn btn-primary" type="button">⬇ Backup export (JSON)</button>
           <label class="btn btn-ghost" for="backup-import-file" style="cursor:pointer">⬆ Backup restore…</label>
+          <button id="exit-export-json" class="btn btn-ghost" type="button"><span data-bn="⬇ Full exit export (JSON — সব ডেটা, PIN ছাড়া)" data-en="⬇ Full exit export (JSON — all data, no PINs)">⬇ Full exit export (JSON — সব ডেটা, PIN ছাড়া)</span></button>
+          <button id="exit-export-csv" class="btn btn-ghost" type="button"><span data-bn="⬇ Exit export CSV (প্রতি টেবিল)" data-en="⬇ Exit export CSV (per table)">⬇ Exit export CSV (প্রতি টেবিল)</span></button>
           <input id="backup-import-file" type="file" accept="application/json,.json" style="display:none">
         </div>
       </div>
@@ -1059,7 +1073,7 @@
         <div class="panel">
           <h3>Multi-branch sync outbox</h3>
           <p id="queue-status"></p>
-          <label class="switch-row auto-sync-row"><input type="checkbox" id="auto-sync-toggle"> <span data-bn="অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)" data-en="Auto-sync (OFF in the demo — switch it on manually)">অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)</span> <strong id="auto-sync-state" class="auto-sync-state is-off">OFF</strong></label>
+          <label class="switch-row auto-sync-row" id="auto-sync-row"><input type="checkbox" id="auto-sync-toggle"> <span data-bn="অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)" data-en="Auto-sync (OFF in the demo — switch it on manually)">অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)</span> <strong id="auto-sync-state" class="auto-sync-state is-off">OFF</strong></label>
           <p id="auto-sync-status" class="auto-sync-status" role="status"></p>
           <p class="muted"><span data-bn="চালু থাকলে বিক্রি/যেকোনো ইভেন্টের পর, ইন্টারনেট ফিরলে এবং ব্যর্থ হলে কিছুক্ষণ পর নিজে আবার চেষ্টা করে Sheet-এ পাঠাবে। বন্ধ থাকলে শুধু নিচের “সিঙ্ক করুন” বোতামে যাবে। বিলিং কখনো আটকায় না — ইভেন্ট Sheet নিশ্চিত না করা পর্যন্ত আউটবক্সেই থাকে।" data-en="When ON, it sends to the Sheet by itself after every sale/event, when internet returns, and retries with backoff after a failure. When OFF, only the Sync Now button below sends. Billing never blocks — events stay in the outbox until the Sheet acks them.">চালু থাকলে বিক্রি/যেকোনো ইভেন্টের পর, ইন্টারনেট ফিরলে এবং ব্যর্থ হলে কিছুক্ষণ পর নিজে আবার চেষ্টা করে Sheet-এ পাঠাবে। বন্ধ থাকলে শুধু নিচের “সিঙ্ক করুন” বোতামে যাবে। বিলিং কখনো আটকায় না — ইভেন্ট Sheet নিশ্চিত না করা পর্যন্ত আউটবক্সেই থাকে।</span></p>
           <button id="sync-btn" class="btn btn-primary" data-i18n="sync">সিঙ্ক করুন</button>
@@ -1158,6 +1172,12 @@
       <span class="login-id-lock" aria-hidden="true">🔒</span>
     </div>
     <div class="login-shield-row" id="login-shield-row"><span class="login-attempts" id="login-attempts" aria-live="polite"></span><span class="login-pips" id="login-pips" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span><span class="login-clock" id="login-clock" aria-hidden="true"></span></div>
+    <div class="login-shop">
+      <label class="login-field"><span data-bn="🏪 Shop code" data-en="🏪 Shop code">🏪 Shop code</span>
+        <span class="login-shop-row"><input id="login-shop-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DHK-001">
+        <button id="login-verify" class="btn btn-ghost" type="button"><span data-bn="✓ Verify" data-en="✓ Verify">✓ Verify</span></button></span></label>
+      <p id="login-shop-status" class="login-shop-status" role="status"></p>
+    </div>
     <div class="login-fields">
       <label class="login-field"><span data-bn="👤 কর্মী" data-en="👤 Staff">👤 কর্মী</span><select id="login-user"></select></label>
       <label class="login-field"><span data-bn="🔑 PIN" data-en="🔑 PIN">🔑 PIN</span><input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" enterkeyhint="go" aria-describedby="login-secure-note login-pin-count" placeholder="••••"></label>
@@ -1185,6 +1205,7 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=85"></script>
+<script src="membership.js?v=1"></script>
+<script src="app.js?v=86"></script>
 </body>
 </html>

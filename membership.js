@@ -1,0 +1,216 @@
+/* Super Shop POS — membership production core (pure, testable).
+   No secrets in this file. Admin keys / signing secrets live only in
+   Apps Script Properties; staff PINs are verified server-side and are
+   never exported. Client roles: owner | manager | salesman
+   (salesman maps to the existing POS "cashier" permission set). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PosMembership = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var PLAN_MONTHS = [1, 3, 6, 12, 24];
+  var ROLES = ['owner', 'manager', 'salesman'];
+  var GRACE_DAYS = 7;
+  var EXPORT_SCHEMA_VERSION = 1;
+  var SECRET_KEYS = /^(pin|pinhash|salt|password|passwd|secret|token|adminkey|apikey|branchToken|managerPin)$/i;
+
+  function normalizeShopCode(v) {
+    return String(v || '').toUpperCase().replace(/[^A-Z0-9-]/g, '')
+      .replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+  }
+  function validShopCode(v) { return /^[A-Z0-9][A-Z0-9-]{2,23}$/.test(normalizeShopCode(v)); }
+  function isoDate(v) {
+    var s = String(v || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s + 'T00:00:00Z')) ? s : '';
+  }
+  function addMonths(dateStr, months) {
+    var d = isoDate(dateStr); if (!d) return '';
+    var p = d.split('-').map(Number);
+    var total = (p[0] * 12 + (p[1] - 1)) + Number(months || 0);
+    var y = Math.floor(total / 12), m = total % 12;
+    var lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    var day = Math.min(p[2], lastDay);
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    return y + '-' + pad(m + 1) + '-' + pad(day);
+  }
+  function dayDiff(from, to) {
+    var a = isoDate(from), b = isoDate(to); if (!a || !b) return null;
+    return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+  }
+  /* Subscription lifecycle. Expiry day itself is still active; the next
+     GRACE_DAYS days are read-only grace; after that, blocked. Suspended
+     always wins. Returns BN+EN labels for the client banner. */
+  function subscriptionStatus(sub, today) {
+    sub = sub || {}; today = isoDate(today);
+    var expiry = isoDate(sub.expiresAt || sub.expiry || '');
+    var base = { expiresAt: expiry, graceDays: GRACE_DAYS, readOnly: false, canWrite: false, canRead: false };
+    if (sub.status === 'suspended') return Object.assign(base, { code: 'suspended',
+      labelBn: 'সাবস্ক্রিপশন স্থগিত — Omi-র সঙ্গে যোগাযোগ করুন', labelEn: 'Subscription suspended — please contact the provider' });
+    if (!expiry || !today) return Object.assign(base, { code: 'unknown',
+      labelBn: 'সাবস্ক্রিপশনের মেয়াদ জানা নেই', labelEn: 'Subscription expiry unknown' });
+    var left = dayDiff(today, expiry); base.daysLeft = left;
+    if (left >= 0) return Object.assign(base, { code: left <= 7 ? 'expiring' : 'active', canWrite: true, canRead: true,
+      labelBn: left === 0 ? 'আজই মেয়াদ শেষ — রিনিউ করুন' : 'মেয়াদ বাকি ' + left + ' দিন',
+      labelEn: left === 0 ? 'Expires today — please renew' : left + ' day(s) left' });
+    if (-left <= GRACE_DAYS) return Object.assign(base, { code: 'grace', readOnly: true, canRead: true,
+      graceDaysLeft: GRACE_DAYS + left,
+      labelBn: 'মেয়াদ শেষ — ' + (GRACE_DAYS + left) + ' দিনের গ্রেসে শুধু দেখা যাবে, নতুন বিক্রি/এন্ট্রি বন্ধ। রিনিউ করুন',
+      labelEn: 'Expired — read-only grace for ' + (GRACE_DAYS + left) + ' more day(s); new sales/entries are blocked. Please renew' });
+    return Object.assign(base, { code: 'expired',
+      labelBn: 'সাবস্ক্রিপশনের মেয়াদ ও গ্রেস শেষ — রিনিউ ছাড়া ঢোকা যাবে না',
+      labelEn: 'Subscription and grace period ended — renewal required' });
+  }
+  function makeSubscription(input, today) {
+    input = input || {}; var errors = [];
+    var shopCode = normalizeShopCode(input.shopCode);
+    if (!validShopCode(shopCode)) errors.push('shopCode');
+    var months = Number(input.planMonths);
+    if (PLAN_MONTHS.indexOf(months) < 0) errors.push('planMonths');
+    var startsAt = isoDate(input.startsAt) || isoDate(today);
+    if (!startsAt) errors.push('startsAt');
+    var amount = Number(input.amount);
+    if (!(amount >= 0)) errors.push('amount');
+    if (errors.length) return { ok: false, errors: errors, subscription: null };
+    return { ok: true, errors: [], subscription: {
+      id: String(input.id || ('SUB-' + shopCode + '-' + startsAt)),
+      shopCode: shopCode, planMonths: months, startsAt: startsAt,
+      expiresAt: addMonths(startsAt, months), amount: amount,
+      method: String(input.method || ''), txnId: String(input.txnId || ''),
+      status: input.status === 'suspended' ? 'suspended' : 'active',
+      createdAt: String(input.createdAt || ''), updatedAt: String(input.updatedAt || '') } };
+  }
+  function extendSubscription(sub, planMonths, today) {
+    var months = Number(planMonths);
+    if (!sub || PLAN_MONTHS.indexOf(months) < 0) return { ok: false, errors: ['planMonths'], subscription: null };
+    var t = isoDate(today), expiry = isoDate(sub.expiresAt);
+    /* Renewing early keeps paid days; renewing late starts from today. */
+    var from = (expiry && t && dayDiff(t, expiry) >= 0) ? expiry : t;
+    if (!from) return { ok: false, errors: ['today'], subscription: null };
+    var next = Object.assign({}, sub, { planMonths: months, status: 'active',
+      expiresAt: addMonths(from, months) });
+    return { ok: true, errors: [], subscription: next };
+  }
+  /* Client login step 1 (shop code -> Verify). First ever login for a shop
+     exposes ONLY Owner (owner sets the first PIN / is created by admin);
+     once staff exist, the dropdown lists active staff by role. PIN entry
+     is a separate server-verified step — never decide it client-side. */
+  function loginOptions(shop, staff) {
+    if (!shop || !validShopCode(shop.shopCode)) return { ok: false, code: 'shop-not-found', options: [] };
+    var active = (staff || []).filter(function (s) {
+      return s && s.active !== false && ROLES.indexOf(s.role) >= 0 &&
+        normalizeShopCode(s.shopCode || shop.shopCode) === normalizeShopCode(shop.shopCode);
+    }).map(function (s) { return { id: String(s.id), name: String(s.name || ''), role: s.role }; });
+    if (!active.length) return { ok: true, code: 'first-owner-only', firstLogin: true,
+      options: [{ id: '', name: 'Owner', role: 'owner' }] };
+    var rank = { owner: 0, manager: 1, salesman: 2 };
+    active.sort(function (a, b) { return rank[a.role] - rank[b.role] || a.name.localeCompare(b.name); });
+    return { ok: true, code: 'staff-list', firstLogin: false, options: active };
+  }
+  function ownerCanAddStaff(actor, newRole) {
+    return !!(actor && actor.role === 'owner' && ROLES.indexOf(newRole) >= 0);
+  }
+  /* Sync policy: demo is a separate build whose toggle defaults OFF and is
+     switched on manually; a real (paid) shop always auto-syncs, no toggle. */
+  function syncPolicy(mode, manualToggle) {
+    if (mode === 'real') return { mode: 'real', autoSync: true, toggleVisible: false,
+      labelBn: 'অটো সিঙ্ক সবসময় চালু', labelEn: 'Auto-sync always on' };
+    return { mode: 'demo', autoSync: manualToggle === true, toggleVisible: true,
+      labelBn: manualToggle === true ? 'ডেমো অটো সিঙ্ক চালু (নিজে চালু করেছেন)' : 'ডেমো অটো সিঙ্ক বন্ধ — নিজে চালু করুন',
+      labelEn: manualToggle === true ? 'Demo auto-sync ON (switched on manually)' : 'Demo auto-sync OFF — switch it on manually' };
+  }
+  function stripSecrets(value) {
+    if (Array.isArray(value)) return value.map(stripSecrets);
+    if (value && typeof value === 'object') {
+      var out = {};
+      Object.keys(value).forEach(function (k) {
+        if (SECRET_KEYS.test(k)) return;
+        out[k] = stripSecrets(value[k]);
+      });
+      return out;
+    }
+    return value;
+  }
+  function rows(v) { return Array.isArray(v) ? v : []; }
+  /* EXIT POINT: one versioned export of EVERYTHING needed to rebuild on a
+     future database with zero loss. Staff rows carry metadata only — no
+     PIN, hash or salt anywhere (stripSecrets is recursive). Stock is
+     exported both as product qty and as an explicit stock table. */
+  function exportAll(input, exportedAt) {
+    input = input || {};
+    var pos = input.pos || {}, admin = input.admin || {};
+    var products = rows(pos.products);
+    var tables = {
+      shops: rows(admin.shops).length ? rows(admin.shops)
+        : (pos.settings ? [{ shopCode: normalizeShopCode(pos.settings.shopCode || pos.settings.branchId || ''),
+            shopName: pos.settings.shopName || '', shopNameEn: pos.settings.shopNameEn || '',
+            address: pos.settings.address || '', bin: pos.settings.bin || '' }] : []),
+      subscriptions: rows(admin.subscriptions),
+      payments: rows(admin.payments),
+      products: products,
+      customers: rows(pos.customers),
+      sales: rows(pos.sales),
+      quotations: rows(pos.quotations),
+      purchases: rows(pos.purchases),
+      returns: rows(pos.returns),
+      suppliers: rows(pos.suppliers),
+      expenses: rows(pos.expenses),
+      stock: products.map(function (p) { return { productId: p && p.id, barcode: (p && p.barcode) || '',
+        nameEn: (p && p.nameEn) || '', qty: Number(p && p.stock) || 0,
+        branchId: (pos.settings && pos.settings.branchId) || '' }; }),
+      staff: rows(admin.staff).length ? rows(admin.staff) : rows(pos.users)
+    };
+    /* Preserve every other POS collection too, so nothing is silently lost. */
+    var extra = {};
+    Object.keys(pos).forEach(function (k) {
+      if (['products','customers','sales','quotations','purchases','returns','suppliers','expenses','users','settings'].indexOf(k) >= 0) return;
+      extra[k] = pos[k];
+    });
+    var clean = stripSecrets({ tables: tables, settings: pos.settings || {}, extra: extra });
+    var counts = {};
+    Object.keys(clean.tables).forEach(function (k) { counts[k] = clean.tables[k].length; });
+    return { app: 'supershop-pos', kind: 'full-exit-export',
+      schemaVersion: EXPORT_SCHEMA_VERSION,
+      exportedAt: String(exportedAt || ''),
+      counts: counts, tables: clean.tables,
+      settings: clean.settings, extra: clean.extra };
+  }
+  function csvCell(v) {
+    if (v == null) v = '';
+    if (typeof v === 'object') v = JSON.stringify(v);
+    return '"' + String(v).replace(/"/g, '""') + '"';
+  }
+  function tableCsv(rowsIn) {
+    var list = rows(rowsIn), cols = [], seen = {};
+    list.forEach(function (r) { if (r && typeof r === 'object')
+      Object.keys(r).forEach(function (k) { if (!seen[k]) { seen[k] = 1; cols.push(k); } }); });
+    var lines = [cols.map(csvCell).join(',')];
+    list.forEach(function (r) {
+      lines.push(cols.map(function (c) { return csvCell(r ? r[c] : ''); }).join(','));
+    });
+    return lines.join('\n');
+  }
+  function exportCsvBundle(exportObj) {
+    var out = {};
+    Object.keys((exportObj && exportObj.tables) || {}).forEach(function (k) {
+      out[k + '.csv'] = tableCsv(exportObj.tables[k]);
+    });
+    return out;
+  }
+  /* Regular backup: due when the last successful backup is >= 24h old
+     (or never). The Apps Script side also runs a daily Drive copy. */
+  function backupDue(lastBackupAt, nowMs) {
+    var t = lastBackupAt ? Date.parse(lastBackupAt) : NaN;
+    if (isNaN(t)) return { due: true, ageHours: null, code: 'never' };
+    var ageHours = Math.floor(((Number(nowMs) || 0) - t) / 3600000);
+    return { due: ageHours >= 24, ageHours: ageHours, code: ageHours >= 24 ? 'due' : 'fresh' };
+  }
+  return { PLAN_MONTHS: PLAN_MONTHS, ROLES: ROLES, GRACE_DAYS: GRACE_DAYS,
+    EXPORT_SCHEMA_VERSION: EXPORT_SCHEMA_VERSION,
+    normalizeShopCode: normalizeShopCode, validShopCode: validShopCode,
+    addMonths: addMonths, dayDiff: dayDiff,
+    subscriptionStatus: subscriptionStatus, makeSubscription: makeSubscription,
+    extendSubscription: extendSubscription, loginOptions: loginOptions,
+    ownerCanAddStaff: ownerCanAddStaff, syncPolicy: syncPolicy,
+    stripSecrets: stripSecrets, exportAll: exportAll,
+    tableCsv: tableCsv, exportCsvBundle: exportCsvBundle, backupDue: backupDue };
+});

@@ -6981,7 +6981,12 @@ var TR_PAIRS=[
 ["Reports groups","রিপোর্টের দল","Reports groups"],
 ["কারণ বেছে দিন / Reason *","কারণ বেছে দিন","Choose a reason"],
 ["Split payment","পেমেন্ট","Split payment"],
-["Collapse or expand this group","এই দল গুটিয়ে/খুলে রাখুন","Collapse or expand this group"]
+["Collapse or expand this group","এই দল গুটিয়ে/খুলে রাখুন","Collapse or expand this group"],
+["Demo","ডেমো","Demo"],
+["Real / আসল","আসল","Real"],
+["Shop code","দোকানের কোড","Shop code"],
+["Membership Apps Script URL","মেম্বারশিপ অ্যাপস স্ক্রিপ্টের ঠিকানা","Membership Apps Script URL"],
+["DHK-001","DHK-001","DHK-001"]
 ];
 var TR_MAP={bn:{},en:{}};
 TR_PAIRS.forEach(function(r){TR_MAP.bn[r[0]]=r[1];if(TR_MAP.bn[r[2]]===undefined)TR_MAP.bn[r[2]]=r[1];
@@ -7231,7 +7236,7 @@ function seed(){
     ],
     coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
     fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
   };
@@ -7294,6 +7299,10 @@ if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
 if(!state.settings.expenseBudgets||typeof state.settings.expenseBudgets!=='object')state.settings.expenseBudgets={rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000};
 state.settings.autoSync=state.settings.autoSync===true; // demo default OFF; only a manual ON persists
+if(state.settings.membershipMode!=='real')state.settings.membershipMode='demo';
+if(typeof state.settings.shopCode!=='string'||!state.settings.shopCode)state.settings.shopCode='DEMO';
+if(typeof state.settings.membershipApiUrl!=='string')state.settings.membershipApiUrl='';
+if(!state.settings.subscription||typeof state.settings.subscription!=='object')state.settings.subscription=null;
 if(typeof state.settings.lastSyncAt!=='string')state.settings.lastSyncAt='';
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
 if(state.settings.loyaltyEarnPer100==null)state.settings.loyaltyEarnPer100=1;if(state.settings.loyaltyPointValue==null)state.settings.loyaltyPointValue=1;if(state.settings.loyaltyMinRedeem==null)state.settings.loyaltyMinRedeem=50;if(state.settings.loyaltyMaxPct==null)state.settings.loyaltyMaxPct=20;
@@ -7436,7 +7445,7 @@ function pickName(name){
   return state.lang==='en'?(en||name):(bn||name);}
 function roleLabel(role){
   var m={owner:['মালিক','Owner'],manager:['ম্যানেজার','Manager'],
-    cashier:['ক্যাশিয়ার','Cashier']}[role];
+    cashier:['সেলসম্যান','Salesman']}[role];
   return m?LB(m[0],m[1]):String(role||'');}
 var trObserver=null,trBusy=false;
 function translateDom(root){
@@ -7543,6 +7552,172 @@ function updateLogoPreview(){
                :LB('কোনো লোগো নেই — header ও memo/receipt-এ শুধু দোকানের নাম দেখায়।','No logo — only the shop name shows in the header and memo/receipt.'));
   $('set-logo-remove').disabled=!effective;
 }
+
+
+/* ===== Membership production (run82) =====
+   Demo stays separate: shop code DEMO verifies locally against the demo
+   staff, auto-sync toggle defaults OFF. Real (paid) shop: shop code ->
+   Verify (membership Apps Script) -> Owner/Manager/Salesman dropdown ->
+   PIN verified server-side (salesman = cashier permissions). First real
+   login lists ONLY Owner; the Owner then adds staff (server addStaff +
+   local mirror). Expiry: 7-day read-only grace, then login blocked.
+   Subscription management is NOT here — membership-admin.html (Omi only).
+   Pure rules live in membership.js (window.PosMembership). */
+var membershipVerified=null; /* {shopCode,shopName,subscription,staff,firstLogin} */
+function memCore(){return (typeof window!=='undefined'&&window.PosMembership)||null;}
+function membershipMode(){return state.settings.membershipMode==='real'?'real':'demo';}
+function membershipApiUrl(){return String(state.settings.membershipApiUrl||'').trim();}
+function memRoleToPos(role){return role==='salesman'?'cashier':role;}
+function memRoleLabel(role){
+  return {owner:LB('মালিক (Owner)','Owner'),manager:LB('ম্যানেজার (Manager)','Manager'),
+    salesman:LB('সেলসম্যান (Salesman)','Salesman'),cashier:LB('ক্যাশিয়ার (Salesman)','Salesman')}[role]||role;}
+function membershipSub(){return membershipVerified?membershipVerified.subscription
+  :(state.settings.subscription||null);}
+function membershipReadOnly(){
+  var s=membershipSub(); return !!(s&&s.readOnly);}
+function guardMembershipWrite(what){
+  if(!membershipReadOnly())return true;
+  toast(LB('⛔ মেয়াদ শেষ — গ্রেসে শুধু দেখা যাবে, নতুন বিক্রি/এন্ট্রি বন্ধ। রিনিউ করুন।',
+    '⛔ Expired — read-only grace; new sales/entries are blocked. Please renew.'));
+  return false;}
+function renderMembershipBanner(){
+  var el=$('membership-banner'); if(!el)return;
+  var s=membershipSub();
+  if(membershipMode()!=='real'||!s||s.code==='active'){el.hidden=true;el.textContent='';return;}
+  var M=memCore(),label='';
+  if(M&&s.expiresAt){var st=M.subscriptionStatus({expiresAt:s.expiresAt,
+    status:s.code==='suspended'?'suspended':'active'},new Date().toISOString().slice(0,10));
+    label=state.lang==='en'?st.labelEn:st.labelBn;}
+  else label=s.code||'';
+  el.hidden=false;
+  el.className='membership-banner'+((s.code==='expired'||s.code==='suspended')?' is-blocked':'');
+  el.textContent=(s.code==='grace'?'⏳ ':'💎 ')+label+
+    (state.settings.shopCode?' · '+state.settings.shopCode:'');}
+function membershipFetch(action,extra){
+  var url=membershipApiUrl();
+  if(!/^https:\/\/script\.google\.com\//.test(url))
+    return Promise.reject(new Error(LB('Membership Apps Script URL সেট করা নেই (Settings → মেম্বারশিপ)',
+      'Membership Apps Script URL is not set (Settings → Membership)')));
+  var body=Object.assign({action:action},extra||{});
+  return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(body)}).then(function(r){return r.json();})
+    .then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||'Membership server error');return j;});}
+function setLoginShopStatus(text,ok){
+  var el=$('login-shop-status'); if(!el)return;
+  el.textContent=text||''; el.className='login-shop-status '+(ok===true?'is-ok':ok===false?'is-err':'');}
+function fillLoginStaffOptions(list){
+  var sel=$('login-user'); if(!sel)return;
+  sel.innerHTML=(list||[]).map(function(u){
+    return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+
+      esc(memRoleLabel(u.role))+'</option>';}).join('');
+  updateLoginIdentity();updatePinDots();}
+function verifyShopCode(){
+  var M=memCore(),input=$('login-shop-code');
+  var code=M?M.normalizeShopCode(input?input.value:''):String(input?input.value:'').toUpperCase().trim();
+  if(input)input.value=code;
+  if(membershipMode()==='demo'){
+    if(code&&code!=='DEMO'&&code!==M.normalizeShopCode(state.settings.shopCode||'DEMO')){
+      setLoginShopStatus(LB('❌ ডেমোতে shop code DEMO দিন — আসল দোকানের জন্য Settings-এ Real mode চালু করুন',
+        '❌ Demo shop code is DEMO — switch to Real mode in Settings for a real shop'),false);
+      return Promise.resolve(false);}
+    membershipVerified={shopCode:'DEMO',shopName:state.settings.shopName,subscription:null,
+      firstLogin:false,staff:state.users.filter(function(u){return u.active;})};
+    fillLoginStaffOptions(membershipVerified.staff);
+    setLoginShopStatus(LB('✅ ডেমো দোকান যাচাই হয়েছে — Owner/Manager/Salesman বেছে PIN দিন',
+      '✅ Demo shop verified — pick Owner/Manager/Salesman and enter PIN'),true);
+    var p=$('login-pin'); if(p&&!p.disabled)p.focus();
+    return Promise.resolve(true);}
+  if(!M||!M.validShopCode(code)){
+    setLoginShopStatus(LB('❌ সঠিক shop code দিন','❌ Enter a valid shop code'),false);
+    return Promise.resolve(false);}
+  setLoginShopStatus(LB('⏳ যাচাই হচ্ছে…','⏳ Verifying…'),null);
+  return membershipFetch('verifyShop',{shopCode:code}).then(function(j){
+    membershipVerified={shopCode:code,shopName:(j.shop&&j.shop.shopName)||'',
+      subscription:j.subscription||null,firstLogin:!!j.firstLogin,staff:j.staff||[]};
+    state.settings.shopCode=code;state.settings.subscription=j.subscription||null;save();
+    fillLoginStaffOptions(membershipVerified.staff);
+    var s=j.subscription||{};
+    if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
+      setLoginShopStatus('⛔ '+(s.code==='suspended'
+        ?LB('সাবস্ক্রিপশন স্থগিত — provider-এর সঙ্গে যোগাযোগ করুন','Subscription suspended — contact the provider')
+        :LB('মেয়াদ ও গ্রেস শেষ — রিনিউ ছাড়া ঢোকা যাবে না','Subscription and grace ended — renewal required')),false);}
+    else setLoginShopStatus('✅ '+membershipVerified.shopName+' · '+
+      (j.firstLogin?LB('প্রথম লগইন — শুধু Owner','First login — Owner only')
+        :LB('দোকান যাচাই হয়েছে','Shop verified'))+
+      (s.code==='grace'?LB(' · ⏳ গ্রেসে শুধু দেখা যাবে',' · ⏳ read-only grace')
+        :s.expiresAt?LB(' · মেয়াদ ',' · until ')+s.expiresAt:''),true);
+    renderMembershipBanner();
+    var pin=$('login-pin'); if(pin&&!pin.disabled)pin.focus();
+    return true;
+  }).catch(function(e){
+    membershipVerified=null;
+    setLoginShopStatus('❌ '+e.message,false);return false;});}
+function finishLogin(user,note){
+  currentUser=user;lastActiveMs=Date.now();
+  var cs=makeCashierSession(user,lastActiveMs);
+  sessionIssuedAt=cs?cs.issuedAt:0;sessionExpiresAt=cs?cs.expiresAt:0;
+  persistSession();
+  audit('login_ok',user.name+' ('+user.role+')'+(note?' · '+note:'')+(cs?' · cashier 12h session':''));save();
+  $('login-modal').classList.remove('open');$('login-error').textContent='';
+  document.body.classList.remove('login-locked');setLoginShield(false);
+  if(loginClockTimer){clearInterval(loginClockTimer);loginClockTimer=null;}
+  clearLoginPin();updateLoginGate();renderMembershipBanner();
+  applyRoleUI();showScreen(defaultScreenFor(user.role));
+  var until=sessionExpiresAt?new Date(sessionExpiresAt):null;
+  var hhmm=until?String(until.getHours()).padStart(2,'0')+':'+String(until.getMinutes()).padStart(2,'0'):'';
+  toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')'+
+    (until?LB(' · ১২ ঘণ্টার সেশন, '+bnDigits(hhmm)+' পর্যন্ত',' · 12-hour session until '+hhmm):''));}
+function doRealLogin(){
+  var sel=$('login-user'),pinEl=$('login-pin');
+  if(!membershipVerified||membershipVerified.shopCode!==state.settings.shopCode){
+    $('login-error').textContent=LB('আগে shop code দিয়ে Verify করুন','Verify the shop code first');
+    var sc=$('login-shop-code'); if(sc)sc.focus(); return;}
+  var s=membershipVerified.subscription||{};
+  if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
+    $('login-error').textContent=LB('সাবস্ক্রিপশন চালু নেই — রিনিউ/provider-এর সঙ্গে যোগাযোগ করুন',
+      'No active subscription — please renew / contact the provider');return;}
+  if(!pinEl||pinEl.value.length<4){
+    $('login-error').textContent=LB('PIN কমপক্ষে ৪ সংখ্যার দিন','Enter a PIN of at least 4 digits');return;}
+  var staffId=sel?sel.value:'',pin=pinEl.value;
+  var btn=$('login-btn'); if(btn)btn.disabled=true;
+  membershipFetch('verifyPin',{shopCode:membershipVerified.shopCode,staffId:staffId,pin:pin})
+  .then(function(j){
+    if(btn)btn.disabled=false;
+    membershipVerified.subscription=j.subscription||membershipVerified.subscription;
+    state.settings.subscription=membershipVerified.subscription;
+    var role=memRoleToPos(j.staff.role);
+    var user=state.users.find(function(u){return u.id===j.staff.id;});
+    if(!user){user=makeUser(j.staff.id,j.staff.name,role,pin,'salt-'+j.staff.id);
+      state.users.push(user);}
+    else{user.name=j.staff.name;user.role=role;user.active=true;
+      user.salt='salt-'+user.id;user.pinHash=pinHash(pin,user.salt);
+      user.fails=0;user.lockedUntil=0;}
+    save();finishLogin(user,'membership '+membershipVerified.shopCode);
+  }).catch(function(e){
+    if(btn)btn.disabled=false;
+    audit('login_fail','membership '+membershipVerified.shopCode+' — '+e.message);save();
+    $('login-error').textContent='❌ '+e.message;
+    if(pinEl)pinEl.value='';updatePinDots();});}
+function renderMembershipSettings(){
+  if($('mem-mode'))$('mem-mode').value=membershipMode();
+  if($('mem-shop-code'))$('mem-shop-code').value=state.settings.shopCode||'DEMO';
+  if($('mem-api-url'))$('mem-api-url').value=membershipApiUrl();
+  var el=$('mem-status'); if(!el)return;
+  var M=memCore(),pol=M?M.syncPolicy(membershipMode(),state.settings.autoSync===true):null;
+  var s=membershipSub();
+  el.textContent=(membershipMode()==='real'
+    ?LB('আসল মোড: অটো সিঙ্ক সবসময় চালু, টগল লুকানো। ','Real mode: auto-sync always on, toggle hidden. ')
+    :LB('ডেমো মোড: অটো সিঙ্ক টগল বন্ধ থাকে, নিজে চালু করতে হয়। ','Demo mode: auto-sync toggle stays OFF until switched on. '))
+    +(pol?(state.lang==='en'?pol.labelEn:pol.labelBn):'')
+    +(s&&s.expiresAt?LB(' · মেয়াদ ',' · expires ')+s.expiresAt+' ('+s.code+')':'');}
+function exitExportObject(){
+  var M=memCore(); if(!M)return null;
+  return M.exportAll({pos:state,admin:{
+    shops:[{shopCode:state.settings.shopCode||'',shopName:state.settings.shopName,
+      shopNameEn:state.settings.shopNameEn,address:state.settings.address,bin:state.settings.bin}],
+    subscriptions:state.settings.subscription?[Object.assign(
+      {shopCode:state.settings.shopCode},state.settings.subscription)]:[],
+    payments:[],staff:[]}},new Date().toISOString());}
 
 /* login / lock / staff (RBAC) */
 function applyRoleUI(){
@@ -7700,6 +7875,13 @@ function lockApp(reasonBn,reasonEn){
   if(sel)sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
     return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
   var pin=$('login-pin'); if(pin)pin.value='';
+  membershipVerified=null;
+  var sc=$('login-shop-code'); if(sc)sc.value=state.settings.shopCode||'DEMO';
+  setLoginShopStatus(membershipMode()==='real'
+    ?LB('Shop code দিয়ে Verify করুন, তারপর Owner/Manager/Salesman বেছে PIN দিন',
+        'Verify the shop code, then pick Owner/Manager/Salesman and enter PIN')
+    :LB('ডেমো: shop code DEMO → Verify → কর্মী বেছে PIN দিন',
+        'Demo: shop code DEMO → Verify → pick staff and enter PIN'),null);
   cancelLoginPinClear();loginPinClearedNotice=false;loginPinBlockNotice=false;
   lastLockReason=reasonBn?{bn:reasonBn,en:reasonEn||reasonBn}:null;
   var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
@@ -7709,6 +7891,7 @@ function lockApp(reasonBn,reasonEn){
   if(pin&&!pin.disabled)pin.focus(); else if(sel)sel.focus();
 }
 function doLogin(){
+  if(membershipMode()==='real'){doRealLogin();return;}
   var user=state.users.find(function(u){return u.id===$('login-user').value;});
   if(user&&(Number(user.lockedUntil)||0)>Date.now()){updateLoginIdentity();return;}
   if(!$('login-pin')||$('login-pin').value.length<4){
@@ -8152,6 +8335,7 @@ function setPosMode(quote,announce){
     :LB('বিক্রি মোড','Sale mode'));
 }
 function openCheckout(){
+  if(!guardMembershipWrite('checkout'))return;
   if(!cart.length){toast('Cart is empty');return;}
   var disc=Number($('pos-discount').value)||0;
   if(disc>10&&!requirePin('discount '+disc+'% > 10%'))return;
@@ -11264,6 +11448,7 @@ function renderSettings(){
       (bh2.labelBn+' · Last backup: '+state.settings.lastBackupAt+' ('+bh2.ageHours+' ঘণ্টা আগে) · branch '+state.settings.branchId+
        (bh2.due?' — দিন শেষে export করে Google Drive/pen-drive-এ রাখুন।':''));}
   renderAutoSyncStatus();
+  renderMembershipSettings();renderMembershipBanner();
   renderCashMovements();
   renderInbound();
   var ps=$('pull-status'); if(ps)ps.textContent=state.settings.lastPullAt?('Last catalog pull: '+state.settings.lastPullAt):'এখনো catalog pull হয়নি।';
@@ -11274,9 +11459,10 @@ function renderSettings(){
   renderStatus();
 }
 var syncAttempt=0,syncInFlight=false,autoSyncTimer=null,autoSyncDebounce=null,autoSyncNextRetryAt=0;
-function autoSyncOn(){return state.settings.autoSync===true;}
+function autoSyncOn(){return membershipMode()==='real'||state.settings.autoSync===true;}
 function renderAutoSyncStatus(){
   var tg=$('auto-sync-toggle'),st=$('auto-sync-state'),el=$('auto-sync-status');
+  var row=$('auto-sync-row'); if(row)row.style.display=membershipMode()==='real'?'none':'';
   if(tg)tg.checked=autoSyncOn();
   if(st){st.textContent=autoSyncOn()?'ON':'OFF';
     st.className='auto-sync-state '+(autoSyncOn()?'is-on':'is-off');}
@@ -12242,6 +12428,7 @@ document.addEventListener('DOMContentLoaded',function(){
     pendingLogo='';logoDirty=true;$('set-logo-file').value='';updateLogoPreview();
     toast('Logo will be removed — press Save settings to apply');};
   $('settings-form').onsubmit=function(e){e.preventDefault();
+    if(!guardMembershipWrite('settings'))return;
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
     state.settings.address=$('set-address').value;state.settings.bin=$('set-bin').value;
     state.settings.vatDefault=Number($('set-vat').value)||0;state.settings.sheetUrl=$('set-sheet').value.trim();
@@ -12301,6 +12488,7 @@ document.addEventListener('DOMContentLoaded',function(){
       if(!window.confirm('Restore backup? Current data will be REPLACED.\n'+
         c.products+' products · '+c.customers+' customers · '+c.sales+' sales · '+c.users+' staff\n'+
         'আগে current data-র একটা backup export করে নেওয়া ভালো।'))return;
+      if(!guardMembershipWrite('backup restore'))return;
       if(!requirePin('backup restore (replaces all data)'))return;
       state=res.state;
       audit('backup_restore',c.products+' products, '+c.sales+' sales, '+c.customers+' customers restored');
@@ -12327,7 +12515,45 @@ document.addEventListener('DOMContentLoaded',function(){
   if($('pull-btn'))$('pull-btn').onclick=pullNow;
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
     clearStoredSession();location.reload();}};
+  if($('mem-save'))$('mem-save').onclick=function(){
+    if(!currentUser||currentUser.role!=='owner'){toast(LB('শুধু Owner মেম্বারশিপ সেটিং বদলাতে পারেন','Only the Owner can change membership settings'));return;}
+    var M=memCore(),mode=$('mem-mode').value==='real'?'real':'demo';
+    var code=M?M.normalizeShopCode($('mem-shop-code').value):$('mem-shop-code').value.trim().toUpperCase();
+    var url=$('mem-api-url').value.trim();
+    if(mode==='real'&&(!M||!M.validShopCode(code))){toast(LB('আসল মোডে সঠিক shop code লাগবে','Real mode needs a valid shop code'));return;}
+    if(mode==='real'&&!/^https:\/\/script\.google\.com\//.test(url)){toast(LB('আসল মোডে Membership Apps Script URL লাগবে','Real mode needs the Membership Apps Script URL'));return;}
+    if(!requirePin('membership settings change'))return;
+    state.settings.membershipMode=mode;
+    state.settings.shopCode=mode==='real'?code:'DEMO';
+    state.settings.membershipApiUrl=url;
+    if(mode==='demo')state.settings.subscription=null;
+    membershipVerified=null;
+    audit('membership_settings',mode+' '+state.settings.shopCode);
+    save();renderSettings();renderStatus();
+    toast(mode==='real'?LB('✅ আসল মোড চালু — পরের লগইনে shop code Verify লাগবে, অটো সিঙ্ক সবসময় চালু','✅ Real mode on — next login verifies the shop code; auto-sync always on')
+      :LB('✅ ডেমো মোড — অটো সিঙ্ক টগল বন্ধ থাকে','✅ Demo mode — auto-sync toggle stays OFF'));};
+  if($('exit-export-json'))$('exit-export-json').onclick=function(){
+    if(!requirePin('full exit export (all data, no PINs)'))return;
+    var exp=exitExportObject(); if(!exp){toast('Export unavailable');return;}
+    state.settings.lastBackupAt=exp.exportedAt;
+    audit('exit_export_json',Object.keys(exp.counts).map(function(k){return k+' '+exp.counts[k];}).join(', '));
+    save();renderSettings();
+    downloadTextFile('supershop-pos-exit-export-'+exp.exportedAt.slice(0,10)+'.json',
+      JSON.stringify(exp,null,2));
+    toast(LB('✅ Full exit export ডাউনলোড হয়েছে — PIN/hash/token নেই','✅ Full exit export downloaded — no PINs/hashes/tokens'));};
+  if($('exit-export-csv'))$('exit-export-csv').onclick=function(){
+    if(!requirePin('full exit export CSV (all data, no PINs)'))return;
+    var M=memCore(),exp=exitExportObject(); if(!M||!exp){toast('Export unavailable');return;}
+    var bundle=M.exportCsvBundle(exp);
+    Object.keys(bundle).forEach(function(name){downloadTextFile(name,'\ufeff'+bundle[name]);});
+    state.settings.lastBackupAt=exp.exportedAt;
+    audit('exit_export_csv',Object.keys(bundle).length+' tables');
+    save();renderSettings();
+    toast(LB('✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে','✅ Per-table CSVs downloaded'));};
   $('login-btn').onclick=doLogin;
+  if($('login-verify'))$('login-verify').onclick=function(){verifyShopCode();};
+  if($('login-shop-code'))$('login-shop-code').addEventListener('keydown',function(e){
+    if(e.key==='Enter'){e.preventDefault();verifyShopCode();}});
   $('login-user').addEventListener('change',function(){
     clearLoginPin();
     var le=$('login-error');
@@ -12356,7 +12582,7 @@ document.addEventListener('DOMContentLoaded',function(){
   $('login-modal').addEventListener('keydown',function(e){
     if(e.key==='Escape'){e.preventDefault();return;}
     if(e.key!=='Tab')return;
-    var els=['login-lang','login-user','login-pin','login-btn']
+    var els=['login-lang','login-shop-code','login-verify','login-user','login-pin','login-btn']
       .map(function(id){return $(id);})
       .filter(function(el){return el&&!el.disabled&&el.offsetParent!==null;});
     if(!els.length)return;
@@ -12393,7 +12619,16 @@ document.addEventListener('DOMContentLoaded',function(){
     var u=makeUser('U'+Date.now().toString(36).toUpperCase(),name,role,pin,
       'salt-'+Date.now().toString(36)+Math.floor(Math.random()*1e6).toString(36));
     state.users.push(u);audit('user_created',u.name+' ('+u.role+')');save();
-    e.target.reset();renderUsers();toast('Staff added: '+u.name+' ('+u.role+')');};
+    e.target.reset();renderUsers();toast('Staff added: '+u.name+' ('+u.role+')');
+    if(membershipMode()==='real'){
+      var ownerPin=window.prompt(LB('সার্ভারে staff যোগ করতে Owner PIN দিন (বাতিল করলে শুধু এই ডিভাইসে থাকবে)',
+        'Enter Owner PIN to add this staff on the server (cancel = this device only)'));
+      if(ownerPin){
+        membershipFetch('addStaff',{shopCode:state.settings.shopCode,ownerPin:ownerPin,
+          name:name,role:role==='cashier'?'salesman':role,pin:pin})
+        .then(function(j){u.id=j.staff.id;save();renderUsers();
+          toast(LB('✅ সার্ভারেও staff যোগ হয়েছে: ','✅ Staff added on server too: ')+j.staff.name);})
+        .catch(function(err){toast('❌ '+err.message);});}}};
   ['click','keydown','touchstart'].forEach(function(ev){
     document.addEventListener(ev,function(){
       if(!currentUser||checkSessionExpiry())return;

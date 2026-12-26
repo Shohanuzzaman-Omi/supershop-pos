@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>POS Membership Admin — Omi only</title>
+<style>
+:root{--ink:#14231b;--muted:#5b6b60;--line:#d8e2da;--brand:#0b6b3a;--brand2:#084d29;--bg:#f4f7f4;--card:#fff;--warn:#9a5b00;--bad:#b3261e;--ok:#0b6b3a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(120deg,var(--brand2),var(--brand));color:#fff;padding:16px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;flex:1}header button{min-height:40px}
+main{max-width:1080px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.card h2{margin:0 0 6px;font-size:16px}.muted{color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px}
+label{display:grid;gap:4px;font-size:13px;font-weight:600}
+input,select{padding:10px;border:1px solid var(--line);border-radius:9px;font:inherit;min-height:44px;background:#fff}
+button{padding:10px 16px;border:0;border-radius:9px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
+button.ghost{background:#e7efe9;color:var(--brand2)}button.danger{background:var(--bad)}button:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.pill.active,.pill.expiring{background:#e2f2e7;color:var(--ok)}.pill.grace{background:#fdf0d8;color:var(--warn)}
+.pill.expired,.pill.suspended,.pill.none{background:#fbe3e1;color:var(--bad)}
+#msg{white-space:pre-wrap;font-size:14px}.err{color:var(--bad)}.good{color:var(--ok)}
+@media(max-width:640px){table{font-size:12px}th,td{padding:6px}}
+</style>
+</head>
+<body>
+<header>
+  <h1 data-bn="🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)" data-en="🔐 POS Membership Admin (Omi only)">🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)</h1>
+  <button type="button" class="ghost" id="lang-btn">EN</button>
+</header>
+<main>
+  <section class="card" id="login-card">
+    <h2 data-bn="অ্যাডমিন লগইন" data-en="Admin sign-in">অ্যাডমিন লগইন</h2>
+    <p class="muted" data-bn="এই পেজ client POS-এর অংশ নয়। Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।" data-en="This page is not part of the client POS. The admin key is never saved — only a 30-minute token in this tab's memory.">এই পেজ client POS-এর অংশ নয়। Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।</p>
+    <div class="grid">
+      <label><span data-bn="Membership Apps Script URL" data-en="Membership Apps Script URL">Membership Apps Script URL</span>
+        <input id="api-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+      <label><span data-bn="Admin key" data-en="Admin key">Admin key</span>
+        <input id="admin-key" type="password" autocomplete="off" placeholder="••••••••"></label>
+    </div>
+    <div class="row"><button type="button" id="login-btn" data-bn="ঢুকুন" data-en="Sign in">ঢুকুন</button></div>
+  </section>
+
+  <p id="msg" role="status" aria-live="polite"></p>
+
+  <section class="card" id="shop-card" hidden>
+    <h2 data-bn="দোকান যোগ / আপডেট" data-en="Add / update shop">দোকান যোগ / আপডেট</h2>
+    <p class="muted" data-bn="প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।" data-en="On first save, the Owner PIN creates only the Owner account; the Owner adds Manager/Salesman later.">প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।</p>
+    <div class="grid">
+      <label><span data-bn="Shop code" data-en="Shop code">Shop code</span><input id="shop-code" placeholder="DHK-001" autocapitalize="characters"></label>
+      <label><span data-bn="দোকানের নাম" data-en="Shop name">দোকানের নাম</span><input id="shop-name"></label>
+      <label><span data-bn="মালিকের নাম" data-en="Owner name">মালিকের নাম</span><input id="owner-name"></label>
+      <label><span data-bn="মোবাইল" data-en="Mobile">মোবাইল</span><input id="shop-phone" inputmode="tel"></label>
+      <label><span data-bn="ঠিকানা" data-en="Address">ঠিকানা</span><input id="shop-address"></label>
+      <label><span data-bn="প্রথম Owner PIN (4–6 সংখ্যা)" data-en="First Owner PIN (4–6 digits)">প্রথম Owner PIN (4–6 সংখ্যা)</span><input id="owner-pin" type="password" inputmode="numeric" maxlength="6"></label>
+    </div>
+    <div class="row"><button type="button" id="shop-save" data-bn="দোকান সেভ করুন" data-en="Save shop">দোকান সেভ করুন</button></div>
+  </section>
+
+  <section class="card" id="sub-card" hidden>
+    <h2 data-bn="সাবস্ক্রিপশন / রিনিউ / পেমেন্ট" data-en="Subscription / renew / payment">সাবস্ক্রিপশন / রিনিউ / পেমেন্ট</h2>
+    <div class="grid">
+      <label><span>Shop code</span><input id="sub-shop" placeholder="DHK-001" autocapitalize="characters"></label>
+      <label><span data-bn="প্ল্যান (মাস)" data-en="Plan (months)">প্ল্যান (মাস)</span>
+        <select id="sub-months"><option>1</option><option>3</option><option>6</option><option selected>12</option><option>24</option></select></label>
+      <label><span data-bn="শুরুর তারিখ" data-en="Start date">শুরুর তারিখ</span><input id="sub-start" type="date"></label>
+      <label><span data-bn="টাকা (৳)" data-en="Amount (BDT)">টাকা (৳)</span><input id="sub-amount" type="number" min="0" step="1"></label>
+      <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
+        <select id="sub-method"><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
+      <label><span>Txn ID</span><input id="sub-txn" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <button type="button" id="sub-add" data-bn="সাবস্ক্রিপশন যোগ" data-en="Add subscription">সাবস্ক্রিপশন যোগ</button>
+      <button type="button" class="ghost" id="sub-extend" data-bn="মেয়াদ বাড়ান (extend)" data-en="Extend">মেয়াদ বাড়ান (extend)</button>
+      <button type="button" class="ghost" id="pay-add" data-bn="শুধু পেমেন্ট রেকর্ড" data-en="Record payment only">শুধু পেমেন্ট রেকর্ড</button>
+    </div>
+  </section>
+
+  <section class="card" id="list-card" hidden>
+    <h2 data-bn="সব দোকান ও সাবস্ক্রিপশন" data-en="All shops &amp; subscriptions">সব দোকান ও সাবস্ক্রিপশন</h2>
+    <div class="row">
+      <button type="button" class="ghost" id="refresh-btn" data-bn="রিফ্রেশ" data-en="Refresh">রিফ্রেশ</button>
+      <button type="button" class="ghost" id="export-json" data-bn="⬇ Full export JSON" data-en="⬇ Full export JSON">⬇ Full export JSON</button>
+      <button type="button" class="ghost" id="export-csv" data-bn="⬇ CSV (প্রতি টেবিল)" data-en="⬇ CSV (per table)">⬇ CSV (প্রতি টেবিল)</button>
+    </div>
+    <div id="list-wrap"></div>
+  </section>
+</main>
+<script>
+'use strict';
+var lang='bn', token='', lastList=null;
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'err';}
+function setLang(next){lang=next;document.documentElement.lang=next;
+  document.querySelectorAll('[data-bn]').forEach(function(el){el.textContent=el.dataset[next];});
+  $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';renderList();}
+$('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};
+function api(action,extra){
+  var url=$('api-url').value.trim();
+  if(!/^https:\/\/script\.google\.com\//.test(url))return Promise.reject(new Error(lang==='bn'?'সঠিক Apps Script URL দিন':'Enter a valid Apps Script URL'));
+  var body=Object.assign({action:action,token:token},extra||{});
+  return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+    .then(function(r){return r.json();})
+    .then(function(j){if(!j.ok)throw new Error(j.error||'Failed');return j;});
+}
+$('login-btn').onclick=function(){
+  api('adminLogin',{adminKey:$('admin-key').value}).then(function(j){
+    token=j.token;$('admin-key').value='';
+    ['shop-card','sub-card','list-card'].forEach(function(id){$(id).hidden=false;});
+    msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট)':'✅ Signed in (30 minutes)',true);
+    return refresh();
+  }).catch(function(e){msg('❌ '+e.message,false);});
+};
+function refresh(){return api('adminList').then(function(j){lastList=j;renderList();});}
+$('refresh-btn').onclick=function(){refresh().catch(function(e){msg('❌ '+e.message,false);});};
+$('shop-save').onclick=function(){
+  api('adminUpsertShop',{shopCode:$('shop-code').value,shopName:$('shop-name').value,
+    ownerName:$('owner-name').value,phone:$('shop-phone').value,
+    address:$('shop-address').value,ownerPin:$('owner-pin').value})
+  .then(function(){ $('owner-pin').value='';
+    msg(lang==='bn'?'✅ দোকান সেভ হয়েছে':'✅ Shop saved',true);return refresh();})
+  .catch(function(e){msg('❌ '+e.message,false);});
+};
+function subPayload(){return {shopCode:$('sub-shop').value,planMonths:Number($('sub-months').value),
+  startsAt:$('sub-start').value,amount:Number($('sub-amount').value)||0,
+  method:$('sub-method').value,txnId:$('sub-txn').value};}
+function subAction(action,okBn,okEn){
+  api(action,subPayload()).then(function(j){
+    var until=j.subscription&&j.subscription.expiresAt;
+    msg('✅ '+(lang==='bn'?okBn:okEn)+(until?' — '+(lang==='bn'?'মেয়াদ ':'until ')+until:''),true);
+    return refresh();
+  }).catch(function(e){msg('❌ '+e.message,false);});
+}
+$('sub-add').onclick=function(){subAction('adminAddSubscription','সাবস্ক্রিপশন যোগ হয়েছে','Subscription added');};
+$('sub-extend').onclick=function(){subAction('adminExtend','মেয়াদ বেড়েছে','Extended');};
+$('pay-add').onclick=function(){subAction('adminRecordPayment','পেমেন্ট রেকর্ড হয়েছে','Payment recorded');};
+function statusLabel(code){
+  var bn={active:'চালু',expiring:'মেয়াদ শেষের পথে',grace:'গ্রেস (শুধু দেখা)',expired:'মেয়াদ শেষ',suspended:'স্থগিত',none:'নেই'};
+  var en={active:'Active',expiring:'Expiring',grace:'Grace (read-only)',expired:'Expired',suspended:'Suspended',none:'None'};
+  return (lang==='bn'?bn:en)[code]||code;
+}
+function renderList(){
+  var wrap=$('list-wrap');if(!wrap||!lastList)return;
+  var shops={};(lastList.shops||[]).forEach(function(s){shops[s.shopCode]=s;});
+  var rows=(lastList.subscriptions||[]).map(function(s){
+    var now=s.statusNow||{};
+    var shop=shops[s.shopCode]||{};
+    var toggle=s.status==='suspended'
+      ?'<button type="button" class="ghost" data-status="active" data-id="'+esc(s.id)+'">'+(lang==='bn'?'চালু করুন':'Activate')+'</button>'
+      :'<button type="button" class="danger" data-status="suspended" data-id="'+esc(s.id)+'">'+(lang==='bn'?'স্থগিত':'Suspend')+'</button>';
+    return '<tr><td><strong>'+esc(s.shopCode)+'</strong><br>'+esc(shop.shopName||'')+'</td>'+
+      '<td>'+esc(s.planMonths)+' '+(lang==='bn'?'মাস':'mo')+'</td>'+
+      '<td>'+esc(String(s.startsAt).slice(0,10))+' → '+esc(String(s.expiresAt).slice(0,10))+'</td>'+
+      '<td>৳'+esc(s.amount)+'<br><span class="muted">'+esc(s.method)+' '+esc(s.txnId)+'</span></td>'+
+      '<td><span class="pill '+esc(now.code||'none')+'">'+esc(statusLabel(now.code))+'</span></td>'+
+      '<td>'+toggle+'</td></tr>';
+  }).join('');
+  var head=lang==='bn'
+    ?'<tr><th>দোকান</th><th>প্ল্যান</th><th>মেয়াদ</th><th>পেমেন্ট</th><th>অবস্থা</th><th>অ্যাকশন</th></tr>'
+    :'<tr><th>Shop</th><th>Plan</th><th>Period</th><th>Payment</th><th>Status</th><th>Action</th></tr>';
+  wrap.innerHTML='<table>'+head+(rows||'<tr><td colspan="6" class="muted">'+
+    (lang==='bn'?'এখনো কোনো সাবস্ক্রিপশন নেই':'No subscriptions yet')+'</td></tr>')+'</table>'+
+    '<p class="muted">'+(lang==='bn'?'দোকান ':'Shops ')+(lastList.shops||[]).length+
+    ' · '+(lang==='bn'?'পেমেন্ট ':'Payments ')+(lastList.payments||[]).length+
+    ' · '+(lang==='bn'?'স্টাফ ':'Staff ')+(lastList.staff||[]).length+'</p>';
+  wrap.querySelectorAll('[data-status]').forEach(function(btn){
+    btn.onclick=function(){
+      api('adminSetStatus',{subscriptionId:btn.dataset.id,status:btn.dataset.status})
+        .then(function(){msg(lang==='bn'?'✅ অবস্থা বদলেছে':'✅ Status updated',true);return refresh();})
+        .catch(function(e){msg('❌ '+e.message,false);});
+    };
+  });
+}
+function download(name,text,type){
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain;charset=utf-8'}));
+  a.download=name;a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
+}
+function csvOf(rows){
+  var cols=[],seen={};
+  (rows||[]).forEach(function(r){Object.keys(r||{}).forEach(function(k){if(!seen[k]){seen[k]=1;cols.push(k);}});});
+  function cell(v){if(v==null)v='';if(typeof v==='object')v=JSON.stringify(v);
+    return '"'+String(v).replace(/"/g,'""')+'"';}
+  return [cols.map(cell).join(',')].concat((rows||[]).map(function(r){
+    return cols.map(function(c){return cell(r[c]);}).join(',');})).join('\n');
+}
+$('export-json').onclick=function(){
+  api('adminExport').then(function(j){
+    download('membership-exit-export.json',JSON.stringify(j.export,null,2),'application/json');
+    msg(lang==='bn'?'✅ JSON export ডাউনলোড হয়েছে (PIN/hash নেই)':'✅ JSON export downloaded (no PINs/hashes)',true);
+  }).catch(function(e){msg('❌ '+e.message,false);});
+};
+$('export-csv').onclick=function(){
+  api('adminExport').then(function(j){
+    Object.keys(j.export.tables).forEach(function(name){
+      download(name+'.csv',csvOf(j.export.tables[name]),'text/csv;charset=utf-8');});
+    msg(lang==='bn'?'✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে':'✅ Per-table CSVs downloaded',true);
+  }).catch(function(e){msg('❌ '+e.message,false);});
+};
+</script>
+</body>
+</html>

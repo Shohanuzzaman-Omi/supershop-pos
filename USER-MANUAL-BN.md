@@ -1446,3 +1446,11 @@ Settings পেজের **Multi-branch sync outbox** অংশে এখন **�
 5. ঠিক থাকলে **✅ Apply করুন**। নতুন পণ্যের স্টক একটা batch হিসেবে
    ঢুকবে (মেয়াদ না দিলে ৯০ দিন ধরা হবে), barcode না দিলে দোকানের
    নিজস্ব barcode তৈরি হবে। একবারে সর্বোচ্চ ২০০০ লাইন।
+
+## মেম্বারশিপ (run82, 2026-12-26)
+- লগইন: প্রথমে **Shop code** লিখে **Verify** চাপুন, তারপর Owner/Manager/Salesman বেছে PIN দিন। ডেমোতে shop code `DEMO`।
+- আসল দোকান: Settings → মেম্বারশিপ থেকে Real mode, shop code ও Membership Apps Script URL বসান (Owner PIN লাগবে)। প্রথম লগইনে শুধু Owner থাকবে; Owner নিজে Manager/Salesman যোগ করবেন।
+- আসল মোডে অটো সিঙ্ক সবসময় চালু (টগল দেখায় না); ডেমোতে টগল বন্ধ থাকে, নিজে চালু করতে হয়।
+- মেয়াদ শেষ হলে ৭ দিন গ্রেসে শুধু দেখা/প্রিন্ট/export হবে, নতুন বিক্রি/এন্ট্রি বন্ধ থাকবে; তারপর রিনিউ ছাড়া ঢোকা যাবে না।
+- Settings → Backup থেকে **Full exit export (JSON)** ও **CSV (প্রতি টেবিল)** নেওয়া যায় — সব ডেটা থাকে, PIN/hash/token থাকে না। নিয়মিত backup রাখুন।
+- সাবস্ক্রিপশন পরিচালনা এই POS-এ নয়; আলাদা `membership-admin.html` পেজে শুধু provider করেন।
