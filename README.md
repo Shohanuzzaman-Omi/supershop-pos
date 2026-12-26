@@ -1437,3 +1437,5 @@ conflict, rollup, legacy v1 payload).
 - Run 60: premium secure login popup — blurred shop behind the card (backdrop blur + dark-green/gold gradient), gold lock medallion on the logo with a soft pulse, secure-login + PIN-hashed badges, staff identity card (initial avatar, name, role and access; turns red with minutes left while locked), masked PIN dots that fill as you type (input stays password-masked, max 6), lockout/idle notice chips, gentle rise-in and wrong-PIN shake (reduced-motion respected). BN+EN pure, auth/lockout/idle logic unchanged, nothing removed. app.js?v=59, styles.css?v=46.
 
 - Run 60b: live-found — re-lock reason mixed English into the Bangla card and pushed notice chips below the fold at 743px. Lock/auto-lock/wrong-PIN messages now pure BN or EN (and follow the language pill), error line space reserved, short-window login compacted so the whole card fits. app.js?v=60, styles.css?v=47.
+
+- Run 60c: language toggle while locked no longer clears the lock-reason line (showScreen re-lock preserves it, translated). app.js?v=61.

@@ -1739,3 +1739,7 @@ Login presentation only: `#login-modal` backdrop blur, `.login-lock-medal`, secu
 
 ## Run 60b UI contract
 `lockApp(reasonBn, reasonEn)` stores `lastLockReason`; applyLang re-renders it. Wrong-PIN display text mapped from `loginAttempt` result at UI layer only (logic/audit unchanged). `#login-error` reserves min-height; short-window login CSS compacted. No data/schema/sync change (app.js?v=60, styles.css?v=47).
+
+
+## Run 60c UI contract
+`showScreen` re-lock passes `lastLockReason` through, so toggling BN/EN on the locked card translates rather than clears the reason. app.js?v=61.

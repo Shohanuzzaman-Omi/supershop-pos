@@ -6728,7 +6728,7 @@ function guardClosedDate(date,action,opts){
 
 /* navigation */
 function showScreen(name){
-  if(!currentUser){lockApp();return;}
+  if(!currentUser){lockApp(lastLockReason?lastLockReason.bn:null,lastLockReason?lastLockReason.en:null);return;}
   if(!canAccess(currentUser.role,name)){
     toast('এই screen-এ আপনার access নেই — '+currentUser.role+' role');
     name=defaultScreenFor(currentUser.role);}
