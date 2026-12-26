@@ -827,7 +827,7 @@
       </form>
       <div class="panel" id="users-panel">
         <h3>Staff / কর্মী — login &amp; roles (RBAC)</h3>
-        <p class="muted">Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock, ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।</p>
+        <p class="muted">Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock; ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা সেশন (idle auto-lock নেই, হাতে লক করা যাবে), ম্যানেজার/মালিক প্রতিবার লগইন ও ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।</p>
         <div id="users-list"></div>
         <form id="add-user-form" class="form-grid">
           <label>Staff name <input id="nu-name" placeholder="e.g. সাকিব হাসান" autocomplete="off"></label>
@@ -999,10 +999,10 @@
     <button id="login-btn" class="btn btn-primary login-btn" type="button" disabled><span data-bn="🔓 ঢুকুন" data-en="🔓 Sign in">🔓 ঢুকুন</span></button>
     <div class="login-notice">
       <span data-bn="⏱️ ৫ বার ভুল PIN = ৫ মিনিট লক" data-en="⏱️ 5 wrong PINs = 5-minute lock">⏱️ ৫ বার ভুল PIN = ৫ মিনিট লক</span>
-      <span data-bn="💤 ১৫ মিনিট নিষ্ক্রিয় = অটো-লক" data-en="💤 15 minutes idle = auto-lock">💤 ১৫ মিনিট নিষ্ক্রিয় = অটো-লক</span>
+      <span data-bn="🕐 ক্যাশিয়ার: ১২ ঘণ্টার সেশন" data-en="🕐 Cashier: 12-hour session">🕐 ক্যাশিয়ার: ১২ ঘণ্টার সেশন</span>
     </div>
     <p class="login-trust" data-bn="👁️ শুধু নিজের PIN — দেখানো/কপি/পেস্ট হয় না; স্ক্রিন লুকালে/৩০ সেকেন্ডে মুছে যায়; প্রতিটি চেষ্টা অডিট লগে থাকে" data-en="👁️ Your PIN only — never shown, copied or pasted; clears if the screen is hidden or after 30 seconds idle; every attempt is audit-logged">👁️ শুধু নিজের PIN — দেখানো/কপি/পেস্ট হয় না; স্ক্রিন লুকালে/৩০ সেকেন্ডে মুছে যায়; প্রতিটি চেষ্টা অডিট লগে থাকে</p>
-    <p class="muted login-demo" data-bn="ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ৫ বার ভুল হলে ৫ মিনিট লক; ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক।" data-en="Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111. 5 wrong PINs lock for 5 minutes; 15 minutes idle auto-locks.">ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ৫ বার ভুল হলে ৫ মিনিট লক; ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক।</p>
+    <p class="muted login-demo" data-bn="ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা; ম্যানেজার/মালিক প্রতিবার লগইন, ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক।" data-en="Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111. Cashier signs in once for 12 hours; manager/owner sign in every time, 15 minutes idle auto-locks.">ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা; ম্যানেজার/মালিক প্রতিবার লগইন, ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক।</p>
   </div>
 </div>
 
@@ -1016,6 +1016,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=71"></script>
+<script src="app.js?v=72"></script>
 </body>
 </html>

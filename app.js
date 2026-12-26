@@ -579,6 +579,36 @@ function supervisorPinOk(users,pin){
 function sessionExpired(lastActiveMs,nowMs,timeoutMin){
   return (Number(nowMs)||0)-(Number(lastActiveMs)||0)>(Number(timeoutMin)||15)*60000;
 }
+/* Session policy (run68): a cashier signs in once for an absolute
+   12-hour session — no idle auto-lock inside it, manual lock still
+   works, activity never extends it. Manager/owner sign in every
+   time (nothing restored on reload) and keep the 15-minute idle
+   auto-lock. The stored cashier record carries only userId/role/
+   issuedAt/expiresAt — never a PIN or PIN hash — and is re-validated
+   against the live staff list on every load, so a tampered expiry,
+   a deactivated account or a role change kills it. Client-side gate
+   only; production must use a server-issued session token. */
+var CASHIER_SESSION_MS=12*60*60000,MANAGER_IDLE_MIN=15;
+function makeCashierSession(user,nowMs){
+  if(!user||!user.active||user.role!=='cashier')return null;
+  var now=Number(nowMs)||Date.now();
+  return {v:1,userId:user.id,role:'cashier',issuedAt:now,expiresAt:now+CASHIER_SESSION_MS};
+}
+function validateCashierSession(sess,users,nowMs){
+  var now=Number(nowMs)||Date.now();
+  if(!sess||sess.v!==1||sess.role!=='cashier')return null;
+  var issued=Number(sess.issuedAt),expires=Number(sess.expiresAt);
+  if(!isFinite(issued)||!isFinite(expires))return null;
+  if(expires<=issued||expires-issued>CASHIER_SESSION_MS)return null;
+  if(issued>now+60000||now>=expires||now-issued>=CASHIER_SESSION_MS)return null;
+  var user=(users||[]).find(function(u){return u.id===sess.userId;})||null;
+  if(!user||!user.active||user.role!=='cashier')return null;
+  return {user:user,issuedAt:issued,expiresAt:expires};
+}
+function idleAutoLockDue(role,lastActiveMs,nowMs){
+  if(role==='cashier')return false;
+  return sessionExpired(lastActiveMs,nowMs,MANAGER_IDLE_MIN);
+}
 
 
 /* Backup / restore + data-layer boundary. The frontend talks only to the
@@ -5257,7 +5287,7 @@ var TR_PAIRS=[
 ["Cash ৳","নগদ ৳","Cash ৳"],
 ["Cash-out over ৳1,000 needs manager PIN. Movements are audit-logged and counted in the expected drawer cash.","৳1,000-এর বেশি নগদ তোলায় ম্যানেজার PIN লাগবে। মুভমেন্টগুলো অডিট লগে থাকে এবং প্রত্যাশিত ড্রয়ার নগদে গোনা হয়।","Cash-out over ৳1,000 needs manager PIN. Movements are audit-logged and counted in the expected drawer cash."],
 ["Cashier","ক্যাশিয়ার","Cashier"],
-["Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock, ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।","ক্যাশিয়ার শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; ম্যানেজার সব স্ক্রিন (স্টাফ বাদে); মালিক সবকিছু, স্টাফ PIN রিসেট/নিষ্ক্রিয় করাসহ। PIN হ্যাশ হয়ে সেভ হয়, ৫ বার ভুল PIN-এ ৫ মিনিট লক, ১৫ মিনিট নিষ্ক্রিয় থাকলে অটো-লক। ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111 (আসল দোকানে বদলে নিন)।","Cashier will only see POS, sales/quotations and customers/due; Manager all screens (except staff); Owner everything, including staff PIN reset/deactivate. PIN is saved hashed, 5 wrong PINs lock for 5 minutes, 15 minutes idle triggers auto-lock. Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (change it in a real shop)."],
+["Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock; ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা সেশন (idle auto-lock নেই, হাতে লক করা যাবে), ম্যানেজার/মালিক প্রতিবার লগইন ও ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।","ক্যাশিয়ার শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; ম্যানেজার সব স্ক্রিন (স্টাফ বাদে); মালিক সবকিছু, স্টাফ PIN রিসেট/নিষ্ক্রিয় করাসহ। PIN হ্যাশ হয়ে সেভ হয়, ৫ বার ভুল PIN-এ ৫ মিনিট লক; ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টার সেশন (নিষ্ক্রিয় অটো-লক নেই, হাতে লক করা যাবে), ম্যানেজার/মালিক প্রতিবার লগইন ও ১৫ মিনিট নিষ্ক্রিয় থাকলে অটো-লক। ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111 (আসল দোকানে বদলে নিন)।","Cashier will only see POS, sales/quotations and customers/due; Manager all screens (except staff); Owner everything, including staff PIN reset/deactivate. PIN is saved hashed, 5 wrong PINs lock for 5 minutes; a cashier signs in once for a 12-hour session (no idle auto-lock, manual lock still works), while manager/owner sign in every time and auto-lock after 15 minutes idle. Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (change it in a real shop)."],
 ["Category","ক্যাটাগরি","Category"],
 ["Clear filters","ফিল্টার মুছুন","Clear filters"],
 ["Close shift (variance)","শিফট বন্ধ করুন (পার্থক্য)","Close shift (variance)"],
@@ -5273,7 +5303,7 @@ var TR_PAIRS=[
 ["Damaged — নষ্ট/ভাঙা","ক্ষতিগ্রস্ত — নষ্ট/ভাঙা","Damaged — spoiled/broken"],
 ["Date","তারিখ","Date"],
 ["Default VAT %","ডিফল্ট VAT %","Default VAT %"],
-["Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111। ৫ বার ভুল হলে ৫ মিনিট lock; ১৫ মিনিট idle হলে auto-lock।","ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ৫ বার ভুল হলে ৫ মিনিট লক; ১৫ মিনিট নিষ্ক্রিয় থাকলে অটো-লক।","Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111. 5 wrong attempts lock for 5 minutes; 15 minutes idle triggers auto-lock."],
+["Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111। ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা; ম্যানেজার/মালিক প্রতিবার লগইন, ১৫ মিনিট idle হলে auto-lock।","ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা; ম্যানেজার/মালিক প্রতিবার লগইন, ১৫ মিনিট নিষ্ক্রিয় থাকলে অটো-লক।","Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111. Cashier signs in once for 12 hours; manager/owner sign in every time, 15 minutes idle auto-locks."],
 ["Device","ডিভাইস","Device"],
 ["Due (৮–৩০ দিন)","বাকি (৮–৩০ দিন)","Due (8–30 days)"],
 ["Due / Credit","বাকি / ক্রেডিট","Due / Credit"],
@@ -6464,7 +6494,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -6681,18 +6711,28 @@ var DataLayer={
     return restoreBackup(obj);}
 };
 function save(){return DataLayer.save(state);}
-/* Session lives in sessionStorage: a refresh keeps the cashier logged in,
-   closing the tab (or 15 min idle) locks the till again. */
-var SESSION_KEY='supershop_pos_session',currentUser=null,lastActiveMs=Date.now();
-try{var sess=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null');
-  if(sess&&!sessionExpired(sess.lastActive,Date.now(),15)){
-    currentUser=state.users.find(function(u){return u.id===sess.userId&&u.active;})||null;
-    lastActiveMs=sess.lastActive||Date.now();}
-}catch(e){currentUser=null;}
+/* Cashier session: minimal record in localStorage, absolute 12h from
+   sign-in, restored across refresh/tab close inside that window.
+   Manager/owner: nothing stored or restored — PIN every time, plus
+   15-min idle auto-lock. Legacy sessionStorage record is discarded. */
+var SESSION_KEY='supershop_pos_session',CASHIER_SESSION_KEY='supershop_pos_cashier_session_v1',
+  currentUser=null,lastActiveMs=Date.now(),sessionIssuedAt=0,sessionExpiresAt=0;
+function clearStoredSession(){
+  try{localStorage.removeItem(CASHIER_SESSION_KEY);}catch(e){}
+  try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}}
+try{try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}
+  var sess=JSON.parse(localStorage.getItem(CASHIER_SESSION_KEY)||'null');
+  var restored=validateCashierSession(sess,state.users,Date.now());
+  if(restored){currentUser=restored.user;sessionIssuedAt=restored.issuedAt;
+    sessionExpiresAt=restored.expiresAt;lastActiveMs=Date.now();}
+  else if(sess)clearStoredSession();
+}catch(e){currentUser=null;clearStoredSession();}
 function persistSession(){
-  try{if(currentUser)sessionStorage.setItem(SESSION_KEY,
-        JSON.stringify({userId:currentUser.id,lastActive:lastActiveMs}));
-      else sessionStorage.removeItem(SESSION_KEY);}catch(e){}
+  if(currentUser&&currentUser.role==='cashier'&&sessionExpiresAt>Date.now()){
+    try{localStorage.setItem(CASHIER_SESSION_KEY,JSON.stringify(
+      {v:1,userId:currentUser.id,role:'cashier',
+       issuedAt:sessionIssuedAt,expiresAt:sessionExpiresAt}));}catch(e){}
+  }else clearStoredSession();
 }
 function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail,
   by:currentUser?currentUser.name+' ('+currentUser.role+')':'—'});state.audit=state.audit.slice(0,200);}
@@ -7024,7 +7064,7 @@ function setLoginShield(on){
     else{el.removeAttribute('aria-hidden');el.inert=false;}});
 }
 function lockApp(reasonBn,reasonEn){
-  currentUser=null;persistSession();applyRoleUI();
+  currentUser=null;sessionIssuedAt=0;sessionExpiresAt=0;persistSession();applyRoleUI();
   var sel=$('login-user');
   if(sel)sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
     return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
@@ -7059,14 +7099,37 @@ function doLogin(){
     var box=document.querySelector('.login-box');
     if(box){box.classList.remove('login-shake');void box.offsetWidth;box.classList.add('login-shake');}
     return;}
-  currentUser=user;lastActiveMs=Date.now();persistSession();
-  audit('login_ok',user.name+' ('+user.role+')');save();
+  currentUser=user;lastActiveMs=Date.now();
+  var cs=makeCashierSession(user,lastActiveMs);
+  sessionIssuedAt=cs?cs.issuedAt:0;sessionExpiresAt=cs?cs.expiresAt:0;
+  persistSession();
+  audit('login_ok',user.name+' ('+user.role+')'+(cs?' · cashier 12h session':''));save();
   $('login-modal').classList.remove('open');$('login-error').textContent='';
   document.body.classList.remove('login-locked');setLoginShield(false);
   if(loginClockTimer){clearInterval(loginClockTimer);loginClockTimer=null;}
   clearLoginPin();updateLoginGate();
   applyRoleUI();showScreen(defaultScreenFor(user.role));
-  toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')');
+  var until=sessionExpiresAt?new Date(sessionExpiresAt):null;
+  var hhmm=until?String(until.getHours()).padStart(2,'0')+':'+String(until.getMinutes()).padStart(2,'0'):'';
+  toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')'+
+    (until?LB(' · ১২ ঘণ্টার সেশন, '+bnDigits(hhmm)+' পর্যন্ত',' · 12-hour session until '+hhmm):''));
+}
+function checkSessionExpiry(){
+  if(!currentUser)return false;
+  var now=Date.now();
+  if(currentUser.role==='cashier'){
+    if(sessionExpiresAt&&now>=sessionExpiresAt){
+      audit('auto_lock','cashier 12h session ended');save();
+      lockApp('ক্যাশিয়ারের ১২ ঘণ্টার সেশন শেষ — আবার PIN দিয়ে লগইন করুন।',
+        'Cashier 12-hour session ended — sign in again with your PIN.');
+      return true;}
+    return false;}
+  if(idleAutoLockDue(currentUser.role,lastActiveMs,now)){
+    audit('auto_lock','15 min idle');save();
+    lockApp('১৫ মিনিট নিষ্ক্রিয় থাকায় অটো-লক হয়েছে — PIN দিন।',
+      'Auto-locked after 15 minutes idle — enter your PIN.');
+    return true;}
+  return false;
 }
 function renderUsers(){
   var box=$('users-list'); if(!box)return;
@@ -10977,7 +11040,7 @@ document.addEventListener('DOMContentLoaded',function(){
       state=res.state;
       audit('backup_restore',c.products+' products, '+c.sales+' sales, '+c.customers+' customers restored');
       if(!save()){toast('Could not save restored data — browser storage full');return;}
-      try{sessionStorage.removeItem(SESSION_KEY);}catch(err){}
+      clearStoredSession();
       toast('Backup restored — reloading, PIN দিয়ে login করুন');
       setTimeout(function(){location.reload();},600);};
     reader.readAsText(f);};
@@ -10998,7 +11061,7 @@ document.addEventListener('DOMContentLoaded',function(){
   $('sync-btn').onclick=syncNow;
   if($('pull-btn'))$('pull-btn').onclick=pullNow;
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
-    try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}location.reload();}};
+    clearStoredSession();location.reload();}};
   $('login-btn').onclick=doLogin;
   $('login-user').addEventListener('change',function(){
     clearLoginPin();
@@ -11047,7 +11110,8 @@ document.addEventListener('DOMContentLoaded',function(){
      half-typed PIN so it never sits in the field unseen. */
   document.addEventListener('visibilitychange',function(){
     var m=$('login-modal');
-    if(document.hidden&&m&&m.classList.contains('open'))clearLoginPin();});
+    if(document.hidden&&m&&m.classList.contains('open'))clearLoginPin();
+    if(!document.hidden)checkSessionExpiry();});
   /* Same wipe when the till window itself loses focus (another app
      brought to front) — a typed PIN never sits unseen. */
   window.addEventListener('blur',function(){
@@ -11067,13 +11131,10 @@ document.addEventListener('DOMContentLoaded',function(){
     e.target.reset();renderUsers();toast('Staff added: '+u.name+' ('+u.role+')');};
   ['click','keydown','touchstart'].forEach(function(ev){
     document.addEventListener(ev,function(){
-      if(!currentUser)return;
+      if(!currentUser||checkSessionExpiry())return;
       if(Date.now()-lastActiveMs>30000){lastActiveMs=Date.now();persistSession();}
     },{passive:true});});
-  setInterval(function(){
-    if(currentUser&&sessionExpired(lastActiveMs,Date.now(),15)){
-      audit('auto_lock','15 min idle');save();lockApp('১৫ মিনিট নিষ্ক্রিয় থাকায় অটো-লক হয়েছে — PIN দিন।','Auto-locked after 15 minutes idle — enter your PIN.');}
-  },60000);
+  setInterval(checkSessionExpiry,30000);
   applyLang();applyRoleUI();initReportsNav();
   if(currentUser)showScreen(defaultScreenFor(currentUser.role)); else lockApp();
 });
