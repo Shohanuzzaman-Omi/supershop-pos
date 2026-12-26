@@ -247,8 +247,20 @@ conflict, rollup, legacy v1 payload).
   are the ৳ sign and user data such as product/expense names);
   BN-mode English-only 55, the increase being tile barcode/VAT
   code lines.
-- Tests: 220 Node + 6 Apps Script, jsdom E2E 44 checks;
-  app.js?v=52, styles.css?v=32.
+- **🌐 Language, data-dependent panels (52b, live-found):** the
+  fresh-seed scan missed panels that only render with real data
+  (cheque register, payroll/advances, money accounts, P&L rows,
+  VAT summary, Mushak registers, heatmap cards, branch comparison,
+  cashier table, ABC, customer insights, gift cards, reorder).
+  Those BN/mixed literals now render via `LB(bn,en)` /
+  `pickName()` at source; the baki reminder preview is customer
+  message content and is walker-exempt (stays pure Bangla, no
+  longer mangled). Rich-data jsdom scan (seeded sale/cheque/
+  payroll/account/purchase/expense): EN-mode Bangla leftovers
+  44 → 0; fresh scan leftovers are only the two Bangla customer
+  reminder messages.
+- Tests: 221 Node + 6 Apps Script, jsdom E2E 44 checks + rich
+  scan; app.js?v=53, styles.css?v=32.
 
 ### 2026-12-26 (51) — English-mode leftovers finished, dynamic POS/quotation sections
 

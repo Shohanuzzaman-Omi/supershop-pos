@@ -1676,3 +1676,13 @@ COGS stable after price changes — keep it on the server too.
   (remaining Bangla glyphs are ৳ and user data), BN-mode
   English-only 55 (tile barcode/VAT code lines). No compliance
   behaviour changed or promised.
+
+- **Run 52b i18n hardening:** data-dependent report renders
+  (cheques, payroll, accounts, P&L/VAT/registers, heatmap,
+  branch, cashier, ABC, customer insights, gift, reorder) must
+  use `LB(bn,en)`/`pickName()` — BN literals relying on
+  TR_PAIRS exact match are a defect because composed rows never
+  match. `holdAge` carries `labelEn`. The baki reminder preview
+  (`.baki-preview small`) is customer message content, exempt
+  from the DOM walker. Verification must include a rich-data
+  rendered scan, not only fresh-seed.

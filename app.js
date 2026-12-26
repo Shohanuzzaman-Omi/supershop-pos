@@ -1993,13 +1993,16 @@ function makeHold(input,existing,seq,at){
 }
 function holdAge(hold,nowMs){
   var t=Date.parse((hold||{}).heldAt||'');
-  if(isNaN(t))return {minutes:null,status:'unknown',label:'সময় জানা নেই'};
+  if(isNaN(t))return {minutes:null,status:'unknown',label:'সময় জানা নেই',labelEn:'time unknown'};
   var mins=Math.max(0,Math.floor(((Number(nowMs)||Date.now())-t)/60000));
   var status=mins>=1440?'expired':mins>=240?'stale':'fresh';
   var label=mins<1?'এইমাত্র':mins<60?mins+' মিনিট আগে'
     :mins<1440?Math.floor(mins/60)+' ঘণ্টা '+(mins%60)+' মিনিট আগে'
     :Math.floor(mins/1440)+' দিন আগে';
-  return {minutes:mins,status:status,label:label};
+  var labelEn=mins<1?'just now':mins<60?mins+' min ago'
+    :mins<1440?Math.floor(mins/60)+'h '+(mins%60)+'m ago'
+    :Math.floor(mins/1440)+' days ago';
+  return {minutes:mins,status:status,label:label,labelEn:labelEn};
 }
 function holdSummary(holds,nowMs){
   var s={count:0,value:0,stale:0,expired:0,oldestMinutes:null};
@@ -5152,6 +5155,8 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+["বিক্রি মোড","বিক্রি মোড","Sale mode"],
+["কোটেশন মোড — স্টক কমবে না, পেমেন্ট নেওয়া হবে না","কোটেশন মোড — স্টক কমবে না, পেমেন্ট নেওয়া হবে না","Quotation mode — stock will NOT change, no payment taken"],
 ["💵 Cash ৳","💵 নগদ ৳","💵 Cash ৳"],
 ["🤲 কাস্টমার দিলেন ৳ (tendered)","🤲 কাস্টমার দিলেন ৳","🤲 Customer gave ৳ (tendered)"],
 ["📱 bKash ৳","📱 বিকাশ ৳","📱 bKash ৳"],
@@ -6763,6 +6768,7 @@ function translateDom(root){
       var tag=p.nodeName;
       if(tag==='SCRIPT'||tag==='STYLE'||tag==='TEXTAREA')return NodeFilter.FILTER_REJECT;
       if(p.closest&&p.closest('[data-bn][data-en]'))return NodeFilter.FILTER_REJECT;
+      if(p.closest&&p.closest('.baki-preview small'))return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;}});
     var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
     nodes.forEach(function(n){var v=translateString(n.nodeValue,lang); if(v!==n.nodeValue)n.nodeValue=v;});
@@ -7158,7 +7164,7 @@ function renderHolds(){
       (h.quotation?' · Quotation':'')+(h.couponCode?' · 🎟 '+esc(h.couponCode):'')+
       (h.discount?' · −'+h.discount+'%':'')+'</small>'+
       '<small>'+(h.customerName?esc(h.customerName)+(h.customerPhone?' · '+esc(h.customerPhone):'')+' · ':'')+
-      esc(age.label)+(h.heldBy?' · '+esc(h.heldBy):'')+(h.note?' · '+esc(h.note):'')+'</small></div>'+
+      esc(state.lang==='en'?(age.labelEn||age.label):age.label)+(h.heldBy?' · '+esc(h.heldBy):'')+(h.note?' · '+esc(h.note):'')+'</small></div>'+
       '<div class="hold-actions"><button class="mini-btn" type="button" data-recall="'+esc(h.id)+'">▶ Recall</button>'+
       '<button class="mini-btn" type="button" data-holdmerge="'+esc(h.id)+'">➕ Merge</button>'+
       '<button class="mini-btn" type="button" data-holddel="'+esc(h.id)+'">🗑</button></div></div>';
@@ -8256,18 +8262,18 @@ function renderReorder(){
     rows.filter(function(r){return r.status==='out'||r.status==='critical';}).length+LB(' জরুরি/শেষ · ',' urgent/out · ')+
     rows.filter(function(r){return r.status==='dead'||r.status==='overstock';}).length+LB(' মৃত/বেশি মজুদ',' dead/excess stock');
   box.innerHTML=rows.map(function(r){
-    return '<tr><td>'+esc(r.nameBn)+'<br><small>'+esc(r.supplierId||'supplier নেই')+'</small></td>'+
-    '<td>'+(REORDER_STATUS[r.status]||r.status)+'</td>'+
-    '<td>'+fmtQty(r.onHand,r.unit)+(r.onOrder?' <small>(+'+fmtQty(r.onOrder,r.unit)+' আসছে)</small>':'')+'</td>'+
-    '<td>'+r.perDay+'/দিন<br><small>'+(r.daysCover==null?'—':r.daysCover+' দিন চলবে')+'</small></td>'+
+    return '<tr><td>'+esc(state.lang==='en'?(r.nameEn||r.nameBn):r.nameBn)+'<br><small>'+esc(r.supplierId||LB('supplier নেই','no supplier'))+'</small></td>'+
+    '<td>'+esc(pickName(REORDER_STATUS[r.status]||r.status))+'</td>'+
+    '<td>'+fmtQty(r.onHand,r.unit)+(r.onOrder?' <small>(+'+fmtQty(r.onOrder,r.unit)+LB(' আসছে',' on order')+')</small>':'')+'</td>'+
+    '<td>'+r.perDay+LB('/দিন','/day')+'<br><small>'+(r.daysCover==null?'—':r.daysCover+LB(' দিন চলবে',' days cover'))+'</small></td>'+
     '<td>'+fmtQty(r.reorderPoint,r.unit)+'</td><td>'+fmtQty(r.target,r.unit)+'</td>'+
     '<td>'+(r.suggested>0?'<input type="number" step="any" min="0" class="reorder-qty" data-product="'+esc(r.productId)+'" value="'+r.suggested+'" aria-label="Suggested qty"> <small>pack '+r.packSize+'</small>':'—')+'</td>'+
     '<td>'+(r.suggested>0?money(r.estCost):'—')+'</td></tr>';}).join('');
   $('reorder-groups').innerHTML=groups.length?groups.map(function(g){
-    return '<div class="panel"><b>'+esc(g.supplierName)+'</b> · '+g.lines.length+' পণ্য · আনুমানিক '+money(g.estCost)+
-    (g.supplierId?' <button type="button" class="btn btn-primary" data-reorder-po="'+esc(g.supplierId)+'">এই supplier-এর PO তৈরি করুন</button>'
-      :' <span class="chip chip-off">আগে পণ্যে supplier বসান</span>')+'</div>';}).join('')
-    :'<p class="muted">এখন কোনো পণ্যে অর্ডার দরকার নেই।</p>';
+    return '<div class="panel"><b>'+esc(g.supplierName)+'</b> · '+g.lines.length+LB(' পণ্য · আনুমানিক ',' products · est. ')+money(g.estCost)+
+    (g.supplierId?' <button type="button" class="btn btn-primary" data-reorder-po="'+esc(g.supplierId)+'">'+LB('এই supplier-এর PO তৈরি করুন','Create PO for this supplier')+'</button>'
+      :' <span class="chip chip-off">'+LB('আগে পণ্যে supplier বসান','Set a supplier on the product first')+'</span>')+'</div>';}).join('')
+    :'<p class="muted">'+LB('এখন কোনো পণ্যে অর্ডার দরকার নেই।','No product needs ordering now.')+'</p>';
   $('reorder-groups').querySelectorAll('[data-reorder-po]').forEach(function(b){
     b.onclick=function(){createReorderPO(b.dataset.reorderPo);};});
 }
@@ -8363,7 +8369,7 @@ function renderCustomers(){
     var rem=bakiReminder(c,state.settings.shopName,today);
     var remHtml=rem.ok?'<br><a class="mini-btn baki-wa" target="_blank" rel="noopener" href="'+esc(rem.whatsappUrl)+'" data-bakiwa="'+c.id+'">💬 WhatsApp reminder</a> '+
       '<button class="mini-btn" type="button" data-bakisms="'+c.id+'">📋 SMS copy</button>'+
-      '<details class="baki-preview"><summary>বার্তা দেখুন</summary><small>'+esc(rem.message)+'</small></details>'
+      '<details class="baki-preview"><summary>'+LB('বার্তা দেখুন','See message')+'</summary><small>'+esc(rem.message)+'</small></details>'
       :(c.balance>0?'<br><small>⚠️ '+esc(rem.errors.join(' · '))+'</small>':'');
     return '<tr><td><strong>'+esc(c.name)+'</strong><br><small>'+esc(c.phone)+'</small><br><small>⭐ '+(c.points||0)+' pts</small>'+ageHtml+'</td><td>'+money(c.balance)+'</td><td>'+money(c.limit)+'</td>'+
     '<td><small>'+(ledger||'—')+'</small></td>'+
@@ -8426,32 +8432,32 @@ function renderCustomerInsights(){
   var rep=custInsightsFromUi(),t=rep.totals;
   var segChips=Object.keys(CUSTOMER_SEGMENTS).filter(function(k){return t.segments[k];})
     .map(function(k){return '<span class="chip'+(k==='at-risk'?' chip-amber':k==='dormant'?' chip-off':'')+'">'+
-      esc(CUSTOMER_SEGMENTS[k])+': '+t.segments[k]+'</span>';}).join(' ');
+      esc(pickName(CUSTOMER_SEGMENTS[k]))+': '+t.segments[k]+'</span>';}).join(' ');
   var rows=rep.rows.slice(0,50).map(function(x,i){
     var top=(x.topProducts||[]).slice(0,3).map(function(pr){
       return esc(pr.name)+' ×'+pr.qty;}).join(', ');
     return '<tr><td>'+(i+1)+'. <strong>'+esc(x.name)+'</strong>'+
       (x.phone?'<br><small>'+esc(x.phone)+'</small>':'')+
       '<br><span class="chip'+(x.segment==='at-risk'?' chip-amber':x.segment==='dormant'?' chip-off':'')+'">'+
-      esc(x.segmentLabel)+'</span>'+(x.points?'<br><small>⭐ '+x.points+' pts</small>':'')+'</td>'+
-      '<td>'+x.invoices+'<br><small>'+x.activeDayCount+' দিন</small></td>'+
-      '<td><b>'+money(x.netAfterReturns)+'</b><br><small>'+x.sharePct+'% · গড় '+money(x.avgBasket)+
-      (x.refunds?'<br>ফেরত −'+money(x.refunds):'')+'</small></td>'+
-      '<td>'+(x.lastDate?esc(x.lastDate)+'<br><small>'+x.daysSinceLast+' দিন আগে</small>':'—')+
-      (x.firstDate?'<br><small>প্রথম: '+esc(x.firstDate)+'</small>':'')+'</td>'+
-      '<td>'+money(x.payments.baki)+'<br><small>'+x.bakiSharePct+'% বাকিতে</small>'+
-      (x.currentDue?'<br><small>এখন বাকি '+money(x.currentDue)+'</small>':'')+'</td>'+
+      esc(pickName(x.segmentLabel))+'</span>'+(x.points?'<br><small>⭐ '+x.points+' pts</small>':'')+'</td>'+
+      '<td>'+x.invoices+'<br><small>'+x.activeDayCount+LB(' দিন',' days')+'</small></td>'+
+      '<td><b>'+money(x.netAfterReturns)+'</b><br><small>'+x.sharePct+'% · '+LB('গড় ','avg ')+money(x.avgBasket)+
+      (x.refunds?LB('<br>ফেরত −','<br>returns −')+money(x.refunds):'')+'</small></td>'+
+      '<td>'+(x.lastDate?esc(x.lastDate)+'<br><small>'+x.daysSinceLast+LB(' দিন আগে',' days ago')+'</small>':'—')+
+      (x.firstDate?'<br><small>'+LB('প্রথম: ','first: ')+esc(x.firstDate)+'</small>':'')+'</td>'+
+      '<td>'+money(x.payments.baki)+'<br><small>'+x.bakiSharePct+LB('% বাকিতে','% on baki')+'</small>'+
+      (x.currentDue?'<br><small>'+LB('এখন বাকি ','due now ')+money(x.currentDue)+'</small>':'')+'</td>'+
       '<td><small>'+(top||'—')+'</small></td>'+
-      '<td>'+(x.walkIn?'<small>নাম ছাড়া বিক্রি</small>':
+      '<td>'+(x.walkIn?'<small>'+LB('নাম ছাড়া বিক্রি','walk-in sales')+'</small>':
         '<button class="mini-btn" type="button" data-custhist="'+esc(x.customerId)+'">🕘 History</button>')+'</td></tr>';}).join('');
-  box.innerHTML='<p>এই সময়ে মোট <b>'+money(t.netAfterReturns)+'</b> ('+t.invoices+
-    ' invoice, ফেরত বাদে) · নাম-করা কাস্টমার '+money(t.namedNet)+' ('+t.buyers+'/'+
-    t.customers+' জন কিনেছেন) · walk-in '+money(t.walkInNet)+'</p>'+
+  box.innerHTML='<p>'+LB('এই সময়ে মোট ','Total this period ')+'<b>'+money(t.netAfterReturns)+'</b> ('+t.invoices+
+    LB(' invoice, ফেরত বাদে) · নাম-করা কাস্টমার ',' invoices, after returns) · named customers ')+money(t.namedNet)+' ('+t.buyers+'/'+
+    t.customers+LB(' জন কিনেছেন) · walk-in ',' bought) · walk-in ')+money(t.walkInNet)+'</p>'+
     (segChips?'<div class="baki-buckets">'+segChips+'</div>':'')+
-    (rows?'<div class="table-wrap"><table class="table dense"><tr><th>কাস্টমার</th><th>Invoice</th>'+
-      '<th>খরচ (ফেরত বাদে)</th><th>শেষ কেনাকাটা</th><th>বাকি</th><th>প্রিয় পণ্য</th><th></th></tr>'+
-      rows+'</table></div>'+(rep.rows.length>50?'<p class="muted">প্রথম ৫০ জন দেখানো হলো — search/segment দিয়ে ছোট করুন, CSV-তে সবাই যাবে।</p>':'')
-      :'<p class="muted">এই তারিখ/segment-এ কোনো কাস্টমার নেই — তারিখ বাড়িয়ে দেখুন। বিক্রির সময় কাস্টমার বেছে নিলেই এখানে ইতিহাস জমবে।</p>');
+    (rows?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('কাস্টমার','Customer')+'</th><th>Invoice</th>'+
+      '<th>'+LB('খরচ (ফেরত বাদে)','Spent (after returns)')+'</th><th>'+LB('শেষ কেনাকাটা','Last purchase')+'</th><th>'+LB('বাকি','Baki')+'</th><th>'+LB('প্রিয় পণ্য','Favourite products')+'</th><th></th></tr>'+
+      rows+'</table></div>'+(rep.rows.length>50?'<p class="muted">'+LB('প্রথম ৫০ জন দেখানো হলো — search/segment দিয়ে ছোট করুন, CSV-তে সবাই যাবে।','Showing the first 50 — narrow with search/segment; the CSV has everyone.')+'</p>':'')
+      :'<p class="muted">'+LB('এই তারিখ/segment-এ কোনো কাস্টমার নেই — তারিখ বাড়িয়ে দেখুন। বিক্রির সময় কাস্টমার বেছে নিলেই এখানে ইতিহাস জমবে।','No customers in this date/segment — widen the dates. Picking a customer at sale time builds history here.')+'</p>');
   box.querySelectorAll('[data-custhist]').forEach(function(b){b.onclick=function(){
     custHistId=b.dataset.custhist;renderCustomerHistory();};});
   renderCustomerHistory();
@@ -8470,15 +8476,15 @@ function renderCustomerHistory(){
     var pays=(e.payments||[]).map(function(pay){return esc(pay.method)+' '+money(pay.amount);}).join(' · ');
     return '<tr'+(e.type==='return'?' style="opacity:.65"':'')+'><td>'+esc(e.date)+
       '<br><small>'+esc(e.invoice)+'</small></td><td><small>'+(items||'—')+
-      (pays?'<br>'+pays:'')+(e.method?'<br>ফেরত: '+esc(e.method):'')+'</small></td>'+
+      (pays?'<br>'+pays:'')+(e.method?LB('<br>ফেরত: ','<br>refund: ')+esc(e.method):'')+'</small></td>'+
       '<td>'+(e.type==='return'?'↩️ ':'')+'<b>'+money(e.total)+'</b></td></tr>';}).join('');
-  box.innerHTML='<h4>🕘 '+esc(c.name)+(c.phone?' · '+esc(c.phone):'')+' — কেনাকাটার ইতিহাস</h4>'+
-    '<p>'+h.summary.invoices+' invoice · মোট '+money(h.summary.gross)+
-    (h.summary.refunds?' · ফেরত −'+money(h.summary.refunds):'')+
-    ' · আসল খরচ <b>'+money(h.summary.netAfterReturns)+'</b> · গড় বিল '+
-    money(h.summary.avgBasket)+' · এখন বাকি '+money(c.balance)+' · ⭐ '+(c.points||0)+' pts</p>'+
-    (rows?'<div class="table-wrap"><table class="table dense"><tr><th>তারিখ / Invoice</th><th>পণ্য ও পরিশোধ</th><th>টাকা</th></tr>'+rows+'</table></div>'
-      :'<p class="muted">এই তারিখের মধ্যে এই কাস্টমারের কেনাকাটা নেই।</p>');
+  box.innerHTML='<h4>🕘 '+esc(c.name)+(c.phone?' · '+esc(c.phone):'')+LB(' — কেনাকাটার ইতিহাস',' — purchase history')+'</h4>'+
+    '<p>'+h.summary.invoices+' invoice · '+LB('মোট ','gross ')+money(h.summary.gross)+
+    (h.summary.refunds?LB(' · ফেরত −',' · returns −')+money(h.summary.refunds):'')+
+    LB(' · আসল খরচ ',' · actual spent ')+'<b>'+money(h.summary.netAfterReturns)+'</b> · '+LB('গড় বিল ','avg bill ')+
+    money(h.summary.avgBasket)+LB(' · এখন বাকি ',' · due now ')+money(c.balance)+' · ⭐ '+(c.points||0)+' pts</p>'+
+    (rows?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('তারিখ / Invoice','Date / invoice')+'</th><th>'+LB('পণ্য ও পরিশোধ','Items & payment')+'</th><th>'+LB('টাকা','Amount')+'</th></tr>'+rows+'</table></div>'
+      :'<p class="muted">'+LB('এই তারিখের মধ্যে এই কাস্টমারের কেনাকাটা নেই।','This customer has no purchases in these dates.')+'</p>');
 }
 
 
@@ -8489,13 +8495,13 @@ function renderGiftCards(){
   var sum=giftSummary(state.giftCards,today);
   var rows=(state.giftCards||[]).slice(0,30).map(function(g){
     var st=giftCardStatus(g,today);
-    var stHtml=st==='active'?'✅ চালু':st==='partial'?'🟡 আংশিক বাকি':st==='exhausted'?'⚪ শেষ':st==='expired'?'🔴 মেয়াদ শেষ':'🚫 বাতিল';
+    var stHtml=st==='active'?LB('✅ চালু','✅ Active'):st==='partial'?LB('🟡 আংশিক বাকি','🟡 Partially used'):st==='exhausted'?LB('⚪ শেষ','⚪ Exhausted'):st==='expired'?LB('🔴 মেয়াদ শেষ','🔴 Expired'):LB('🚫 বাতিল','🚫 Void');
     return '<tr'+(st==='void'||st==='expired'?' style="opacity:.6"':'')+'><td><strong>'+esc(g.code)+'</strong><br><small>'+
       esc(g.buyer||'—')+(g.recipient?' → '+esc(g.recipient):'')+(g.phone?' · '+esc(g.phone):'')+
       (g.sourceInvoice?'<br>Return: '+esc(g.sourceInvoice):'')+(g.note?'<br>'+esc(g.note):'')+'</small></td>'+
-      '<td>'+money(g.amount)+'</td><td><b>'+money(g.balance)+'</b></td><td>'+stHtml+'<br><small>মেয়াদ: '+esc(g.expiryDate)+'</small></td>'+
+      '<td>'+money(g.amount)+'</td><td><b>'+money(g.balance)+'</b></td><td>'+stHtml+'<br><small>'+LB('মেয়াদ: ','expires: ')+esc(g.expiryDate)+'</small></td>'+
       '<td>'+esc(g.method)+(g.txnId?'<br><small>'+esc(g.txnId)+'</small>':'')+'</td>'+
-      '<td><button class="mini-btn" type="button" data-gift-print="'+esc(g.code)+'">🖨 ছাপুন</button> '+
+      '<td><button class="mini-btn" type="button" data-gift-print="'+esc(g.code)+'">'+LB('🖨 ছাপুন','🖨 Print')+'</button> '+
       ((st==='active'||st==='partial'||st==='expired')?'<button class="mini-btn" type="button" data-gift-void="'+esc(g.code)+'">Void (PIN)</button>':'')+'</td></tr>';}).join('');
   box.innerHTML='<p>চালু কার্ডে মোট দায় <b>'+money(sum.outstanding)+'</b> ('+(sum.active+sum.partial)+'টি কার্ড)'+
     ' · মোট ইস্যু '+money(sum.issued)+' · ব্যবহৃত '+money(sum.redeemed)+
@@ -8548,7 +8554,7 @@ function printStatement(stmt){
   if(!stmt||!stmt.ok){toast('Statement তৈরি হয়নি');return;}
   var s=state.settings,isCust=stmt.kind==='customer';
   var rows=stmt.entries.map(function(e){
-    return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+(e.ref?'<br><small>'+esc(e.ref)+'</small>':'')+
+    return '<tr><td>'+esc(e.date)+'</td><td>'+esc(pickName(e.label))+(e.ref?'<br><small>'+esc(e.ref)+'</small>':'')+
       (e.method?'<br><small>'+esc(e.method)+'</small>':'')+(e.info?'<br><small>'+money(e.info)+'</small>':'')+
       '</td><td>'+(e.debit?money(e.debit):'')+'</td><td>'+(e.credit?money(e.credit):'')+
       '</td><td>'+money(e.balance)+'</td></tr>';}).join('');
@@ -8810,15 +8816,15 @@ function renderCheques(){
   var labels={'pending':LB('⏳ অপেক্ষমাণ','⏳ Pending'),'due-soon':LB('⏰ শীঘ্রই due','⏰ Due soon'),'due-today':LB('📅 আজ due','📅 Due today'),
     'overdue':LB('🔴 মেয়াদ পেরিয়েছে','🔴 Overdue'),'cleared':LB('✅ ক্লিয়ার','✅ Cleared'),'bounced':LB('↩️ বাউন্স','↩️ Bounced'),'cancelled':LB('🚫 বাতিল','🚫 Cancelled')};
   box.innerHTML=chips+'<div class="table-wrap"><table class="table dense chq-table"><thead><tr>'+
-    '<th>চেকের তারিখ</th><th>দিক</th><th>কার / Party</th><th>ব্যাংক · নম্বর</th>'+
-    '<th class="num">পরিমাণ</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody>'+
+    '<th>'+LB('চেকের তারিখ','Cheque date')+'</th><th>'+LB('দিক','Direction')+'</th><th>'+LB('কার','Party')+'</th><th>'+LB('ব্যাংক · নম্বর','Bank · number')+'</th>'+
+    '<th class="num">'+LB('পরিমাণ','Amount')+'</th><th>'+LB('অবস্থা','Status')+'</th><th>'+LB('কাজ','Action')+'</th></tr></thead><tbody>'+
     list.slice(0,50).map(function(c){var st=chequeDueState(c,today);
       var cls=st==='overdue'||st==='bounced'?'chq-bad':(st==='due-soon'||st==='due-today'?'chq-soon':'');
       var chipCls=st==='cleared'?'chip-on':(st==='overdue'||st==='bounced'||st==='cancelled'?'chip-off':
         (st==='due-soon'||st==='due-today'?'chip-amber':''));
       return '<tr class="'+cls+'"><td>'+esc(c.chequeDate)+'<br><small>'+esc(c.id)+
-        ' · ইস্যু '+esc(c.issueDate)+'</small></td>'+
-        '<td>'+(c.direction==='out'?'⬆ দিয়েছি':'⬇ পেয়েছি')+'</td>'+
+        ' · '+LB('ইস্যু ','issued ')+esc(c.issueDate)+'</small></td>'+
+        '<td>'+(c.direction==='out'?LB('⬆ দিয়েছি','⬆ Given'):LB('⬇ পেয়েছি','⬇ Received'))+'</td>'+
         '<td>'+esc(c.party)+(c.note?'<br><small>'+esc(c.note)+'</small>':'')+'</td>'+
         '<td>'+esc(c.bank)+'<br><small>'+esc(c.chequeNo)+'</small></td>'+
         '<td class="num"><b>'+money(c.amount)+'</b></td>'+
@@ -8826,11 +8832,11 @@ function renderCheques(){
         (c.settledDate?'<br><small>'+esc(c.settledDate)+'</small>':'')+
         (c.bounceReason?'<br><small>'+esc(c.bounceReason)+'</small>':'')+'</td>'+
         '<td>'+(c.status==='pending'?
-          '<button class="mini-btn" type="button" data-chq-clear="'+esc(c.id)+'">✅ ক্লিয়ার</button> '+
-          '<button class="mini-btn" type="button" data-chq-bounce="'+esc(c.id)+'">↩️ বাউন্স</button> '+
-          '<button class="mini-btn" type="button" data-chq-cancel="'+esc(c.id)+'">বাতিল</button>':'—')+
+          '<button class="mini-btn" type="button" data-chq-clear="'+esc(c.id)+'">'+LB('✅ ক্লিয়ার','✅ Clear')+'</button> '+
+          '<button class="mini-btn" type="button" data-chq-bounce="'+esc(c.id)+'">'+LB('↩️ বাউন্স','↩️ Bounce')+'</button> '+
+          '<button class="mini-btn" type="button" data-chq-cancel="'+esc(c.id)+'">'+LB('বাতিল','Cancel')+'</button>':'—')+
         '</td></tr>';}).join('')+'</tbody></table></div>'+
-    (list.length>50?'<p class="muted">প্রথম ৫০টি দেখানো হচ্ছে — পুরোটা Cheque CSV-তে পাবেন।</p>':'');
+    (list.length>50?'<p class="muted">'+LB('প্রথম ৫০টি দেখানো হচ্ছে — পুরোটা Cheque CSV-তে পাবেন।','Showing the first 50 — the full list is in the Cheque CSV.')+'</p>':'');
   [['data-chq-clear','cleared'],['data-chq-bounce','bounced'],['data-chq-cancel','cancelled']]
   .forEach(function(pair){
     box.querySelectorAll('['+pair[0]+']').forEach(function(btn){
@@ -8904,28 +8910,28 @@ function renderPayroll(){
     '<p class="muted pay-empty">'+LB('👥 এখনো বেতন বা অগ্রিম লেখা হয়নি — কর্মীকে অগ্রিম দিলে উপরে লিখুন, মাস শেষে বেতন দেওয়ার সময় অগ্রিম কেটে net হিসাব নিজে হবে, payslip-ও ছাপা যাবে।','👥 No salary or advance written yet — record advances above; at month-end salary the advance is deducted and net calculated automatically, and a payslip can be printed.')+'</p>';return;}
   var html=chips;
   if(pays.length)html+='<div class="table-wrap"><table class="table dense pay-table"><thead><tr>'+
-    '<th>মাস · কর্মী</th><th class="num">মূল+OT+বোনাস</th><th class="num">কাটা</th>'+
-    '<th class="num">Net বেতন</th><th>পরিশোধ</th><th>কাজ</th></tr></thead><tbody>'+
+    '<th>'+LB('মাস · কর্মী','Month · employee')+'</th><th class="num">'+LB('মূল+OT+বোনাস','Basic+OT+bonus')+'</th><th class="num">'+LB('কাটা','Deductions')+'</th>'+
+    '<th class="num">'+LB('Net বেতন','Net pay')+'</th><th>'+LB('পরিশোধ','Paid')+'</th><th>'+LB('কাজ','Action')+'</th></tr></thead><tbody>'+
     pays.map(function(p){
       return '<tr class="'+(p.voided?'pay-void':'')+'"><td><b>'+esc(p.employee)+'</b><br><small>'+
         esc(p.month)+' · '+esc(p.id)+'</small></td>'+
-        '<td class="num">'+money(p.gross)+'<br><small>মূল '+money(p.basic)+
-        (p.overtime?' · OT '+money(p.overtime):'')+(p.bonus?' · বোনাস '+money(p.bonus):'')+'</small></td>'+
+        '<td class="num">'+money(p.gross)+'<br><small>'+LB('মূল ','basic ')+money(p.basic)+
+        (p.overtime?' · OT '+money(p.overtime):'')+(p.bonus?LB(' · বোনাস ',' · bonus ')+money(p.bonus):'')+'</small></td>'+
         '<td class="num">'+(p.deductions?'−'+money(p.deductions):'—')+'<br><small>'+
-        [p.absenceDeduct?'অনুপস্থিতি '+money(p.absenceDeduct):'',
-         p.advanceDeduct?'অগ্রিম '+money(p.advanceDeduct):'',
-         p.otherDeduct?'অন্যান্য '+money(p.otherDeduct):''].filter(Boolean).join(' · ')+'</small></td>'+
+        [p.absenceDeduct?LB('অনুপস্থিতি ','absence ')+money(p.absenceDeduct):'',
+         p.advanceDeduct?LB('অগ্রিম ','advance ')+money(p.advanceDeduct):'',
+         p.otherDeduct?LB('অন্যান্য ','other ')+money(p.otherDeduct):''].filter(Boolean).join(' · ')+'</small></td>'+
         '<td class="num"><b>'+money(p.net)+'</b></td>'+
         '<td>'+esc(p.payDate)+'<br><small>'+esc(p.method)+
         (p.txnId?' · '+esc(p.txnId):'')+'</small>'+
-        (p.voided?'<br><span class="chip chip-off">বাতিল: '+esc(p.voidReason)+'</span>':'')+'</td>'+
+        (p.voided?'<br><span class="chip chip-off">'+LB('বাতিল: ','Void: ')+esc(p.voidReason)+'</span>':'')+'</td>'+
         '<td>'+(p.voided?'—':'<button class="mini-btn" type="button" data-pay-slip="'+esc(p.id)+'">🧾 Payslip</button> '+
-          '<button class="mini-btn" type="button" data-pay-void="'+esc(p.id)+'">বাতিল</button>')+
+          '<button class="mini-btn" type="button" data-pay-void="'+esc(p.id)+'">'+LB('বাতিল','Void')+'</button>')+
         '</td></tr>';}).join('')+'</tbody></table></div>';
-  if(advs.length)html+='<h4 class="pay-sub">💸 অগ্রিম / Advances</h4><div class="table-wrap">'+
-    '<table class="table dense pay-table"><thead><tr><th>তারিখ · কর্মী</th>'+
-    '<th class="num">অগ্রিম</th><th class="num">কাটা হয়েছে</th><th class="num">বাকি</th>'+
-    '<th>মাধ্যম</th><th>কাজ</th></tr></thead><tbody>'+
+  if(advs.length)html+='<h4 class="pay-sub">'+LB('💸 অগ্রিম','💸 Advances')+'</h4><div class="table-wrap">'+
+    '<table class="table dense pay-table"><thead><tr><th>'+LB('তারিখ · কর্মী','Date · employee')+'</th>'+
+    '<th class="num">'+LB('অগ্রিম','Advance')+'</th><th class="num">'+LB('কাটা হয়েছে','Recovered')+'</th><th class="num">'+LB('বাকি','Balance')+'</th>'+
+    '<th>'+LB('মাধ্যম','Method')+'</th><th>'+LB('কাজ','Action')+'</th></tr></thead><tbody>'+
     advs.map(function(a){var bal=advanceBalance(a);
       return '<tr><td><b>'+esc(a.employee)+'</b><br><small>'+esc(a.date)+' · '+esc(a.id)+
         (a.note?' · '+esc(a.note):'')+'</small></td>'+
@@ -8934,8 +8940,8 @@ function renderPayroll(){
         '<td class="num"><b>'+money(bal)+'</b></td>'+
         '<td>'+esc(a.method)+(a.txnId?'<br><small>'+esc(a.txnId)+'</small>':'')+'</td>'+
         '<td>'+(bal>0&&!(Number(a.recovered)||0)?
-          '<button class="mini-btn" type="button" data-adv-void="'+esc(a.id)+'">বাতিল</button>':
-          (bal>0?'<span class="chip chip-amber">খোলা</span>':'<span class="chip chip-on">শোধ</span>'))+
+          '<button class="mini-btn" type="button" data-adv-void="'+esc(a.id)+'">'+LB('বাতিল','Void')+'</button>':
+          (bal>0?'<span class="chip chip-amber">'+LB('খোলা','Open')+'</span>':'<span class="chip chip-on">'+LB('শোধ','Settled')+'</span>'))+
         '</td></tr>';}).join('')+'</tbody></table></div>';
   box.innerHTML=html;
   box.querySelectorAll('[data-pay-slip]').forEach(function(btn){
@@ -9005,39 +9011,39 @@ function renderMoneyAccounts(){
   if(!rows.length){box.innerHTML=chips+
     '<p class="muted acct-empty">'+LB('🏦 এখনো কোনো ব্যাংক/bKash/Nagad অ্যাকাউন্ট যোগ হয়নি — উপরে দোকানের আসল অ্যাকাউন্ট যোগ করুন (আজকের ব্যালান্স শুরুর ব্যালান্স হিসেবে)। তারপর ওই মাধ্যমে বিক্রি/খরচের টাকা নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে, ড্রয়ার থেকে ব্যাংকে জমা দিলেও হিসাব মিলবে।','🏦 No bank/bKash/Nagad account added yet — add the shop’s real account above (today’s balance as the opening balance). Then sales/expense money through that method adds to or subtracts from the balance automatically, and drawer-to-bank deposits reconcile too.')+'</p>';return;}
   var html=chips+'<div class="table-wrap"><table class="table dense acct-table"><thead><tr>'+
-    '<th>অ্যাকাউন্ট</th><th class="num">শুরুর ব্যালান্স</th><th class="num">জমা/তোলা (manual)</th>'+
-    '<th class="num">বিক্রি-খরচ (auto)</th><th class="num">বর্তমান ব্যালান্স</th><th>Statement মিল</th></tr></thead><tbody>'+
+    '<th>'+LB('অ্যাকাউন্ট','Account')+'</th><th class="num">'+LB('শুরুর ব্যালান্স','Opening balance')+'</th><th class="num">'+LB('জমা/তোলা (manual)','Deposits/withdrawals (manual)')+'</th>'+
+    '<th class="num">'+LB('বিক্রি-খরচ (auto)','Sales-expenses (auto)')+'</th><th class="num">'+LB('বর্তমান ব্যালান্স','Current balance')+'</th><th>'+LB('Statement মিল','Statement match')+'</th></tr></thead><tbody>'+
     rows.map(function(r){
       var st=r.lastStatement;
-      var stHtml=!st?'<span class="muted">মেলানো হয়নি</span>':
-        (st.diff===0?'<span class="chip chip-on">✅ মিলেছে '+esc(st.date)+'</span>':
-        '<span class="chip chip-amber">⚠️ গরমিল '+(st.diff>0?'+':'−')+
+      var stHtml=!st?'<span class="muted">'+LB('মেলানো হয়নি','Not reconciled')+'</span>':
+        (st.diff===0?'<span class="chip chip-on">'+LB('✅ মিলেছে ','✅ Matched ')+esc(st.date)+'</span>':
+        '<span class="chip chip-amber">'+LB('⚠️ গরমিল ','⚠️ Mismatch ')+(st.diff>0?'+':'−')+
           money(Math.abs(st.diff))+' · '+esc(st.date)+'</span>');
       return '<tr><td><span class="acct-pill acct-'+esc(r.type)+'">'+
-        esc(ACCOUNT_TYPES[r.type]||r.type)+'</span> <b>'+esc(r.name)+'</b>'+
+        esc(pickName(ACCOUNT_TYPES[r.type]||r.type))+'</span> <b>'+esc(r.name)+'</b>'+
         (r.maskedNo?'<br><small>'+esc(r.maskedNo)+'</small>':'')+
-        (r.autoAllocated?'':'<br><small class="acct-warn">auto যোগ বন্ধ (একই ধরনের একাধিক)</small>')+'</td>'+
+        (r.autoAllocated?'':'<br><small class="acct-warn">'+LB('auto যোগ বন্ধ (একই ধরনের একাধিক)','auto-allocation off (multiple of same type)')+'</small>')+'</td>'+
         '<td class="num">'+money(r.openingBalance)+'<br><small>'+esc(r.openingDate)+'</small></td>'+
         '<td class="num">'+(r.manualNet?(r.manualNet>0?'+':'−')+money(Math.abs(r.manualNet)):'—')+'</td>'+
         '<td class="num">'+(r.autoAllocated?
           ((r.derivedNet>0?'+':r.derivedNet<0?'−':'')+money(Math.abs(r.derivedNet))+
-          '<br><small>ঢুকেছে '+money(r.derivedIn)+' · বেরিয়েছে '+money(r.derivedOut)+'</small>'):'—')+'</td>'+
+          '<br><small>'+LB('ঢুকেছে ','in ')+money(r.derivedIn)+LB(' · বেরিয়েছে ',' · out ')+money(r.derivedOut)+'</small>'):'—')+'</td>'+
         '<td class="num acct-bal'+(r.balance<0?' acct-neg':'')+'"><b>'+money(r.balance)+'</b></td>'+
         '<td>'+stHtml+'</td></tr>';}).join('')+'</tbody></table></div>';
   var txns=(state.accountTxns||[]).slice(0,50);
   if(txns.length){
     function nm(id){var a=(state.moneyAccounts||[]).find(function(x){return x.id===id;});
-      return a?a.name:(id||'ড্রয়ার');}
-    html+='<h4 class="pay-sub">🏦 জমা / তোলা / স্থানান্তর</h4><div class="table-wrap">'+
-      '<table class="table dense acct-table"><thead><tr><th>তারিখ · ধরন</th><th>কোথা থেকে → কোথায়</th>'+
-      '<th class="num">পরিমাণ</th><th>Ref / Note</th><th>কাজ</th></tr></thead><tbody>'+
+      return a?a.name:(id||LB('ড্রয়ার','Drawer'));}
+    html+='<h4 class="pay-sub">'+LB('🏦 জমা / তোলা / স্থানান্তর','🏦 Deposits / withdrawals / transfers')+'</h4><div class="table-wrap">'+
+      '<table class="table dense acct-table"><thead><tr><th>'+LB('তারিখ · ধরন','Date · type')+'</th><th>'+LB('কোথা থেকে → কোথায়','From → to')+'</th>'+
+      '<th class="num">'+LB('পরিমাণ','Amount')+'</th><th>Ref / Note</th><th>'+LB('কাজ','Action')+'</th></tr></thead><tbody>'+
       txns.map(function(t){
         return '<tr class="'+(t.voided?'pay-void':'')+'"><td><b>'+
-          esc(ACCOUNT_TXN_TYPES[t.type]||t.type)+'</b><br><small>'+esc(t.date)+' · '+esc(t.id)+'</small></td>'+
-          '<td>'+esc(t.type==='deposit'||t.type==='interest'?'ড্রয়ার/বাইরে':nm(t.fromAccountId))+
-          ' → '+esc(t.type==='withdraw'?'ড্রয়ার':nm(t.toAccountId))+'</td>'+
+          esc(pickName(ACCOUNT_TXN_TYPES[t.type]||t.type))+'</b><br><small>'+esc(t.date)+' · '+esc(t.id)+'</small></td>'+
+          '<td>'+esc(t.type==='deposit'||t.type==='interest'?LB('ড্রয়ার/বাইরে','Drawer/outside'):nm(t.fromAccountId))+
+          ' → '+esc(t.type==='withdraw'?LB('ড্রয়ার','Drawer'):nm(t.toAccountId))+'</td>'+
           '<td class="num"><b>'+money(t.amount)+'</b>'+
-          (t.fee?'<br><small>ফি −'+money(t.fee)+'</small>':'')+'</td>'+
+          (t.fee?'<br><small>'+LB('ফি −','fee −')+money(t.fee)+'</small>':'')+'</td>'+
           '<td>'+esc(t.ref||'')+(t.note?'<br><small>'+esc(t.note)+'</small>':'')+
           (t.voided?'<br><span class="chip chip-off">বাতিল: '+esc(t.voidReason)+'</span>':'')+'</td>'+
           '<td>'+(t.voided?'—':'<button class="mini-btn" type="button" data-atx-void="'+
@@ -9171,7 +9177,7 @@ function renderReports(){
       book.byMethod.map(function(m){return '<tr><td>'+esc(m.method)+'</td><td>'+money(m.in)+'</td><td>'+money(m.out)+'</td><td><b>'+money(m.net)+'</b></td></tr>';}).join('')+'</table>'
       :'<p class="muted">'+LB('এই সময়ে কোনো টাকার লেনদেন নেই।','No money transactions in this period.')+'</p>')+
     (book.entries.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('তারিখ','Date')+'</th><th>'+LB('খাত','Head')+'</th><th>'+LB('Ref / কার','Ref / party')+'</th><th>'+LB('মাধ্যম','Method')+'</th><th>'+LB('ঢুকেছে','In')+'</th><th>'+LB('বেরিয়েছে','Out')+'</th></tr>'+
-      book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
+      book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(pickName(e.label))+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
       (book.entries.length>100?'<p class="muted">'+LB('শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।','Showing the last 100 transactions — the full list is in the CSV export.')+'</p>':'')
       :'')+'</div>';
   renderExpenses();renderDayEnd();renderCheques();renderPayroll();renderMoneyAccounts();renderFixedAssets();
@@ -9179,9 +9185,9 @@ function renderReports(){
   var abcWin=abcWinEl?Number(abcWinEl.value)||90:90;
   var abcFilter=abcFilterEl?abcFilterEl.value:'all';
   var abc=abcAnalysis(state.products,state.sales,state.returns,{windowDays:abcWin,today:today});
-  var abcAction={'protect':'🛡 Stock-out হতে দেবেন না','watch':'👀 নজরে রাখুন',
-    'review':'🔍 রাখবেন কিনা ভাবুন','clearance':'🏷 Discount/bundle করে ছাড়ুন',
-    'stop-reorder':'✋ নতুন অর্ডার বন্ধ','restock-now':'🚨 এখনই restock'};
+  var abcAction={'protect':LB('🛡 Stock-out হতে দেবেন না','🛡 Never stock out'),'watch':LB('👀 নজরে রাখুন','👀 Keep an eye'),
+    'review':LB('🔍 রাখবেন কিনা ভাবুন','🔍 Decide whether to keep'),'clearance':LB('🏷 Discount/bundle করে ছাড়ুন','🏷 Clear with discount/bundle'),
+    'stop-reorder':LB('✋ নতুন অর্ডার বন্ধ','✋ Stop reordering'),'restock-now':LB('🚨 এখনই restock','🚨 Restock now')};
   var abcRows=abc.rows.filter(function(r){
     return abcFilter==='all'||r.abcClass===abcFilter||r.status===abcFilter;});
   if(abcFilter==='dead')abcRows=abc.deadRows;
@@ -9195,23 +9201,23 @@ function renderReports(){
     '<span class="chip chip-off">🧊 Dead: '+abc.deadCount+' '+LB('পণ্য','products')+' · '+money(abc.deadCapital)+' '+LB('আটকে','stuck')+' ('+LB('স্টকের','of stock')+' '+abc.deadShareOfStockPct+'%)</span>'+
     '<span class="chip chip-amber">🐢 Slow: '+abc.slowCount+' '+LB('পণ্য','products')+'</span></div>'+
     (abc.totalRevenue<=0?'<p class="muted">'+LB('এই সময়ে বিক্রি নেই — বিক্রি হলেই A/B/C ভাগ দেখা যাবে। স্টক থাকা পণ্য ততদিন Dead হিসেবে দেখাবে।','No sales in this period — the A/B/C split appears once sales happen. Stocked products show as Dead until then.')+'</p>':'')+
-    (abcRows.length?'<div class="table-wrap"><table class="table dense"><tr><th>পণ্য</th><th>Class</th><th>অবস্থা</th><th>বিক্রি ('+abc.windowDays+'d)</th><th>Net বিক্রি</th><th>Share</th><th>লাভ (est.)</th><th>স্টক</th><th>আটকে থাকা টাকা</th><th>শেষ বিক্রি</th><th>করণীয়</th></tr>'+
-      abcRows.slice(0,60).map(function(r){return '<tr><td>'+esc(r.nameBn)+'</td><td><b>'+r.abcClass+'</b></td><td>'+
-        (r.status==='dead'?'🧊 Dead':r.status==='slow'?'🐢 Slow':r.status==='out'?'⛔ Stock-out':r.status==='empty'?'—':'✅ চলছে')+
+    (abcRows.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('পণ্য','Product')+'</th><th>Class</th><th>'+LB('অবস্থা','Status')+'</th><th>'+LB('বিক্রি','Sales')+' ('+abc.windowDays+'d)</th><th>'+LB('Net বিক্রি','Net sales')+'</th><th>Share</th><th>'+LB('লাভ (est.)','Profit (est.)')+'</th><th>'+LB('স্টক','Stock')+'</th><th>'+LB('আটকে থাকা টাকা','Money stuck')+'</th><th>'+LB('শেষ বিক্রি','Last sale')+'</th><th>'+LB('করণীয়','Action')+'</th></tr>'+
+      abcRows.slice(0,60).map(function(r){return '<tr><td>'+esc(state.lang==='en'?(r.nameEn||r.nameBn):r.nameBn)+'</td><td><b>'+r.abcClass+'</b></td><td>'+
+        (r.status==='dead'?'🧊 Dead':r.status==='slow'?'🐢 Slow':r.status==='out'?'⛔ Stock-out':r.status==='empty'?'—':LB('✅ চলছে','✅ Selling'))+
         '</td><td>'+fmtQty(r.soldQty,r.unit)+'</td><td>'+money(r.revenue)+'</td><td>'+r.sharePct+'%</td><td>'+money(r.profit)+
         (r.marginPct!=null?' ('+r.marginPct+'%)':'')+'</td><td>'+fmtQty(r.stock,r.unit)+'</td><td>'+money(r.capitalLocked)+'</td><td>'+
-        (r.lastSaleDate?esc(r.lastSaleDate)+(r.daysSinceSale!=null?' ('+r.daysSinceSale+'d আগে)':''):'কখনো নয়')+'</td><td>'+esc(abcAction[r.action]||r.action)+'</td></tr>';}).join('')+'</table></div>'+
-      (abcRows.length>60?'<p class="muted">প্রথম ৬০টি দেখানো হচ্ছে — পুরোটা ABC CSV-তে পাবেন।</p>':'')
-      :'<p class="muted">এই filter-এ কোনো পণ্য নেই।</p>')+'</div>';
+        (r.lastSaleDate?esc(r.lastSaleDate)+(r.daysSinceSale!=null?' ('+r.daysSinceSale+LB('d আগে','d ago')+')':''):LB('কখনো নয়','never'))+'</td><td>'+esc(abcAction[r.action]||r.action)+'</td></tr>';}).join('')+'</table></div>'+
+      (abcRows.length>60?'<p class="muted">'+LB('প্রথম ৬০টি দেখানো হচ্ছে — পুরোটা ABC CSV-তে পাবেন।','Showing the first 60 — the full list is in the ABC CSV.')+'</p>':'')
+      :'<p class="muted">'+LB('এই filter-এ কোনো পণ্য নেই।','No products in this filter.')+'</p>')+'</div>';
   var cfEl=$('cashier-from'),ctEl=$('cashier-to');
   if(cfEl&&!cfEl.value){var cfD=new Date();cfD.setDate(cfD.getDate()-29);
     cfEl.value=cfD.toISOString().slice(0,10);}
   if(ctEl&&!ctEl.value)ctEl.value=today;
   var perf=cashierPerformance(state.sales,state.returns,state.audit,state.quotations,
     cfEl?cfEl.value:'',ctEl?ctEl.value:'');
-  var flagLabel={'high-discount':'⚠️ Discount বেশি','high-baki':'⚠️ বাকি বেশি',
-    'high-returns':'⚠️ ফেরত বেশি','many-voids':'⚠️ Void বেশি',
-    'price-overrides':'⚠️ দাম বদল বেশি','pin-fails':'⚠️ PIN ভুল বেশি'};
+  var flagLabel={'high-discount':LB('⚠️ Discount বেশি','⚠️ High discount'),'high-baki':LB('⚠️ বাকি বেশি','⚠️ High baki'),
+    'high-returns':LB('⚠️ ফেরত বেশি','⚠️ High returns'),'many-voids':LB('⚠️ Void বেশি','⚠️ Many voids'),
+    'price-overrides':LB('⚠️ দাম বদল বেশি','⚠️ Many price changes'),'pin-fails':LB('⚠️ PIN ভুল বেশি','⚠️ Many PIN fails')};
   var cashierHtml='<div class="panel"><h3>'+LB('👥 ক্যাশিয়ার পারফরম্যান্স — কে কত বেচলেন, কোথায় নজর দেবেন','👥 Staff Performance — who sold how much, where to look')+' ('+
     esc(perf.from||'…')+' → '+esc(perf.to||'…')+')</h3>'+
     '<p class="muted">'+LB('মোট বিক্রি','Total sales')+' <b>'+money(perf.totals.gross)+'</b> ('+perf.totals.invoices+
@@ -9220,15 +9226,15 @@ function renderReports(){
     ' · '+LB('নগদ','Cash')+' '+money(perf.totals.cash)+' · '+LB('ডিজিটাল','Digital')+' '+money(perf.totals.digital)+'</p>'+
     '<p class="muted">'+LB('⚠️ Signal মানে প্রমাণ নয় — শুধু কোথায় আগে দেখবেন তার ইঙ্গিত (কমপক্ষে ৫টি invoice হলে তবেই signal আসে)। ','⚠️ A signal is not proof — only a hint where to look first (signals need at least 5 invoices). ')+
     LB('পুরনো ফেরতে কে process করেছেন লেখা না থাকলে মূল বিক্রেতার নামে ধরা হয়েছে।','Old returns with no processor recorded count under the original seller.')+'</p>'+
-    (perf.rows.length?'<div class="table-wrap"><table class="table dense"><tr><th>কর্মী</th><th>Invoice</th><th>বিক্রি</th><th>Share</th><th>গড় বিল</th><th>Discount</th><th>বাকি</th><th>নগদ / ডিজিটাল</th><th>ফেরত</th><th>নিট</th><th>লাভ (est.)</th><th>Void / দাম বদল / PIN ভুল</th><th>Signal</th></tr>'+
+    (perf.rows.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('কর্মী','Staff')+'</th><th>Invoice</th><th>'+LB('বিক্রি','Sales')+'</th><th>Share</th><th>'+LB('গড় বিল','Avg bill')+'</th><th>Discount</th><th>'+LB('বাকি','Baki')+'</th><th>'+LB('নগদ / ডিজিটাল','Cash / digital')+'</th><th>'+LB('ফেরত','Returns')+'</th><th>'+LB('নিট','Net')+'</th><th>'+LB('লাভ (est.)','Profit (est.)')+'</th><th>'+LB('Void / দাম বদল / PIN ভুল','Void / price change / PIN fails')+'</th><th>Signal</th></tr>'+
       perf.rows.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b>'+(x.role?' <small>'+esc(x.role)+'</small>':'')+
-        '<br><small>'+x.activeDayCount+' দিন · '+x.linesPerInvoice+' line/bill'+
-        (x.quotations?' · কোটেশন '+x.quotations+' ('+x.quotationConversionPct+'% convert)':'')+'</small></td>'+
+        '<br><small>'+x.activeDayCount+LB(' দিন · ',' days · ')+x.linesPerInvoice+' line/bill'+
+        (x.quotations?LB(' · কোটেশন ',' · quotations ')+x.quotations+' ('+x.quotationConversionPct+'% convert)':'')+'</small></td>'+
         '<td>'+x.invoices+'</td><td><b>'+money(x.gross)+'</b></td><td>'+x.sharePct+'%</td><td>'+money(x.avgBasket)+'</td>'+
         '<td>'+money(round2(x.discount+x.couponDiscount))+'<br><small>'+x.discountRatePct+'%</small></td>'+
         '<td>'+money(x.payments.baki)+'<br><small>'+x.bakiSharePct+'%</small></td>'+
         '<td>'+money(x.cashCollected)+' / '+money(x.digitalCollected)+'</td>'+
-        '<td>'+x.returnsCount+'টি · −'+money(x.refunds)+'<br><small>'+x.refundRatePct+'%</small></td>'+
+        '<td>'+x.returnsCount+LB('টি · −',' · −')+money(x.refunds)+'<br><small>'+x.refundRatePct+'%</small></td>'+
         '<td><b>'+money(x.netAfterReturns)+'</b></td>'+
         '<td>'+money(x.profit)+'<br><small>'+x.profitMarginPct+'%</small></td>'+
         '<td>'+x.voidLines+' / '+x.priceOverrides+' / '+x.pinFails+'</td>'+
@@ -9255,27 +9261,26 @@ function renderReports(){
     LB('সময় লেখা নেই এমন পুরনো বিক্রি কোনো ঘণ্টায় অনুমান করে বসানো হয় না।','old sales with no time recorded are never guessed into an hour.')+'</p>'+
     (heat.totals.invoices?
     '<div class="cards heat-cards">'+
-    '<div class="stat-card"><span>সবচেয়ে ভিড়ের সময়</span><strong>'+
-      esc(heat.peakCell.weekdayBn)+' '+esc(heat.peakCell.hourLabel)+'</strong><small>'+
-      money(heat.peakCell.net)+' নিট · '+heat.peakCell.invoices+' invoice · মোটের '+
+    '<div class="stat-card"><span>'+LB('সবচেয়ে ভিড়ের সময়','Busiest time')+'</span><strong>'+
+      esc(state.lang==='en'?heat.peakCell.weekdayEn:heat.peakCell.weekdayBn)+' '+esc(heat.peakCell.hourLabel)+'</strong><small>'+
+      money(heat.peakCell.net)+LB(' নিট · ',' net · ')+heat.peakCell.invoices+' invoice · '+LB('মোটের ','of total ')+
       heat.peakCell.sharePct+'%</small></div>'+
-    '<div class="stat-card"><span>সেরা দিন (দিনপ্রতি গড়ে)</span><strong>'+
-      esc(heat.peakWeekday.bn)+'</strong><small>'+
-      (heat.peakWeekday.avgPerDay==null?money(heat.peakWeekday.net)+' নিট':
-        'দিনে গড় '+money(heat.peakWeekday.avgPerDay))+' · '+heat.peakWeekday.invoices+
+    '<div class="stat-card"><span>'+LB('সেরা দিন (দিনপ্রতি গড়ে)','Best day (per-day average)')+'</span><strong>'+
+      esc(state.lang==='en'?heat.peakWeekday.en:heat.peakWeekday.bn)+'</strong><small>'+
+      (heat.peakWeekday.avgPerDay==null?money(heat.peakWeekday.net)+LB(' নিট',' net'):
+        LB('দিনে গড় ','avg/day ')+money(heat.peakWeekday.avgPerDay))+' · '+heat.peakWeekday.invoices+
       ' invoice</small></div>'+
-    '<div class="stat-card"><span>সেরা ঘণ্টা (সব দিন মিলে)</span><strong>'+
-      esc(heat.peakHour.hourLabel)+'</strong><small>'+money(heat.peakHour.net)+
-      ' নিট · '+heat.peakHour.invoices+' invoice</small></div>'+
-    '<div class="stat-card"><span>শীর্ষ ৩ সময়েই</span><strong>'+heat.top3SharePct+
-      '%</strong><small>মোট নিট '+money(heat.totals.net)+' · '+heat.totals.invoices+
+    '<div class="stat-card"><span>'+LB('সেরা ঘণ্টা (সব দিন মিলে)','Best hour (all days)')+'</span><strong>'+esc(heat.peakHour.hourLabel)+'</strong><small>'+money(heat.peakHour.net)+
+      LB(' নিট · ',' net · ')+heat.peakHour.invoices+' invoice</small></div>'+
+    '<div class="stat-card"><span>'+LB('শীর্ষ ৩ সময়েই','Top 3 slots alone')+'</span><strong>'+heat.top3SharePct+
+      '%</strong><small>'+LB('মোট নিট ','total net ')+money(heat.totals.net)+' · '+heat.totals.invoices+
       ' invoice</small></div></div>'+
-    '<div class="table-wrap"><table class="table dense heat-table"><tr><th class="heat-day">দিন</th>'+
+    '<div class="table-wrap"><table class="table dense heat-table"><tr><th class="heat-day">'+LB('দিন','Day')+'</th>'+
     heatHours.map(function(h){return '<th>'+(h<10?'0':'')+h+'</th>';}).join('')+
-    '<th class="num">দিনের নিট</th></tr>'+
+    '<th class="num">'+LB('দিনের নিট','Day net')+'</th></tr>'+
     heat.weekdayRows.map(function(w){
-      return '<tr><td class="heat-day"><b>'+esc(w.bn)+'</b><br><small>'+
-        (w.avgPerDay==null?w.invoices+' invoice':'দিনে গড় '+money(w.avgPerDay))+
+      return '<tr><td class="heat-day"><b>'+esc(state.lang==='en'?w.en:w.bn)+'</b><br><small>'+
+        (w.avgPerDay==null?w.invoices+' invoice':LB('দিনে গড় ','avg/day ')+money(w.avgPerDay))+
         '</small></td>'+
         heatHours.map(function(h){var c=heat.cells[w.dow][h];
           var isPeak=heat.peakCell&&heat.peakCell.dow===w.dow&&heat.peakCell.hour===h;
@@ -9284,22 +9289,22 @@ function renderReports(){
               (alpha>0.45?'color:#fff;':''):
             (c.net<0?'background:rgba(180,35,24,.18);':'');
           return '<td class="heat-cell'+(isPeak?' heat-peak':'')+'" style="'+bg+
-            '" title="'+esc(w.bn)+' '+esc(heatHourLabel(h))+' — নিট '+money(c.net)+
-            ' · '+c.invoices+' invoice'+(c.returnsCount?' · ফেরত '+c.returnsCount+'টি':'')+'">'+
+            '" title="'+esc(state.lang==='en'?w.en:w.bn)+' '+esc(heatHourLabel(h))+LB(' — নিট ',' — net ')+money(c.net)+
+            ' · '+c.invoices+' invoice'+(c.returnsCount?LB(' · ফেরত ',' · returns ')+c.returnsCount+LB('টি',''):'')+'">'+
             (c.invoices||c.returnsCount?heatAmt(c.net)+(isPeak?' 🔥':''):'·')+'</td>';}).join('')+
         '<td class="num"><b>'+money(w.net)+'</b><br><small>'+w.sharePct+'%</small></td></tr>';}).join('')+
-    '<tr class="heat-total"><td class="heat-day">ঘণ্টার নিট</td>'+
+    '<tr class="heat-total"><td class="heat-day">'+LB('ঘণ্টার নিট','Hour net')+'</td>'+
     heatHours.map(function(h){var x=heat.hourRows[h];
       return '<td>'+(x.invoices||x.returnsCount?heatAmt(x.net):'·')+'</td>';}).join('')+
     '<td class="num"><b>'+money(heat.totals.net)+'</b></td></tr></table></div>'+
-    '<div class="heat-legend"><span>কম</span><span class="heat-scale"></span><span>বেশি</span>'+
-    '<span class="muted">ঘরের সংখ্যা হাজারে (k) — পুরো টাকা দেখতে ঘরে চাপ/hover করুন। 🔥 = সবচেয়ে ভিড়ের ঘর।</span></div>'+
-    '<p class="muted">👥 স্টাফ সাজেশন: '+
-    heat.topSlots.slice(0,3).map(function(s){return esc(s.weekdayBn)+' '+
+    '<div class="heat-legend"><span>'+LB('কম','Less')+'</span><span class="heat-scale"></span><span>'+LB('বেশি','More')+'</span>'+
+    '<span class="muted">'+LB('ঘরের সংখ্যা হাজারে (k) — পুরো টাকা দেখতে ঘরে চাপ/hover করুন। 🔥 = সবচেয়ে ভিড়ের ঘর।','Cell numbers are in thousands (k) — tap/hover a cell for the full amount. 🔥 = busiest cell.')+'</span></div>'+
+    '<p class="muted">'+LB('👥 স্টাফ সাজেশন: ','👥 Staffing suggestion: ')+
+    heat.topSlots.slice(0,3).map(function(s){return esc(state.lang==='en'?s.weekdayEn:s.weekdayBn)+' '+
       esc(s.hourLabel)+' ('+money(s.net)+')';}).join(' · ')+
-    ' — এই সময়গুলোতে ক্যাশিয়ার বাড়তি রাখলে লাইন কমবে।</p>'+
-    (heat.unknown.invoices?'<p class="muted">🕘 সময় জানা নেই: '+heat.unknown.invoices+
-      ' invoice · '+money(heat.unknown.net)+' নিট — পুরনো record, কোনো ঘণ্টায় ধরা হয়নি।</p>':'')
+    LB(' — এই সময়গুলোতে ক্যাশিয়ার বাড়তি রাখলে লাইন কমবে।',' — an extra cashier at these times will shorten queues.')+'</p>'+
+    (heat.unknown.invoices?'<p class="muted">'+LB('🕘 সময় জানা নেই: ','🕘 Time unknown: ')+heat.unknown.invoices+
+      ' invoice · '+money(heat.unknown.net)+LB(' নিট — পুরনো record, কোনো ঘণ্টায় ধরা হয়নি।',' net — old records, not placed in any hour.')+'</p>':'')
     :'<p class="muted heat-empty">'+LB('এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই দিন-ঘণ্টা অনুযায়ী ভিড়ের ছবি এখানে দেখা যাবে। তারিখ বাড়িয়ে (যেমন শেষ ২৮ দিন) দেখুন।','No sales in this period — the day-hour rush picture appears once sales happen. Widen the dates (e.g. last 28 days).')+'</p>')+
     '</div>';
   var bfEl=$('branch-from'),btEl2=$('branch-to');
@@ -9309,31 +9314,31 @@ function renderReports(){
   var branchRep=branchComparison(state,{from:bfEl?bfEl.value:'',to:btEl2?btEl2.value:''});
   var branchHtml='<div class="panel"><h3>'+LB('🏪 শাখা তুলনা — কোন শাখা কেমন চলছে','🏪 Branch Comparison — how each branch is doing')+' ('+
     esc(branchRep.from||'…')+' → '+esc(branchRep.to||'…')+')</h3>'+
-    '<p class="muted">সব শাখা মিলে নিট বিক্রি <b>'+money(branchRep.totals.netAfterReturns)+'</b> ('+
-    branchRep.totals.invoices+' invoice · '+branchRep.totals.branches+' শাখা · গড় বিল '+
+    '<p class="muted">'+LB('সব শাখা মিলে নিট বিক্রি ','Net sales across branches ')+'<b>'+money(branchRep.totals.netAfterReturns)+'</b> ('+
+    branchRep.totals.invoices+' invoice · '+branchRep.totals.branches+LB(' শাখা · গড় বিল ',' branches · avg bill ')+
     money(branchRep.totals.avgBasket)+')'+
-    (branchRep.prevFrom?' · আগের একই-দৈর্ঘ্যের সময় ('+esc(branchRep.prevFrom)+' → '+
-      esc(branchRep.prevTo)+') নিট '+money(branchRep.totals.prevNet)+
+    (branchRep.prevFrom?LB(' · আগের একই-দৈর্ঘ্যের সময় (',' · previous same-length period (')+esc(branchRep.prevFrom)+' → '+
+      esc(branchRep.prevTo)+LB(') নিট ',') net ')+money(branchRep.totals.prevNet)+
       (branchRep.totals.netChangePct!=null?' ('+(branchRep.totals.netChangePct>=0?'▲ +':'▼ ')+
         branchRep.totals.netChangePct+'%)':''):'')+'</p>'+
     '<p class="muted">'+LB('এই browser-এ থাকা / sync হওয়া record থেকেই হিসাব — অন্য শাখার বিক্রি এখানে sync না হলে দেখাবে না। ','Calculated from records in this browser / synced here — another branch’s sales show only once synced. ')+
     LB('Branch লেখা নেই এমন পুরনো record বর্তমান শাখায়, চেনা না গেলে UNKNOWN-এ যাবে — কোনো শাখায় চুপচাপ মেশানো হয় না। কোটেশন বিক্রিতে ধরা হয় না।','Old records with no branch go to the current branch, unrecognisable ones to UNKNOWN — never silently mixed into a branch. Quotations are not counted as sales.')+'</p>'+
     (branchRep.totals.invoices||branchRep.rows.length>1?
-      '<div class="table-wrap"><table class="table dense"><tr><th>শাখা</th><th>Invoice</th><th>নিট বিক্রি</th><th>Share</th><th>গড় বিল / দিনে নিট</th><th>আগের সময়ের তুলনায়</th><th>লাভ (est.)</th><th>বাকি</th><th>নগদ / ডিজিটাল</th><th>ফেরত</th><th>খরচ</th><th>ক্রয়</th><th>Transfer in/out</th><th>দিন বন্ধ / গরমিল</th></tr>'+
+      '<div class="table-wrap"><table class="table dense"><tr><th>'+LB('শাখা','Branch')+'</th><th>Invoice</th><th>'+LB('নিট বিক্রি','Net sales')+'</th><th>Share</th><th>'+LB('গড় বিল / দিনে নিট','Avg bill / daily net')+'</th><th>'+LB('আগের সময়ের তুলনায়','Vs previous period')+'</th><th>'+LB('লাভ (est.)','Profit (est.)')+'</th><th>'+LB('বাকি','Baki')+'</th><th>'+LB('নগদ / ডিজিটাল','Cash / digital')+'</th><th>'+LB('ফেরত','Returns')+'</th><th>'+LB('খরচ','Expenses')+'</th><th>'+LB('ক্রয়','Purchases')+'</th><th>Transfer in/out</th><th>'+LB('দিন বন্ধ / গরমিল','Day closings / variance')+'</th></tr>'+
       branchRep.rows.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b> <small>'+esc(x.branchId)+
-        (x.isCurrent?' · এই শাখা':'')+'</small><br><small>'+x.activeDayCount+' সক্রিয় দিন'+
-        (x.lastSale?' · শেষ বিক্রি '+esc(x.lastSale):'')+'</small></td>'+
-        '<td>'+x.invoices+'</td><td><b>'+money(x.netAfterReturns)+'</b><br><small>মোট '+money(x.gross)+'</small></td>'+
-        '<td>'+x.sharePct+'%</td><td>'+money(x.avgBasket)+'<br><small>দিনে '+money(x.avgDailyNet)+'</small></td>'+
-        '<td>'+(x.netChangePct==null?'—':(x.netChangePct>=0?'▲ +':'▼ ')+x.netChangePct+'%<br><small>আগে '+money(x.prevNet)+'</small>')+'</td>'+
+        (x.isCurrent?LB(' · এই শাখা',' · this branch'):'')+'</small><br><small>'+x.activeDayCount+LB(' সক্রিয় দিন',' active days')+
+        (x.lastSale?LB(' · শেষ বিক্রি ',' · last sale ')+esc(x.lastSale):'')+'</small></td>'+
+        '<td>'+x.invoices+'</td><td><b>'+money(x.netAfterReturns)+'</b><br><small>'+LB('মোট ','gross ')+money(x.gross)+'</small></td>'+
+        '<td>'+x.sharePct+'%</td><td>'+money(x.avgBasket)+'<br><small>'+LB('দিনে ','per day ')+money(x.avgDailyNet)+'</small></td>'+
+        '<td>'+(x.netChangePct==null?'—':(x.netChangePct>=0?'▲ +':'▼ ')+x.netChangePct+'%<br><small>'+LB('আগে ','before ')+money(x.prevNet)+'</small>')+'</td>'+
         '<td>'+money(x.profit)+'<br><small>'+x.profitMarginPct+'%</small></td>'+
         '<td>'+money(x.payments.baki)+'<br><small>'+x.bakiSharePct+'%</small></td>'+
         '<td>'+money(x.cashCollected)+' / '+money(x.digitalCollected)+'</td>'+
-        '<td>'+x.returnsCount+'টি · −'+money(x.refunds)+'<br><small>'+x.refundRatePct+'%</small></td>'+
-        '<td>'+money(x.expenses)+(x.expenseRatioPct!=null?'<br><small>নিটের '+x.expenseRatioPct+'%</small>':'')+'</td>'+
-        '<td>'+money(x.purchaseValue)+'<br><small>বাকি +'+money(x.purchaseDueAdded)+'</small></td>'+
+        '<td>'+x.returnsCount+LB('টি · −',' · −')+money(x.refunds)+'<br><small>'+x.refundRatePct+'%</small></td>'+
+        '<td>'+money(x.expenses)+(x.expenseRatioPct!=null?'<br><small>'+LB('নিটের ','of net ')+x.expenseRatioPct+'%</small>':'')+'</td>'+
+        '<td>'+money(x.purchaseValue)+'<br><small>'+LB('বাকি +','due +')+money(x.purchaseDueAdded)+'</small></td>'+
         '<td>'+money(x.transfersIn)+' / '+money(x.transfersOut)+'</td>'+
-        '<td>'+x.closings+' দিন<br><small>গরমিল '+money(x.closingVariance)+'</small></td></tr>';}).join('')+
+        '<td>'+x.closings+LB(' দিন',' days')+'<br><small>'+LB('গরমিল ','variance ')+money(x.closingVariance)+'</small></td></tr>';}).join('')+
       '</table></div>'
       :'<p class="muted">'+LB('এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই শাখা অনুযায়ী তুলনা দেখা যাবে। অন্য শাখা যোগ হলে তার record sync হলেই এখানে আসবে।','No sales in this period — branch comparison appears once sales happen. A new branch appears here once its records sync.')+'</p>')+'</div>';
   var pfEl=$('pnl-from'),ptEl=$('pnl-to');
@@ -9360,39 +9365,39 @@ function renderReports(){
       (pl.breakEvenDailyExVat==null?LB('Break-even: margin ধনাত্মক হলে দেখাবে','Break-even: shows when margin is positive'):LB('Break-even দিনে (VAT ছাড়া) ','Break-even per day (ex-VAT) ')+money(pl.breakEvenDailyExVat))+'</small></div></div>'+
     (pl.invoices||pl.expenses||pl.purchaseCount?
     '<div class="table-wrap"><table class="table dense pl-table">'+
-    plRow('মোট বিক্রি (discount-এর আগে)',pl.grossSubtotal)+
+    plRow(LB('মোট বিক্রি (discount-এর আগে)','Gross sales (before discount)'),pl.grossSubtotal)+
     (pl.discount?plRow('Discount',-pl.discount):'')+
     (pl.couponDiscount?plRow('Coupon discount',-pl.couponDiscount):'')+
-    plRow('বিক্রি মোট (VATসহ)',pl.salesTotal,'pl-sub')+
-    (pl.refunds?plRow('ফেরত / Returns',-pl.refunds,'',pl.returnsCount+'টি'+(pl.nonRestockRefund?' · restock ছাড়া '+money(pl.nonRestockRefund):'')):'')+
-    plRow('নিট বিক্রি (VATসহ)',pl.netSalesInclVat,'pl-sub')+
-    plRow('VAT (আদায় − ফেরতের VAT)',-pl.netVat,'','আয় নয়')+
-    plRow('নিট আয় (VAT ছাড়া)',pl.netRevenueExVat,'pl-sub')+
-    plRow('পণ্যের খরচ / COGS',-pl.cogsGross)+
-    (pl.restockCogs?plRow('Restock ফেরতে COGS ফেরত',pl.restockCogs):'')+
-    plRow('মোট লাভ / Gross profit',pl.grossProfit,'pl-total',pl.grossMarginPct==null?'':pl.grossMarginPct+'%')+
-    plRow('পরিচালন খরচ / Operating expenses',-pl.expenses,'',pl.expenseCount+' voucher')+
-    (pl.expensesByHead||[]).map(function(h){return plRow('&nbsp;&nbsp;· '+esc(h.label),-h.total,'pl-detail',h.count+'টি');}).join('')+
-    (pl.stockLoss?plRow('স্টক বাদ/ঘাটতি (non-cash)',-pl.stockLoss):'')+
-    (pl.stockGain?plRow('গণনায় বেশি (non-cash)',pl.stockGain):'')+
-    plRow(pl.netProfit<0?'নিট ক্ষতি / Net loss':'নিট লাভ / Net profit',pl.netProfit,'pl-total '+(pl.netProfit<0?'pl-neg':'pl-pos'),pl.netMarginPct==null?'':pl.netMarginPct+'%')+
+    plRow(LB('বিক্রি মোট (VATসহ)','Sales total (incl. VAT)'),pl.salesTotal,'pl-sub')+
+    (pl.refunds?plRow(LB('ফেরত','Returns'),-pl.refunds,'',pl.returnsCount+LB('টি','')+(pl.nonRestockRefund?LB(' · restock ছাড়া ',' · no restock ')+money(pl.nonRestockRefund):'')):'')+
+    plRow(LB('নিট বিক্রি (VATসহ)','Net sales (incl. VAT)'),pl.netSalesInclVat,'pl-sub')+
+    plRow(LB('VAT (আদায় − ফেরতের VAT)','VAT (collected − return VAT)'),-pl.netVat,'',LB('আয় নয়','not income'))+
+    plRow(LB('নিট আয় (VAT ছাড়া)','Net revenue (ex-VAT)'),pl.netRevenueExVat,'pl-sub')+
+    plRow(LB('পণ্যের খরচ / COGS','Cost of goods / COGS'),-pl.cogsGross)+
+    (pl.restockCogs?plRow(LB('Restock ফেরতে COGS ফেরত','COGS back on restocked returns'),pl.restockCogs):'')+
+    plRow(LB('মোট লাভ','Gross profit'),pl.grossProfit,'pl-total',pl.grossMarginPct==null?'':pl.grossMarginPct+'%')+
+    plRow(LB('পরিচালন খরচ','Operating expenses'),-pl.expenses,'',pl.expenseCount+' voucher')+
+    (pl.expensesByHead||[]).map(function(h){return plRow('&nbsp;&nbsp;· '+esc(h.label),-h.total,'pl-detail',h.count+LB('টি',''));}).join('')+
+    (pl.stockLoss?plRow(LB('স্টক বাদ/ঘাটতি (non-cash)','Stock write-off/shortage (non-cash)'),-pl.stockLoss):'')+
+    (pl.stockGain?plRow(LB('গণনায় বেশি (non-cash)','Count over (non-cash)'),pl.stockGain):'')+
+    plRow(pl.netProfit<0?LB('নিট ক্ষতি','Net loss'):LB('নিট লাভ','Net profit'),pl.netProfit,'pl-total '+(pl.netProfit<0?'pl-neg':'pl-pos'),pl.netMarginPct==null?'':pl.netMarginPct+'%')+
     '</table></div>'+
-    '<p class="muted">Memo: এই সময়ে ক্রয় '+money(pl.purchaseValue)+' (খরচ নয় — স্টকে গেছে)'+
-    (pl.purchaseReturns?' · সাপ্লায়ার ফেরত '+money(pl.purchaseReturns):'')+
-    (pl.cogsUnknownLines?' · ⚠️ '+pl.cogsUnknownLines+'টি পুরনো line-এ cost লেখা নেই, COGS কম দেখাতে পারে':'')+'</p>'+
-    '<h3 style="margin-top:14px">🧾 VAT সারাংশ / VAT summary</h3>'+
-    '<div class="table-wrap"><table class="table dense pl-table"><tr><th>VAT হার</th><th class="num">ভিত্তি (VAT ছাড়া)</th><th class="num">VAT</th><th class="num">মোট (VATসহ)</th></tr>'+
+    '<p class="muted">Memo: '+LB('এই সময়ে ক্রয় ','purchases this period ')+money(pl.purchaseValue)+LB(' (খরচ নয় — স্টকে গেছে)',' (not an expense — went into stock)')+
+    (pl.purchaseReturns?LB(' · সাপ্লায়ার ফেরত ',' · supplier returns ')+money(pl.purchaseReturns):'')+
+    (pl.cogsUnknownLines?' · ⚠️ '+pl.cogsUnknownLines+LB('টি পুরনো line-এ cost লেখা নেই, COGS কম দেখাতে পারে',' old lines have no cost written, COGS may show low'):'')+'</p>'+
+    '<h3 style="margin-top:14px">'+LB('🧾 VAT সারাংশ','🧾 VAT summary')+'</h3>'+
+    '<div class="table-wrap"><table class="table dense pl-table"><tr><th>'+LB('VAT হার','VAT rate')+'</th><th class="num">'+LB('ভিত্তি (VAT ছাড়া)','Base (ex-VAT)')+'</th><th class="num">VAT</th><th class="num">'+LB('মোট (VATসহ)','Total (incl. VAT)')+'</th></tr>'+
     (pl.vatRates.length?pl.vatRates.map(function(v){return '<tr><td>'+v.rate+'%</td><td class="num">'+money(v.baseExVat)+'</td><td class="num">'+money(v.vat)+'</td><td class="num">'+money(v.totalInclVat)+'</td></tr>';}).join('')
-      :'<tr><td colspan="4" class="muted">এই সময়ে বিক্রি নেই।</td></tr>')+
-    '<tr><td>আদায় করা VAT (output)</td><td class="num" colspan="2">'+money(pl.vatCollected)+'</td><td class="num"><small>বিক্রি থেকে</small></td></tr>'+
-    (pl.returnVat?'<tr><td>− বিক্রি ফেরতের VAT</td><td class="num" colspan="2">−'+money(pl.returnVat)+'</td><td></td></tr>':'')+
-    '<tr><td>− ক্রয়ের input VAT (credit)</td><td class="num" colspan="2">−'+money(pl.inputVat)+'</td><td class="num"><small>'+(pl.inputVatTracked?(pl.purchasesWithVat+'/'+pl.purchaseCount+' ক্রয়ে VAT লেখা আছে'):'কোনো ক্রয়ে VAT লেখা নেই')+'</small></td></tr>'+
-    (pl.purchaseReturnVat?'<tr><td>+ সাপ্লায়ার ফেরতে VAT credit উল্টেছে</td><td class="num" colspan="2">+'+money(pl.purchaseReturnVat)+'</td><td></td></tr>':'')+
-    '<tr class="pl-total"><td>'+(pl.vatPayable<0?'VAT credit সামনে যাবে / Carry-forward':'দেয় VAT (আনুমানিক)')+'</td><td class="num" colspan="2">'+money(Math.abs(pl.vatPayable))+'</td><td class="num"><small>'+(pl.vatPayable<0?'input VAT বেশি — পরের সময়ে বাদ যাবে':'আদায় − ফেরত − input VAT')+'</small></td></tr></table></div>'+
+      :'<tr><td colspan="4" class="muted">'+LB('এই সময়ে বিক্রি নেই।','No sales in this period.')+'</td></tr>')+
+    '<tr><td>'+LB('আদায় করা VAT (output)','VAT collected (output)')+'</td><td class="num" colspan="2">'+money(pl.vatCollected)+'</td><td class="num"><small>'+LB('বিক্রি থেকে','from sales')+'</small></td></tr>'+
+    (pl.returnVat?'<tr><td>'+LB('− বিক্রি ফেরতের VAT','− Sales return VAT')+'</td><td class="num" colspan="2">−'+money(pl.returnVat)+'</td><td></td></tr>':'')+
+    '<tr><td>'+LB('− ক্রয়ের input VAT (credit)','− Purchase input VAT (credit)')+'</td><td class="num" colspan="2">−'+money(pl.inputVat)+'</td><td class="num"><small>'+(pl.inputVatTracked?(pl.purchasesWithVat+'/'+pl.purchaseCount+LB(' ক্রয়ে VAT লেখা আছে',' purchases have VAT written')):LB('কোনো ক্রয়ে VAT লেখা নেই','No purchase has VAT written'))+'</small></td></tr>'+
+    (pl.purchaseReturnVat?'<tr><td>'+LB('+ সাপ্লায়ার ফেরতে VAT credit উল্টেছে','+ VAT credit reversed on supplier returns')+'</td><td class="num" colspan="2">+'+money(pl.purchaseReturnVat)+'</td><td></td></tr>':'')+
+    '<tr class="pl-total"><td>'+(pl.vatPayable<0?LB('VAT credit সামনে যাবে','VAT credit carry-forward'):LB('দেয় VAT (আনুমানিক)','VAT payable (estimated)'))+'</td><td class="num" colspan="2">'+money(Math.abs(pl.vatPayable))+'</td><td class="num"><small>'+(pl.vatPayable<0?LB('input VAT বেশি — পরের সময়ে বাদ যাবে','input VAT is higher — deduct next period'):LB('আদায় − ফেরত − input VAT','collected − returns − input VAT'))+'</small></td></tr></table></div>'+
     '<p class="muted">'+(pl.inputVatTracked&&pl.inputVatCoveragePct<100
-      ?'⚠️ এই সময়ের মাত্র '+pl.inputVatCoveragePct+'% ক্রয়ে VAT লেখা আছে — বাকিগুলোতে ক্রয়ের সময় VAT হার বসালে হিসাব ঠিক হবে। '
-      :'')+'এটা হিসাবরক্ষকের জন্য আনুমানিক অঙ্ক — Mushak রিটার্ন নয়; আসল রিটার্নে Mushak ৬.৩ চালান মিলিয়ে নিন।</p>'
-    :'<p class="muted">এই সময়ে বিক্রি বা খরচ নেই — বিক্রি হলেই লাভ-ক্ষতির হিসাব এখানে আসবে। তারিখ বদলে আগের সময় দেখুন।</p>')+
+      ?'⚠️ '+LB('এই সময়ের মাত্র ','Only ')+pl.inputVatCoveragePct+LB('% ক্রয়ে VAT লেখা আছে — বাকিগুলোতে ক্রয়ের সময় VAT হার বসালে হিসাব ঠিক হবে। ','% of purchases this period have VAT written — enter the VAT rate at purchase time for the rest to fix the account. ')
+      :'')+LB('এটা হিসাবরক্ষকের জন্য আনুমানিক অঙ্ক — Mushak রিটার্ন নয়; আসল রিটার্নে Mushak ৬.৩ চালান মিলিয়ে নিন।','This is an estimated figure for the accountant — not a Mushak return; reconcile with Mushak 6.3 challans for the real return.')+'</p>'
+    :'<p class="muted">'+LB('এই সময়ে বিক্রি বা খরচ নেই — বিক্রি হলেই লাভ-ক্ষতির হিসাব এখানে আসবে। তারিখ বদলে আগের সময় দেখুন।','No sales or expenses in this period — the profit & loss account appears once sales happen. Change the dates to see an earlier period.')+'</p>')+
     '</div>';
   var reg=vatRegisters(state,{from:pfEl?pfEl.value:'',to:ptEl?ptEl.value:''});
   function regAmt(v){return v==null?'<span class="muted">—</span>'
@@ -9406,22 +9411,22 @@ function renderReports(){
     '<span class="chip">'+LB('৬.১ ক্রয় VAT (credit)','6.1 purchase VAT (credit)')+': <b>'+money(reg.purchaseTotals.vat)+'</b> · '+reg.purchaseTotals.count+' '+LB('লাইন','lines')+'</span>'+
     '<span class="chip">'+LB('৬.২ বিক্রয় VAT','6.2 sales VAT')+': <b>'+money(reg.salesTotals.vat)+'</b> · '+reg.salesTotals.count+' '+LB('লাইন','lines')+'</span>'+
     '<span class="chip '+(reg.netVatPayable>0?'chip-amber':'chip-on')+'">'+
-      (reg.netVatPayable<0?'Credit সামনে যাবে: <b>'+money(reg.vatCarryForward)+'</b>'
-        :'দেয় VAT (আনুমানিক): <b>'+money(reg.vatPayableDue)+'</b>')+'</span>'+
+      (reg.netVatPayable<0?LB('Credit সামনে যাবে: ','Credit carry-forward: ')+'<b>'+money(reg.vatCarryForward)+'</b>'
+        :LB('দেয় VAT (আনুমানিক): ','VAT payable (estimated): ')+'<b>'+money(reg.vatPayableDue)+'</b>')+'</span>'+
     (reg.untrackedPurchases?'<span class="chip chip-off">⚠️ '+reg.untrackedPurchases+
-      'টি ক্রয়ে VAT লেখা নেই ('+money(reg.untrackedValue)+') — credit ধরা হয়নি</span>':'')+
+      LB('টি ক্রয়ে VAT লেখা নেই (',' purchases have no VAT written (')+money(reg.untrackedValue)+LB(') — credit ধরা হয়নি',') — no credit taken')+'</span>':'')+
     '</div>'+
     '<h3 style="margin-top:12px">'+LB('মূসক ৬.১-ধাঁচের ক্রয় রেজিস্টার','Mushak 6.1-style purchase register')+'</h3>'+
-    (reg.purchaseRows.length?'<div class="table-wrap"><table class="table dense reg-table"><tr><th>ক্রমিক</th><th>তারিখ</th><th>সাপ্লায়ার / পণ্য</th><th>চালান / Ref</th><th class="num">পরিমাণ</th><th class="num">VAT হার</th><th class="num">ভিত্তি (VAT ছাড়া)</th><th class="num">Input VAT</th><th class="num">মোট (VATসহ)</th></tr>'+
+    (reg.purchaseRows.length?'<div class="table-wrap"><table class="table dense reg-table"><tr><th>'+LB('ক্রমিক','Serial')+'</th><th>'+LB('তারিখ','Date')+'</th><th>'+LB('সাপ্লায়ার / পণ্য','Supplier / product')+'</th><th>'+LB('চালান / Ref','Challan / ref')+'</th><th class="num">'+LB('পরিমাণ','Qty')+'</th><th class="num">'+LB('VAT হার','VAT rate')+'</th><th class="num">'+LB('ভিত্তি (VAT ছাড়া)','Base (ex-VAT)')+'</th><th class="num">Input VAT</th><th class="num">'+LB('মোট (VATসহ)','Total (incl. VAT)')+'</th></tr>'+
       reg.purchaseRows.slice(0,50).map(function(r,i){return '<tr'+(r.totalInclVat<0?' class="reg-neg"':'')+'><td class="reg-serial">'+(i+1)+'</td><td>'+esc(r.date)+'</td><td><b>'+esc(r.party)+'</b><br><small>'+esc(r.product)+(r.type==='debit_note'?' · ↩️ debit note':'')+'</small></td><td>'+esc(r.ref||'—')+'</td><td class="num">'+r.qty+'</td><td class="num">'+(r.rate==null?'—':r.rate+'%')+'</td><td class="num">'+regAmt(r.baseExVat)+'</td><td class="num">'+regAmt(r.vat)+'</td><td class="num">'+regAmt(r.totalInclVat)+'</td></tr>';}).join('')+
-      '<tr class="pl-total"><td colspan="6">মোট / Total</td><td class="num">'+money(reg.purchaseTotals.baseExVat)+'</td><td class="num">'+money(reg.purchaseTotals.vat)+'</td><td class="num">'+money(reg.purchaseTotals.totalInclVat)+'</td></tr></table></div>'+
-      (reg.purchaseRows.length>50?'<p class="muted">প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।</p>':'')
+      '<tr class="pl-total"><td colspan="6">'+LB('মোট','Total')+'</td><td class="num">'+money(reg.purchaseTotals.baseExVat)+'</td><td class="num">'+money(reg.purchaseTotals.vat)+'</td><td class="num">'+money(reg.purchaseTotals.totalInclVat)+'</td></tr></table></div>'+
+      (reg.purchaseRows.length>50?'<p class="muted">'+LB('প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।','Showing the first 50 lines — the full list is in the Mushak CSV.')+'</p>':'')
       :'<p class="muted">'+LB('এই সময়ে ক্রয় নেই — ক্রয়ের সময় VAT হার ও সাপ্লায়ার চালান নম্বর বসালে রেজিস্টার নিজে তৈরি হবে।','No purchases in this period — enter the VAT rate and supplier challan number when purchasing and the register builds itself.')+'</p>')+
     '<h3 style="margin-top:14px">'+LB('মূসক ৬.২-ধাঁচের বিক্রয় রেজিস্টার','Mushak 6.2-style sales register')+'</h3>'+
-    (reg.salesRows.length?'<div class="table-wrap"><table class="table dense reg-table"><tr><th>ক্রমিক</th><th>তারিখ</th><th>কাস্টমার</th><th>Invoice / Ref</th><th class="num">ভিত্তি (VAT ছাড়া)</th><th class="num">Output VAT</th><th class="num">মোট (VATসহ)</th></tr>'+
+    (reg.salesRows.length?'<div class="table-wrap"><table class="table dense reg-table"><tr><th>'+LB('ক্রমিক','Serial')+'</th><th>'+LB('তারিখ','Date')+'</th><th>'+LB('কাস্টমার','Customer')+'</th><th>Invoice / Ref</th><th class="num">'+LB('ভিত্তি (VAT ছাড়া)','Base (ex-VAT)')+'</th><th class="num">Output VAT</th><th class="num">'+LB('মোট (VATসহ)','Total (incl. VAT)')+'</th></tr>'+
       reg.salesRows.slice(0,50).map(function(r,i){return '<tr'+(r.totalInclVat<0?' class="reg-neg"':'')+'><td class="reg-serial">'+(i+1)+'</td><td>'+esc(r.date)+'</td><td>'+esc(r.party)+(r.type==='credit_note'?' <small>↩️ credit note</small>':'')+'</td><td>'+esc(r.ref||'—')+'</td><td class="num">'+regAmt(r.baseExVat)+'</td><td class="num">'+regAmt(r.vat)+'</td><td class="num">'+regAmt(r.totalInclVat)+'</td></tr>';}).join('')+
-      '<tr class="pl-total"><td colspan="4">মোট / Total</td><td class="num">'+money(reg.salesTotals.baseExVat)+'</td><td class="num">'+money(reg.salesTotals.vat)+'</td><td class="num">'+money(reg.salesTotals.totalInclVat)+'</td></tr></table></div>'+
-      (reg.salesRows.length>50?'<p class="muted">প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।</p>':'')
+      '<tr class="pl-total"><td colspan="4">'+LB('মোট','Total')+'</td><td class="num">'+money(reg.salesTotals.baseExVat)+'</td><td class="num">'+money(reg.salesTotals.vat)+'</td><td class="num">'+money(reg.salesTotals.totalInclVat)+'</td></tr></table></div>'+
+      (reg.salesRows.length>50?'<p class="muted">'+LB('প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।','Showing the first 50 lines — the full list is in the Mushak CSV.')+'</p>':'')
       :'<p class="muted">'+LB('এই সময়ে বিক্রি নেই — বিক্রি হলেই invoice অনুযায়ী রেজিস্টার তৈরি হবে।','No sales in this period — the invoice-wise register builds itself once sales happen.')+'</p>')+
     '</div>';
   var bs=buildBalanceSheet(state,{asOf:today,drawerCash:drawer.expected});
@@ -9529,13 +9534,13 @@ function renderReports(){
       (cfFlow.worstDay?' · '+LB('খারাপ ','worst ')+esc(cfFlow.worstDay.date)+' '+
         cfAmt(cfFlow.worstDay.net):'')+'</small></div></div>'+
     (cfFlow.totalIn||cfFlow.totalOut?
-    '<div class="cf-bar" role="img" aria-label="ঢুকেছে '+money(cfFlow.totalIn)+
-      ', বেরিয়েছে '+money(cfFlow.totalOut)+'"><span class="cf-in" style="width:'+
+    '<div class="cf-bar" role="img" aria-label="'+LB('ঢুকেছে ','in ')+money(cfFlow.totalIn)+
+      LB(', বেরিয়েছে ',', out ')+money(cfFlow.totalOut)+'"><span class="cf-in" style="width:'+
       Math.max(2,cfFlow.totalIn/Math.max(1,cfFlow.totalIn+cfFlow.totalOut)*100)+
       '%"></span><span class="cf-out" style="width:'+
       Math.max(2,cfFlow.totalOut/Math.max(1,cfFlow.totalIn+cfFlow.totalOut)*100)+
-      '%"></span></div><div class="bs-legend"><span><i style="background:#0e6b3a"></i>ঢুকেছে '+
-      money(cfFlow.totalIn)+'</span><span><i style="background:#c0392b"></i>বেরিয়েছে '+
+      '%"></span></div><div class="bs-legend"><span><i style="background:#0e6b3a"></i>'+LB('ঢুকেছে ','in ')+
+      money(cfFlow.totalIn)+'</span><span><i style="background:#c0392b"></i>'+LB('বেরিয়েছে ','out ')+
       money(cfFlow.totalOut)+'</span></div>'+
     '<div class="table-wrap"><table class="table dense pl-table cf-table">'+
     '<tr><th>'+LB('খাত','Item')+'</th><th class="num">'+LB('টাকা','Amount')+'</th></tr>'+
@@ -9670,30 +9675,29 @@ function renderReports(){
     pp.counts.healthy+'</small></div></div>'+
     (pp.categories.length?'<h3 style="margin-top:14px">ক্যাটাগরি '+
       'অনুযায়ী / By category</h3><div class="table-wrap">'+
-      '<table class="table dense pl-table pp-table"><tr><th>ক্যাটাগরি</th>'+
-      '<th class="num">নিট পরিমাণ</th><th class="num">আয় (VAT বাদে)</th>'+
-      '<th class="num">লাভ</th><th class="num">Margin</th><th>অবস্থা</th></tr>'+
+      '<table class="table dense pl-table pp-table"><tr><th>'+LB('ক্যাটাগরি','Category')+'</th>'+
+      '<th class="num">'+LB('নিট পরিমাণ','Net qty')+'</th><th class="num">'+LB('আয় (VAT বাদে)','Revenue (ex-VAT)')+'</th>'+
+      '<th class="num">'+LB('লাভ','Profit')+'</th><th class="num">Margin</th><th>'+LB('অবস্থা','Status')+'</th></tr>'+
       pp.categories.map(function(c){return '<tr><td><b>'+
         esc(c.category)+'</b> <small class="muted">'+c.products+
-        ' পণ্য</small></td><td class="num">'+fmtQty(c.netQty)+
+        LB(' পণ্য',' products')+'</small></td><td class="num">'+fmtQty(c.netQty,'pcs',state.lang)+
         '</td><td class="num">'+money(c.netRevenueExVat)+
         '</td><td class="num"><b>'+money(c.grossProfit)+
         '</b></td><td class="num">'+ppBar(c)+'</td><td>'+
         ppChip(c)+'</td></tr>';}).join('')+'</table></div>':'')+
-    (pp.rows.length?'<h3 style="margin-top:14px">পণ্য অনুযায়ী / '+
-      'By product <small class="muted">(লাভ অনুযায়ী, প্রথম ১৫টি — '+
-      'পুরোটা CSV-তে)</small></h3><div class="table-wrap">'+
-      '<table class="table dense pl-table pp-table"><tr><th>পণ্য</th>'+
-      '<th class="pp-cat">ক্যাটাগরি</th><th class="num">নিট পরিমাণ</th>'+
-      '<th class="num">আয় (VAT বাদে)</th><th class="num">লাভ</th>'+
-      '<th class="num">Margin</th><th>অবস্থা</th></tr>'+
+    (pp.rows.length?'<h3 style="margin-top:14px">'+LB('পণ্য অনুযায়ী','By product')+
+      ' <small class="muted">'+LB('(লাভ অনুযায়ী, প্রথম ১৫টি — পুরোটা CSV-তে)','(by profit, first 15 — full list in CSV)')+'</small></h3><div class="table-wrap">'+
+      '<table class="table dense pl-table pp-table"><tr><th>'+LB('পণ্য','Product')+'</th>'+
+      '<th class="pp-cat">'+LB('ক্যাটাগরি','Category')+'</th><th class="num">'+LB('নিট পরিমাণ','Net qty')+'</th>'+
+      '<th class="num">'+LB('আয় (VAT বাদে)','Revenue (ex-VAT)')+'</th><th class="num">'+LB('লাভ','Profit')+'</th>'+
+      '<th class="num">Margin</th><th>'+LB('অবস্থা','Status')+'</th></tr>'+
       pp.rows.slice(0,15).map(function(r){return '<tr><td><b>'+
-        esc(r.nameBn)+'</b>'+(r.returnQty?' <small class="muted">ফেরত '+
+        esc(state.lang==='en'?(r.nameEn||r.nameBn):r.nameBn)+'</b>'+(r.returnQty?' <small class="muted">'+LB('ফেরত ','returns ')+
           fmtQty(r.returnQty)+'</small>':'')+
-        (r.unknownCostLines?' <small class="warn">cost নেই</small>':'')+
+        (r.unknownCostLines?' <small class="warn">'+LB('cost নেই','no cost')+'</small>':'')+
         '</td><td class="pp-cat">'+esc(r.category)+
-        '</td><td class="num">'+fmtQty(r.netQty)+' '+
-        esc(unitLabel(r.unit))+'</td><td class="num">'+
+        '</td><td class="num">'+fmtQty(r.netQty,r.unit,state.lang)+
+        '</td><td class="num">'+
         money(r.netRevenueExVat)+'</td><td class="num"><b>'+
         money(r.grossProfit)+'</b></td><td class="num">'+ppBar(r)+
         '</td><td>'+ppChip(r)+'</td></tr>';}).join('')+
