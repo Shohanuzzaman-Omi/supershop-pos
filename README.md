@@ -175,6 +175,31 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (27) — Supplier purchase return / debit note (mega upgrade)
+
+- **Purchase screen → ↩️ Supplier return / Debit note**: send damaged /
+  expired / wrong / short-delivered / poor-quality goods back to a
+  supplier with a branch-prefixed `PRT-<branch>-000001` debit note;
+  stock leaves FEFO (empty batches removed), reason mandatory,
+  manager PIN over ৳5,000, CSV export, recent-notes list with totals.
+- **Two settlements**: *due_adjust* cuts supplier due first and banks
+  any excess as supplier **credit** (`creditBalance`, shown in the
+  supplier-due table) — the next direct purchase or PO receive spends
+  that credit before due grows (`applySupplierCredit`, `creditUsed`
+  stamped on the purchase record); or an immediate cash / bKash /
+  Nagad / bank **refund** (Txn ID required for bKash/Nagad/bank) that
+  leaves due untouched and, in cash, counts in expected drawer cash.
+- **Accounting**: day-book `purchase_return_due` non-cash leg,
+  `purchase_return_refund` money-in by method, `supplier_credit_used`
+  non-cash leg, totals `purchaseReturns` / `purchaseReturnCredit` /
+  `purchaseReturnRefund` / `supplierCreditUsed` (+ CSV totals row);
+  supplier statement shows the debit note, credit note and refund and
+  still reconciles to live due. Event `PURCHASE_RETURNED`; backup
+  carries `purchaseReturns` / `prtSeq` / `creditBalance`; existing
+  shops migrate to no notes and zero credit. `app.js?v=29`.
+- Manuals: USER-MANUAL-BN.md §২৬, BACKEND-MANUAL.md purchase-return
+  contract. Tests: 137 Node + 6 Apps Script.
+
 ### 2026-12-26 (26) — Gift cards / store credit (mega upgrade)
 
 - **Issue** gift cards (Customers 🎁 panel): ৳50–1,00,000, cash/bKash/

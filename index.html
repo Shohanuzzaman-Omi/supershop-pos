@@ -292,6 +292,24 @@
         </div>
         <div id="sp-list" class="table-wrap"></div>
       </div>
+      <div class="panel">
+        <h3>↩️ Supplier return / Debit note — সাপ্লায়ারকে মাল ফেরত</h3>
+        <p class="muted">নষ্ট, মেয়াদ শেষ, ভুল বা খারাপ মানের মাল ফেরত দিলে stock কমবে (FEFO batch থেকে)। <b>Due থেকে কাটুন</b> বেছে নিলে আগে supplier due কমবে, বাকি টাকা supplier <b>credit</b> হিসেবে জমবে — পরের ক্রয়ে due বাড়ার আগে credit থেকে কাটবে। নগদ/bKash/Nagad/bank refund নিলে টাকা ফেরত আসবে (bKash/Nagad/bank-এ Txn ID বাধ্যতামূলক)। ৳5,000-এর বেশি হলে manager PIN লাগবে।</p>
+        <form id="prt-form" class="form-grid">
+        <label>Supplier <select id="prt-supplier"></select></label>
+        <label>Product <select id="prt-product"></select></label>
+        <input id="prt-qty" type="number" step="any" min="0" placeholder="Qty * (কেজি হলে ২.৫)">
+        <input id="prt-cost" type="number" step="any" min="0" placeholder="Unit cost ৳ (খালি = পণ্যের cost)">
+        <label>কারণ / Reason <select id="prt-reason"></select></label>
+        <label>Settlement <select id="prt-settlement"><option value="due_adjust">Due থেকে কাটুন / Debit note (credit জমতে পারে)</option><option value="cash">Cash refund</option><option value="bkash">bKash refund</option><option value="nagad">Nagad refund</option><option value="bank">Bank refund</option></select></label>
+        <input id="prt-txn" type="text" placeholder="Txn ID (bKash/Nagad/Bank refund)">
+        <input id="prt-note" type="text" placeholder="Note (optional)">
+        <button class="btn btn-primary" type="submit">↩️ ফেরত সেভ করুন</button>
+        <button id="prt-csv" class="btn btn-ghost" type="button">⬇ Debit note CSV</button>
+        </form>
+        <p id="prt-summary" class="muted"></p>
+        <div id="prt-list" class="table-wrap"></div>
+      </div>
       <div class="grid-2">
         <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
         <div class="panel"><h3>Supplier due</h3>
@@ -300,7 +318,7 @@
             <label>থেকে / From <input id="sup-stmt-from" type="date"></label>
             <label>পর্যন্ত / To <input id="sup-stmt-to" type="date"></label>
           </div>
-          <table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due</th><th>Statement</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
+          <table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due / Credit</th><th>Statement</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
       </div>
     </section>
 
@@ -595,6 +613,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

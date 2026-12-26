@@ -645,3 +645,77 @@ across counters — the local-first client cannot guarantee that
 across devices, which is the main reason to move this collection
 server-side first. Breakage (expired unspent) recognition is a
 shop-policy/accounting decision; the app only reports it.
+
+## Supplier purchase return / debit note (2026-12-26)
+
+New collection `purchaseReturns` + `prtSeq` (seed `[]`/`0`; existing
+saved state migrates to both, so no fake debit notes or credit
+appear). Suppliers gain `creditBalance` (default `0`, migrated on
+load and on backup restore). Backup counts/restore carry
+`purchaseReturns`/`prtSeq`; a non-array `purchaseReturns` in a backup
+fails validation.
+
+Pure contract (`app.js`): `purchaseReturnNumber(branchId, seq)` →
+`PRT-<BRANCH>-000001`. `PURCHASE_RETURN_REASONS` =
+damaged/expired/wrong_item/short_delivery/quality/other with Bangla +
+English labels (`purchaseReturnReasonLabel`). `makePurchaseReturn(
+input, supplier, product, branchId, seq, date)` validates supplier +
+product present, `0 < qty <= product.stock`, unit cost `>= 0`
+(default `product.cost` when omitted), reason in the list, settlement
+in `due_adjust|cash|bkash|nagad|bank`, Txn ID required for
+bkash/nagad/bank refunds; returns `{ok, errors, record, stockOut,
+dueReduced, creditAdded, refundAmount}`. Settlement maths, value =
+qty × unit cost: `due_adjust` → `dueReduced = min(value, supplier.
+due)`, `creditAdded = value - dueReduced`, refund 0; cash/bkash/
+nagad/bank → `refundAmount = value`, due/credit untouched. The record
+carries supplier/product ids + names, qty/unit, unitCost, value,
+reason, settlement, txnId, note and due/credit before-after.
+`applyPurchaseReturnToSupplier(supplier, record)` is immutable: due
+falls by `dueReduced`, `creditBalance` rises by `creditAdded`, a
+`purchase_return` ledger entry (ref = PRT id) is appended.
+`summarizePurchaseReturns` totals count/qty/value/dueReduced/
+creditAdded/refundAmount by reason and settlement;
+`purchaseReturnCsv` exports.
+
+Credit semantics: `creditBalance` is money the supplier owes the
+shop, spendable only against future purchases from that same
+supplier — never cash, never transferable. `applySupplierCredit(
+supplier, amountDue, date)` is pure and returns `{supplier,
+creditUsed, dueAdded, creditAfter, dueAfter}`: credit is consumed
+first (`creditUsed = min(creditBalance, amountDue)`), due grows only
+by the remainder, a `credit_applied` ledger entry is appended when
+credit is used. Both due-adding paths call it — direct purchase and
+PO receive — and stamp `creditUsed` on each purchase record (PO:
+allocated across receipt lines in order) so day-book and statement
+can show the true due added. UI: Purchase-screen debit-note panel,
+FEFO batch deduction with empty batches removed, supervisor PIN when
+value > ৳5,000, supplier credit shown in the due table.
+
+Accounting: day-book books `due_adjust` as a non-cash
+`purchase_return_due` leg (out = value, mirroring `baki_adjust`),
+refunds as money-in `purchase_return_refund` by settlement method
+with Txn ID, and credit consumption as non-cash
+`supplier_credit_used`; totals `purchaseReturns`,
+`purchaseReturnCredit`, `purchaseReturnRefund`, `supplierCreditUsed`
+(also in the CSV totals row). Cash refunds add to expected drawer
+cash (`drawerExpected.purchaseReturnCash`). `buildSupplierStatement(
+..., purchaseReturns)` takes the returns as an optional last
+parameter (omitted = old behaviour): due_adjust rows credit the
+balance by `dueReduced` with the credit note in label/info, refund
+rows are info-only and never cut due; purchase rows debit due net of
+`creditUsed`; the statement also returns `creditBalance` and still
+reconciles opening → closing to live due.
+
+Event: `PURCHASE_RETURNED` (entity id = PRT id, payload = full
+record); audit `purchase_return` / `purchase_return_csv`. Server
+migration: `purchase_returns` table (PRT id PK, branch, supplier,
+product, qty, unit_cost, value, reason, settlement, txn_id,
+due_reduced, credit_added, refund_amount) + `suppliers.
+credit_balance`. The server must **re-validate stock and supplier
+due at apply time** (the client's qty/due snapshot may be stale
+across counters), apply stock-out + due/credit/refund in one
+transaction, and treat the **PRT id as the idempotency key** — a
+replayed `PURCHASE_RETURNED` with an existing PRT id is acked, never
+applied twice. Credit consumption likewise must be a conditional
+update (`credit_balance >= creditUsed`) inside the purchase
+transaction so two counters cannot spend the same credit.

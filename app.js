@@ -116,8 +116,9 @@ function drawerExpected(o){
     else if(m.type==='out')pettyOut+=Number(m.amount)||0;});
   var r={float:round2(o.float),cashSales:round2(o.cashSales),cashRefunds:round2(o.cashRefunds),
     bakiCash:round2(o.bakiCash),pettyIn:round2(pettyIn),pettyOut:round2(pettyOut),
-    cashExpenses:round2(o.cashExpenses),giftCash:round2(o.giftCash)};
-  r.expected=round2(r.float+r.cashSales-r.cashRefunds+r.bakiCash+r.pettyIn-r.pettyOut-r.cashExpenses+r.giftCash);
+    cashExpenses:round2(o.cashExpenses),giftCash:round2(o.giftCash),
+    purchaseReturnCash:round2(o.purchaseReturnCash)};
+  r.expected=round2(r.float+r.cashSales-r.cashRefunds+r.bakiCash+r.pettyIn-r.pettyOut-r.cashExpenses+r.giftCash+r.purchaseReturnCash);
   return r;
 }
 function quotationStockEffect(products,quoteItems){
@@ -562,7 +563,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -591,6 +592,8 @@ function validateBackup(obj){
       if(!c||!c.id)errors.push('Customer #'+(i+1)+' is missing id');});
     if(Array.isArray(d.users))d.users.forEach(function(u,i){
       if(!u||!u.id||!ROLE_SCREENS[u.role]||!u.pinHash)errors.push('Staff #'+(i+1)+' is invalid (id/role/PIN hash)');});
+    if(d.purchaseReturns!==undefined&&!Array.isArray(d.purchaseReturns))
+      errors.push('Backup data.purchaseReturns must be a list');
     if(d.settings&&d.settings.logo&&!validateLogoDataUrl(d.settings.logo).ok)
       errors.push('Backup shop logo is invalid');
     if(obj.checksum&&obj.checksum!==fnv1a(JSON.stringify(d)))
@@ -602,7 +605,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -613,6 +616,8 @@ function restoreBackup(obj){
   if(typeof data.expenseSeq!=='number')data.expenseSeq=data.expenses.length;
   if(typeof data.holdSeq!=='number')data.holdSeq=data.holds.length;
   if(typeof data.giftSeq!=='number')data.giftSeq=data.giftCards.length;
+  if(typeof data.prtSeq!=='number')data.prtSeq=data.purchaseReturns.length;
+  (data.suppliers||[]).forEach(function(x){if(typeof x.creditBalance!=='number')x.creditBalance=0;if(!Array.isArray(x.ledger))x.ledger=[];});
   data.holds=data.holds.map(function(h,i){return migrateHold(h,i,data.settings&&data.settings.branchId);});
   if(!data.settings.expenseBudgets||typeof data.settings.expenseBudgets!=='object')data.settings.expenseBudgets={};
   data.settings=data.settings||{};
@@ -1017,6 +1022,131 @@ function applySupplierPayment(supplier,input,dateStr,existingTxnIds){
   return {ok:true,errors:[],supplier:next,payment:payment};
 }
 
+
+/* Supplier purchase return / debit note (সাপ্লায়ারকে মাল ফেরত): damaged,
+   expired or wrong goods go back, stock leaves FEFO, and the value is
+   settled one of two ways — due_adjust (debit note: supplier due falls
+   first, any excess becomes supplier creditBalance the shop can spend on
+   the next purchase) or an immediate refund (cash/bKash/Nagad/bank, Txn ID
+   required for the non-cash rails). Credit is never cash: applySupplierCredit
+   consumes it against the next due added (direct purchase or PO receive)
+   before due grows. Pure: a future server re-validates stock/due and treats
+   the PRT id as the idempotency key (see BACKEND-MANUAL.md). */
+var PURCHASE_RETURN_REASONS=[
+  {id:'damaged',bn:'ক্ষতিগ্রস্ত / ভাঙা',en:'Damaged'},
+  {id:'expired',bn:'মেয়াদ শেষ',en:'Expired'},
+  {id:'wrong_item',bn:'ভুল পণ্য এসেছে',en:'Wrong item'},
+  {id:'short_delivery',bn:'কম ডেলিভারি',en:'Short delivery'},
+  {id:'quality',bn:'মান খারাপ',en:'Poor quality'},
+  {id:'other',bn:'অন্যান্য',en:'Other'}];
+var PURCHASE_RETURN_SETTLEMENTS=['due_adjust','cash','bkash','nagad','bank'];
+function purchaseReturnNumber(branchId,seq){
+  var n=String(Math.max(1,Number(seq)||1));while(n.length<6)n='0'+n;
+  return 'PRT-'+sanitizeBranchId(branchId)+'-'+n;}
+function purchaseReturnReasonLabel(reason){
+  var r=PURCHASE_RETURN_REASONS.find(function(x){return x.id===reason;});
+  return r?(r.bn+' / '+r.en):String(reason||'');}
+function makePurchaseReturn(input,supplier,product,branchId,seq,dateStr){
+  input=input||{};var errors=[];
+  if(!supplier||!supplier.id)errors.push('Select a supplier / সাপ্লায়ার বেছে দিন');
+  if(!product||!product.id)errors.push('Select a product / পণ্য বেছে দিন');
+  var qty=round3(Number(input.qty)||0);
+  if(!(qty>0))errors.push('Quantity must be more than 0 / পরিমাণ ০-এর বেশি হতে হবে');
+  if(product&&qty>round3(Number(product.stock)||0))
+    errors.push('Only '+round3(Number(product.stock)||0)+' in stock — cannot return '+qty+' / স্টকের বেশি ফেরত দেওয়া যাবে না');
+  var costRaw=(input.unitCost!==undefined&&input.unitCost!==''&&input.unitCost!==null)?input.unitCost:
+    ((input.cost!==undefined&&input.cost!==''&&input.cost!==null)?input.cost:null);
+  var unitCost=costRaw===null?round2(product?product.cost:0):round2(costRaw);
+  if(costRaw!==null&&(isNaN(Number(costRaw))||Number(costRaw)<0))
+    errors.push('Unit cost cannot be negative / একক খরচ ঋণাত্মক হতে পারে না');
+  var reason=String(input.reason||'').trim();
+  if(!reason)errors.push('Return reason is required / ফেরতের কারণ বেছে দিন');
+  else if(!PURCHASE_RETURN_REASONS.some(function(x){return x.id===reason;}))
+    errors.push('Unknown return reason: '+reason);
+  var settlement=String(input.settlement||'due_adjust').toLowerCase();
+  if(PURCHASE_RETURN_SETTLEMENTS.indexOf(settlement)<0)
+    errors.push('Settlement must be due_adjust, cash, bKash, Nagad or bank');
+  var txnId=String(input.txnId||'').trim();
+  if(['bkash','nagad','bank'].indexOf(settlement)>=0&&!txnId)
+    errors.push('Transaction ID required for '+settlement+' refund / Txn ID লাগবে');
+  if(errors.length)return {ok:false,errors:errors,record:null,stockOut:0,
+    dueReduced:0,creditAdded:0,refundAmount:0};
+  var value=round2(qty*unitCost);
+  var dueBefore=round2(supplier.due),creditBefore=round2(supplier.creditBalance);
+  var dueReduced=0,creditAdded=0,refundAmount=0;
+  if(settlement==='due_adjust'){
+    dueReduced=round2(Math.min(value,Math.max(0,dueBefore)));
+    creditAdded=round2(value-dueReduced);
+  }else refundAmount=value;
+  var record={id:purchaseReturnNumber(branchId,seq),branchId:sanitizeBranchId(branchId),
+    date:String(dateStr||'').slice(0,10),supplierId:supplier.id,supplierName:supplier.name||'',
+    productId:product.id,productName:product.nameBn||product.nameEn||'',
+    nameBn:product.nameBn||'',nameEn:product.nameEn||'',unit:normalizeUnit(product.unit),
+    qty:qty,unitCost:unitCost,cost:unitCost,value:value,reason:reason,
+    reasonLabel:purchaseReturnReasonLabel(reason),settlement:settlement,txnId:txnId,
+    note:String(input.note||'').trim(),stockOut:qty,dueReduced:dueReduced,
+    creditAdded:creditAdded,refundAmount:refundAmount,
+    dueBefore:dueBefore,dueAfter:round2(dueBefore-dueReduced),
+    creditBefore:creditBefore,creditAfter:round2(creditBefore+creditAdded)};
+  return {ok:true,errors:[],record:record,stockOut:qty,dueReduced:dueReduced,
+    creditAdded:creditAdded,refundAmount:refundAmount};}
+function applyPurchaseReturnToSupplier(supplier,record){
+  if(!supplier)return null;
+  var next=JSON.parse(JSON.stringify(supplier));
+  if(typeof next.creditBalance!=='number')next.creditBalance=0;
+  next.ledger=Array.isArray(next.ledger)?next.ledger:[];
+  if(!record)return next;
+  next.due=round2(Math.max(0,(Number(next.due)||0)-(Number(record.dueReduced)||0)));
+  next.creditBalance=round2((Number(next.creditBalance)||0)+(Number(record.creditAdded)||0));
+  next.ledger.push({date:String(record.date||'').slice(0,10),type:'purchase_return',
+    amount:round2(record.value),ref:record.id,reason:record.reason||'',
+    settlement:record.settlement||'',txnId:record.txnId||'',
+    dueReduced:round2(record.dueReduced),creditAdded:round2(record.creditAdded),
+    refundAmount:round2(record.refundAmount),note:record.note||''});
+  return next;}
+function applySupplierCredit(supplier,amountDue,dateStr){
+  var amt=round2(Math.max(0,Number(amountDue)||0));
+  if(!supplier)return {supplier:null,creditUsed:0,dueAdded:amt,amountDue:amt,
+    creditAfter:0,dueAfter:amt};
+  var next=JSON.parse(JSON.stringify(supplier));
+  if(typeof next.creditBalance!=='number')next.creditBalance=0;
+  next.ledger=Array.isArray(next.ledger)?next.ledger:[];
+  var creditUsed=round2(Math.min(amt,Math.max(0,Number(next.creditBalance)||0)));
+  var dueAdded=round2(amt-creditUsed);
+  next.creditBalance=round2((Number(next.creditBalance)||0)-creditUsed);
+  next.due=round2((Number(next.due)||0)+dueAdded);
+  if(creditUsed>0)next.ledger.push({date:String(dateStr||'').slice(0,10),type:'credit_applied',amount:creditUsed,
+    dueAdded:dueAdded,note:'Supplier credit used against new purchase due'});
+  return {supplier:next,creditUsed:creditUsed,dueAdded:dueAdded,amountDue:amt,
+    creditAfter:next.creditBalance,dueAfter:next.due};}
+function summarizePurchaseReturns(records){
+  var out={count:0,totalQty:0,totalValue:0,dueReduced:0,creditAdded:0,
+    refundAmount:0,byReason:{},bySettlement:{}};
+  (records||[]).forEach(function(r){if(!r)return;
+    out.count++;out.totalQty=round3(out.totalQty+(Number(r.qty)||0));
+    out.totalValue=round2(out.totalValue+(Number(r.value)||0));
+    out.dueReduced=round2(out.dueReduced+(Number(r.dueReduced)||0));
+    out.creditAdded=round2(out.creditAdded+(Number(r.creditAdded)||0));
+    out.refundAmount=round2(out.refundAmount+(Number(r.refundAmount)||0));
+    var k=r.reason||'other';
+    if(!out.byReason[k])out.byReason[k]={reason:k,count:0,qty:0,value:0};
+    out.byReason[k].count++;out.byReason[k].qty=round3(out.byReason[k].qty+(Number(r.qty)||0));
+    out.byReason[k].value=round2(out.byReason[k].value+(Number(r.value)||0));
+    var sm=r.settlement||'due_adjust';
+    if(!out.bySettlement[sm])out.bySettlement[sm]={settlement:sm,count:0,value:0};
+    out.bySettlement[sm].count++;
+    out.bySettlement[sm].value=round2(out.bySettlement[sm].value+(Number(r.value)||0));});
+  return out;}
+function purchaseReturnCsv(records){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Debit note','Date','Supplier','Product','Qty','Unit','Unit cost','Value',
+    'Reason','Settlement','Txn ID','Due reduced','Credit added','Refund','Note']];
+  (records||[]).forEach(function(r){rows.push([r.id,r.date,r.supplierName||'',
+    r.productName||r.nameBn||r.nameEn||'',round3(r.qty),r.unit||'',round2(r.unitCost),
+    round2(r.value),r.reason||'',r.settlement||'',r.txnId||'',round2(r.dueReduced),
+    round2(r.creditAdded),round2(r.refundAmount),r.note||'']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 /* Barcode labels: own Code 128 encoder (no external library, works
    offline) with subset B/C switching so numeric EAN-style codes stay
    narrow on small labels, plus EAN-13 check-digit helpers and internal
@@ -1222,7 +1352,8 @@ function buildDayBook(data,from,to){
     moneyIn:0,moneyOut:0,net:0,bakiGiven:0,bakiCollected:0,bakiAdjust:0,
     loyaltyRedeemed:0,refunds:0,purchaseValue:0,purchasePaid:0,
     supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0,stockLoss:0,stockGain:0,expenses:0,
-    giftIssued:0,giftRedeemed:0,giftVoided:0,storeCreditIssued:0};
+    giftIssued:0,giftRedeemed:0,giftVoided:0,storeCreditIssued:0,
+    purchaseReturns:0,purchaseReturnCredit:0,purchaseReturnRefund:0,supplierCreditUsed:0};
   function methodRow(m){m=String(m||'cash').toLowerCase();
     if(!byMethod[m])byMethod[m]={method:m,in:0,out:0,net:0};return byMethod[m];}
   function add(e){e.in=round2(e.in||0);e.out=round2(e.out||0);
@@ -1282,14 +1413,37 @@ function buildDayBook(data,from,to){
     if(!x||!inRange(x.date))return;
     var value=round2((Number(x.qty)||0)*(Number(x.cost)||0));
     var paid=round2(Math.min(Math.max(Number(x.paid)||0,0),value));
+    var dueRaw=Math.max(0,value-paid);
+    var creditUsed=round2(Math.min(dueRaw,Math.max(0,Number(x.creditUsed)||0)));
+    var dueAdded=round2(dueRaw-creditUsed);
     totals.purchaseValue=round2(totals.purchaseValue+value);
     totals.purchasePaid=round2(totals.purchasePaid+paid);
-    totals.supplierDueAdded=round2(totals.supplierDueAdded+Math.max(0,value-paid));
+    totals.supplierDueAdded=round2(totals.supplierDueAdded+dueAdded);
+    totals.supplierCreditUsed=round2(totals.supplierCreditUsed+creditUsed);
     if(paid>0)add({date:x.date,at:x.at||'',type:'purchase_paid',label:'ক্রয়ে পরিশোধ / Paid at purchase',
       ref:x.poId||x.batchId||'',party:x.supplierName||'',method:x.paidMethod||'paid',out:paid});
-    if(value-paid>0)add({date:x.date,at:x.at||'',type:'supplier_due_added',
+    if(creditUsed>0)add({date:x.date,at:x.at||'',type:'supplier_credit_used',
+      label:'সাপ্লায়ার ক্রেডিট ব্যবহৃত / Supplier credit used',ref:x.poId||x.batchId||'',
+      party:x.supplierName||'',method:'credit',out:creditUsed,nonCash:true});
+    if(dueAdded>0)add({date:x.date,at:x.at||'',type:'supplier_due_added',
       label:'সাপ্লায়ার বাকি বেড়েছে / Supplier due added',ref:x.poId||x.batchId||'',
-      party:x.supplierName||'',method:'due',out:round2(value-paid),nonCash:true});
+      party:x.supplierName||'',method:'due',out:dueAdded,nonCash:true});
+  });
+  (data.purchaseReturns||[]).forEach(function(r){
+    if(!r||!inRange(r.date))return;
+    var val=round2(r.value); if(val<=0&&!(Number(r.qty)>0))return;
+    totals.purchaseReturns=round2(totals.purchaseReturns+val);
+    totals.purchaseReturnCredit=round2(totals.purchaseReturnCredit+(Number(r.creditAdded)||0));
+    totals.purchaseReturnRefund=round2(totals.purchaseReturnRefund+(Number(r.refundAmount)||0));
+    if(r.settlement==='due_adjust'||!r.settlement)
+      add({date:r.date,at:r.at||'',type:'purchase_return_due',
+        label:'সাপ্লায়ার ফেরত / Purchase return debit note ('+(r.reason||'')+')',
+        ref:r.id,party:r.supplierName||'',method:'due',out:val,nonCash:true,
+        dueReduced:round2(r.dueReduced),creditAdded:round2(r.creditAdded)});
+    else add({date:r.date,at:r.at||'',type:'purchase_return_refund',
+        label:'সাপ্লায়ার ফেরতের টাকা ফেরত / Purchase return refund ('+(r.reason||'')+')',
+        ref:r.id,party:r.supplierName||'',method:r.settlement||'cash',
+        in:round2(r.refundAmount)||val,txnId:r.txnId||''});
   });
   (data.supplierPayments||[]).forEach(function(x){
     if(!x||!inRange(x.date))return;
@@ -1363,7 +1517,9 @@ function dayBookCsv(book){
   rows.push(['','baki_given',t.bakiGiven||0,'baki_collected',t.bakiCollected||0,
     'supplier_due_added',t.supplierDueAdded||0,'supplier_paid',t.supplierPaid||0,
     'stock_loss',t.stockLoss||0,'stock_gain',t.stockGain||0,'expenses',t.expenses||0,
-    'gift_issued',t.giftIssued||0,'gift_redeemed',t.giftRedeemed||0,'store_credit_issued',t.storeCreditIssued||0]);
+    'gift_issued',t.giftIssued||0,'gift_redeemed',t.giftRedeemed||0,'store_credit_issued',t.storeCreditIssued||0,
+    'purchase_returns',t.purchaseReturns||0,'purchase_return_credit',t.purchaseReturnCredit||0,
+    'purchase_return_refund',t.purchaseReturnRefund||0,'supplier_credit_used',t.supplierCreditUsed||0]);
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');
 }
 
@@ -1579,16 +1735,19 @@ function buildCustomerStatement(customer,sales,from,to){
     points:Number(customer.points)||0,
     sales:{invoices:periodSales.length,total:salesTotal,paid:salesPaid,baki:salesBaki}};
 }
-function buildSupplierStatement(supplier,purchases,supplierPayments,from,to){
+function buildSupplierStatement(supplier,purchases,supplierPayments,from,to,purchaseReturns){
   if(!supplier)return {ok:false,errors:['Select a supplier']};
   var r=statementRange(from,to),rows=[];
   (purchases||[]).forEach(function(x){
     if(!x||x.supplierName!==supplier.name)return;
     var value=round2((Number(x.qty)||0)*(Number(x.cost)||0));
-    var paid=round2(x.paid),dueAdded=round2(Math.max(0,value-paid));
-    if(dueAdded>0)rows.push({date:String(x.date||'').slice(0,10),type:'purchase',
-      label:'ক্রয় বাকি / Purchase due added',ref:(x.poId?x.poId+' · ':'')+String(x.productName||''),
-      method:'',debit:dueAdded,credit:0});
+    var paid=round2(x.paid),dueRaw=round2(Math.max(0,value-paid));
+    var creditUsed=round2(Math.min(dueRaw,Math.max(0,Number(x.creditUsed)||0)));
+    var dueAdded=round2(dueRaw-creditUsed);
+    if(dueAdded>0||creditUsed>0)rows.push({date:String(x.date||'').slice(0,10),type:'purchase',
+      label:'ক্রয় বাকি / Purchase due added'+(creditUsed>0?' (credit used '+creditUsed+')':''),
+      ref:(x.poId?x.poId+' · ':'')+String(x.productName||''),
+      method:'',debit:dueAdded,credit:0,info:creditUsed});
     else if(value>0)rows.push({date:String(x.date||'').slice(0,10),type:'purchase_paid',
       label:'ক্রয় (সঙ্গে সঙ্গে পরিশোধ) / Purchase paid at once',
       ref:(x.poId?x.poId+' · ':'')+String(x.productName||''),method:x.paidMethod||'',
@@ -1599,6 +1758,24 @@ function buildSupplierStatement(supplier,purchases,supplierPayments,from,to){
     rows.push({date:String(x.date||'').slice(0,10),type:'payment',
       label:'পরিশোধ / Payment made',ref:String(x.txnId||x.note||''),method:x.method||'',
       debit:0,credit:round2(x.amount)});
+  });
+  (purchaseReturns||[]).forEach(function(r){
+    if(!r)return;
+    if(r.supplierId?r.supplierId!==supplier.id:r.supplierName!==supplier.name)return;
+    var dueReduced=round2(r.dueReduced),creditAdded=round2(r.creditAdded);
+    var refund=round2(r.refundAmount);
+    if(r.settlement==='due_adjust'||!r.settlement)
+      rows.push({date:String(r.date||'').slice(0,10),type:'purchase_return',
+        label:'ক্রয় ফেরত / Purchase return debit note'+
+          (creditAdded>0?' — credit note '+creditAdded:''),
+        ref:String(r.id||'')+(r.productName?' · '+r.productName:'')+
+          (r.reason?' · '+r.reason:''),
+        method:'due',debit:0,credit:dueReduced,info:creditAdded});
+    else rows.push({date:String(r.date||'').slice(0,10),type:'purchase_return_refund',
+        label:'ক্রয় ফেরতের টাকা ফেরত / Purchase return refund received',
+        ref:String(r.id||'')+(r.productName?' · '+r.productName:'')+
+          (r.reason?' · '+r.reason:''),
+        method:r.settlement||'cash',debit:0,credit:0,info:refund});
   });
   rows.sort(function(a,b){return a.date.localeCompare(b.date);});
   var netFrom=rows.filter(function(x){return !r.from||x.date>=r.from;})
@@ -1615,7 +1792,7 @@ function buildSupplierStatement(supplier,purchases,supplierPayments,from,to){
   return {ok:true,kind:'supplier',partyId:supplier.id,partyName:supplier.name||'',
     phone:supplier.phone||'',from:r.from,to:r.to,opening:opening,entries:entries,
     totalDebit:totDebit,totalCredit:totCredit,closing:bal,
-    currentBalance:round2(supplier.due)};
+    currentBalance:round2(supplier.due),creditBalance:round2(supplier.creditBalance)};
 }
 function statementCsv(stmt){
   function q(v){var s=String(v==null?'':v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
@@ -2092,7 +2269,11 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
+  purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
+  applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
+  summarizePurchaseReturns:summarizePurchaseReturns,purchaseReturnCsv:purchaseReturnCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -2154,11 +2335,11 @@ function seed(){
       {id:'C05',name:'Walk-in Customer',phone:'',balance:0,limit:0,walkIn:true,ledger:[]}
     ],
     suppliers:[
-      {id:'S01',name:'ঢাকা হোলসেল ট্রেডার্স',phone:'01755000011',due:24500},
-      {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
-      {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
+      {id:'S01',name:'ঢাকা হোলসেল ট্রেডার্স',phone:'01755000011',due:24500,creditBalance:0,ledger:[]},
+      {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200,creditBalance:0,ledger:[]},
+      {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -2188,7 +2369,7 @@ if(!Array.isArray(state.expenses))state.expenses=[];
 if(typeof state.expenseSeq!=='number')state.expenseSeq=state.expenses.length;
 if(state.recurringExpenses===undefined)state.recurringExpenses=[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}];
 if(!Array.isArray(state.recurringExpenses))state.recurringExpenses=[];
-(state.suppliers||[]).forEach(function(x){if(!Array.isArray(x.ledger))x.ledger=[];});
+(state.suppliers||[]).forEach(function(x){if(!Array.isArray(x.ledger))x.ledger=[];if(typeof x.creditBalance!=='number')x.creditBalance=0;});
 if(!Array.isArray(state.outbox))state.outbox=[];
 if(!Array.isArray(state.deadLetter))state.deadLetter=[];
 if(typeof state.deviceSeq!=='number')state.deviceSeq=0;
@@ -2197,6 +2378,8 @@ state.holds=state.holds.map(function(h,i){return migrateHold(h,i,state.settings&
 if(typeof state.holdSeq!=='number'||state.holdSeq<state.holds.length)state.holdSeq=state.holds.length;
 if(!Array.isArray(state.giftCards))state.giftCards=[]; // existing shops start with no fake liability
 if(typeof state.giftSeq!=='number'||state.giftSeq<state.giftCards.length)state.giftSeq=state.giftCards.length;
+if(!Array.isArray(state.purchaseReturns))state.purchaseReturns=[]; // existing shops start with no debit notes
+if(typeof state.prtSeq!=='number'||state.prtSeq<state.purchaseReturns.length)state.prtSeq=state.purchaseReturns.length;
 state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
@@ -3303,7 +3486,8 @@ function renderPurchase(){
     return '<tr><td>'+esc(x.date)+'</td><td>'+esc(x.supplierName)+'</td><td>'+esc(x.productName)+'</td><td>'+x.qty+'</td><td>'+money(x.cost)+'</td><td>'+money(x.qty*x.cost)+'</td><td>'+esc(x.batchId)+' · '+esc(x.expiry)+'</td></tr>';
   }).join('')||'<tr><td colspan="7">No purchases yet</td></tr>';
   $('supplier-table').innerHTML=state.suppliers.map(function(s){
-    return '<tr><td>'+esc(s.name)+'</td><td>'+esc(s.phone)+'</td><td>'+money(s.due)+'</td>'+
+    return '<tr><td>'+esc(s.name)+'</td><td>'+esc(s.phone)+'</td><td>'+money(s.due)+
+    ((Number(s.creditBalance)||0)>0?'<br><small>🎟 credit '+money(s.creditBalance)+'</small>':'')+'</td>'+
     '<td><button class="mini-btn" type="button" data-supstmt="'+s.id+'">🧾 Statement</button> '+
     '<button class="mini-btn" type="button" data-supstmtcsv="'+s.id+'">CSV</button></td></tr>';}).join('');
   document.querySelectorAll('[data-supstmt]').forEach(function(b){b.onclick=function(){
@@ -3312,7 +3496,7 @@ function renderPurchase(){
     var st=supplierStatementFromUi(b.dataset.supstmtcsv);
     downloadTextFile('supplier-statement-'+st.partyId+'.csv',statementCsv(st));
     audit('statement_csv','supplier '+st.partyName);save();toast('CSV download হয়েছে: '+st.partyName);};});
-  renderPurchaseOrders(); renderSupplierPayments(); renderReorder();
+  renderPurchaseOrders(); renderSupplierPayments(); renderReorder(); renderPurchaseReturns();
 }
 var poLines=[];
 function renderPoLines(){
@@ -3365,20 +3549,30 @@ function receivePO(poId){
     receipts.push({productId:el.dataset.product,qty:Number(el.value)||0,expiry:expiry});});
   var r=receivePurchaseOrder(state.purchaseOrders[i],receipts,new Date().toISOString().slice(0,10));
   if(!r.ok){toast(r.errors.join('; '));return;}
+  var supIdx=state.suppliers.findIndex(function(x){return x.id===r.po.supplierId;});
+  var creditLeft=supIdx>=0?Math.max(0,Number(state.suppliers[supIdx].creditBalance)||0):0;
   r.stockAdds.forEach(function(a){
     var p=productById(a.productId); if(!p)return;
     var batchId=p.id+'-B'+Date.now().toString().slice(-5)+Math.floor(Math.random()*90+10);
     p.batches.push({id:batchId,qty:a.qty,expiry:a.expiry,cost:a.cost});p.stock+=a.qty;p.cost=a.cost;
+    var lineCredit=round2(Math.min(creditLeft,round2(a.qty*a.cost)));
+    creditLeft=round2(creditLeft-lineCredit);
     state.purchases.unshift({date:new Date().toISOString().slice(0,10),supplierName:r.po.supplierName,
-      productName:p.nameBn,qty:a.qty,cost:a.cost,paid:0,batchId:batchId,expiry:a.expiry,poId:r.po.id});
-    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:a.qty,cost:a.cost,supplierName:r.po.supplierName,batchId:batchId,expiry:a.expiry,paid:0,poId:r.po.id});
+      productName:p.nameBn,qty:a.qty,cost:a.cost,paid:0,creditUsed:lineCredit,batchId:batchId,expiry:a.expiry,poId:r.po.id});
+    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:a.qty,cost:a.cost,supplierName:r.po.supplierName,batchId:batchId,expiry:a.expiry,paid:0,creditUsed:lineCredit,poId:r.po.id});
   });
-  var sup=state.suppliers.find(function(x){return x.id===r.po.supplierId;});
-  if(sup)sup.due=round2((Number(sup.due)||0)+r.receivedValue);
+  var creditRes=supIdx>=0?applySupplierCredit(state.suppliers[supIdx],r.receivedValue,
+    new Date().toISOString().slice(0,10)):null;
+  if(creditRes)state.suppliers[supIdx]=creditRes.supplier;
+  var dueAdded=creditRes?creditRes.dueAdded:r.receivedValue;
+  var creditUsed=creditRes?creditRes.creditUsed:0;
   state.purchaseOrders[i]=r.po;
-  emitEvent('PO_RECEIVED',r.po.id,{supplierId:r.po.supplierId,receivedValue:r.receivedValue,status:r.po.status,receipts:r.po.receipts});
-  audit('po_received',r.po.id+' '+money(r.receivedValue)+' ('+r.po.status+')');
-  save();renderPurchase();toast(r.po.id+' গ্রহণ হয়েছে — stock +, supplier due +'+money(r.receivedValue));
+  emitEvent('PO_RECEIVED',r.po.id,{supplierId:r.po.supplierId,receivedValue:r.receivedValue,
+    creditUsed:creditUsed,dueAdded:dueAdded,status:r.po.status,receipts:r.po.receipts});
+  audit('po_received',r.po.id+' '+money(r.receivedValue)+' ('+r.po.status+')'+
+    (creditUsed>0?' · supplier credit used '+money(creditUsed):''));
+  save();renderPurchase();toast(r.po.id+' গ্রহণ হয়েছে — stock +, supplier due +'+money(dueAdded)+
+    (creditUsed>0?' (credit থেকে কেটেছে '+money(creditUsed)+')':''));
 }
 function renderSupplierPayments(){
   if(!$('sp-supplier'))return;
@@ -3392,6 +3586,41 @@ function renderSupplierPayments(){
 }
 
 
+
+function renderPurchaseReturns(){
+  if(!$('prt-supplier'))return;
+  var keepS=$('prt-supplier').value,keepP=$('prt-product').value,keepR=$('prt-reason').value;
+  $('prt-supplier').innerHTML=state.suppliers.map(function(x){
+    return '<option value="'+x.id+'">'+esc(x.name)+' (due '+money(x.due)+
+      ((Number(x.creditBalance)||0)>0?' · credit '+money(x.creditBalance):'')+')</option>';}).join('');
+  if(keepS)$('prt-supplier').value=keepS;
+  $('prt-product').innerHTML=state.products.map(function(x){
+    return '<option value="'+x.id+'">'+esc(x.nameBn)+' · stock '+fmtQty(x.stock,x.unit)+
+      ' · cost '+money(x.cost)+'</option>';}).join('');
+  if(keepP)$('prt-product').value=keepP;
+  $('prt-reason').innerHTML='<option value="">কারণ বেছে দিন / Reason *</option>'+
+    PURCHASE_RETURN_REASONS.map(function(r){
+      return '<option value="'+r.id+'">'+esc(r.bn)+' / '+esc(r.en)+'</option>';}).join('');
+  if(keepR)$('prt-reason').value=keepR;
+  var sum=summarizePurchaseReturns(state.purchaseReturns);
+  var creditTotal=state.suppliers.reduce(function(a,x){return a+(Number(x.creditBalance)||0);},0);
+  $('prt-summary').innerHTML=sum.count?
+    ('মোট <b>'+sum.count+'</b>টি debit note · মূল্য <b>'+money(sum.totalValue)+'</b>'+
+     ' · due কমেছে '+money(sum.dueReduced)+' · credit হয়েছে '+money(sum.creditAdded)+
+     ' · refund ফেরত এসেছে '+money(sum.refundAmount)+
+     (creditTotal>0?' · এখন supplier credit জমা <b>'+money(creditTotal)+'</b> (পরের ক্রয়ে due থেকে আগে কাটবে)':''))
+    :'এখনো কোনো supplier return নেই — নষ্ট/মেয়াদ শেষ/ভুল মাল ফেরত দিলে এখানে debit note হবে।';
+  $('prt-list').innerHTML=(state.purchaseReturns||[]).length?
+    '<table class="table dense"><tr><th>Debit note</th><th>তারিখ</th><th>Supplier</th><th>পণ্য</th><th>Qty</th><th>মূল্য</th><th>কারণ</th><th>Settlement</th><th>Due − / Credit + / Refund</th></tr>'+
+    state.purchaseReturns.slice(0,20).map(function(r){
+      return '<tr><td>'+esc(r.id)+'</td><td>'+esc(r.date)+'</td><td>'+esc(r.supplierName)+'</td><td>'+
+        esc(r.productName)+'</td><td>'+fmtQty(r.qty,r.unit)+'</td><td>'+money(r.value)+'</td><td>'+
+        esc(purchaseReturnReasonLabel(r.reason))+'</td><td>'+esc(r.settlement)+
+        (r.txnId?' · '+esc(r.txnId):'')+'</td><td>'+
+        (r.settlement==='due_adjust'?(money(r.dueReduced)+' / '+money(r.creditAdded)+' / —')
+          :('— / — / '+money(r.refundAmount)))+'</td></tr>';}).join('')+'</table>'
+    :'<p class="muted">No purchase returns yet.</p>';
+}
 
 function renderReorderSettings(){
   var sel=$('rp-product'); if(!sel)return;
@@ -3681,6 +3910,7 @@ function printStatement(stmt){
     (isCust&&stmt.sales?'<br>এই সময়ে কেনাকাটা: '+stmt.sales.invoices+' invoice · '+money(stmt.sales.total)+
       ' (নগদ/অন্যান্য '+money(stmt.sales.paid)+' · বাকি '+money(stmt.sales.baki)+')':'')+
     '<br><strong>মোট বাকি / Closing balance: '+money(stmt.closing)+'</strong>'+
+    (!isCust&&stmt.creditBalance>0?'<br>🎟 Supplier credit জমা: '+money(stmt.creditBalance)+' (পরের ক্রয়ে due থেকে আগে কাটবে)':'')+
     '<br>কথায়: '+esc(amountInWordsBn(stmt.closing))+'</div>'+
     '<div class="sig"><div class="line">'+(isCust?'কাস্টমারের স্বাক্ষর / Customer signature':'সাপ্লায়ারের স্বাক্ষর / Supplier signature')+
     '</div><div class="line">দোকানের পক্ষে / For the shop</div></div>'+
@@ -3698,7 +3928,7 @@ function supplierStatementFromUi(id){
   var x=state.suppliers.find(function(y){return y.id===id;});
   var fromEl=$('sup-stmt-from'),toEl=$('sup-stmt-to');
   return buildSupplierStatement(x,state.purchases,state.supplierPayments,
-    fromEl?fromEl.value:'',toEl?toEl.value:'');
+    fromEl?fromEl.value:'',toEl?toEl.value:'',state.purchaseReturns);
 }
 
 /* cash drawer */
@@ -3715,8 +3945,11 @@ function todayDrawer(){
     .reduce(function(a,x){return a+(Number(x.amount)||0);},0);
   var giftCash=(state.giftCards||[]).filter(function(g){return g.issuedDate===today&&g.method==='cash';})
     .reduce(function(a,g){return a+(Number(g.amount)||0);},0);
+  var prtCash=(state.purchaseReturns||[]).filter(function(r){return r.date===today&&r.settlement==='cash';})
+    .reduce(function(a,r){return a+(Number(r.refundAmount)||0);},0);
   return drawerExpected({float:state.shift.float,cashSales:cashSales,cashRefunds:cashRefunds,
-    bakiCash:bakiCash,movements:movements,cashExpenses:cashExpenses,giftCash:giftCash});
+    bakiCash:bakiCash,movements:movements,cashExpenses:cashExpenses,giftCash:giftCash,
+    purchaseReturnCash:prtCash});
 }
 function renderCashMovements(){
   var el=$('cash-movements'); if(!el)return;
@@ -3725,7 +3958,7 @@ function renderCashMovements(){
     return '<div><small>'+esc(m.date)+'</small> <b>'+(m.type==='in'?'＋ In':'－ Out')+'</b> '+money(m.amount)+' — '+esc(m.reason)+'</div>';}).join('');
   el.innerHTML='<p>Expected cash in drawer now: <b>'+money(d.expected)+'</b> <small>(float '+money(d.float)+
     ' + cash sales '+money(d.cashSales)+' − cash refunds '+money(d.cashRefunds)+' + baki cash '+money(d.bakiCash)+
-    ' + petty in '+money(d.pettyIn)+' − petty out '+money(d.pettyOut)+' − cash expenses '+money(d.cashExpenses)+' + gift card cash '+money(d.giftCash)+')</small></p>'+
+    ' + petty in '+money(d.pettyIn)+' − petty out '+money(d.pettyOut)+' − cash expenses '+money(d.cashExpenses)+' + gift card cash '+money(d.giftCash)+(d.purchaseReturnCash?' + supplier return cash '+money(d.purchaseReturnCash):'')+')</small></p>'+
     (rows?'<div class="audit">'+rows+'</div>':'<p class="muted">No petty-cash movements yet — rickshaw fare, bank deposit, change top-up এখানে লিখুন।</p>');
 }
 
@@ -3805,6 +4038,8 @@ function renderReports(){
     ' · ক্রয় '+money(bt.purchaseValue)+' (পরিশোধ '+money(bt.purchasePaid)+' · সাপ্লায়ার বাকি +'+money(bt.supplierDueAdded)+')'+
     ' · সাপ্লায়ার পরিশোধ '+money(bt.supplierPaid)+' · পেটি ক্যাশ +'+money(bt.pettyIn)+' / −'+money(bt.pettyOut)+
     (bt.expenses?' · খরচ −'+money(bt.expenses):'')+
+    (bt.purchaseReturns?' · সাপ্লায়ার ফেরত '+money(bt.purchaseReturns)+' (credit '+money(bt.purchaseReturnCredit)+' · refund ফেরত '+money(bt.purchaseReturnRefund)+')':'')+
+    (bt.supplierCreditUsed?' · supplier credit ব্যবহৃত '+money(bt.supplierCreditUsed):'')+
     (bt.stockLoss||bt.stockGain?' · স্টক ক্ষতি (non-cash) −'+money(bt.stockLoss)+(bt.stockGain?' · গণনায় বেশি +'+money(bt.stockGain):''):'')+'</p>'+
     (book.byMethod.length?'<table class="table dense"><tr><th>মাধ্যম / Method</th><th>ঢুকেছে / In</th><th>বেরিয়েছে / Out</th><th>নিট / Net</th></tr>'+
       book.byMethod.map(function(m){return '<tr><td>'+esc(m.method)+'</td><td>'+money(m.in)+'</td><td>'+money(m.out)+'</td><td><b>'+money(m.net)+'</b></td></tr>';}).join('')+'</table>'
@@ -3851,7 +4086,7 @@ function renderReports(){
     '<div class="panel"><h3>Baki ageing</h3><table class="table"><tr><th>Customer</th><th>Balance</th><th>Age</th><th>Bucket</th></tr>'+(ageing||'<tr><td colspan="4">—</td></tr>')+'</table></div></div>'+
     '<div class="panel"><h3>Shift Z report — '+today+'</h3><p>Invoices: '+zSales.length+' · Total: '+money(zTotal)+' · Cash: '+money(zCash)+
     ' · Float: '+money(drawer.float)+' · Cash refunds: −'+money(drawer.cashRefunds)+' · Baki cash: +'+money(drawer.bakiCash)+
-    ' · Petty in/out: +'+money(drawer.pettyIn)+' / −'+money(drawer.pettyOut)+' · Cash expenses: −'+money(drawer.cashExpenses)+' · Gift card cash: +'+money(drawer.giftCash)+
+    ' · Petty in/out: +'+money(drawer.pettyIn)+' / −'+money(drawer.pettyOut)+' · Cash expenses: −'+money(drawer.cashExpenses)+' · Gift card cash: +'+money(drawer.giftCash)+(drawer.purchaseReturnCash?' · Supplier return cash: +'+money(drawer.purchaseReturnCash):'')+
     ' · <b>Expected cash in drawer: '+money(drawer.expected)+'</b></p></div>'+
     '<div class="panel"><h3>Sales returns / ফেরত ('+state.returns.length+') — refunded '+money(state.returns.reduce(function(a,r){return a+r.refundTotal;},0))+'</h3>'+
     (state.returns.length?'<table class="table dense"><tr><th>Return</th><th>Invoice</th><th>Date</th><th>Items</th><th>Refund</th><th>Method</th><th>Reason</th></tr>'+
@@ -4138,12 +4373,18 @@ document.addEventListener('DOMContentLoaded',function(){
     var batchId=p.id+'-B'+Date.now().toString().slice(-5);
     qty=round3(qty);
     p.batches.push({id:batchId,qty:qty,expiry:expiry,cost:cost});p.stock=round3(p.stock+qty);p.cost=cost;
-    var dueAdd=Math.max(0,qty*cost-paid);if(sup)sup.due=round2(sup.due+dueAdd);
+    var dueRaw=round2(Math.max(0,qty*cost-paid)),dueAdd=dueRaw,creditUsed=0;
+    if(sup){var supIdx=state.suppliers.findIndex(function(x){return x.id===sup.id;});
+      var creditRes=applySupplierCredit(sup,dueRaw,new Date().toISOString().slice(0,10));
+      if(supIdx>=0)state.suppliers[supIdx]=creditRes.supplier;
+      dueAdd=creditRes.dueAdded;creditUsed=creditRes.creditUsed;}
     var paidMethodEl=$('pur-paid-method'),paidMethod=paidMethodEl?paidMethodEl.value:'cash';
     state.purchases.unshift({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),supplierName:sup?sup.name:'',productName:p.nameBn,
-      qty:qty,cost:cost,paid:paid,paidMethod:paid>0?paidMethod:'',batchId:batchId,expiry:expiry});
-    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid});
-    audit('purchase',p.nameEn+' ×'+qty);save();renderPurchase();toast('Purchase saved — stock & batch updated, supplier due +'+money(dueAdd));};
+      qty:qty,cost:cost,paid:paid,paidMethod:paid>0?paidMethod:'',creditUsed:creditUsed,batchId:batchId,expiry:expiry});
+    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid,creditUsed:creditUsed,dueAdded:dueAdd});
+    audit('purchase',p.nameEn+' ×'+qty+(creditUsed>0?' · supplier credit used '+money(creditUsed):''));
+    save();renderPurchase();toast('Purchase saved — stock & batch updated, supplier due +'+money(dueAdd)+
+      (creditUsed>0?' (credit থেকে কেটেছে '+money(creditUsed)+')':''));};
   document.querySelectorAll('[data-histtab]').forEach(function(b){b.onclick=function(){
     histTab=b.dataset.histtab;$('hist-detail').innerHTML='';renderHistory();};});
   ['hist-search','hist-from','hist-to','hist-status','hist-method'].forEach(function(id){
@@ -4196,6 +4437,43 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('supplier_payment',r.payment.supplierName+' '+money(r.payment.amount)+' via '+r.payment.method);
     $('sp-amount').value='';$('sp-txn').value='';$('sp-note').value='';
     save();renderPurchase();toast('💸 পরিশোধ হয়েছে — বাকি due '+money(r.payment.dueAfter));};
+  var prtForm=$('prt-form');
+  if(prtForm)prtForm.onsubmit=function(e){e.preventDefault();
+    var supIdx=state.suppliers.findIndex(function(x){return x.id===$('prt-supplier').value;});
+    var sup=supIdx>=0?state.suppliers[supIdx]:null;
+    var p=productById($('prt-product').value);
+    var r=makePurchaseReturn({qty:$('prt-qty').value,unitCost:$('prt-cost').value,
+      reason:$('prt-reason').value,settlement:$('prt-settlement').value,
+      txnId:$('prt-txn').value.trim(),note:$('prt-note').value.trim()},
+      sup,p,state.settings.branchId,(state.prtSeq||0)+1,
+      new Date().toISOString().slice(0,10));
+    if(!r.ok){toast(r.errors.join('; '));return;}
+    if(r.record.value>5000&&!requirePin('purchase return '+r.record.id+' '+money(r.record.value)+' > ৳5,000'))return;
+    p.stock=round3(p.stock-r.record.qty);
+    p.batches=applyFefoToBatches(p.batches||[],r.record.qty).batches
+      .filter(function(b){return (Number(b.qty)||0)>0;});
+    state.suppliers[supIdx]=applyPurchaseReturnToSupplier(sup,r.record);
+    state.prtSeq=(state.prtSeq||0)+1;
+    state.purchaseReturns.unshift(r.record);
+    emitEvent('PURCHASE_RETURNED',r.record.id,r.record);
+    audit('purchase_return',r.record.id+' '+r.record.supplierName+' · '+p.nameEn+' ×'+r.record.qty+
+      ' '+money(r.record.value)+' ('+r.record.reason+', '+r.record.settlement+')'+
+      (r.dueReduced?' due −'+money(r.dueReduced):'')+
+      (r.creditAdded?' credit +'+money(r.creditAdded):'')+
+      (r.refundAmount?' refund '+money(r.refundAmount):''));
+    $('prt-qty').value='';$('prt-cost').value='';$('prt-txn').value='';$('prt-note').value='';
+    save();renderPurchase();
+    toast('↩️ '+r.record.id+' হয়েছে — stock −'+r.record.qty+', '+
+      (r.record.settlement==='due_adjust'
+        ?('due কমেছে '+money(r.dueReduced)+(r.creditAdded?' · credit জমেছে '+money(r.creditAdded):''))
+        :('refund ফেরত এসেছে '+money(r.refundAmount))));};
+  if($('prt-product'))$('prt-product').addEventListener('change',function(){
+    var p=productById($('prt-product').value);
+    if(p)$('prt-cost').value=p.cost;});
+  if($('prt-csv'))$('prt-csv').onclick=function(){
+    downloadTextFile('purchase-returns.csv',purchaseReturnCsv(state.purchaseReturns));
+    audit('purchase_return_csv','purchase returns csv');save();
+    toast('CSV download হয়েছে: purchase-returns.csv');};
   $('export-csv').onclick=exportCSV;
   ['daybook-from','daybook-to'].forEach(function(id){var el=$(id);
     if(el){el.addEventListener('change',renderReports);}});
