@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=53') && html.includes('styles.css?v=32'), 'cache bust');
+  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=33'), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3028,11 +3028,11 @@ test('pos run52: workspace topbar, segmented mode, pills, real F-keys', () => {
     assert.ok(app.includes(k), k + ' handler');
   assert.ok(app.includes("document.querySelector('.modal.open')"), 'modal guard');
   assert.ok(html.includes('F9 = হোল্ড · F8 = চেকআউট'));
-  // workspace layout: cart left 450px, products right, mobile stacks
-  assert.ok(/\.pos-layout\{grid-template-columns:450px minmax\(0,1fr\)/.test(css));
+  // workspace layout: cart left / products right (50/50 since run53)
+  assert.ok(css.includes('.pos-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)'));
   assert.ok(css.includes('.pos-topbar{') && css.includes('.pos-mode-switch{'));
   assert.ok(css.includes('#pos-mode-quote.active{background:var(--amber)'));
-  const mobile = css.slice(css.lastIndexOf('@media (max-width:900px)'));
+  const mobile = css.slice(css.indexOf('@media (max-width:900px){\n  .pos-workspace'), css.indexOf('@media (max-width:900px){\n  .pos-workspace') + 1600);
   assert.ok(/\.pos-mode-btn\{flex:1;min-height:56px/.test(mobile), 'mobile mode switch');
   assert.ok(/\.pos-top-pills\{flex-wrap:nowrap;overflow-x:auto/.test(mobile), 'mobile pills scroll');
 });
@@ -3091,6 +3091,63 @@ test('language run52b: cheque/payroll/accounts/P&L/VAT/heat/branch via LB', () =
     "LB('সবচেয়ে ভিড়ের সময়','Busiest time')",
     "LB('শাখা','Branch')", "labelEn", ".baki-preview small"])
     assert.ok(app.includes(good), 'LB render present: ' + good);
+});
+
+
+// Run 53: POS 50/50 fixed cart, collapsible sidebar, Reports panel system.
+// (Inserted before final summary by patch step if needed.)
+test('pos run53: 50/50 fixed cart, independent product scroll', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  // exactly half/half on desktop, full-height columns
+  assert.ok(css.includes('.pos-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)'));
+  assert.ok(css.includes('#screen-pos.active{display:flex;flex-direction:column;height:calc(100dvh - 28px)}'));
+  assert.ok(/\.pos-cart\{order:1;display:flex;flex-direction:column;height:100%/.test(css));
+  assert.ok(/\.pos-left\{order:2;display:flex;flex-direction:column;height:100%/.test(css));
+  // only cart lines scroll inside cart; products scroll on their own
+  assert.ok(/#cart-lines\{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain/.test(css));
+  assert.ok(/#product-grid\{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain/.test(css));
+  assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:0'));
+  // mobile stacked with in-place line scroll
+  assert.ok(css.includes('#cart-lines{max-height:55dvh;overflow-y:auto'));
+  // hold name/note/search/list collapsible; Hold+Checkout stay visible
+  assert.ok(html.includes('<details class="pos-hold-details">'));
+  assert.ok(html.indexOf('id="checkout-btn"') < html.indexOf('pos-hold-details'));
+  for (const id of ['hold-name','hold-note','hold-search','hold-list','last-sale','pos-held-count'])
+    assert.ok(html.includes('id="' + id + '"'), id + ' preserved');
+  assert.ok(html.includes('data-bn="⏸ হোল্ডের নাম, নোট ও হেল্ড কার্ট"'));
+});
+
+test('sidebar run53: collapsible icon-only, persisted UI pref', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  assert.ok(html.includes('id="sidebar-toggle"'));
+  assert.ok(html.includes('aria-expanded="true"'));
+  assert.ok(css.includes('.layout.sidebar-collapsed .sidebar{width:74px'));
+  assert.ok(css.includes('.layout.sidebar-collapsed .side-nav button span{display:none}'));
+  assert.ok(app.includes('function setSidebarCollapsed(collapsed)'));
+  assert.ok(app.includes("localStorage.getItem('pos-sidebar-collapsed')"));
+  assert.ok(app.includes("btn.title=collapsed?LB('সাইডবার বড় করুন','Expand sidebar')"));
+  assert.ok(app.includes('initSidebar();'));
+  // nav labels become tooltips when collapsed (icon-only stays usable)
+  assert.ok(app.includes('if(collapsed&&label)b.title=label.textContent.trim();'));
+});
+
+test('reports run53: deep panel system header/purpose/KPI/controls/results', () => {
+  const fs = require('fs');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  for (const g of ['rep-money','rep-profit','rep-sales','rep-expense','rep-dayend'])
+    assert.ok(css.includes('.' + g + '{--rep-c:'), g + ' colour token');
+  assert.ok(css.includes('.rep-group .panel>h3:first-child{'));
+  assert.ok(css.includes('.rep-group .panel>h3:first-child+.muted{'));
+  assert.ok(css.includes('.rep-toolbar{background:var(--rep-tint'));
+  assert.ok(css.includes('.rep-group .stat-card{border-top:5px solid var(--rep-c'));
+  assert.ok(css.includes('.rep-group .table th{position:sticky;top:0'));
+  assert.ok(css.includes('.rep-group .table tbody tr:nth-child(even)'));
+  assert.ok(css.includes('.rep-group .table-wrap{max-height:540px;overflow:auto'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
