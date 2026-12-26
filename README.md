@@ -175,6 +175,28 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (28) — Price control + backup health (mega upgrade)
+
+- **Inventory → 💲 Price Control**: every price/cost/wholesale change is
+  a reason-coded `PRC-<branch>-000001` record (old → new, % change,
+  margin before/after, stock value impact, who/when) with history table
+  and CSV — no more silent price edits. Below-cost pricing or a ≥10%
+  jump (≥20% cost jump) requires supervisor PIN; no-change and
+  wholesale-above-retail are refused; clearance below old wholesale
+  caps wholesale and records it.
+- **Bulk % update** by category (or all products) with ৳1/৳5/৳10
+  rounding and a live preview (products affected, below-cost count,
+  stock value impact) — nothing moves until Apply, which always needs
+  PIN + reason and writes one PRC record per product under a shared
+  bulk id. Event `PRICE_CHANGED` per product; backup carries
+  `priceChanges`/`priceSeq`; existing shops migrate to empty history.
+- **💾 Backup health**: dashboard card + Settings status warn when no
+  backup was ever taken, is >24h old (due) or >72h old (overdue), so
+  day-end export becomes a habit before a browser/computer failure.
+  `app.js?v=30`.
+- Manuals: USER-MANUAL-BN.md §২৭, BACKEND-MANUAL.md price-control +
+  backup-health contract. Tests: 142 Node + 6 Apps Script.
+
 ### 2026-12-26 (27) — Supplier purchase return / debit note (mega upgrade)
 
 - **Purchase screen → ↩️ Supplier return / Debit note**: send damaged /

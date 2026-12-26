@@ -719,3 +719,47 @@ replayed `PURCHASE_RETURNED` with an existing PRT id is acked, never
 applied twice. Credit consumption likewise must be a conditional
 update (`credit_balance >= creditUsed`) inside the purchase
 transaction so two counters cannot spend the same credit.
+
+## Price control + backup health contract (2026-12-26)
+
+Collections: `priceChanges[]`, `priceSeq`. Pure API: `makePriceChange(
+input, product, branchId, seq, date, by)` → `{ok, errors, record,
+requiresPin}`; `applyPriceChange(product, record)` returns a copy
+(original untouched) and stamps `lastPriceChangeAt/Id`;
+`bulkPricePlan(products, {category, pct, roundTo})` is preview-only
+(never mutates; pct −50…+100, roundTo ∈ {0,1,5,10});
+`summarizePriceChanges`, `priceHistoryCsv`, `marginPct`,
+`backupHealth(lastBackupAt, nowMs)`.
+
+Rules: reason required (`supplier_cost|market|promotion|clearance|
+correction|other`, note mandatory for `other`); no-change refused;
+explicit wholesale > retail refused, but an implicit wholesale left
+above a clearance retail price is capped to the new retail and the
+cap is visible in the record (`oldWholesale → newWholesale`);
+`requiresPin` when below cost, |price Δ| ≥ 10% or |cost Δ| ≥ 20%;
+bulk apply always requires supervisor authorisation and writes one
+PRC record per product sharing a `bulkId`. Record carries old/new
+price/cost/wholesale, change %, margin before/after, stock at
+change and retail/stock-cost value impact, so HQ can revalue
+inventory without guessing. Event: `PRICE_CHANGED` (entity = PRC id,
+payload = full record, one per product even in bulk); audit
+`price_change` / `price_bulk` / `price_csv`. Backup counts/restore
+carry `priceChanges`/`priceSeq`; pre-existing state migrates to an
+empty history (never invented).
+
+Server migration: `price_changes` table (PRC id PK, branch, product,
+old/new price/cost/wholesale, reason, bulk_id, by, created_at) +
+`products.last_price_change_id`. The server must re-validate against
+its product master with an optimistic version check (a stale counter
+must conflict, never overwrite a newer HQ price — same rule as
+catalog sync), apply product update + PRC insert in one transaction,
+and treat the PRC id as the idempotency key. Membership/role check:
+only owner/manager roles may POST price changes; below-cost or
+≥10% moves additionally require a supervisor credential server-side,
+not just the client PIN prompt.
+
+Backup health: `backupHealth` returns `never|ok|due (>24h)|overdue
+(>72h)` with `ageHours`; dashboard card + Settings status render it,
+export stamps `settings.lastBackupAt`. Server equivalent: a nightly
+job alerting branches whose last successful backup/sync ack is
+>24h old — the client rule and server rule intentionally match.

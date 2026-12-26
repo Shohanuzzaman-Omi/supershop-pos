@@ -156,6 +156,39 @@
           <button class="btn btn-primary" id="rp-save" type="button">সেভ করুন / Save reorder settings</button>
         </div>
       </div>
+      <div class="panel" id="price-panel">
+        <h3>💲 দাম বদল ও ইতিহাস — Price Control</h3>
+        <p class="muted">দাম, cost বা wholesale বদলালে কারণসহ record থাকবে — কে, কবে, কত থেকে কত, margin কত হলো। Cost-এর নিচে দাম বা ১০%+ বড় বদলে manager PIN লাগবে। Bulk % বদলের আগে preview দেখুন, apply না করা পর্যন্ত কিছু বদলাবে না।</p>
+        <div class="form-grid">
+          <label>Product <select id="prc-product"></select></label>
+          <label>নতুন দাম ৳ / New price <input id="prc-price" type="number" step="any" min="0"></label>
+          <label>নতুন cost ৳ / New cost <input id="prc-cost" type="number" step="any" min="0"></label>
+          <label>নতুন wholesale ৳ <input id="prc-wholesale" type="number" step="any" min="0"></label>
+          <label>কারণ / Reason * <select id="prc-reason"></select></label>
+          <label>Note <input id="prc-note" placeholder="e.g. supplier invoice অনুযায়ী"></label>
+        </div>
+        <p id="prc-current" class="muted"></p>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="prc-apply" type="button">💲 দাম বদল সেভ করুন</button>
+          <button class="btn btn-ghost" id="prc-csv" type="button">⬇ Price history CSV</button>
+        </div>
+        <div class="form-grid">
+          <label>Bulk category <select id="prc-bulk-category"></select></label>
+          <label>Bulk বদল % (+ বাড়বে / − কমবে) <input id="prc-bulk-pct" type="number" step="any" placeholder="e.g. 5 বা -10"></label>
+          <label>Round করুন <select id="prc-bulk-round">
+            <option value="0">Round নয় (পয়সা পর্যন্ত)</option>
+            <option value="1">নিকটতম ৳1</option>
+            <option value="5">নিকটতম ৳5</option>
+            <option value="10">নিকটতম ৳10</option>
+          </select></label>
+          <button class="btn btn-ghost" id="prc-bulk-apply" type="button">Bulk apply করুন (PIN লাগবে)</button>
+        </div>
+        <div id="prc-bulk-preview"></div>
+        <p id="prc-summary" class="muted"></p>
+        <div class="table-wrap"><table class="table dense">
+          <thead><tr><th>ID / তারিখ</th><th>পণ্য</th><th>দাম আগে → পরে</th><th>Cost / Wholesale</th><th>কারণ / কে</th></tr></thead>
+          <tbody id="prc-table"></tbody></table></div>
+      </div>
       <div class="panel" id="stock-adjust-panel">
         <h3>🧮 Stock Count &amp; Write-off — স্টক গণনা ও বাদ দেওয়া</h3>
         <p class="muted">মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO batch থেকে মিলবে, ক্ষতি টাকায় (cost দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। Manager/Owner ছাড়া হবে না, প্রতিটা audit-এ থাকবে।</p>
@@ -613,6 +646,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
