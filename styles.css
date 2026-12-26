@@ -2137,3 +2137,8 @@ tr.inv-exact td{background:#eaf5ec}
 @keyframes voice-pulse{50%{opacity:.65}}
 .pos-search-wrap{display:flex;gap:8px;align-items:center}
 .pos-search-wrap .search{flex:1 1 auto;min-width:0}
+
+/* Run99 owner remote view */
+.remote-view-modal{z-index:90}
+#owner-remote-box{margin-top:10px}
+#owner-remote-url{width:100%;box-sizing:border-box;margin:6px 0 10px;font-size:.85em}

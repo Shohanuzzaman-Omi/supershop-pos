@@ -1715,3 +1715,15 @@ fill the search box; unsupported browsers get a plain BN/EN
 fallback to typing/scanning. Nothing is recorded or sent by the
 POS. Help topic 21; app.js?v=107, styles.css?v=81, sw v108.
 Nothing removed; membership/admin separate, demo sync OFF, real auto.
+
+## Run 99 — Owner remote view link (24-hour snapshot)
+Dashboard owner summary → 🔗 Remote view link creates a link carrying
+only that moment's summary (sales, profit, baki, cash split, top
+product, alerts) inside the link itself — no server. Opening it shows
+a view-only card above the locked login; it never opens the POS and
+holds no PINs, cost prices or customer numbers. Link expires in 24
+hours (checked in the viewer); send it only to the owner, because
+whoever holds the link can see that snapshot. Copy + WhatsApp share
+buttons beside it. Help topic 22; app.js?v=108, styles.css?v=82,
+sw v109. Nothing removed; membership/admin separate, demo sync OFF,
+real auto.

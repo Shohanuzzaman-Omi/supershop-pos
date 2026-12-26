@@ -1134,6 +1134,50 @@ function ownerDailySummary(data,today){
     whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};}
 
 
+/* Run99 owner remote view: a 24-hour read-only snapshot link the shop
+   sends to the owner (WhatsApp/copy). The snapshot rides inside the
+   link itself (no server), so anyone holding the link sees ONLY that
+   snapshot — never the POS, PINs, cost prices or customer phones.
+   Expiry is checked in the viewer; honest limit: a copied snapshot
+   text cannot be recalled, so send it only to the owner. */
+var REMOTE_VIEW_HOURS=24;
+function ownerRemoteSnapshot(data,today,nowMs,lang){
+  var now=(typeof nowMs==='number'&&isFinite(nowMs))?nowMs:Date.now();
+  var s=ownerDailySummary(data,today);
+  var ac=alertsCentre(data,today,now);
+  return {v:1,shop:s.shop,date:s.date,lang:lang==='en'?'en':'bn',
+    createdAt:now,expiresAt:now+REMOTE_VIEW_HOURS*3600*1000,
+    invoices:s.invoices,salesTotal:s.salesTotal,profit:s.profit,
+    expenses:s.expenses,payments:s.payments,bakiTotal:s.bakiTotal,
+    bakiCustomers:s.bakiCustomers,overdueAmt:s.overdueAmt,
+    topName:s.topName,topQty:s.topQty,
+    alertsBn:s.alertsBn,alertsEn:s.alertsEn,
+    alertCounts:ac.counts};}
+function encodeRemoteView(snap){
+  var json=JSON.stringify(snap);
+  var b64=(typeof Buffer!=='undefined')
+    ?Buffer.from(json,'utf8').toString('base64')
+    :btoa(unescape(encodeURIComponent(json)));
+  return b64.replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function decodeRemoteView(code){
+  try{
+    var b64=String(code||'').replace(/-/g,'+').replace(/_/g,'/');
+    while(b64.length%4)b64+='=';
+    var json=(typeof Buffer!=='undefined')
+      ?Buffer.from(b64,'base64').toString('utf8')
+      :decodeURIComponent(escape(atob(b64)));
+    var s=JSON.parse(json);
+    if(!s||s.v!==1||typeof s.expiresAt!=='number'||
+       typeof s.salesTotal!=='number'||typeof s.shop!=='string')return null;
+    return s;
+  }catch(e){return null;}}
+function remoteViewDecision(snap,nowMs){
+  if(!snap)return {ok:false,reason:'invalid',hoursLeft:0};
+  var now=(typeof nowMs==='number'&&isFinite(nowMs))?nowMs:Date.now();
+  if(now>=snap.expiresAt)return {ok:false,reason:'expired',hoursLeft:0};
+  return {ok:true,reason:'ok',
+    hoursLeft:Math.max(1,Math.ceil((snap.expiresAt-now)/3600000))};}
+
 
 /* Alerts centre (run95): every "needs attention" item in one place,
    grouped critical/warning/info with a jump to the right screen.
@@ -2418,6 +2462,17 @@ var HELP_TOPICS=[
  tipBn:'ভয়েস শুধু এই ডিভাইসেই বাজে/শোনে — POS কোথাও রেকর্ড পাঠায় না। দোকানে শব্দ বেশি হলে 🎤-এর বদলে বারকোড স্ক্যানই দ্রুত।',
  tipEn:'Voice plays and listens on this device only — the POS sends no recording anywhere. In a noisy shop, barcode scanning beats 🎤.',
  kw:'voice bangla speak tts microphone search total change baki ভয়েস কণ্ঠ বলুন শুনুন মাইক'},
+{id:'remote',icon:'🔗',bn:'মালিকের রিমোট ভিউ লিংক (দূর থেকে হিসাব)',en:'Owner remote view link (accounts from afar)',
+ purposeBn:'মালিক দোকানে না থাকলেও আজকের বিক্রি, লাভ, বাকি আর সতর্কতা এক লিংকে দেখতে পারবেন — লগইন ছাড়াই, শুধু ওই মুহূর্তের ছবি (snapshot)।',
+ purposeEn:'Even away from the shop, the owner can see today’s sales, profit, baki and alerts in one link — no login, just a snapshot of that moment.',
+ steps:[
+ ['ড্যাশবোর্ড → 👑 মালিকের আজকের সারাংশ ঘরে 🔗 রিমোট ভিউ লিংক চাপুন।','On the dashboard, in the 👑 Owner daily summary box, tap 🔗 Remote view link.'],
+ ['লিংক তৈরি হলে 📋 Copy করে বা WhatsApp বোতামে মালিককে পাঠান। মালিক লিংকে চাপ দিলেই হিসাবের কার্ড খুলবে।','Copy the link or send it to the owner with the WhatsApp button. Tapping it opens the accounts card.'],
+ ['লিংক ২৪ ঘণ্টা চলে, তারপর মেয়াদ শেষ দেখাবে — নতুন হিসাবের জন্য নতুন লিংক বানান।','The link works for 24 hours, then shows expired — make a fresh link for fresh figures.'],
+ ['লিংকে শুধু ওই মুহূর্তের সারাংশ থাকে — POS খোলে না, PIN, কেনা দাম বা কাস্টমারের নম্বর থাকে না। তবু লিংক শুধু মালিককেই পাঠান, যার হাতে লিংক যাবে সে ওই সারাংশ দেখতে পাবে।','The link carries only that moment’s summary — it never opens the POS and holds no PINs, cost prices or customer numbers. Still, send it only to the owner: whoever holds the link can see that summary.']],
+ tipBn:'রাতে দোকান বন্ধের সময় লিংকটা পাঠালে মালিক বাড়ি বসেই দিনের হিসাব মিলিয়ে নিতে পারবেন।',
+ tipEn:'Send the link at closing time and the owner can check the day’s accounts from home.',
+ kw:'owner remote view link snapshot share whatsapp মালিক রিমোট লিংক দূর হিসাব'},
 {id:'alerts',icon:'🔔',bn:'সতর্কতা কেন্দ্র (কী কী খেয়াল করতে হবে)',en:'Alerts centre (what needs attention)',
  purposeBn:'স্টক শেষ, মেয়াদ শেষ, পুরোনো বাকি, সিঙ্ক বাকি, ব্যাকআপ — সব খেয়াল করার বিষয় এক জায়গায় লাল/কমলা/নীল ভাগে সাজানো থাকে, যাতে কিছু চোখ এড়িয়ে না যায়।',
  purposeEn:'Out of stock, expiry, old baki, pending sync, backup — everything needing attention in one place, grouped red/amber/blue so nothing slips past.',
@@ -8147,7 +8202,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,ownerRemoteSnapshot:ownerRemoteSnapshot,encodeRemoteView:encodeRemoteView,decodeRemoteView:decodeRemoteView,remoteViewDecision:remoteViewDecision,REMOTE_VIEW_HOURS:REMOTE_VIEW_HOURS,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -9125,7 +9180,9 @@ function renderOwnerSummary(){
     '<p class="owner-sum-alerts">'+(alerts.length?'⚠️ '+esc(alerts.join(' · ')):LB('✅ কোনো সতর্কতা নেই','✅ No alerts'))+'</p>'+
     '<div class="owner-sum-btns"><a class="btn btn-primary" target="_blank" rel="noopener" href="'+(en?s.whatsappUrlEn:s.whatsappUrlBn)+'">'+LB('💬 WhatsApp-এ পাঠান','💬 Send on WhatsApp')+'</a>'+
     '<button type="button" class="btn btn-ghost" id="owner-sum-copy">'+LB('📋 Copy করুন','📋 Copy summary')+'</button>'+
-    '<button type="button" class="btn btn-ghost" data-nav="help">'+LB('❓ সাহায্য','❓ Help')+'</button></div>';
+    '<button type="button" class="btn btn-ghost" id="owner-remote-btn">'+LB('🔗 রিমোট ভিউ লিংক','🔗 Remote view link')+'</button>'+
+    '<button type="button" class="btn btn-ghost" data-nav="help">'+LB('❓ সাহায্য','❓ Help')+'</button></div>'+
+    '<div id="owner-remote-box" hidden></div>';
   var cp=$('owner-sum-copy');
   if(cp)cp.onclick=function(){var txt=en?s.textEn:s.textBn;
     var done=function(){toast(LB('সারাংশ copy হয়েছে — যেকোনো জায়গায় paste করুন','Summary copied — paste it anywhere'));};
@@ -9133,6 +9190,25 @@ function renderOwnerSummary(){
       navigator.clipboard.writeText(txt).then(done,function(){toast(txt);});
     else toast(txt);};
   box.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
+  var rb=$('owner-remote-btn');
+  if(rb)rb.onclick=function(){
+    var snap=ownerRemoteSnapshot(state,new Date().toISOString().slice(0,10),Date.now(),state.lang);
+    var url=location.origin+location.pathname+'#owner='+encodeRemoteView(snap);
+    var wa='https://wa.me/?text='+encodeURIComponent(
+      LB('👑 দোকানের আজকের হিসাব (২৪ ঘণ্টার লিংক): ','👑 Today’s shop accounts (24-hour link): ')+url);
+    var rbox=$('owner-remote-box'); if(!rbox)return;
+    rbox.hidden=false;
+    rbox.innerHTML='<p class="muted">'+LB('এই লিংক শুধু মালিককে পাঠান — যার হাতে যাবে সে এই মুহূর্তের সারাংশ দেখতে পাবে। ২৪ ঘণ্টা পর মেয়াদ শেষ। POS বা PIN এতে খোলে না।','Send this link only to the owner — whoever holds it can see this moment’s summary. It expires in 24 hours. It never opens the POS or any PIN.')+'</p>'+
+      '<input id="owner-remote-url" readonly value="'+esc(url)+'">'+
+      '<div class="owner-sum-btns"><button type="button" class="btn btn-ghost" id="owner-remote-copy">'+LB('📋 লিংক Copy করুন','📋 Copy link')+'</button>'+
+      '<a class="btn btn-primary" target="_blank" rel="noopener" href="'+wa+'">'+LB('💬 WhatsApp-এ লিংক পাঠান','💬 Send link on WhatsApp')+'</a></div>';
+    var rc=$('owner-remote-copy');
+    if(rc)rc.onclick=function(){
+      var done=function(){toast(LB('রিমোট ভিউ লিংক copy হয়েছে','Remote view link copied'));};
+      if(navigator.clipboard&&navigator.clipboard.writeText)
+        navigator.clipboard.writeText(url).then(done,function(){toast(url);});
+      else toast(url);};
+    audit('owner_remote_link','24h snapshot link created');save();};
 }
 
 /* Run95 alerts centre panel (dashboard, under owner summary):
@@ -13250,8 +13326,50 @@ function initSidebar(){
 }
 
 /* wire up */
+
+/* Run99 remote view viewer: opening a #owner= link shows ONLY the
+   snapshot card above the locked login — the POS stays locked. */
+function renderRemoteView(){
+  var m=/^#owner=([A-Za-z0-9_-]+)$/.exec(location.hash||'');
+  var modal=$('remote-view-modal'); if(!modal)return;
+  if(!m){modal.classList.remove('open');return;}
+  var snap=decodeRemoteView(m[1]);
+  var dec=remoteViewDecision(snap,Date.now());
+  var en=snap&&snap.lang==='en';
+  var L=function(bn,enn){return en?enn:bn;};
+  var body=$('remote-view-body');
+  if(!dec.ok){
+    body.innerHTML='<h3>'+(dec.reason==='expired'
+      ?L('⏰ এই লিংকের মেয়াদ শেষ','⏰ This link has expired')
+      :L('⚠️ লিংকটি ঠিক নেই','⚠️ This link is not valid'))+'</h3><p>'+
+      L('দোকান থেকে নতুন রিমোট ভিউ লিংক চেয়ে নিন।','Ask the shop for a fresh remote view link.')+'</p>';
+  }else{
+    var alerts=en?snap.alertsEn:snap.alertsBn;
+    var when=new Date(snap.createdAt).toLocaleString(en?'en-GB':'bn-BD');
+    body.innerHTML='<h3>👑 '+esc(snap.shop)+'</h3>'+
+      '<p class="muted">'+L('আজকের সারাংশ','Today summary')+' · '+esc(snap.date)+
+      ' · '+L('তৈরি','Made')+' '+esc(when)+' · '+
+      L('আরও '+dec.hoursLeft+' ঘণ্টা চলবে','Valid '+dec.hoursLeft+' more hours')+'</p>'+
+      '<div class="owner-sum-grid">'+
+      '<div><span>'+L('আজকের বিক্রি','Sales today')+'</span><strong>'+money(snap.salesTotal)+'</strong><small>'+snap.invoices+L('টি ইনভয়েস',' invoices')+'</small></div>'+
+      '<div><span>'+L('আনুমানিক লাভ','Est. profit')+'</span><strong>'+money(snap.profit)+'</strong><small>'+L('খরচ ','Expenses ')+money(snap.expenses)+'</small></div>'+
+      '<div><span>'+L('বাকি পাওনা','Baki receivable')+'</span><strong>'+money(snap.bakiTotal)+'</strong><small>'+L('৩০+ দিনের ','30+ days ')+money(snap.overdueAmt)+'</small></div>'+
+      '<div><span>'+L('নগদ আজ','Cash today')+'</span><strong>'+money(snap.payments.cash)+'</strong><small>bKash '+money(snap.payments.bkash)+' · Nagad '+money(snap.payments.nagad)+'</small></div></div>'+
+      (snap.topName?'<p>🏆 '+L('আজকের সেরা পণ্য: ','Top product today: ')+esc(snap.topName)+' ('+snap.topQty+')</p>':'')+
+      '<p>'+(alerts&&alerts.length?'⚠️ '+esc(alerts.join(' · ')):L('✅ কোনো সতর্কতা নেই','✅ No alerts'))+'</p>'+
+      '<p class="muted">'+L('এটি শুধু দেখার কার্ড — এখান থেকে POS খোলে না, কিছু বদলানোও যায় না।','This is a view-only card — it does not open the POS and nothing can be changed here.')+'</p>';
+  }
+  var close=$('remote-view-close');
+  if(close){close.textContent=en?'Close':'বন্ধ করুন';
+    close.onclick=function(){history.replaceState(null,'',location.pathname+location.search);
+      modal.classList.remove('open');};}
+  modal.classList.add('open');
+}
+
 document.addEventListener('DOMContentLoaded',function(){
   initSidebar();
+  renderRemoteView();
+  window.addEventListener('hashchange',renderRemoteView);
   document.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
   function toggleLang(){var repActive=document.querySelector('.rep-chip.active');
     var repJump=repActive?repActive.getAttribute('data-rep-jump'):null;
