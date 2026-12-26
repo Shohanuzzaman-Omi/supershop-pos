@@ -3250,7 +3250,7 @@ test('pos run54b: charges never clips discount/coupon on short windows', () => {
   assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:150px}'));
   for (const id of ['pos-discount','pos-discount-amt','pos-payable','coupon-code','coupon-apply','coupon-remove'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('styles.css?v=43') || html.includes('styles.css?v=41'));
+  assert.ok(html.includes('styles.css?v=44') || html.includes('styles.css?v=41'));
 });
 
 test('run55: premium sidebar, login language toggle, reports chips', () => {
@@ -3266,7 +3266,7 @@ test('run55: premium sidebar, login language toggle, reports chips', () => {
   assert.ok(css.includes('.rep-nav{flex-wrap:nowrap;overflow-x:auto'));
   for (const id of ['lang-toggle','lock-btn','login-btn','login-pin','rep-group-money','rep-group-dayend','product-grid','cart-lines'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('app.js?v=58') && html.includes('styles.css?v=43'));
+  assert.ok(html.includes('app.js?v=58') && html.includes('styles.css?v=44'));
 });
 
 
@@ -3276,7 +3276,7 @@ test('run56: short-window sidebar never clips lock/foot', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(css.includes('.sidebar{overflow-y:auto'));
   assert.ok(css.includes('@media (min-width:901px) and (max-height:840px)'));
-  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=43'));
+  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=44'));
 });
 
 test('run57: no-photo product shows initial placeholder, no empty img', () => {
@@ -3286,7 +3286,7 @@ test('run57: no-photo product shows initial placeholder, no empty img', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes("(p.image?'<img src=\"'"));
   assert.ok(css.includes('.tile-price,.tile-stock{z-index:2}'));
-  assert.ok(html.includes('app.js?v=58') && html.includes('styles.css?v=43'));
+  assert.ok(html.includes('app.js?v=58') && html.includes('styles.css?v=44'));
   assert.ok(html.includes('property="og:image"') && html.includes('name="twitter:image"'));
 });
 
@@ -3296,11 +3296,26 @@ test('run58: category rail contained, brand one line, reports chip survives lang
   const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(css.includes('.cat-rail{max-width:100%'));
-  assert.ok(css.includes('.brand-text strong{font-size:15px;white-space:nowrap'));
+  assert.ok(css.includes('.brand-text strong{font-size:14.5px;white-space:normal'));
   assert.ok(js.includes("repActive.getAttribute('data-rep-jump')"));
   assert.ok(js.includes("$('shop-title').title=name"));
-  assert.ok(html.includes('app.js?v=58') && html.includes('styles.css?v=43'));
+  assert.ok(html.includes('app.js?v=58') && html.includes('styles.css?v=44'));
   assert.ok(html.includes('property="og:image"') && html.includes('rel="icon"'));
+});
+
+test('run59: taller items, dashboard fill, rail scrollbar, favicon.ico', () => {
+  const fs = require('fs');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:205px}'));
+  assert.ok(css.includes('#cart-lines{min-height:168px}'));
+  assert.ok(css.includes('grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)'));
+  assert.ok(css.includes('.dash-cards>:nth-child(2)'));
+  assert.ok(css.includes('.cat-rail::-webkit-scrollbar{height:7px}'));
+  assert.ok(fs.existsSync(__dirname + '/../favicon.ico'));
+  for (const id of ['pos-discount','coupon-code','coupon-apply','cart-lines','dash-cards','checkout-btn','hold-btn'])
+    assert.ok(html.includes('id="' + id + '"'), id);
+  assert.ok(html.includes('styles.css?v=44') && html.includes('property="og:image"'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
