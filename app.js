@@ -4326,6 +4326,116 @@ function fixedAssetsCsv(assets,asOfMonth){
       a.status==='disposed'?a.gainLoss:'']);});
   return out.map(function(r){return r.map(q).join(',');}).join('\n');}
 
+/* ---------- Sales heatmap & peak hours (read-only) ----------
+   Weekday (Sat-first, BD week) x hour-of-day net sales. Timestamps
+   are stored UTC (`at`); opts.tzOffsetMinutes (default +360, Dhaka)
+   converts to shop-local weekday/hour. Records without a usable
+   timestamp land in an honest unknown-time bucket — never guessed
+   into an hour. Quotations excluded; returns subtract in the hour
+   they were processed. No new collection, no sync event. */
+var HEAT_WEEKDAYS=[{dow:6,bn:'শনিবার',en:'Saturday'},{dow:0,bn:'রবিবার',en:'Sunday'},
+  {dow:1,bn:'সোমবার',en:'Monday'},{dow:2,bn:'মঙ্গলবার',en:'Tuesday'},
+  {dow:3,bn:'বুধবার',en:'Wednesday'},{dow:4,bn:'বৃহস্পতিবার',en:'Thursday'},
+  {dow:5,bn:'শুক্রবার',en:'Friday'}];
+function heatHourLabel(h){h=((Number(h)||0)%24+24)%24;
+  function p(n){return (n<10?'0':'')+n;}
+  return p(h)+':00–'+p((h+1)%24)+':00';}
+function salesHeatmap(data,opts){
+  data=data||{};opts=opts||{};
+  var r=statementRange(opts.from,opts.to);
+  var offset=(opts.tzOffsetMinutes==null?360:Number(opts.tzOffsetMinutes))||0;
+  function inRange(d){return d&&(!r.from||d>=r.from)&&(!r.to||d<=r.to);}
+  function slotOf(rec){
+    var ts=Date.parse(rec&&rec.at||'');
+    if(!isNaN(ts)){var local=new Date(ts+offset*60000);
+      return {date:local.toISOString().slice(0,10),dow:local.getUTCDay(),
+        hour:local.getUTCHours(),known:true};}
+    var d=String((rec&&rec.date)||'').slice(0,10);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(d))
+      return {date:d,dow:new Date(d+'T00:00:00Z').getUTCDay(),hour:null,known:false};
+    return null;}
+  function blank(){return {invoices:0,gross:0,returnsCount:0,refunds:0,net:0};}
+  var cells={},weekdayTotals={},hourTotals={},unknown=blank();
+  HEAT_WEEKDAYS.forEach(function(w){cells[w.dow]={};weekdayTotals[w.dow]=blank();
+    for(var h=0;h<24;h++){cells[w.dow][h]=blank();
+      if(!hourTotals[h])hourTotals[h]=blank();}});
+  var totals=blank();
+  function add(rec,amount,isReturn){
+    var s=slotOf(rec);if(!s||!inRange(s.date))return;
+    var targets=[totals];
+    if(s.known)targets.push(cells[s.dow][s.hour],weekdayTotals[s.dow],hourTotals[s.hour]);
+    else targets.push(unknown);
+    targets.forEach(function(t){
+      if(isReturn){t.returnsCount++;t.refunds=round2(t.refunds+amount);}
+      else{t.invoices++;t.gross=round2(t.gross+amount);}
+      t.net=round2(t.gross-t.refunds);});}
+  (data.sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation)return;
+    add(sale,Number(sale.total)||0,false);});
+  (data.returns||[]).forEach(function(ret){
+    if(!ret)return;
+    add(ret,Number(ret.refundTotal)||0,true);});
+  /* How many times each weekday occurs in the range, so a weekday
+     that appears 5 times is not unfairly "bigger" than one with 4. */
+  var occurrences={};HEAT_WEEKDAYS.forEach(function(w){occurrences[w.dow]=0;});
+  var spanDays=0;
+  if(r.from&&r.to){var t0=Date.parse(r.from+'T00:00:00Z'),
+      t1=Date.parse(r.to+'T00:00:00Z');
+    if(!isNaN(t0)&&!isNaN(t1)&&t1>=t0){spanDays=Math.round((t1-t0)/86400000)+1;
+      for(var i=0;i<spanDays;i++)
+        occurrences[new Date(t0+i*86400000).getUTCDay()]++;}}
+  var slots=[];
+  HEAT_WEEKDAYS.forEach(function(w){for(var h=0;h<24;h++){
+    var c=cells[w.dow][h];
+    if(c.invoices||c.returnsCount)slots.push({dow:w.dow,weekdayBn:w.bn,
+      weekdayEn:w.en,hour:h,hourLabel:heatHourLabel(h),invoices:c.invoices,
+      gross:c.gross,returnsCount:c.returnsCount,refunds:c.refunds,net:c.net,
+      sharePct:totals.net>0?round2(c.net/totals.net*100):0,
+      avgPerOccurrence:occurrences[w.dow]?
+        round2(c.net/occurrences[w.dow]):null});}});
+  slots.sort(function(a,b){return b.net-a.net||b.invoices-a.invoices||
+    a.dow-b.dow||a.hour-b.hour;});
+  var weekdayRows=HEAT_WEEKDAYS.map(function(w){var t=weekdayTotals[w.dow];
+    return {dow:w.dow,bn:w.bn,en:w.en,occurrences:occurrences[w.dow],
+      invoices:t.invoices,gross:t.gross,returnsCount:t.returnsCount,
+      refunds:t.refunds,net:t.net,
+      sharePct:totals.net>0?round2(t.net/totals.net*100):0,
+      avgPerDay:occurrences[w.dow]?round2(t.net/occurrences[w.dow]):null,
+      avgBasket:t.invoices?round2(t.gross/t.invoices):0};});
+  var hourRows=[];for(var hh=0;hh<24;hh++){var ht=hourTotals[hh];
+    hourRows.push({hour:hh,hourLabel:heatHourLabel(hh),invoices:ht.invoices,
+      gross:ht.gross,returnsCount:ht.returnsCount,refunds:ht.refunds,net:ht.net,
+      sharePct:totals.net>0?round2(ht.net/totals.net*100):0});}
+  var peakWeekday=weekdayRows.slice().sort(function(a,b){
+    return (b.avgPerDay==null?b.net:b.avgPerDay)-
+      (a.avgPerDay==null?a.net:a.avgPerDay);})[0]||null;
+  var peakHour=hourRows.slice().sort(function(a,b){
+    return b.net-a.net||b.invoices-a.invoices;})[0]||null;
+  if(peakHour&&!peakHour.invoices&&!peakHour.returnsCount)peakHour=null;
+  if(peakWeekday&&!peakWeekday.invoices&&!peakWeekday.returnsCount)peakWeekday=null;
+  var top3=slots.slice(0,3).reduce(function(a,s){return a+s.net;},0);
+  var activeHours=hourRows.filter(function(x){return x.invoices||x.returnsCount;})
+    .map(function(x){return x.hour;});
+  return {from:r.from,to:r.to,spanDays:spanDays,tzOffsetMinutes:offset,
+    cells:cells,weekdayRows:weekdayRows,hourRows:hourRows,slots:slots,
+    topSlots:slots.slice(0,5),peakCell:slots[0]||null,
+    peakWeekday:peakWeekday,peakHour:peakHour,unknown:unknown,totals:totals,
+    top3SharePct:totals.net>0?round2(top3/totals.net*100):0,
+    minHour:activeHours.length?Math.min.apply(null,activeHours):8,
+    maxHour:activeHours.length?Math.max.apply(null,activeHours):22};}
+function salesHeatmapCsv(report){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Weekday','Weekday (Bangla)','Hour','From','To','Invoices','Gross',
+    'Returns','Refunds','Net','Share %','Avg net per occurrence']];
+  ((report&&report.slots)||[]).forEach(function(s){rows.push([s.weekdayEn,
+    s.weekdayBn,s.hourLabel,report.from,report.to,s.invoices,s.gross,
+    s.returnsCount,s.refunds,s.net,s.sharePct,
+    s.avgPerOccurrence==null?'':s.avgPerOccurrence]);});
+  var u=report&&report.unknown;
+  if(u&&(u.invoices||u.returnsCount))rows.push(['Unknown time','সময় জানা নেই','',
+    report.from,report.to,u.invoices,u.gross,u.returnsCount,u.refunds,u.net,'','']);
+  return rows.map(function(row){return row.map(q).join(',');}).join('\n');}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -4382,7 +4492,9 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   makeFixedAsset:makeFixedAsset,assetMonthlyDepreciation:assetMonthlyDepreciation,
   assetBookValue:assetBookValue,depreciationPlan:depreciationPlan,
   disposeAsset:disposeAsset,summarizeAssets:summarizeAssets,
-  fixedAssetsCsv:fixedAssetsCsv};
+  fixedAssetsCsv:fixedAssetsCsv,
+  HEAT_WEEKDAYS:HEAT_WEEKDAYS,heatHourLabel:heatHourLabel,
+  salesHeatmap:salesHeatmap,salesHeatmapCsv:salesHeatmapCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -7007,6 +7119,72 @@ function renderReports(){
       '</table></div>'
       :'<p class="muted">এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই কর্মী অনুযায়ী হিসাব দেখা যাবে।</p>')+'</div>';
 
+
+  var hfEl=$('heat-from'),htEl=$('heat-to');
+  if(hfEl&&!hfEl.value){var hfD=new Date();hfD.setDate(hfD.getDate()-27);
+    hfEl.value=hfD.toISOString().slice(0,10);}
+  if(htEl&&!htEl.value)htEl.value=today;
+  var heat=salesHeatmap(state,{from:hfEl?hfEl.value:'',to:htEl?htEl.value:'',
+    tzOffsetMinutes:-new Date().getTimezoneOffset()});
+  function heatAmt(v){var a=Math.abs(v);
+    var t=a>=1000?(Math.round(a/100)/10)+'k':String(Math.round(a));
+    return (v<0?'−':'')+t;}
+  var heatMax=heat.peakCell?Math.max(heat.peakCell.net,1):1;
+  var heatHours=[];for(var hhi=heat.minHour;hhi<=heat.maxHour;hhi++)heatHours.push(hhi);
+  var heatHtml='<div class="panel"><h3>🔥 বিক্রির ভিড় / Sales Heatmap — কোন দিন, কোন ঘণ্টায় বিক্রি বেশি ('+
+    esc(heat.from||'…')+' → '+esc(heat.to||'…')+')</h3>'+
+    '<p class="muted">ঘর যত গাঢ়, ওই দিন-ঘণ্টায় নিট বিক্রি (ফেরত বাদে) তত বেশি — সংখ্যাও লেখা আছে, রঙই একমাত্র ইঙ্গিত নয়। '+
+    'ভিড়ের আগে স্টাফ ও স্টক তৈরি রাখুন, ফাঁকা সময়ে ডেলিভারি/গোছগাছ সারুন। কোটেশন ধরা হয় না; '+
+    'সময় লেখা নেই এমন পুরনো বিক্রি কোনো ঘণ্টায় অনুমান করে বসানো হয় না।</p>'+
+    (heat.totals.invoices?
+    '<div class="cards heat-cards">'+
+    '<div class="stat-card"><span>সবচেয়ে ভিড়ের সময়</span><strong>'+
+      esc(heat.peakCell.weekdayBn)+' '+esc(heat.peakCell.hourLabel)+'</strong><small>'+
+      money(heat.peakCell.net)+' নিট · '+heat.peakCell.invoices+' invoice · মোটের '+
+      heat.peakCell.sharePct+'%</small></div>'+
+    '<div class="stat-card"><span>সেরা দিন (দিনপ্রতি গড়ে)</span><strong>'+
+      esc(heat.peakWeekday.bn)+'</strong><small>'+
+      (heat.peakWeekday.avgPerDay==null?money(heat.peakWeekday.net)+' নিট':
+        'দিনে গড় '+money(heat.peakWeekday.avgPerDay))+' · '+heat.peakWeekday.invoices+
+      ' invoice</small></div>'+
+    '<div class="stat-card"><span>সেরা ঘণ্টা (সব দিন মিলে)</span><strong>'+
+      esc(heat.peakHour.hourLabel)+'</strong><small>'+money(heat.peakHour.net)+
+      ' নিট · '+heat.peakHour.invoices+' invoice</small></div>'+
+    '<div class="stat-card"><span>শীর্ষ ৩ সময়েই</span><strong>'+heat.top3SharePct+
+      '%</strong><small>মোট নিট '+money(heat.totals.net)+' · '+heat.totals.invoices+
+      ' invoice</small></div></div>'+
+    '<div class="table-wrap"><table class="table dense heat-table"><tr><th class="heat-day">দিন</th>'+
+    heatHours.map(function(h){return '<th>'+(h<10?'0':'')+h+'</th>';}).join('')+
+    '<th class="num">দিনের নিট</th></tr>'+
+    heat.weekdayRows.map(function(w){
+      return '<tr><td class="heat-day"><b>'+esc(w.bn)+'</b><br><small>'+
+        (w.avgPerDay==null?w.invoices+' invoice':'দিনে গড় '+money(w.avgPerDay))+
+        '</small></td>'+
+        heatHours.map(function(h){var c=heat.cells[w.dow][h];
+          var isPeak=heat.peakCell&&heat.peakCell.dow===w.dow&&heat.peakCell.hour===h;
+          var alpha=c.net>0?Math.min(0.85,0.08+0.77*c.net/heatMax):0;
+          var bg=c.net>0?'background:rgba(14,107,58,'+alpha.toFixed(2)+');'+
+              (alpha>0.45?'color:#fff;':''):
+            (c.net<0?'background:rgba(180,35,24,.18);':'');
+          return '<td class="heat-cell'+(isPeak?' heat-peak':'')+'" style="'+bg+
+            '" title="'+esc(w.bn)+' '+esc(heatHourLabel(h))+' — নিট '+money(c.net)+
+            ' · '+c.invoices+' invoice'+(c.returnsCount?' · ফেরত '+c.returnsCount+'টি':'')+'">'+
+            (c.invoices||c.returnsCount?heatAmt(c.net)+(isPeak?' 🔥':''):'·')+'</td>';}).join('')+
+        '<td class="num"><b>'+money(w.net)+'</b><br><small>'+w.sharePct+'%</small></td></tr>';}).join('')+
+    '<tr class="heat-total"><td class="heat-day">ঘণ্টার নিট</td>'+
+    heatHours.map(function(h){var x=heat.hourRows[h];
+      return '<td>'+(x.invoices||x.returnsCount?heatAmt(x.net):'·')+'</td>';}).join('')+
+    '<td class="num"><b>'+money(heat.totals.net)+'</b></td></tr></table></div>'+
+    '<div class="heat-legend"><span>কম</span><span class="heat-scale"></span><span>বেশি</span>'+
+    '<span class="muted">ঘরের সংখ্যা হাজারে (k) — পুরো টাকা দেখতে ঘরে চাপ/hover করুন। 🔥 = সবচেয়ে ভিড়ের ঘর।</span></div>'+
+    '<p class="muted">👥 স্টাফ সাজেশন: '+
+    heat.topSlots.slice(0,3).map(function(s){return esc(s.weekdayBn)+' '+
+      esc(s.hourLabel)+' ('+money(s.net)+')';}).join(' · ')+
+    ' — এই সময়গুলোতে ক্যাশিয়ার বাড়তি রাখলে লাইন কমবে।</p>'+
+    (heat.unknown.invoices?'<p class="muted">🕘 সময় জানা নেই: '+heat.unknown.invoices+
+      ' invoice · '+money(heat.unknown.net)+' নিট — পুরনো record, কোনো ঘণ্টায় ধরা হয়নি।</p>':'')
+    :'<p class="muted heat-empty">এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই দিন-ঘণ্টা অনুযায়ী ভিড়ের ছবি এখানে দেখা যাবে। তারিখ বাড়িয়ে (যেমন শেষ ২৮ দিন) দেখুন।</p>')+
+    '</div>';
   var bfEl=$('branch-from'),btEl2=$('branch-to');
   if(bfEl&&!bfEl.value){var bfD=new Date();bfD.setDate(bfD.getDate()-29);
     bfEl.value=bfD.toISOString().slice(0,10);}
@@ -7129,7 +7307,7 @@ function renderReports(){
       (reg.salesRows.length>50?'<p class="muted">প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।</p>':'')
       :'<p class="muted">এই সময়ে বিক্রি নেই — বিক্রি হলেই invoice অনুযায়ী রেজিস্টার তৈরি হবে।</p>')+
     '</div>';
-  $('report-body').innerHTML=pnlHtml+regHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
+  $('report-body').innerHTML=pnlHtml+regHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -7366,8 +7544,17 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('customer_insights_csv','top customers csv');save();
     toast('CSV download হয়েছে: top-customers.csv');};
   if($('abc-window'))$('abc-window').onchange=renderReports;
-  ['cashier-from','cashier-to','branch-from','branch-to','pnl-from','pnl-to'].forEach(function(id){var el=$(id);
+  ['cashier-from','cashier-to','branch-from','branch-to','pnl-from','pnl-to','heat-from','heat-to'].forEach(function(id){var el=$(id);
     if(el)el.addEventListener('change',renderReports);});
+
+  if($('heat-csv'))$('heat-csv').onclick=function(){
+    var hf=$('heat-from'),ht=$('heat-to');
+    var rep=salesHeatmap(state,{from:hf?hf.value:'',to:ht?ht.value:'',
+      tzOffsetMinutes:-new Date().getTimezoneOffset()});
+    downloadTextFile('sales-heatmap-'+(rep.from||'all')+'-'+(rep.to||'all')+'.csv',
+      salesHeatmapCsv(rep));
+    audit('heatmap_csv',(rep.from||'all')+' -> '+(rep.to||'all')+' · '+rep.slots.length+' slots');
+    save();toast('🔥 Sales heatmap CSV download হয়েছে');};
   if($('branch-csv'))$('branch-csv').onclick=function(){
     var bf=$('branch-from'),bt3=$('branch-to');
     var rep=branchComparison(state,{from:bf?bf.value:'',to:bt3?bt3.value:''});

@@ -189,6 +189,31 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (44) — Sales heatmap & peak hours (mega upgrade)
+
+- **🔥 বিক্রির ভিড় / Sales Heatmap (Reports)**: weekday
+  (Sat-first BD week) × hour-of-day net sales grid, default
+  last 28 days so every weekday gets equal occurrences.
+  UTC `at` timestamps convert to shop-local time (browser
+  offset; pure default Dhaka +360); records without a usable
+  timestamp sit in an honest unknown-time bucket, never
+  guessed into an hour. Quotations excluded, returns subtract
+  in the processed hour.
+- **Peak insight**: peak cell (🔥 + gold ring), best weekday
+  by per-day average (occurrence-fair), best hour, top-3
+  slots' share of net, plain-Bangla staffing suggestion,
+  CSV export. Pure `salesHeatmap` / `salesHeatmapCsv`;
+  read-only, no new collection or sync event. Frontend
+  structure/DataLayer unchanged — server aggregates the same
+  sales/returns with per-branch timezone.
+- UI/UX increment: intensity + printed value in every cell
+  (never colour alone), sticky day column for phone
+  scrolling, tabular numbers, quiet legend, Bangla empty
+  state with next action, 48px mobile cells.
+- Manuals: USER-MANUAL-BN.md §৪৩, BACKEND-MANUAL.md heatmap
+  contract. `app.js?v=46`, `styles.css?v=26`.
+  Tests: 201 Node + 6 Apps Script + jsdom E2E + mobile/desktop audit.
+
 ### 2026-12-26 (43) — Fixed assets & depreciation (mega upgrade)
 
 - **🗄️ সম্পদ ও অবচয় (Reports)**: capital items (fridge, shelf,

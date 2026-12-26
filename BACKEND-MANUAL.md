@@ -1391,3 +1391,25 @@ COGS stable after price changes — keep it on the server too.
   recorded in its own flow — no double-count, same rule as
   cheques). Server maps 1:1 to `fixed_assets` +
   `depreciation_postings`; membership: core reporting.
+
+## Sales heatmap & peak hours contract (2026-12-26)
+
+- Read-only report; no new collection, no sync event, no state
+  change. Pure `salesHeatmap(data,{from,to,tzOffsetMinutes})` +
+  `salesHeatmapCsv` + `HEAT_WEEKDAYS` (Sat-first BD week) +
+  `heatHourLabel`.
+- Sale/return `at` is stored UTC; the UI passes the browser's
+  local offset (`-getTimezoneOffset()`), pure default +360
+  (Dhaka). Weekday/hour and the range date all come from the
+  shop-local datetime. Records without a usable `at` fall into
+  an explicit unknown-time bucket (weekday from `date` is not
+  guessed into an hour); quotations excluded; returns subtract
+  in the processed hour.
+- Fairness: each weekday's occurrence count in the range is
+  computed, so `avgPerDay` / `avgPerOccurrence` compare a
+  5-occurrence weekday against a 4-occurrence one honestly.
+  Peak cell/hour/weekday, top-5 slots and top-3 share derive
+  from net (gross − refunds).
+- Server path: same aggregation over `sales`/`returns` with the
+  shop timezone stored per branch; frontend unchanged.
+  Membership: core reporting, every tier.
