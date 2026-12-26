@@ -145,4 +145,18 @@ test('extend keeps paid days, payment-only, suspend blocks, export has no PIN/ha
   assert.strictEqual(call({ action: 'verifyShop', shopCode: 'DHK-001' }).subscription.code, 'suspended');
   assert.strictEqual(call({ action: 'adminSetStatus', token, subscriptionId: subId, status: 'active' }).ok, true);
 });
+test('Sheets Date cells: expiry still reads yyyy-MM-dd (live bug run84)', () => {
+  // Simulate Sheets coercing date strings into Date cells.
+  const head = ['id','shopCode','planMonths','startsAt','expiresAt','amount','method','txnId','status','createdAt','updatedAt'];
+  const si = head.indexOf('startsAt'), ei = head.indexOf('expiresAt');
+  sheets.Subscriptions.rows.slice(1).forEach(r => {
+    r[si] = new Date(String(r[si]).slice(0,10) + 'T12:00:00Z');
+    r[ei] = new Date(String(r[ei]).slice(0,10) + 'T12:00:00Z');
+  });
+  const v = call({ action: 'verifyShop', shopCode: 'DHK-001' });
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(v.subscription.expiresAt), v.subscription.expiresAt);
+  assert.strictEqual(v.subscription.canWrite, true);
+  const list = call({ action: 'adminList', token });
+  assert.ok(list.subscriptions.every(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.expiresAt).slice(0,10))));
+});
 console.log('\nAll ' + passed + ' membership Apps Script tests passed.');
