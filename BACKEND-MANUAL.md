@@ -1722,3 +1722,6 @@ Login card carries #login-lang wired to the same toggleLang() as the sidebar #la
 
 ## Run 57 UI contract
 Product tile renders `<img>` only when `p.image` is non-empty (empty src no longer covers the initial placeholder); initial follows UI language. CSS-only placeholder/pill z-index. No data/schema/sync change (app.js?v=57, styles.css?v=42).
+
+## Run 58 UI contract
+CSS-only category-rail containment + one-line brand text (title attr carries full shop name). toggleLang() captures/restores the active `.rep-chip` (class + aria-current) across re-render. No data/schema/sync change (app.js?v=58, styles.css?v=43).

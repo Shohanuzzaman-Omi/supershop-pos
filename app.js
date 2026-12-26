@@ -6813,8 +6813,8 @@ function renderStatus(){
 var pendingLogo='',logoDirty=false;
 function applyBranding(){
   var name=state.lang==='bn'?state.settings.shopName:state.settings.shopNameEn;
-  $('shop-title').textContent=name;
-  var mob=$('mobile-shop-title'); if(mob)mob.textContent=name;
+  $('shop-title').textContent=name;$('shop-title').title=name;
+  var mob=$('mobile-shop-title'); if(mob){mob.textContent=name;mob.title=name;}
   document.title=name+' — Super Shop POS';
   var logo=validateLogoDataUrl(state.settings.logo).ok?state.settings.logo:'';
   [['shop-logo','brand-icon'],['shop-logo-mobile','brand-icon-mobile']].forEach(function(pair){
@@ -10013,7 +10013,13 @@ function initSidebar(){
 document.addEventListener('DOMContentLoaded',function(){
   initSidebar();
   document.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
-  function toggleLang(){state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+  function toggleLang(){var repActive=document.querySelector('.rep-chip.active');
+    var repJump=repActive?repActive.getAttribute('data-rep-jump'):null;
+    state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+    if(repJump)document.querySelectorAll('.rep-chip').forEach(function(c){
+      var on=c.getAttribute('data-rep-jump')===repJump;
+      c.classList.toggle('active',on);
+      if(on)c.setAttribute('aria-current','true');else c.removeAttribute('aria-current');});
     var layout=document.querySelector('.layout');
     setSidebarCollapsed(!!(layout&&layout.classList.contains('sidebar-collapsed')));}
   $('lang-toggle').onclick=toggleLang;

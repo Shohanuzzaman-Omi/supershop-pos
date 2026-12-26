@@ -1278,3 +1278,16 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
 .tile-img img{z-index:1}
 .tile-price,.tile-stock{z-index:2}
 .tile-ribbon{z-index:3}
+
+/* Run 58: category rail scrolls inside its box (never off-edge),
+   sidebar shop name one line, Reports active chip survives language. */
+.cat-rail{max-width:100%;min-width:0;scrollbar-width:thin;overscroll-behavior-x:contain}
+.cat-btn{flex:0 0 auto}
+@media (max-width:900px){
+  .cat-rail{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+  .cat-btn{white-space:nowrap}
+}
+.brand-text{flex:1 1 auto;min-width:0}
+.brand-text strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-text small{white-space:nowrap}
+.rep-chip.active{box-shadow:0 4px 12px -4px rgba(6,61,34,.5)}
