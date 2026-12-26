@@ -1,7 +1,17 @@
 # POS Membership Production — schema, setup, integration contract
 
-Status: **integrated into the client POS and published** (run82, 2026-12-26,
-Omi approved). Files: `membership-admin.html` (separate, Omi only),
+Status: **backend deployed live in Omi's Google account** (run84,
+2026-12-26): Sheet "Super Shop POS — Membership" + bound Apps Script
+"Super Shop POS Membership", Web app v1 (execute as owner, access Anyone,
+auth in code), daily 03:00 backup trigger. Script Properties
+ADMIN_KEY_HASH + ADMIN_SIGNING_SECRET are set (values never in this repo;
+the admin key itself is kept only in Omi's private records). The /exec URL
+is deliberately not published here — the admin page remembers it in Omi's
+browser (URL only, never the key) and each real shop's POS Settings holds
+its own copy. Test shops TEST-01 (active) and GRACE-01 (read-only grace)
+exist for verification. Live-found run84: Sheets coerces yyyy-MM-dd into
+Date cells, so Membership.gs normalises dates on read and writes date
+columns as text. Files: `membership-admin.html` (separate, Omi only),
 `membership.js` (pure rules), `apps-script/Membership.gs` (separate Sheet +
 script), client login/settings/export wiring in `index.html` + `app.js`.
 Demo stays separate (shop code `DEMO`, auto-sync toggle default OFF); a real

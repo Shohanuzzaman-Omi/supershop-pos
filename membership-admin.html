@@ -36,7 +36,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-a
 <main>
   <section class="card" id="login-card">
     <h2 data-bn="অ্যাডমিন লগইন" data-en="Admin sign-in">অ্যাডমিন লগইন</h2>
-    <p class="muted" data-bn="এই পেজ client POS-এর অংশ নয়। Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।" data-en="This page is not part of the client POS. The admin key is never saved — only a 30-minute token in this tab's memory.">এই পেজ client POS-এর অংশ নয়। Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।</p>
+    <p class="muted" data-bn="এই পেজ client POS-এর অংশ নয়। শুধু Apps Script URL-টা এই ব্রাউজারে মনে থাকে; Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।" data-en="This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory.">এই পেজ client POS-এর অংশ নয়। শুধু Apps Script URL-টা এই ব্রাউজারে মনে থাকে; Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।</p>
     <div class="grid">
       <label><span data-bn="Membership Apps Script URL" data-en="Membership Apps Script URL">Membership Apps Script URL</span>
         <input id="api-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
@@ -94,6 +94,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-a
 <script>
 'use strict';
 var lang='bn', token='', lastList=null;
+try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'err';}
@@ -104,6 +105,7 @@ $('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};
 function api(action,extra){
   var url=$('api-url').value.trim();
   if(!/^https:\/\/script\.google\.com\//.test(url))return Promise.reject(new Error(lang==='bn'?'সঠিক Apps Script URL দিন':'Enter a valid Apps Script URL'));
+  try{localStorage.setItem('posMembershipApiUrl',url);}catch(e){} /* URL only — never the key/token */
   var body=Object.assign({action:action,token:token},extra||{});
   return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
     .then(function(r){return r.json();})
