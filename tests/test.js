@@ -2900,8 +2900,7 @@ test('reports: five groups with chips, toggles and dynamic slots', () => {
   assert.ok(!html.includes('id="report-body"'), 'old report-body replaced by slots');
   assert.ok(/\.rep-nav\{position:sticky/.test(css), 'sticky chip nav');
   assert.ok(/\.rep-chip\{min-height:44px/.test(css), '44px chips');
-  const mobile = css.slice(css.lastIndexOf('@media (max-width:900px)'));
-  assert.ok(/\.rep-nav\{flex-wrap:nowrap;overflow-x:auto/.test(mobile), 'mobile chips scroll');
+  assert.ok(/@media \(max-width:900px\)\{[^}]*\.rep-nav\{flex-wrap:nowrap;overflow-x:auto/.test(css), 'mobile chips scroll');
   for (const cls of ['rep-money', 'rep-profit', 'rep-sales', 'rep-expense', 'rep-dayend'])
     assert.ok(css.includes('.' + cls + '{'), cls + ' accent');
 });
@@ -2947,6 +2946,64 @@ test('quotation: mode chip, terms block, payment grid toggle wired', () => {
   assert.ok(app.includes("$('pay-grid').style.display=isQuotation?'none':''"));
   assert.ok(app.includes("$('quote-terms').hidden=!isQuotation"));
   assert.ok(app.includes('function updatePosMode()'));
+});
+
+// Run 51: last EN-mode Bangla leftovers fixed at source (LB / data-bn-en)
+test('language run51: composed panels render via LB, sync text self-translates', () => {
+  const fs = require('fs');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  // old mixed-language source strings are gone
+  for (const bad of ['Queue খালি — উপরে পণ্য বেছে', "'আপনার branch: '+state",
+    ":'এখনো কোনো supplier return নেই", ":'এখনো কোনো দাম বদলের record নেই",
+    "muted\">Bulk: category বেছে", "muted\">কোনো আসন্ন transfer অপেক্ষায় নেই",
+    'এখনো ক্রয় নেই — উপরে supplier', "('সিস্টেমে স্টক: '+",
+    "esc(r.bn)+' / '+esc(r.en)"])
+    assert.ok(!app.includes(bad), 'mixed leftover removed: ' + bad);
+  for (const good of ["LB('সারি খালি", "LB('আপনার শাখা: '", "LB('এখনো কোনো সরবরাহকারী ফেরত নেই",
+    "LB('একসঙ্গে: শ্রেণি বেছে", "LB('কোনো আসন্ন স্থানান্তর অপেক্ষায় নেই",
+    "LB('সিস্টেমে স্টক: '", 'esc(LB(r.bn,r.en))'])
+    assert.ok(app.includes(good), 'LB render present: ' + good);
+  // settings sync paragraphs carry both languages on the element
+  assert.ok(html.includes('data-en="Google Sheet = optional sync/mirror."'));
+  assert.ok(html.includes('data-en="Google Sheet sync URL (Apps Script Web App'));
+  assert.ok(html.includes('billing never blocks. Architecture: '));
+  assert.ok(html.includes('data-bn="প্রতিটি বিক্রি, ফেরত, কেনাকাটা'));
+});
+
+// Run 51: dynamic POS sections + totals strip, ids/handlers preserved
+test('pos run51: section heads, totals strip, strong actions, layout kept', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  for (const cls of ['pos-sec-customer', 'pos-sec-items', 'pos-sec-charges',
+    'pos-sec-actions', 'pos-sec-returns', 'pos-products-head', 'pos-actions'])
+    assert.ok(html.includes(cls), cls + ' present');
+  for (const pair of [['কাস্টমার', 'Customer'], ['পণ্যের তালিকা', 'Items'],
+    ['ছাড় ও পেমেন্ট', 'Charges &amp; payment'], ['কাজ', 'Actions'],
+    ['পণ্য', 'Products'], ['ফেরত', 'Returns']])
+    assert.ok(html.includes('data-bn="' + pair[0] + '" data-en="' + pair[1] + '"'),
+      'bilingual head ' + pair[1]);
+  // only real shortcuts hinted (Enter handlers exist; no invented F-keys)
+  assert.ok(html.includes('data-en="Enter = barcode"'));
+  assert.ok(!/F8|F9|F12/.test(html), 'no fake shortcut hints');
+  for (const id of ['pos-search', 'cat-rail', 'product-grid', 'pos-customer',
+    'quick-add-customer', 'baki-chip', 'cart-lines', 'pos-discount',
+    'pos-discount-amt', 'pos-payable', 'coupon-code', 'coupon-apply',
+    'quotation-toggle', 'cart-totals', 'hold-name', 'hold-btn', 'checkout-btn',
+    'hold-search', 'hold-list', 'last-sale', 'return-invoice', 'return-find'])
+    assert.ok(html.includes('id="' + id + '"'), id + ' preserved');
+  assert.ok(app.includes('class="totals-strip"') && app.includes('strip-net'));
+  assert.ok(app.includes("LB('পরিমাণ','Qty')") && app.includes("LB('দেয়','Net')"));
+  assert.ok(/\.totals-strip\{display:grid;grid-template-columns:repeat\(4,1fr\)/.test(css));
+  assert.ok(/\.totals \.grand\{font-size:24px/.test(css), 'grand total largest');
+  assert.ok(/\.btn-checkout\{[^}]*min-height|pos-actions \.btn\{[^}]*min-height:56px/.test(css));
+  assert.ok(css.includes(':focus-visible'), 'focus rings');
+  const mobile = css.slice(css.lastIndexOf('@media (max-width:900px)'));
+  assert.ok(/\.totals-strip\{grid-template-columns:1fr 1fr\}/.test(mobile), 'mobile strip 2x2');
+  assert.ok(/\.pos-actions \.btn\{min-height:60px\}/.test(mobile), 'mobile big actions');
+  assert.ok(html.includes('app.js?v=51') && html.includes('styles.css?v=31'), 'cache bust');
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
