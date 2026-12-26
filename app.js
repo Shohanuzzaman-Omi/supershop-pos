@@ -548,9 +548,9 @@ function logoImgHtml(dataUrl,cls,alt){
    text. This is a client-side gate for a local-first demo — a production
    deployment must enforce the same roles server-side. */
 var ROLE_SCREENS={
-  owner:['dashboard','pos','inventory','purchase','history','customers','reports','settings'],
-  manager:['dashboard','pos','inventory','purchase','history','customers','reports','settings'],
-  cashier:['pos','history','customers']};
+  owner:['dashboard','pos','inventory','purchase','history','customers','reports','settings','help'],
+  manager:['dashboard','pos','inventory','purchase','history','customers','reports','settings','help'],
+  cashier:['pos','history','customers','help']};
 var ROLE_ACTIONS={
   owner:['sell','return','override','stock','purchase','reports','settings','users','shift','cash'],
   manager:['sell','return','override','stock','purchase','reports','settings','shift','cash'],
@@ -1483,6 +1483,181 @@ function pwaInstallDecision(o){
   if(o.hasPrompt)return {state:'ready',canInstall:true};
   if(o.swSupported===false)return {state:'unsupported',canInstall:false};
   return {state:'manual',canInstall:false};
+}
+
+/* Run87 in-app Help + PDF manual: ONE source of truth. HELP_TOPICS feeds
+   the Help screen (BN/EN) and tools/build-manual-pdf.py renders the same
+   topics into USER-MANUAL-BN.pdf, so the two never drift apart. Plain
+   language first: what it is, then numbered steps, then one tip. */
+var HELP_TOPICS=[
+{id:'login',icon:'🔐',bn:'লগইন — Shop code ও PIN',en:'Login — shop code & PIN',
+ purposeBn:'দোকানের কোড দিয়ে দোকান চেনা হয়, তারপর নিজের PIN দিয়ে ঢুকতে হয়।',
+ purposeEn:'The shop code identifies your shop; then you sign in with your own PIN.',
+ steps:[
+ ['লগইন পর্দায় আপনার Shop code লিখুন (যেমন: DHK-001), তারপর ✓ Verify চাপুন।','Type your shop code on the login screen (e.g. DHK-001), then tap ✓ Verify.'],
+ ['দোকানের নাম এলে বুঝবেন কোড ঠিক আছে। এবার তালিকা থেকে নিজের নাম/পদ বেছে নিন — মালিক, ম্যানেজার বা সেলসম্যান।','When the shop name appears the code is right. Now pick your name/role — Owner, Manager or Salesman.'],
+ ['নিজের PIN দিন (৪–৬ সংখ্যা) এবং 🔓 ঢুকুন চাপুন। অন্যের PIN কখনো ব্যবহার করবেন না — কে কী করল তা লগে থাকে।','Enter your own PIN (4–6 digits) and tap 🔓 Sign in. Never use someone else\u2019s PIN — every action is logged.'],
+ ['৫ বার ভুল PIN দিলে ৫ মিনিট লক থাকবে। সেলসম্যান একবার ঢুকলে ১২ ঘণ্টা থাকতে পারবেন; মালিক/ম্যানেজারকে প্রতিবার PIN দিতে হয়।','5 wrong PINs lock the screen for 5 minutes. A salesman stays signed in for 12 hours; owner/manager sign in every time.'],
+ ['কাজ শেষে 🔒 লক করুন চাপুন, যাতে অন্য কেউ আপনার নামে কাজ করতে না পারে।','Tap 🔒 Lock when you finish, so nobody can work under your name.']],
+ tipBn:'ডেমো দেখতে Shop code-এ DEMO লিখে Verify করুন। ডেমো আর আসল দোকানের হিসাব আলাদা থাকে।',
+ tipEn:'To see the demo, type DEMO as the shop code and Verify. Demo and real shop accounts stay separate.',
+ kw:'login shop code verify pin lock ডেমো লগইন পিন'},
+{id:'sale',icon:'🧾',bn:'বিক্রি করা (POS)',en:'Making a sale (POS)',
+ purposeBn:'কাস্টমারের পণ্য কার্টে তুলে টাকা নিয়ে মেমো দেওয়া — এটাই প্রতিদিনের মূল কাজ।',
+ purposeEn:'Put the customer\u2019s products in the cart, take payment and give the memo — the everyday job.',
+ steps:[
+ ['বাঁ পাশের মেনু থেকে POS / বিক্রি খুলুন।','Open POS / Sell from the side menu.'],
+ ['পণ্যের গায়ে চাপ দিন, অথবা নাম/বারকোড লিখে খুঁজুন। বারকোড লিখে Enter দিলে পণ্য সরাসরি কার্টে উঠবে।','Tap a product, or search by name/barcode. Typing a barcode and pressing Enter puts it straight in the cart.'],
+ ['কার্টে পরিমাণ বাড়ান-কমান (+ / −)। দাম বদলাতে হলে দামের ঘরে লিখুন — কেনা দামের নিচে গেলে ম্যানেজারের PIN লাগবে।','Change quantity with + / − in the cart. To change a price, type in the price box — below cost price needs a manager PIN.'],
+ ['ছাড় দিতে চাইলে ডিসকাউন্ট % বা টাকার ঘরে লিখুন; বাকি হিসাব নিজে মিলে যাবে।','For a discount, type the % or the taka amount; the rest recalculates itself.'],
+ ['কাস্টমারের নাম থাকলে বেছে নিন (বাকির জন্য নাম লাগবেই)। নতুন কাস্টমার হলে "+ নতুন কাস্টমার" চাপুন — কার্ট নষ্ট হবে না।','Pick the customer if named (baki needs a name). For a new customer tap "+ New customer" — the cart stays safe.'],
+ ['চেকআউট / পেমেন্ট চাপুন। নগদ, bKash, Nagad, কার্ড, বাকি — ভাগ করে দেওয়া যায়। bKash/Nagad/কার্ডে Txn ID লিখতে হবে।','Tap Checkout / Pay. Split across cash, bKash, Nagad, card and baki if needed. bKash/Nagad/card need the Txn ID.'],
+ ['কাস্টমার কত টাকা দিলেন লিখলে ফেরত কত দিতে হবে নিজে দেখাবে। তারপর বিক্রি সম্পূর্ণ করুন ও মেমো ছাপুন।','Type how much the customer handed over and the change shows itself. Then complete the sale and print the memo.']],
+ tipBn:'কাস্টমার মাঝপথে অন্য কিছু আনতে গেলে Hold চাপুন — কার্ট রেখে পরের কাস্টমারকে বিক্রি করা যাবে, পরে Recall করে ফেরত আনা যাবে।',
+ tipEn:'If the customer goes to fetch something, tap Hold — serve the next customer, then Recall the held cart.',
+ kw:'sale pos cart checkout payment discount hold বিক্রি কার্ট পেমেন্ট ছাড়'},
+{id:'barcode',icon:'📷',bn:'বারকোড ও ক্যামেরা স্ক্যান',en:'Barcode & camera scan',
+ purposeBn:'পণ্যের গায়ের দাগ-দাগ কোড পড়ে ঝটপট কার্টে তোলা।',
+ purposeEn:'Read the striped code on a product to add it to the cart instantly.',
+ steps:[
+ ['USB বারকোড স্ক্যানার থাকলে: POS পর্দায় থাকা অবস্থায় পণ্যের বারকোড স্ক্যান করুন — পণ্য নিজে কার্টে উঠবে।','With a USB scanner: scan the product barcode while on the POS screen — it lands in the cart by itself.'],
+ ['ফোনের ক্যামেরা দিয়ে: POS-এর উপরে 📷 ক্যামেরা স্ক্যান চাপুন। অনুমতি চাইলে Allow দিন।','With the phone camera: tap 📷 Camera scan at the top of POS. Tap Allow if asked.'],
+ ['ক্যামেরা বারকোডের দিকে ধরুন। পড়া হলেই পণ্য কার্টে উঠবে ও ফোন হালকা কাঁপবে। একটার পর একটা স্ক্যান করা যায়।','Point the camera at the barcode. When read, the product enters the cart and the phone vibrates. Keep scanning one after another.'],
+ ['একই পণ্যের আরেক পিস নিতে একটু অপেক্ষা করে আবার স্ক্যান করুন (ভুল করে দুইবার ওঠা ঠেকাতে)। শেষে হয়ে গেছে চাপুন।','For a second piece of the same product, wait a moment and scan again (this prevents accidental doubles). Tap Done at the end.'],
+ ['ক্যামেরা না চললে বারকোডের সংখ্যা লিখে Enter দিন (F2 চাপলেও হবে)।','If the camera does not work, type the barcode numbers and press Enter (or press F2).']],
+ tipBn:'পণ্যের গায়ে বারকোড না থাকলে ইনভেন্টরি থেকে নিজের বারকোড লেবেল বানিয়ে ছাপিয়ে লাগিয়ে নিন।',
+ tipEn:'If a product has no barcode, make and print your own barcode label from Inventory and stick it on.',
+ kw:'barcode camera scan usb label বারকোড স্ক্যান ক্যামেরা লেবেল'},
+{id:'product-add',icon:'➕',bn:'নতুন পণ্য যোগ করা',en:'Adding a new product',
+ purposeBn:'দোকানে নতুন পণ্য এলে নাম, দাম ও স্টক দিয়ে তালিকায় তোলা।',
+ purposeEn:'When a new product arrives, add its name, price and stock to the list.',
+ steps:[
+ ['ইনভেন্টরি খুলুন, তারপর ➕ নতুন পণ্য বাটন চাপুন।','Open Inventory, then tap the ➕ New product button.'],
+ ['পণ্যের বাংলা নাম ও English নাম লিখুন। ক্যাটাগরি বেছে নিন (যেমন: চাল ও ডাল)।','Type the Bangla and English names. Pick a category (e.g. Rice & lentils).'],
+ ['কেনা দাম (cost) ও বিক্রির দাম (price) লিখুন। পাইকারি দাম থাকলে তাও দিন।','Enter the cost price and selling price. Add the wholesale price if you have one.'],
+ ['বারকোড থাকলে লিখুন বা স্ক্যান করুন; না থাকলে খালি রাখুন — অ্যাপ নিজে একটা বারকোড বানিয়ে দেবে।','Type or scan the barcode if there is one; leave it blank and the app makes one for you.'],
+ ['এখন কত পিস আছে (স্টক) ও মেয়াদ শেষের তারিখ দিন। ছবি দিতে চাইলে 📷 ছবি বেছে নিন।','Enter how many pieces you have now (stock) and the expiry date. Add a photo with 📷 if you like.'],
+ ['সেভ করুন। পণ্যটা POS পর্দায় দেখা যাবে, বিক্রি করা যাবে।','Save. The product appears on the POS screen, ready to sell.']],
+ tipBn:'স্টক কমে গেলে সতর্কতা পেতে "কম স্টক সীমা" (lowAt) বসিয়ে রাখুন — যেমন ৫ পিসের নিচে গেলেই জানাবে।',
+ tipEn:'Set the low-stock limit (lowAt), e.g. 5 pieces, so you get warned before running out.',
+ kw:'product add new price cost photo পণ্য যোগ দাম ছবি'},
+{id:'import',icon:'📥',bn:'Excel/CSV থেকে সব পণ্য তোলা',en:'Importing all products from Excel/CSV',
+ purposeBn:'নতুন দোকানের শত শত পণ্য একবারে তোলার সহজ উপায়।',
+ purposeEn:'The easy way to bring in hundreds of products at once for a new shop.',
+ steps:[
+ ['ইনভেন্টরি → 📥 Excel/CSV থেকে পণ্য তুলুন খুলুন।','Open Inventory → 📥 Import products from Excel/CSV.'],
+ ['আগে নমুনা ফাইল (template) ডাউনলোড করে দেখুন কোন ঘরে কী লিখতে হয়। নাম ও বিক্রির দাম বাধ্যতামূলক, বাকি ঐচ্ছিক।','First download the template to see which column needs what. Name and selling price are required, the rest optional.'],
+ ['আপনার Excel (.xlsx) বা CSV ফাইল বেছে নিন, অথবা Excel থেকে copy করে বাক্সে paste করুন।','Choose your Excel (.xlsx) or CSV file, or copy from Excel and paste into the box.'],
+ ['👁 Preview দেখুন চাপুন। কোনটা নতুন, কোনটা আপডেট, কোনটায় ভুল — সব দেখাবে। এই পর্যন্ত কিছুই বদলায়নি।','Tap 👁 Preview. It shows what is new, what updates and what has errors. Nothing has changed yet.'],
+ ['ভুল লাইন ঠিক করে আবার Preview করুন। সব ঠিক থাকলে Apply চাপুন।','Fix any error rows and Preview again. When all is well, tap Apply.'],
+ ['বারকোড মিলে গেলে আগের পণ্যের দাম/তথ্য আপডেট হবে, স্টক বদলাবে না — স্টক যোগ করতে চাইলে সেই mode বেছে নিন।','A matching barcode updates the existing product\u2019s price/info, not its stock — choose the add-stock mode if you want stock added.']],
+ tipBn:'প্রথমবার অল্প কয়েকটা পণ্য দিয়ে পরীক্ষা করুন, তারপর পুরো তালিকা তুলুন।',
+ tipEn:'Test with a few products first, then import the full list.',
+ kw:'import excel csv template upload পণ্য তোলা ফাইল'},
+{id:'stock',icon:'📦',bn:'স্টক দেখা ও মেলানো',en:'Viewing & checking stock',
+ purposeBn:'কোন পণ্য কত আছে, কোনটা কম, কোনটার মেয়াদ শেষের পথে — এক নজরে।',
+ purposeEn:'How much of each product you have, what is low, what expires soon — at a glance.',
+ steps:[
+ ['ইনভেন্টরি → 📦 স্টক দেখুন খুলুন।','Open Inventory → 📦 View stock.'],
+ ['উপরের 🔎 বাক্সে নাম, বারকোড বা ক্যাটাগরি লিখলেই তালিকা ছোট হয়ে আসবে।','Type a name, barcode or category in the 🔎 box and the list narrows instantly.'],
+ ['বাটন দিয়ে ছাঁকুন: সব / কম স্টক / মেয়াদ শেষের পথে / স্টক শেষ।','Filter with the buttons: All / Low stock / Expiring soon / Out of stock.'],
+ ['উপরে সারাংশে দেখবেন মোট কত পণ্য, স্টকের কেনা মূল্য ও বিক্রির মূল্য কত।','The summary on top shows total products and the stock value at cost and at selling price.'],
+ ['দোকানে গুনে মিল না পেলে স্টক গণনা/বাদ থেকে ঠিক করুন — কারণ লিখতে হবে, হিসাব লগে থাকবে।','If the physical count differs, correct it under Stock count/write-off — a reason is required and it stays in the log.'],
+ ['নতুন মাল এলে ক্রয় (Purchase) থেকে তুলুন — স্টক ও মেয়াদসহ batch নিজে যোগ হবে।','When new goods arrive, enter them under Purchase — stock and expiry batch are added for you.']],
+ tipBn:'মেয়াদ আগে শেষ হবে এমন batch থেকেই আগে বিক্রি হয় (FEFO) — তাই মেয়াদ তারিখ ঠিকমতো দিন।',
+ tipEn:'The batch expiring first sells first (FEFO) — so always enter expiry dates correctly.',
+ kw:'stock inventory low expiry count fefo স্টক কম মেয়াদ গণনা'},
+{id:'baki',icon:'👥',bn:'কাস্টমার ও বাকি',en:'Customers & baki (due)',
+ purposeBn:'কে কত বাকি নিয়েছে, কত বাকি আছে, টাকা এলে জমা দেওয়া।',
+ purposeEn:'Who owes how much, what is still due, and recording repayments.',
+ steps:[
+ ['বাকি বিক্রির সময় POS-এ কাস্টমারের নাম বেছে নিন — নাম ছাড়া বাকি দেওয়া যায় না।','During a baki sale, pick the customer\u2019s name in POS — baki needs a name.'],
+ ['চেকআউটে বাকির ঘরে যত টাকা বাকি থাকবে তা লিখুন। বাকি সীমা (limit) পার হলে ম্যানেজারের PIN লাগবে।','At checkout, type the amount staying as baki. Crossing the baki limit needs a manager PIN.'],
+ ['কার কত বাকি দেখতে কাস্টমার / বাকি পর্দা খুলুন। প্রত্যেকের পাশে মোট বাকি ও সীমা দেখাবে।','Open Customers / Baki to see who owes what, with each person\u2019s total and limit.'],
+ ['কাস্টমার টাকা ফেরত দিলে তার নামের পাশে টাকা জমা নিন চাপুন, পরিমাণ ও মাধ্যম (নগদ/bKash) দিন।','When a customer repays, tap Receive payment beside their name and enter amount and method (cash/bKash).'],
+ ['কাস্টমারকে হিসাব দেখাতে চাইলে তার Statement ছাপুন — কবে কত বাকি, কবে কত জমা, সব থাকবে।','Print the customer\u2019s Statement to show the full history — every baki and every repayment.']],
+ tipBn:'একই মোবাইল নম্বরে দুই কাস্টমার হবে না — নম্বর দিয়েই কাস্টমার খুঁজে পাওয়া সহজ।',
+ tipEn:'One mobile number means one customer — searching by number finds them fast.',
+ kw:'baki due customer credit limit statement বাকি কাস্টমার জমা'},
+{id:'reports',icon:'📊',bn:'রিপোর্ট — কোনটা কী, কখন দেখবেন',en:'Reports — what each one is, when to look',
+ purposeBn:'রিপোর্ট অনেক, কিন্তু ভয় নেই: প্রথমে বড় বাটনে দল বাছুন, তারপর ভিতরের বাটনে একটি রিপোর্ট খুলুন। প্রতিটির নিচে সহজ ভাষায় লেখা আছে এটা কী দেখায়।',
+ purposeEn:'There are many reports, but no fear: first pick a group from the big buttons, then open one report inside. Each says in plain words what it shows.',
+ steps:[
+ ['📅 দৈনিক / 🗓️ মাসিক রিপোর্ট: এক দিন বা এক মাসের বিক্রি, পেমেন্ট ভাগ, খরচ ও লাভ এক A4 পাতায়। প্রতিদিন রাতে ও মাস শেষে ছাপুন।','📅 Daily / 🗓️ Monthly report: one day or one month of sales, payment split, expenses and profit on one A4 page. Print nightly and at month-end.'],
+ ['💰 টাকা-পয়সা ও অ্যাকাউন্ট: ব্যাংক/bKash/Nagad-এ কত টাকা আছে, জমা-তোলা, চেকের তারিখ, দিনের হিসাব খাতা (day-book)। টাকা কোথায় আছে জানতে এখানে আসুন।','💰 Money & accounts: how much sits in bank/bKash/Nagad, deposits, cheque dates and the day-book. Come here to know where your money is.'],
+ ['📈 লাভ-ক্ষতি: বিক্রি থেকে কেনা দাম ও খরচ বাদ দিয়ে আসল লাভ কত। এখানেই ব্যালান্স শিট (দোকানের সম্পদ বনাম দেনা) ও মূসক (VAT) হিসাব থাকে। মাসে একবার মালিকের দেখা উচিত।','📈 Profit: real profit after cost and expenses. Balance sheet (assets vs debts) and VAT (Mushak) live here too. The owner should check monthly.'],
+ ['📊 বিক্রি বিশ্লেষণ: কোন পণ্য বেশি চলে, কোন সময়ে ভিড় হয়, কোন শাখা এগিয়ে। কোন পণ্য বেশি কিনবেন বুঝতে এটা দেখুন।','📊 Sales analysis: which products move, which hours are busy, which branch leads. Use it to decide what to buy more of.'],
+ ['🧾 খরচ ও বেতন: ভাড়া, বিল, কর্মীর বেতন ও অগ্রিম। খরচ কোথায় যাচ্ছে জানতে মাসে একবার দেখুন।','🧾 Expenses & payroll: rent, bills, staff salary and advances. Check monthly to see where money goes.'],
+ ['🌙 দিন শেষ ও সম্পদ: দিন বন্ধ করা, কম স্টক, বাকির বয়স (কার বাকি কত দিনের পুরনো), দোকানের সম্পদ ও অডিট লগ (কে কখন কী করল)।','🌙 Day-end & assets: closing the day, low stock, baki ageing (how old each due is), shop assets and the audit log (who did what, when).'],
+ ['কোনো রিপোর্টের CSV বাটন চাপলে Excel-এ খোলার মতো ফাইল নামবে। ছাপার বাটনে A4/PDF হবে।','The CSV button on any report downloads an Excel-ready file. Print buttons make A4/PDF.']],
+ tipBn:'সব রিপোর্ট একসঙ্গে দেখতে চাইলে দলের ভিতরে "📚 সব রিপোর্ট একসঙ্গে" চাপুন। কোনো রিপোর্ট বাদ যায়নি — শুধু গুছিয়ে রাখা হয়েছে।',
+ tipEn:'To see everything at once, tap "📚 All reports together" inside a group. Nothing was removed — only organised.',
+ kw:'reports profit balance sheet vat mushak ageing audit রিপোর্ট লাভ ব্যালান্স মূসক অডিট'},
+{id:'day-end',icon:'🌙',bn:'দিন শেষের কাজ',en:'End-of-day routine',
+ purposeBn:'দোকান বন্ধের আগে ৫ মিনিটের কাজ — কালকের হিসাব পরিষ্কার থাকবে।',
+ purposeEn:'Five minutes before closing — tomorrow\u2019s accounts stay clean.',
+ steps:[
+ ['ক্যাশ ড্রয়ার গুনুন। শিফট বন্ধের সময় গোনা টাকা বসান — হিসাবের সঙ্গে মিলল কিনা অ্যাপ দেখিয়ে দেবে।','Count the cash drawer. Enter the counted cash when closing the shift — the app shows if it matches.'],
+ ['রিপোর্ট → 📅 দৈনিক রিপোর্ট ছাপুন বা PDF সেভ করুন। আজকের বিক্রি, বাকি ও খরচ এক পাতায় থাকবে।','Reports → print the 📅 Daily report or save the PDF. Today\u2019s sales, baki and expenses on one page.'],
+ ['কম স্টক ও মেয়াদ শেষের পথে তালিকা দেখে কালকের কেনার তালিকা বানান।','Check low stock and expiring lists and make tomorrow\u2019s buying list.'],
+ ['দিন বন্ধ (day closing) করুন — এরপর ওই তারিখের হিসাব বদলাতে গেলে কারণ ও ম্যানেজার PIN লাগবে।','Close the day — after that, changing that date needs a reason and a manager PIN.'],
+ ['🔒 লক করে যান।','🔒 Lock before you leave.']],
+ tipBn:'টাকা না মিললে ভয় পাবেন না — পার্থক্যটা লিখে রাখুন, অডিট লগে কারণ খুঁজে পাওয়া যাবে।',
+ tipEn:'If cash does not match, do not panic — note the difference; the audit log helps find why.',
+ kw:'day end closing shift cash drawer দিন শেষ শিফট বন্ধ'},
+{id:'sync',icon:'🔄',bn:'সিঙ্ক — হিসাব উপরে পাঠানো',en:'Sync — sending accounts up',
+ purposeBn:'বিক্রি-স্টকের হিসাব Google Sheet-এ পাঠানো, যাতে মালিক দূর থেকে দেখতে পারেন ও অন্য শাখা মিলতে পারে।',
+ purposeEn:'Sends sales and stock to the Google Sheet so the owner can see from anywhere and branches stay in step.',
+ steps:[
+ ['ইন্টারনেট না থাকলেও বিক্রি চলবে — হিসাব ফোনেই জমা থাকে, পরে নিজে পাঠিয়ে দেয়।','Sales work without internet — records wait on the device and send themselves later.'],
+ ['আসল (পেইড) দোকানে অটো সিঙ্ক সবসময় চালু থাকে, কিছু চাপতে হয় না।','In a real (paid) shop auto-sync is always on; nothing to press.'],
+ ['ডেমোতে অটো সিঙ্ক বন্ধ থাকে — সেটিংস থেকে নিজে চালু করতে হয়।','In the demo auto-sync is OFF — switch it on yourself in Settings.'],
+ ['উপরে "কিউতে" সংখ্যা দেখলে বুঝবেন কত হিসাব পাঠানো বাকি। ইন্টারনেট এলে নিজে যাবে; চাইলে Sync Now চাপুন।','The "queued" number on top shows how many records are waiting. They go when internet returns; or tap Sync Now.'],
+ ['অন্য শাখার নতুন পণ্য/কাস্টমার আনতে Pull চাপুন। আপনার বাকির হিসাব কখনো উপরে থেকে বদলে যাবে না।','Tap Pull to bring new products/customers from other branches. Your local baki is never overwritten from above.']],
+ tipBn:'সিঙ্ক ব্যর্থ হলে অ্যাপ নিজে আবার চেষ্টা করে (কিছুক্ষণ পরপর)। বিক্রি থামানোর দরকার নেই।',
+ tipEn:'If sync fails the app retries by itself. Never stop selling for sync.',
+ kw:'sync online offline queue pull sheet সিঙ্ক অফলাইন কিউ'},
+{id:'membership',icon:'💎',bn:'মেম্বারশিপ ও মেয়াদ শেষ হলে',en:'Membership & when it expires',
+ purposeBn:'মাসিক প্যাকেজের মেয়াদ শেষ হলে কী হবে, আগে থেকে জানা থাকলে দুশ্চিন্তা নেই।',
+ purposeEn:'Know in advance what happens when the monthly package expires — no surprises.',
+ steps:[
+ ['মেয়াদের শেষ দিন পর্যন্ত সব স্বাভাবিক চলবে।','Everything works normally up to and including the expiry day.'],
+ ['মেয়াদ শেষের পর ৭ দিন শুধু দেখা যাবে (read-only): হিসাব দেখা, ছাপা ও রপ্তানি চলবে, কিন্তু নতুন বিক্রি/সেটিং বদল হবে না। উপরে সতর্কবার্তা দেখাবে।','For 7 days after expiry it is read-only: viewing, printing and exporting work, but new sales/settings changes do not. A banner warns you.'],
+ ['৭ দিন পার হলে বা সাবস্ক্রিপশন বন্ধ থাকলে লগইন হবে না। তখন রিনিউ করতে provider-এর সঙ্গে যোগাযোগ করুন।','After those 7 days, or if suspended, login stops. Contact your provider to renew.'],
+ ['রিনিউ আগেভাগে করলে বাকি দিন নষ্ট হয় না — নতুন মেয়াদ শেষ তারিখের পর থেকে যোগ হয়।','Renewing early loses nothing — the new period adds after the current expiry date.'],
+ ['আপনার সব হিসাব আপনারই: সেটিংস থেকে যেকোনো সময় পুরো হিসাব রপ্তানি (export) করে নিতে পারবেন, PIN ছাড়া।','Your data is yours: export everything from Settings at any time, with no PINs inside the file.']],
+ tipBn:'মেয়াদ শেষের আগেই রিনিউ করুন, তাহলে একদিনও বিক্রি আটকাবে না।',
+ tipEn:'Renew before expiry and not a single day of selling is lost.',
+ kw:'membership expiry grace renew subscription read-only মেম্বারশিপ মেয়াদ রিনিউ'},
+{id:'print',icon:'🖨️',bn:'মেমো ও লেবেল ছাপানো',en:'Printing memos & labels',
+ purposeBn:'কাস্টমারকে মেমো দেওয়া আর পণ্যের গায়ে দামের লেবেল লাগানো।',
+ purposeEn:'Giving the customer a memo and putting price labels on products.',
+ steps:[
+ ['বিক্রির পর ছাপার বাটন আসবে: ছোট প্রিন্টার হলে 58mm, বড় হলে 80mm, কাগজে চাইলে A4।','After a sale, print buttons appear: 58mm for small printers, 80mm for wider ones, A4 for paper.'],
+ ['আগের বিক্রির মেমো আবার ছাপতে বিক্রি / কোটেশন তালিকা থেকে সেই বিক্রি খুলুন।','To reprint an old memo, open that sale in the Sales / Quotations list.'],
+ ['দামের লেবেল: ইনভেন্টরি → বারকোড লেবেল ছাপান। পণ্য বাছুন, কয়টা লেবেল, কোন মাপ — ধাপে ধাপে দেখাবে, শেষে ছাপুন।','Price labels: Inventory → Print barcode labels. Pick product, quantity and size — it guides you step by step, then print.'],
+ ['ছাপার জানালা না এলে ব্রাউজারের popup অনুমতি দিন (Allow)।','If the print window does not appear, allow popups in the browser.']],
+ tipBn:'সেটিংসে দোকানের নাম, ঠিকানা ও লোগো বসালে মেমোতে নিজে নিজে আসবে।',
+ tipEn:'Set your shop name, address and logo in Settings and they appear on every memo.',
+ kw:'print memo receipt 58mm 80mm a4 label ছাপা মেমো লেবেল প্রিন্টার'},
+{id:'backup',icon:'🛟',bn:'ব্যাকআপ ও ফোনে অ্যাপ বসানো',en:'Backup & installing the app',
+ purposeBn:'ফোন নষ্ট হলেও হিসাব যাতে না হারায়, আর অ্যাপটা যাতে হোম স্ক্রিন থেকে খোলে।',
+ purposeEn:'So accounts survive a broken phone, and the app opens from the home screen.',
+ steps:[
+ ['সেটিংস → ব্যাকআপ থেকে Export চাপুন — পুরো দোকানের হিসাব এক ফাইলে নামবে। সপ্তাহে একবার Google Drive বা পেনড্রাইভে রাখুন।','Settings → Backup → Export downloads the whole shop in one file. Keep a copy weekly on Google Drive or a pen drive.'],
+ ['নতুন ফোনে হিসাব ফেরাতে একই জায়গা থেকে Restore করুন। Restore-এর আগে বর্তমান হিসাবেরও একটা Export নিয়ে রাখুন।','On a new phone, Restore from the same place. Export the current data first, just in case.'],
+ ['ফোনে অ্যাপ বসাতে সেটিংস → 📲 ফোনে অ্যাপ বসান চাপুন, অথবা ব্রাউজার মেনু থেকে "Add to Home screen" করুন।','Install via Settings → 📲 Install as app, or the browser menu\u2019s "Add to Home screen".'],
+ ['বসানো থাকলে ইন্টারনেট ছাড়াও অ্যাপ খুলবে ও বিক্রি চলবে; সিঙ্ক পরে নিজে হবে।','Once installed, the app opens and sells with no internet; sync catches up later.']],
+ tipBn:'ব্যাকআপ ফাইলে PIN বা গোপন টোকেন থাকে না — নিশ্চিন্তে রাখা যায়।',
+ tipEn:'Backup files contain no PINs or secret tokens — safe to store.',
+ kw:'backup restore export install pwa home screen ব্যাকআপ অ্যাপ বসান'}];
+function helpSearch(topics,q){
+  q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
+  var words=q.split(/\s+/);
+  return (topics||[]).filter(function(tp){
+    var hay=(tp.bn+' '+tp.en+' '+tp.purposeBn+' '+tp.purposeEn+' '+(tp.kw||'')+' '+
+      tp.steps.map(function(s){return s[0]+' '+s[1];}).join(' ')).toLowerCase();
+    return words.every(function(w){return hay.indexOf(w)>=0;});});
 }
 
 function duplicateBarcodes(products){
@@ -5840,6 +6015,8 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+["সাহায্য","সাহায্য","Help"],
+["🔎 কী জানতে চান লিখুন… (যেমন: বাকি, বারকোড, রিপোর্ট)","🔎 কী জানতে চান লিখুন… (যেমন: বাকি, বারকোড, রিপোর্ট)","🔎 Type what you want to know… (e.g. baki, barcode, reports)"],
 ['📅 দৈনিক রিপোর্ট / Daily Report','📅 দৈনিক রিপোর্ট','📅 Daily Report'],
 ['🗓️ মাসিক রিপোর্ট / Monthly Report','🗓️ মাসিক রিপোর্ট','🗓️ Monthly Report'],
 ['⬇ CSV','⬇ CSV','⬇ CSV'],
@@ -7144,7 +7321,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,pwaInstallDecision:pwaInstallDecision,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,pwaInstallDecision:pwaInstallDecision,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -7407,12 +7584,12 @@ function emitEvent(type,entityId,payload,baseVersion){
 }
 var labelQueue=[];var cart=[],activeCat='সব',posPage=1,posPageKey='',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales',appliedCouponCode='';
 var I18N={
- bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
+ bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',help:'সাহায্য',
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
   cart:'কার্ট',checkout:'চেকআউট / পেমেন্ট',hold:'হোল্ড',recall:'রিকল',quotation:'কোটেশন (স্টক কমবে না)',discount:'ডিসকাউন্ট %',
   total:'সর্বমোট',subtotal:'সাবটোটাল',vat:'ভ্যাট (অন্তর্ভুক্ত)',online:'অনলাইন',offline:'অফলাইন',queued:'কিউতে',sync:'সিঙ্ক করুন',
   addProduct:'পণ্য যোগ করুন',exportCsv:'CSV এক্সপোর্ট',shift:'শিফট',language:'ভাষা',customer:'কাস্টমার',baki:'বাকি',returns:'ফেরত / Return'},
- en:{dashboard:'Dashboard',pos:'POS / Sell',history:'Sales / Quotations',inventory:'Inventory',purchase:'Purchase',customers:'Customers / Baki',reports:'Reports',settings:'Settings',
+ en:{dashboard:'Dashboard',pos:'POS / Sell',history:'Sales / Quotations',inventory:'Inventory',purchase:'Purchase',customers:'Customers / Baki',reports:'Reports',settings:'Settings',help:'Help',
   todaySales:"Today's Sales",stockValue:'Stock Value',lowStock:'Low Stock',expiring:'Expiring Soon',search:'Search name / barcode… (Enter = barcode)',
   cart:'Cart',checkout:'Checkout / Pay',hold:'Hold',recall:'Recall',quotation:'Quotation (no stock change)',discount:'Discount %',
   total:'Total',subtotal:'Subtotal',vat:'VAT (inclusive)',online:'Online',offline:'Offline',queued:'queued',sync:'Sync Now',
@@ -7471,6 +7648,7 @@ function showScreen(name){
   if(name==='history')renderHistory();
   if(name==='reports')renderReports();
   if(name==='settings'){logoDirty=false;pendingLogo='';renderSettings();}
+  if(name==='help')renderHelp();
 }
 
 /* LB(bn,en): pick the current language in render code (new UI text). */
@@ -7504,7 +7682,7 @@ function translateDom(root){
          the walker must not re-translate them (it turned the branch
          name "Main Branch" into "Main দিক" in Bangla mode, run61 live). */
       if(p.closest&&p.closest('#login-identity,#login-error,#login-pin-count,#login-countdown,#login-pin-status,#login-shield-row'))return NodeFilter.FILTER_REJECT;
-      if(p.closest&&p.closest('#lbl-results,#lbl-status,#lbl-summary,#lbl-total,#lbl-queue,#lbl-preview,#inv-stock-summary,#inv-stock-category'))return NodeFilter.FILTER_REJECT;
+      if(p.closest&&p.closest('#lbl-results,#lbl-status,#lbl-summary,#lbl-total,#lbl-queue,#lbl-preview,#inv-stock-summary,#inv-stock-category,#help-list,#help-search'))return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;}});
     var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
     nodes.forEach(function(n){var v=translateString(n.nodeValue,lang); if(v!==n.nodeValue)n.nodeValue=v;});
@@ -7531,6 +7709,7 @@ function applyLang(){
   var ll=$('login-lang'); if(ll)ll.textContent=state.lang==='bn'?'EN':'বাংলা';
   translateDom(document.body);startLangObserver();
   if(typeof window!=='undefined'&&window.renderPwaStatus)window.renderPwaStatus();
+  if($('help-list'))renderHelp();
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
@@ -7551,6 +7730,42 @@ function applyLang(){
   var iss=$('inv-stock-search');
   if(iss)iss.placeholder=LB('🔎 নাম / বারকোড / ক্যাটাগরি লিখুন… (যেমন: চাল, rice, বারকোড)',
     '🔎 Type name / barcode / category… (e.g. rice, চাল, barcode)');
+}
+/* Run87 Help screen: searchable topic cards from HELP_TOPICS (same source
+   as the PDF manual). One topic open at a time; a jump button goes to the
+   real screen when the role may open it. */
+var HELP_GO={sale:'pos',barcode:'pos','product-add':'inventory',import:'inventory',
+  stock:'inventory',baki:'customers',reports:'reports','day-end':'reports',
+  sync:'settings',membership:'settings',print:'inventory',backup:'settings'};
+var helpOpenId='';
+function renderHelp(){
+  var box=$('help-list'); if(!box)return;
+  var qEl=$('help-search');
+  if(qEl)qEl.placeholder=LB('🔎 কী জানতে চান লিখুন… (যেমন: বাকি, বারকোড, রিপোর্ট)',
+    '🔎 Type what you want to know… (e.g. baki, barcode, reports)');
+  var list=helpSearch(HELP_TOPICS,qEl?qEl.value:'');
+  if(!list.length){box.innerHTML='<p class="muted help-none">'+
+    esc(LB('কিছু পাওয়া যায়নি — অন্য শব্দে খুঁজুন।','Nothing found — try another word.'))+'</p>';return;}
+  box.innerHTML=list.map(function(tp){
+    var open=helpOpenId===tp.id;
+    var go=HELP_GO[tp.id];
+    var goBtn=(go&&currentUser&&canAccess(currentUser.role,go))
+      ?'<button type="button" class="btn btn-primary help-go" data-help-go="'+go+'">'+
+        esc(LB('➡ এখনই খুলুন','➡ Open it now'))+'</button>':'';
+    return '<div class="help-card'+(open?' open':'')+'">'+
+      '<button type="button" class="help-head" data-help-topic="'+tp.id+'" aria-expanded="'+open+'">'+
+      '<span class="help-ico" aria-hidden="true">'+tp.icon+'</span>'+
+      '<span class="help-head-text"><strong>'+esc(LB(tp.bn,tp.en))+'</strong>'+
+      '<small>'+esc(LB(tp.purposeBn,tp.purposeEn))+'</small></span>'+
+      '<span class="help-chev" aria-hidden="true">'+(open?'▴':'▾')+'</span></button>'+
+      (open?'<div class="help-body"><ol class="help-steps">'+
+        tp.steps.map(function(st){return '<li>'+esc(LB(st[0],st[1]))+'</li>';}).join('')+
+        '</ol><p class="help-tip">💡 '+esc(LB(tp.tipBn,tp.tipEn))+'</p>'+goBtn+'</div>':'')+
+      '</div>';}).join('');
+  box.querySelectorAll('[data-help-topic]').forEach(function(b){
+    b.onclick=function(){helpOpenId=(helpOpenId===b.dataset.helpTopic)?'':b.dataset.helpTopic;renderHelp();};});
+  box.querySelectorAll('[data-help-go]').forEach(function(b){
+    b.onclick=function(){showScreen(b.dataset.helpGo);};});
 }
 function renderStatus(){
   var on=isOnline();
@@ -12669,6 +12884,7 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('exit_export_csv',Object.keys(bundle).length+' tables');
     save();renderSettings();
     toast(LB('✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে','✅ Per-table CSVs downloaded'));};
+  if($('help-search'))$('help-search').addEventListener('input',function(){renderHelp();});
   $('login-btn').onclick=doLogin;
   if($('login-verify'))$('login-verify').onclick=function(){verifyShopCode();};
   if($('login-shop-code'))$('login-shop-code').addEventListener('keydown',function(e){

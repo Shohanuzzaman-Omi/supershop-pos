@@ -4,10 +4,10 @@
    cache fallback offline; images are cache-first. Cross-origin requests
    (Apps Script sync/membership, fonts) and non-GET are never intercepted,
    so no shop data or token ever enters this cache. */
-var CACHE='supershop-pos-v93';
-var SHELL=['./','index.html','styles.css?v=70','app.js?v=93','membership.js?v=1',
+var CACHE='supershop-pos-v94';
+var SHELL=['./','index.html','styles.css?v=71','app.js?v=94','membership.js?v=1',
   'manifest.webmanifest','logo.svg','logo.png','icon-192.png','icon-512.png',
-  'favicon.png','apple-touch-icon.png'];
+  'favicon.png','apple-touch-icon.png','USER-MANUAL-BN.pdf'];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(SHELL);})
     .then(function(){return self.skipWaiting();}));});

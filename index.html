@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=70">
+<link rel="stylesheet" href="styles.css?v=71">
 </head>
 <body>
 <div class="layout">
@@ -49,6 +49,7 @@
       <button data-nav="customers"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-3.5 3.5-5 7-5s6 1.5 7 5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="customers">কাস্টমার / বাকি</span></button>
       <button data-nav="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="reports">রিপোর্ট</span></button>
       <button data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="settings">সেটিংস</span></button>
+      <button data-nav="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.7-.9 1.7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="17.2" r="1.3" fill="currentColor"/></svg><span data-i18n="help">সাহায্য</span></button>
     </nav>
     <div class="side-foot">
       <span id="net-chip" class="chip chip-on">● Online</span>
@@ -958,7 +959,21 @@
     </section>
 
     <!-- Settings -->
-    <section id="screen-settings" class="screen">
+        <!-- Help / সাহায্য (run87: same topics as the PDF manual) -->
+    <section id="screen-help" class="screen">
+      <div class="help-top">
+        <span class="help-top-ico" aria-hidden="true">❓</span>
+        <div>
+          <h1 data-i18n="help">সাহায্য</h1>
+          <p data-bn="কোন কাজটা কীভাবে করবেন — সহজ ভাষায়, ধাপে ধাপে। বিষয়ে চাপ দিলেই খুলবে।" data-en="How to do each job — plain words, step by step. Tap a topic to open it.">কোন কাজটা কীভাবে করবেন — সহজ ভাষায়, ধাপে ধাপে। বিষয়ে চাপ দিলেই খুলবে।</p>
+        </div>
+        <a class="btn btn-primary help-pdf" href="USER-MANUAL-BN.pdf" target="_blank" rel="noopener"><span data-bn="📕 PDF ম্যানুয়াল" data-en="📕 PDF manual">📕 PDF ম্যানুয়াল</span></a>
+      </div>
+      <input id="help-search" class="search help-search" type="search" autocomplete="off" placeholder="🔎 কী জানতে চান লিখুন… (যেমন: বাকি, বারকোড, রিপোর্ট)">
+      <div id="help-list" class="help-list"></div>
+    </section>
+
+<section id="screen-settings" class="screen">
       <h1 data-i18n="settings">সেটিংস</h1>
       <form id="settings-form" class="panel form-grid">
         <label>Shop name (বাংলা) <input id="set-shop"></label>
@@ -1228,9 +1243,10 @@
   <button data-nav="customers"><span data-i18n="customers">বাকি</span></button>
   <button data-nav="reports"><span data-i18n="reports">রিপোর্ট</span></button>
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
+  <button data-nav="help"><span data-i18n="help">সাহায্য</span></button>
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=93"></script>
+<script src="app.js?v=94"></script>
 </body>
 </html>

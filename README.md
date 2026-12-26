@@ -1571,3 +1571,17 @@ closing stock value; monthly adds sales by day. CSV included.
 - `manifest.webmanifest` + `icon-192.png`/`icon-512.png` (from the basket logo), standalone display, theme #063d22.
 - `sw.js` caches only the app shell (index/styles/app/membership/icons): HTML/JS/CSS network-first with offline fallback, images cache-first. Cross-origin (Apps Script sync/membership) and non-GET are never intercepted — no shop data or token in the cache.
 - Settings → 📲 Install as app (PWA) panel (BN/EN): one-tap install when Chrome offers it, otherwise Add-to-Home-screen guidance; installed state shown.
+
+## Run87 — Easy user manual (PDF) + in-app Help
+- `USER-MANUAL-BN.pdf` (14 pages): plain-Bangla step-by-step manual with
+  icons and flow diagrams — shop-code login, sale, barcode/camera,
+  product add + Excel/CSV import, stock, baki, reports explained
+  (every group, balance sheet/VAT/audit in plain words), day-end, sync,
+  membership expiry/grace, memo/label printing, backup + install.
+- In-app **❓ Help / সাহায্য** screen (side + bottom nav, all roles
+  including cashier): searchable topic cards, one open at a time,
+  "Open it now" jumps to the real screen, PDF manual button on top.
+  BN+EN pure; language switch re-renders.
+- Single source of truth: `HELP_TOPICS` + `helpSearch` in app.js feed
+  both the Help screen and `tools/build-manual-pdf.py` (WeasyPrint),
+  so PDF and app never drift. `app.js?v=94`, `styles.css?v=71`.
