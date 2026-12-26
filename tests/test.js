@@ -2348,4 +2348,47 @@ test('mushak registers: date filter, carry-forward, empty period', () => {
     '2026-12-01');
 });
 
+test('cheques: make, duplicate guard, validation', () => {
+  const r=L.makeCheque({direction:'in',party:'রহিম',bank:'DBBL',chequeNo:' 123 456 ',
+    amount:5000,issueDate:'2026-12-26',chequeDate:'2027-01-15'},[],1,'MAIN');
+  assert.strictEqual(r.ok,true);
+  assert.strictEqual(r.cheque.id,'CHQ-MAIN-000001');
+  assert.strictEqual(r.cheque.chequeNo,'123456'); // spaces stripped
+  assert.strictEqual(r.cheque.status,'pending');
+  const dup=L.makeCheque({direction:'in',party:'করিম',bank:'dbbl',chequeNo:'123456',
+    amount:100,issueDate:'2026-12-26',chequeDate:'2027-01-20'},[r.cheque],2,'MAIN');
+  assert.strictEqual(dup.ok,false); // same bank+number+direction
+  const otherDir=L.makeCheque({direction:'out',party:'সাপ্লায়ার',bank:'DBBL',
+    chequeNo:'123456',amount:100,issueDate:'2026-12-26',chequeDate:'2027-01-20'},
+    [r.cheque],2,'MAIN');
+  assert.strictEqual(otherDir.ok,true); // issued cheque may share number space
+  assert.strictEqual(L.makeCheque({party:'',bank:'B',chequeNo:'1',amount:0,
+    issueDate:'2026-12-26',chequeDate:'2026-12-01'},[],1,'MAIN').ok,false);
+  assert.strictEqual(L.makeCheque({party:'A',bank:'B',chequeNo:'1',amount:10,
+    issueDate:'2026-02-30',chequeDate:'2026-03-01'},[],1,'MAIN').ok,false);
+});
+test('cheques: due states, transitions, summary, csv', () => {
+  const mk=(date,dir,amt)=>L.makeCheque({direction:dir,party:'P',bank:'B',
+    chequeNo:date+dir,amount:amt,issueDate:'2026-12-01',chequeDate:date},
+    [],1,'MAIN').cheque;
+  const today='2026-12-26';
+  assert.strictEqual(L.chequeDueState(mk('2026-12-20','in',1),today),'overdue');
+  assert.strictEqual(L.chequeDueState(mk('2026-12-26','in',1),today),'due-today');
+  assert.strictEqual(L.chequeDueState(mk('2027-01-02','in',1),today),'due-soon');
+  assert.strictEqual(L.chequeDueState(mk('2027-02-01','in',1),today),'pending');
+  const c=mk('2027-01-10','in',8000);
+  assert.strictEqual(L.transitionCheque(c,'bounced',{}).ok,false); // reason required
+  const b=L.transitionCheque(c,'bounced',{reason:'insufficient fund',date:today});
+  assert.strictEqual(b.cheque.status,'bounced');
+  assert.strictEqual(L.transitionCheque(b.cheque,'cleared',{}).ok,false); // settled
+  const list=[mk('2026-12-20','in',3000),mk('2027-01-01','out',2000),
+    L.transitionCheque(mk('2026-12-10','in',5000),'cleared',{date:today}).cheque,b.cheque];
+  const s=L.summarizeCheques(list,today);
+  assert.deepStrictEqual([s.pendingIn,s.pendingOut,s.overdue,s.dueSoon,
+    s.clearedIn,s.bounced,s.bouncedAmount],[3000,2000,1,1,5000,1,8000]);
+  const csv=L.chequeCsv(list,today);
+  assert.ok(csv.includes('Cheque No')&&csv.includes('overdue')&&
+    csv.includes('insufficient fund'));
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
