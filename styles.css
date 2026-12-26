@@ -233,3 +233,36 @@ label{display:block;margin:8px 0;font-weight:500}
 .gift-form{align-items:end;margin-bottom:10px}
 .gift-hint{grid-column:1/-1}
 @media(max-width:900px){.gift-form{grid-template-columns:1fr}.gift-form .btn{width:100%}}
+
+/* Numeric legibility + focus (UI/UX increment): tabular figures everywhere
+   money is read, visible keyboard focus, right-aligned amount columns,
+   statement hierarchy, reduced-motion respect. */
+body,.table,.stat-card strong,.totals{font-variant-numeric:tabular-nums}
+.table td.num,.table th.num{text-align:right;white-space:nowrap}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px;border-radius:6px}
+.btn:active,.mini-btn:active,.cat-btn:active{transform:scale(.98)}
+.btn,.mini-btn,.cat-btn,.tile{transition:border-color .15s,background .15s,transform .1s}
+.table-wrap .table th{position:sticky;top:0;z-index:1}
+.pl-cards{margin-bottom:12px}
+.pl-cards .stat-card strong{font-size:23px;overflow-wrap:anywhere}
+.pl-loss{border-top-color:var(--danger)}
+.pl-table td:first-child{width:70%}
+.pl-table .pl-sub td{font-weight:700;background:#f3f7f3}
+.pl-table .pl-total td{font-weight:800;font-size:15px;background:#e6efe7;border-top:2px solid var(--primary)}
+.pl-table .pl-detail td{color:var(--muted);font-size:13px}
+.pl-table .pl-neg td{color:var(--danger);border-top-color:var(--danger)}
+@media(max-width:900px){.pl-cards{grid-template-columns:1fr 1fr}.pl-cards .stat-card{padding:12px}.pl-cards .stat-card strong{font-size:19px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Input VAT + touch/form polish (UI/UX increment): 44px targets,
+   helper text, table row hover, VAT chip. */
+input,select,textarea{min-height:44px}
+textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+.btn{min-height:44px}
+.mini-btn{min-height:36px}
+.field-hint{grid-column:1/-1;margin:0;padding:10px 12px;background:#f3f7f3;
+  border:1px solid var(--line);border-radius:8px;font-size:13px;color:var(--muted);line-height:1.55}
+.field-hint b{color:var(--ink)}
+.table tbody tr:hover td{background:#f7faf7}
+.pl-table tr:hover td{background:inherit}
+@media(max-width:900px){.field-hint{grid-column:auto}.btn{width:auto}}

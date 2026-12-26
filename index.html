@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
 <div class="layout">
@@ -282,6 +282,9 @@
         <label>Paid via <select id="pur-paid-method"><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option><option value="card">Card</option></select></label>
         <input id="pur-due" type="number" step="any" placeholder="Supplier due ৳ (auto)">
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
+        <label>ক্রয়ে VAT হার % / Input VAT <input id="pur-vat-rate" type="number" step="any" min="0" max="100" inputmode="decimal" placeholder="যেমন ১৫"></label>
+        <input id="pur-supplier-invoice" type="text" placeholder="Supplier invoice / challan নম্বর (ঐচ্ছিক)">
+        <p id="pur-vat-hint" class="field-hint span-2"></p>
         <button class="btn btn-primary" type="submit">Save purchase</button>
       </form>
       <div class="panel" id="reorder-panel">
@@ -359,7 +362,7 @@
         <div id="spl-preview" class="table-wrap"></div>
       </div>
       <div class="grid-2">
-        <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th>Total</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
+        <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th class="num">Total</th><th class="num">Input VAT</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
         <div class="panel"><h3>Supplier due</h3>
           <p class="muted">🧾 Statement: তারিখ বেছে (খালি = শুরু থেকে আজ) সাপ্লায়ারের পাশে চাপুন — ক্রয় বাকি, পরিশোধ আর মোট পাওনা A4-তে ছাপা হবে, CSV-ও হবে।</p>
           <div class="form-grid">
@@ -463,6 +466,9 @@
         <label>🏪 শাখা তুলনা — থেকে / Branch from <input id="branch-from" type="date"></label>
         <label>পর্যন্ত / to <input id="branch-to" type="date"></label>
         <button id="branch-csv" class="btn btn-ghost" type="button">⬇ Branch CSV</button>
+        <label>🧮 লাভ-ক্ষতি — থেকে / P&amp;L from <input id="pnl-from" type="date"></label>
+        <label>পর্যন্ত / to <input id="pnl-to" type="date"></label>
+        <button id="pnl-csv" class="btn btn-ghost" type="button">⬇ Profit &amp; Loss CSV</button>
       </div>
             <div class="panel"><h3>🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল</h3>
         <p class="muted">প্রতিটা খরচ voucher হিসেবে লিখুন (EXP- নম্বর)। নগদ খরচ ড্রয়ারের হিসাব থেকে কমবে, সব খরচ হিসাব খাতায় যাবে। একই টাকা পেটি ক্যাশেও লিখবেন না। ৳5,000-এর বেশি হলে manager PIN লাগবে।</p>
@@ -709,6 +715,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=37"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

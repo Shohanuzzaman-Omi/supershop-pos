@@ -1040,6 +1040,25 @@ function applySupplierPayment(supplier,input,dateStr,existingTxnIds){
    consumes it against the next due added (direct purchase or PO receive)
    before due grows. Pure: a future server re-validates stock/due and treats
    the PRT id as the idempotency key (see BACKEND-MANUAL.md). */
+/* Input VAT on purchases (ক্রয়ের VAT): unit cost is entered VAT-INCLUSIVE
+   (the amount actually payable to the supplier), so input VAT is extracted
+   from the total: vat = total * rate/(100+rate). Money flow (paid/due/
+   credit) is unchanged; the extracted VAT is the credit claimed against
+   output VAT in the P&L VAT summary. Supplier invoice/challan number is
+   kept as the evidence reference. Pure. */
+function inputVatCalc(totalInclVat,rate){
+  var total=round2(Math.max(0,Number(totalInclVat)||0));
+  var r=Number(rate); if(!isFinite(r)||r<0)r=0; if(r>100)r=100;
+  var vat=r>0?round2(total*r/(100+r)):0;
+  return {rate:r,totalInclVat:total,vatAmount:vat,baseExVat:round2(total-vat)};}
+function purchaseInputVat(x){
+  if(!x)return {tracked:false,rate:0,vatAmount:0,baseExVat:0};
+  if(x.vatAmount!=null||x.vatRate!=null){
+    var c=inputVatCalc((Number(x.qty)||0)*(Number(x.cost)||0),x.vatRate);
+    return {tracked:true,rate:c.rate,
+      vatAmount:x.vatAmount!=null?round2(x.vatAmount):c.vatAmount,
+      baseExVat:c.baseExVat};}
+  return {tracked:false,rate:0,vatAmount:0,baseExVat:0};}
 var PURCHASE_RETURN_REASONS=[
   {id:'damaged',bn:'ক্ষতিগ্রস্ত / ভাঙা',en:'Damaged'},
   {id:'expired',bn:'মেয়াদ শেষ',en:'Expired'},
@@ -1071,6 +1090,10 @@ function makePurchaseReturn(input,supplier,product,branchId,seq,dateStr){
   if(!reason)errors.push('Return reason is required / ফেরতের কারণ বেছে দিন');
   else if(!PURCHASE_RETURN_REASONS.some(function(x){return x.id===reason;}))
     errors.push('Unknown return reason: '+reason);
+  var vatRateRaw=(input.vatRate!==undefined&&input.vatRate!==''&&input.vatRate!==null)
+    ?Number(input.vatRate):Number(product?product.vatRate:0)||0;
+  if(!isFinite(vatRateRaw)||vatRateRaw<0||vatRateRaw>100)
+    errors.push('VAT rate must be 0–100% / VAT হার ০–১০০% হতে হবে');
   var settlement=String(input.settlement||'due_adjust').toLowerCase();
   if(PURCHASE_RETURN_SETTLEMENTS.indexOf(settlement)<0)
     errors.push('Settlement must be due_adjust, cash, bKash, Nagad or bank');
@@ -1095,7 +1118,9 @@ function makePurchaseReturn(input,supplier,product,branchId,seq,dateStr){
     note:String(input.note||'').trim(),stockOut:qty,dueReduced:dueReduced,
     creditAdded:creditAdded,refundAmount:refundAmount,
     dueBefore:dueBefore,dueAfter:round2(dueBefore-dueReduced),
-    creditBefore:creditBefore,creditAfter:round2(creditBefore+creditAdded)};
+    creditBefore:creditBefore,creditAfter:round2(creditBefore+creditAdded),
+    vatRate:isFinite(vatRateRaw)?vatRateRaw:0,
+    vatAmount:inputVatCalc(value,vatRateRaw).vatAmount};
   return {ok:true,errors:[],record:record,stockOut:qty,dueReduced:dueReduced,
     creditAdded:creditAdded,refundAmount:refundAmount};}
 function applyPurchaseReturnToSupplier(supplier,record){
@@ -1129,13 +1154,14 @@ function applySupplierCredit(supplier,amountDue,dateStr){
     creditAfter:next.creditBalance,dueAfter:next.due};}
 function summarizePurchaseReturns(records){
   var out={count:0,totalQty:0,totalValue:0,dueReduced:0,creditAdded:0,
-    refundAmount:0,byReason:{},bySettlement:{}};
+    refundAmount:0,vatAmount:0,byReason:{},bySettlement:{}};
   (records||[]).forEach(function(r){if(!r)return;
     out.count++;out.totalQty=round3(out.totalQty+(Number(r.qty)||0));
     out.totalValue=round2(out.totalValue+(Number(r.value)||0));
     out.dueReduced=round2(out.dueReduced+(Number(r.dueReduced)||0));
     out.creditAdded=round2(out.creditAdded+(Number(r.creditAdded)||0));
     out.refundAmount=round2(out.refundAmount+(Number(r.refundAmount)||0));
+    out.vatAmount=round2(out.vatAmount+(Number(r.vatAmount)||0));
     var k=r.reason||'other';
     if(!out.byReason[k])out.byReason[k]={reason:k,count:0,qty:0,value:0};
     out.byReason[k].count++;out.byReason[k].qty=round3(out.byReason[k].qty+(Number(r.qty)||0));
@@ -1148,11 +1174,12 @@ function summarizePurchaseReturns(records){
 function purchaseReturnCsv(records){
   function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
   var rows=[['Debit note','Date','Supplier','Product','Qty','Unit','Unit cost','Value',
-    'Reason','Settlement','Txn ID','Due reduced','Credit added','Refund','Note']];
+    'Reason','Settlement','Txn ID','Due reduced','Credit added','Refund','VAT rate %','Input VAT reversed','Note']];
   (records||[]).forEach(function(r){rows.push([r.id,r.date,r.supplierName||'',
     r.productName||r.nameBn||r.nameEn||'',round3(r.qty),r.unit||'',round2(r.unitCost),
     round2(r.value),r.reason||'',r.settlement||'',r.txnId||'',round2(r.dueReduced),
-    round2(r.creditAdded),round2(r.refundAmount),r.note||'']);});
+    round2(r.creditAdded),round2(r.refundAmount),r.vatRate==null?'':r.vatRate,
+    r.vatAmount==null?'':round2(r.vatAmount),r.note||'']);});
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 /* Barcode labels: own Code 128 encoder (no external library, works
@@ -3461,6 +3488,197 @@ function branchComparisonCsv(report){
     x.firstSale,x.lastSale]);});
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
+/* Profit & Loss + VAT summary (লাভ-ক্ষতি হিসাব): the owner's statement for a
+   period. Revenue is VAT-EXCLUSIVE (VAT collected is the government's money,
+   not income — the older per-sale "profit est." is VAT-inclusive, so this
+   statement will read lower and is the honest one). COGS comes from the cost
+   frozen on each sale line; a restocked return reverses its COGS at the
+   original invoice cost, a non-restock (damaged) return keeps the cost as a
+   loss while the refund still reduces revenue. Operating expenses come from
+   the expense vouchers by head; stock write-off/count-over are non-cash
+   lines. Purchases, supplier payments, petty cash and baki collection are
+   balance-sheet/cash movements, NOT profit — shown as memo only, never
+   double-counted. VAT: output VAT by rate less sales-return VAT less
+   input VAT extracted from VAT-inclusive purchase cost, plus purchase-
+   return VAT (credit reversed); negative payable is carry-forward credit.
+   Still an estimate for the accountant, not a Mushak return — coverage %
+   says how many purchases actually carry VAT info. Pure: a server computes the same
+   statement from the same records. */
+function profitLossCore(data,f,t){
+  function inRange(d){d=String(d||'').slice(0,10);return d&&(!f||d>=f)&&(!t||d<=t);}
+  var m={invoices:0,grossSubtotal:0,discount:0,couponDiscount:0,salesTotal:0,
+    vatCollected:0,cogsGross:0,cogsUnknownLines:0,returnsCount:0,refunds:0,
+    returnVat:0,restockCogs:0,nonRestockRefund:0,stockLoss:0,stockGain:0,
+    purchaseValue:0,purchaseReturns:0,vatByRate:{},inputVat:0,purchaseReturnVat:0,
+    purchaseCount:0,purchasesWithVat:0,purchaseValueWithVat:0};
+  var saleByInvoice={};
+  (data.sales||[]).forEach(function(sale){
+    if(sale&&sale.invoice)saleByInvoice[sale.invoice]=sale;});
+  var productByIdMap={};
+  (data.products||[]).forEach(function(pr){if(pr&&pr.id)productByIdMap[pr.id]=pr;});
+  (data.sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||!inRange(sale.date))return;
+    var total=round2(sale.total),disc=round2(sale.discount);
+    var coupon=sale.coupon?round2(sale.coupon.amount):0;
+    m.invoices++;m.salesTotal=round2(m.salesTotal+total);
+    m.discount=round2(m.discount+disc);m.couponDiscount=round2(m.couponDiscount+coupon);
+    m.grossSubtotal=round2(m.grossSubtotal+(sale.subtotal!=null?round2(sale.subtotal)
+      :round2(total+disc+coupon)));
+    m.vatCollected=round2(m.vatCollected+(Number(sale.vat)||0));
+    var discFactor=1-(Number(sale.discountPct)||0)/100;
+    var afterDisc=round2((Number(sale.subtotal)||0)-disc);
+    var couponFactor=afterDisc>0?Math.max(0,Math.min(1,total/afterDisc)):1;
+    (sale.items||[]).forEach(function(l){
+      var qty=Number(l.qty)||0;
+      if(l.cost==null)m.cogsUnknownLines++;
+      m.cogsGross=round2(m.cogsGross+(Number(l.cost)||0)*qty);
+      var rate=Number(l.vatRate)||0;
+      var lineFinal=round2((Number(l.price)||0)*qty*discFactor*couponFactor);
+      var lineVat=rate>0?round2(lineFinal*rate/(100+rate)):0;
+      var key=String(rate);
+      if(!m.vatByRate[key])m.vatByRate[key]={rate:rate,baseExVat:0,vat:0,totalInclVat:0};
+      var vr=m.vatByRate[key];
+      vr.totalInclVat=round2(vr.totalInclVat+lineFinal);
+      vr.vat=round2(vr.vat+lineVat);
+      vr.baseExVat=round2(vr.baseExVat+(lineFinal-lineVat));});
+  });
+  (data.returns||[]).forEach(function(r){
+    if(!r||!inRange(r.date))return;
+    var refund=round2(r.refundTotal);if(refund<=0)return;
+    m.returnsCount++;m.refunds=round2(m.refunds+refund);
+    m.returnVat=round2(m.returnVat+(r.vatTotal!=null?round2(r.vatTotal)
+      :(r.items||[]).reduce(function(a,l){return a+(Number(l.vat)||0);},0)));
+    var orig=saleByInvoice[r.invoice];
+    (r.items||[]).forEach(function(l){
+      var qty=Number(l.qty)||0;
+      if(l.restock===false){
+        m.nonRestockRefund=round2(m.nonRestockRefund+(Number(l.refund)||0));return;}
+      var sold=orig?(orig.items||[]).find(function(x){return x.productId===l.productId;}):null;
+      var cost=sold&&sold.cost!=null?Number(sold.cost)||0
+        :(productByIdMap[l.productId]?Number(productByIdMap[l.productId].cost)||0:0);
+      m.restockCogs=round2(m.restockCogs+cost*qty);});
+  });
+  (data.stockAdjustments||[]).forEach(function(a){
+    if(!a||!inRange(a.date))return;
+    m.stockLoss=round2(m.stockLoss+(Number(a.loss)||0));
+    m.stockGain=round2(m.stockGain+(Number(a.gain)||0));});
+  (data.purchases||[]).forEach(function(x){
+    if(!x||!inRange(x.date))return;
+    var pv=round2((Number(x.qty)||0)*(Number(x.cost)||0));
+    m.purchaseValue=round2(m.purchaseValue+pv);m.purchaseCount++;
+    var iv=purchaseInputVat(x);
+    if(iv.tracked){m.purchasesWithVat++;
+      m.purchaseValueWithVat=round2(m.purchaseValueWithVat+pv);
+      m.inputVat=round2(m.inputVat+iv.vatAmount);}});
+  (data.purchaseReturns||[]).forEach(function(r){
+    if(!r||!inRange(r.date))return;
+    m.purchaseReturns=round2(m.purchaseReturns+(Number(r.value)||0));
+    m.purchaseReturnVat=round2(m.purchaseReturnVat+(r.vatAmount!=null
+      ?round2(r.vatAmount):inputVatCalc(r.value,r.vatRate).vatAmount));});
+  var exp=summarizeExpenses(data.expenses||[],f,t,null);
+  m.expenses=exp.total;m.expenseCount=exp.count;m.expensesByHead=exp.byHead;
+  m.netSalesInclVat=round2(m.salesTotal-m.refunds);
+  m.netVat=round2(m.vatCollected-m.returnVat);
+  m.vatPayable=round2(m.netVat-m.inputVat+m.purchaseReturnVat);
+  m.vatPayableDue=Math.max(0,m.vatPayable);
+  m.vatCarryForward=round2(Math.max(0,-m.vatPayable));
+  m.inputVatTracked=m.purchasesWithVat>0;
+  m.inputVatCoveragePct=m.purchaseCount
+    ?round2(m.purchasesWithVat/m.purchaseCount*100):null;
+  m.netRevenueExVat=round2(m.netSalesInclVat-m.netVat);
+  m.netCogs=round2(m.cogsGross-m.restockCogs);
+  m.grossProfit=round2(m.netRevenueExVat-m.netCogs);
+  m.netProfit=round2(m.grossProfit-m.expenses-m.stockLoss+m.stockGain);
+  function pct(v){return m.netRevenueExVat>0?round2(v/m.netRevenueExVat*100):null;}
+  m.grossMarginPct=pct(m.grossProfit);m.netMarginPct=pct(m.netProfit);
+  m.expenseRatioPct=pct(m.expenses);
+  m.vatRates=Object.keys(m.vatByRate).map(function(k){return m.vatByRate[k];})
+    .sort(function(a,b){return b.rate-a.rate;});
+  delete m.vatByRate;
+  return m;
+}
+function buildProfitLoss(data,opts){
+  data=data||{};opts=opts||{};
+  var f=String(opts.from||''),t=String(opts.to||'');
+  if(f&&t&&f>t){var tmp=f;f=t;t=tmp;}
+  var spanDays=null,prevFrom='',prevTo='';
+  if(f&&t){
+    spanDays=Math.round((Date.parse(t+'T00:00:00Z')-Date.parse(f+'T00:00:00Z'))/864e5)+1;
+    if(spanDays>0){
+      prevTo=new Date(Date.parse(f+'T00:00:00Z')-864e5).toISOString().slice(0,10);
+      prevFrom=new Date(Date.parse(prevTo+'T00:00:00Z')-(spanDays-1)*864e5)
+        .toISOString().slice(0,10);}}
+  var cur=profitLossCore(data,f,t);
+  cur.from=f;cur.to=t;cur.spanDays=spanDays;
+  cur.avgDailyNetSales=spanDays?round2(cur.netSalesInclVat/spanDays):null;
+  cur.avgDailyNetProfit=spanDays?round2(cur.netProfit/spanDays):null;
+  var fixed=round2(cur.expenses+cur.stockLoss-cur.stockGain);
+  cur.fixedCosts=fixed;
+  cur.breakEvenRevenueExVat=(cur.grossMarginPct!=null&&cur.grossMarginPct>0)
+    ?round2(fixed/(cur.grossMarginPct/100)):null;
+  cur.breakEvenDailyExVat=(cur.breakEvenRevenueExVat!=null&&spanDays)
+    ?round2(cur.breakEvenRevenueExVat/spanDays):null;
+  cur.vatSummary={outputVat:cur.vatCollected,returnVat:cur.returnVat,
+    inputVat:cur.inputVat,purchaseReturnVat:cur.purchaseReturnVat,
+    netVatPayable:cur.vatPayable,vatPayableDue:cur.vatPayableDue,
+    vatCarryForward:cur.vatCarryForward,byRate:cur.vatRates,
+    inputVatTracked:cur.inputVatTracked,
+    inputVatCoveragePct:cur.inputVatCoveragePct,
+    purchaseCount:cur.purchaseCount,purchasesWithVat:cur.purchasesWithVat};
+  if(prevFrom){
+    var prev=profitLossCore(data,prevFrom,prevTo);
+    function delta(key){return prev[key]!==0
+      ?round2((cur[key]-prev[key])/Math.abs(prev[key])*100):null;}
+    cur.prev={from:prevFrom,to:prevTo,netSalesInclVat:prev.netSalesInclVat,
+      grossProfit:prev.grossProfit,netProfit:prev.netProfit,expenses:prev.expenses,
+      netSalesChangePct:delta('netSalesInclVat'),
+      grossProfitChangePct:delta('grossProfit'),
+      netProfitChangePct:delta('netProfit')};}
+  else cur.prev=null;
+  return cur;
+}
+function profitLossCsv(pl){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  pl=pl||{};
+  var rows=[['Profit & Loss / লাভ-ক্ষতি','From',pl.from||'','To',pl.to||''],
+    ['Section','Item','Amount (BDT)','Note'],
+    ['Revenue','Gross sales (before discount)',pl.grossSubtotal||0,pl.invoices+' invoices'],
+    ['Revenue','Discount',-(pl.discount||0),''],
+    ['Revenue','Coupon discount',-(pl.couponDiscount||0),''],
+    ['Revenue','Sales total (VAT incl.)',pl.salesTotal||0,''],
+    ['Revenue','Sales returns / refunds',-(pl.refunds||0),pl.returnsCount+' returns'],
+    ['Revenue','Net sales (VAT incl.)',pl.netSalesInclVat||0,''],
+    ['Revenue','VAT collected less return VAT',-(pl.netVat||0),'not income'],
+    ['Revenue','Net revenue (VAT excl.)',pl.netRevenueExVat||0,''],
+    ['COGS','Cost of goods sold',-(pl.cogsGross||0),''],
+    ['COGS','Restocked returns (COGS reversed)',pl.restockCogs||0,''],
+    ['COGS','Net COGS',-(pl.netCogs||0),''],
+    ['Profit','Gross profit',pl.grossProfit||0,(pl.grossMarginPct==null?'':pl.grossMarginPct+'% margin')],
+    ['Expenses','Operating expenses total',-(pl.expenses||0),pl.expenseCount+' vouchers']];
+  (pl.expensesByHead||[]).forEach(function(h){
+    rows.push(['Expenses','  '+h.label,-h.total,h.count+' vouchers']);});
+  rows.push(['Stock','Stock write-off / shrinkage',-(pl.stockLoss||0),'non-cash'],
+    ['Stock','Count-over gain',pl.stockGain||0,'non-cash'],
+    ['Profit','Net profit',pl.netProfit||0,(pl.netMarginPct==null?'':pl.netMarginPct+'% net margin')],
+    ['Memo','Purchases in period (not an expense)',pl.purchaseValue||0,'balance-sheet'],
+    ['Memo','Purchase returns',pl.purchaseReturns||0,''],
+    ['Memo','Break-even revenue (VAT excl.)',pl.breakEvenRevenueExVat==null?'':pl.breakEvenRevenueExVat,''],
+    ['VAT','Output VAT collected',pl.vatCollected||0,''],
+    ['VAT','Sales return VAT',-(pl.returnVat||0),''],
+    ['VAT','Input VAT on purchases (credit)',-(pl.inputVat||0),
+      pl.inputVatTracked?((pl.purchasesWithVat||0)+' of '+(pl.purchaseCount||0)+' purchases tracked')
+        :'not tracked on any purchase in period'],
+    ['VAT','Purchase return VAT (credit reversed)',pl.purchaseReturnVat||0,''],
+    ['VAT','Net VAT payable (estimate)',pl.vatPayable!=null?pl.vatPayable:(pl.netVat||0),
+      'not a Mushak return'],
+    ['VAT','VAT carry-forward credit',pl.vatCarryForward||0,'when input VAT exceeds output']);
+  (pl.vatRates||[]).forEach(function(v){
+    rows.push(['VAT','Rate '+v.rate+'% — base excl. VAT',v.baseExVat,'VAT '+v.vat]);});
+  if(pl.prev)rows.push(['Previous period',pl.prev.from+' to '+pl.prev.to+' net sales',
+    pl.prev.netSalesInclVat,'net profit '+pl.prev.netProfit]);
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -3496,7 +3714,8 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   recommendedPlan:recommendedPlan,planSummary:planSummary,
   validatePlanChange:validatePlanChange,planCsv:planCsv,
   branchOfRecord:branchOfRecord,branchComparison:branchComparison,
-  branchComparisonCsv:branchComparisonCsv};
+  branchComparisonCsv:branchComparisonCsv,
+  buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -4742,12 +4961,26 @@ function receiveTransfer(){
 }
 
 /* purchase */
+function updatePurVatHint(){
+  var hint=$('pur-vat-hint'); if(!hint)return;
+  var p=productById(($('pur-product')||{}).value);
+  var vatEl=$('pur-vat-rate');
+  if(vatEl&&p&&vatEl.dataset.touched!=='1')vatEl.value=p.vatRate||0;
+  var qty=Number(($('pur-qty')||{}).value)||0,cost=Number(($('pur-cost')||{}).value)||0;
+  var c=inputVatCalc(qty*cost,vatEl?vatEl.value:0);
+  hint.innerHTML='🧾 <b>Input VAT:</b> unit cost <b>VATসহ</b> ধরুন (সাপ্লায়ারকে যা দেবেন)। '+
+    (qty>0&&cost>0?('মোট '+money(c.totalInclVat)+' = VAT ছাড়া '+money(c.baseExVat)+
+      ' + input VAT <b>'+money(c.vatAmount)+'</b> ('+c.rate+'%) — এই VAT বিক্রির VAT থেকে বাদ যাবে।')
+      :'পরিমাণ ও দাম বসালে input VAT এখানে দেখাবে।')+
+    ' সাপ্লায়ারের invoice/challan নম্বর দিলে প্রমাণ হিসেবে থাকবে।';}
 function renderPurchase(){
   $('pur-supplier').innerHTML=state.suppliers.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+' (due '+money(s.due)+')</option>';}).join('');
   $('pur-product').innerHTML=state.products.map(function(p){return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+fmtQty(p.stock,p.unit)+'</option>';}).join('');
   $('pur-table').innerHTML=state.purchases.slice(0,30).map(function(x){
-    return '<tr><td>'+esc(x.date)+'</td><td>'+esc(x.supplierName)+'</td><td>'+esc(x.productName)+'</td><td>'+x.qty+'</td><td>'+money(x.cost)+'</td><td>'+money(x.qty*x.cost)+'</td><td>'+esc(x.batchId)+' · '+esc(x.expiry)+'</td></tr>';
-  }).join('')||'<tr><td colspan="7">No purchases yet</td></tr>';
+    var iv=purchaseInputVat(x);
+    return '<tr><td>'+esc(x.date)+(x.supplierInvoice?'<br><small>🧾 '+esc(x.supplierInvoice)+'</small>':'')+'</td><td>'+esc(x.supplierName)+'</td><td>'+esc(x.productName)+'</td><td class="num">'+x.qty+'</td><td class="num">'+money(x.cost)+'</td><td class="num">'+money(x.qty*x.cost)+'</td><td class="num">'+(iv.tracked?(money(iv.vatAmount)+'<br><small>'+iv.rate+'%</small>'):'<span class="muted">—</span>')+'</td><td>'+esc(x.batchId)+' · '+esc(x.expiry)+'</td></tr>';
+  }).join('')||'<tr><td colspan="8">এখনো ক্রয় নেই — উপরে supplier ও পণ্য বেছে প্রথম ক্রয় সেভ করুন।</td></tr>';
+  updatePurVatHint();
   $('supplier-table').innerHTML=state.suppliers.map(function(s){
     return '<tr><td>'+esc(s.name)+'</td><td>'+esc(s.phone)+'</td><td>'+money(s.due)+
     ((Number(s.creditBalance)||0)>0?'<br><small>🎟 credit '+money(s.creditBalance)+'</small>':'')+'</td>'+
@@ -4820,9 +5053,11 @@ function receivePO(poId){
     p.batches.push({id:batchId,qty:a.qty,expiry:a.expiry,cost:a.cost});p.stock+=a.qty;p.cost=a.cost;
     var lineCredit=round2(Math.min(creditLeft,round2(a.qty*a.cost)));
     creditLeft=round2(creditLeft-lineCredit);
-    state.purchases.unshift({date:new Date().toISOString().slice(0,10),branchId:sanitizeBranchId(state.settings.branchId),supplierName:r.po.supplierName,
-      productName:p.nameBn,qty:a.qty,cost:a.cost,paid:0,creditUsed:lineCredit,batchId:batchId,expiry:a.expiry,poId:r.po.id});
-    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:a.qty,cost:a.cost,supplierName:r.po.supplierName,batchId:batchId,expiry:a.expiry,paid:0,creditUsed:lineCredit,poId:r.po.id});
+    var ivPo=inputVatCalc(a.qty*a.cost,p.vatRate);
+    state.purchases.unshift({date:new Date().toISOString().slice(0,10),branchId:sanitizeBranchId(state.settings.branchId),supplierId:r.po.supplierId,supplierName:r.po.supplierName,
+      productId:p.id,productName:p.nameBn,qty:a.qty,cost:a.cost,paid:0,creditUsed:lineCredit,batchId:batchId,expiry:a.expiry,poId:r.po.id,
+      vatRate:ivPo.rate,vatAmount:ivPo.vatAmount,vatBase:ivPo.baseExVat,supplierInvoice:''});
+    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:a.qty,cost:a.cost,supplierName:r.po.supplierName,batchId:batchId,expiry:a.expiry,paid:0,creditUsed:lineCredit,poId:r.po.id,vatRate:ivPo.rate,vatAmount:ivPo.vatAmount});
   });
   var creditRes=supIdx>=0?applySupplierCredit(state.suppliers[supIdx],r.receivedValue,
     new Date().toISOString().slice(0,10)):null;
@@ -5762,7 +5997,65 @@ function renderReports(){
         '<td>'+x.closings+' দিন<br><small>গরমিল '+money(x.closingVariance)+'</small></td></tr>';}).join('')+
       '</table></div>'
       :'<p class="muted">এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই শাখা অনুযায়ী তুলনা দেখা যাবে। অন্য শাখা যোগ হলে তার record sync হলেই এখানে আসবে।</p>')+'</div>';
-  $('report-body').innerHTML=branchHtml+abcHtml+dayBookHtml+cashierHtml+
+  var pfEl=$('pnl-from'),ptEl=$('pnl-to');
+  if(pfEl&&!pfEl.value)pfEl.value=today.slice(0,8)+'01';
+  if(ptEl&&!ptEl.value)ptEl.value=today;
+  var pl=buildProfitLoss(state,{from:pfEl?pfEl.value:'',to:ptEl?ptEl.value:''});
+  function plRow(label,amt,cls,note){return '<tr'+(cls?' class="'+cls+'"':'')+'><td>'+label+
+    (note?' <small class="muted">'+note+'</small>':'')+'</td><td class="num">'+
+    (amt<0?'−'+money(-amt):money(amt))+'</td></tr>';}
+  function plDelta(v){return v==null?'':' ('+(v>=0?'▲ +':'▼ ')+v+'%)';}
+  var pnlHtml='<div class="panel"><h3>🧮 লাভ-ক্ষতি হিসাব / Profit &amp; Loss — '+
+    esc(pl.from||'…')+' → '+esc(pl.to||'…')+'</h3>'+
+    '<p class="muted">VAT বাদ দিয়ে আসল আয় থেকে হিসাব — VAT সরকারের টাকা, দোকানের আয় নয়। '+
+    'ক্রয়, সাপ্লায়ার পরিশোধ, পেটি ক্যাশ আর বাকি আদায় লাভের হিসাবে ঢোকে না (ওগুলো হিসাব খাতায় আছে), '+
+    'তাই একই টাকা দুইবার ধরা হয় না।</p>'+
+    '<div class="cards pl-cards">'+
+    '<div class="stat-card"><span>নিট বিক্রি (VATসহ)</span><strong>'+money(pl.netSalesInclVat)+'</strong><small>'+
+      pl.invoices+' invoice · ফেরত −'+money(pl.refunds)+(pl.prev?plDelta(pl.prev.netSalesChangePct)+' আগের সময়ের তুলনায়':'')+'</small></div>'+
+    '<div class="stat-card"><span>মোট লাভ / Gross profit</span><strong>'+money(pl.grossProfit)+'</strong><small>'+
+      (pl.grossMarginPct==null?'—':pl.grossMarginPct+'% margin')+(pl.prev?plDelta(pl.prev.grossProfitChangePct):'')+'</small></div>'+
+    '<div class="stat-card'+(pl.netProfit<0?' pl-loss':'')+'"><span>নিট লাভ / Net profit</span><strong>'+money(pl.netProfit)+'</strong><small>'+
+      (pl.netMarginPct==null?'—':pl.netMarginPct+'% net margin')+' · খরচ −'+money(pl.expenses)+(pl.prev?plDelta(pl.prev.netProfitChangePct):'')+'</small></div>'+
+    '<div class="stat-card"><span>দিনে গড় নিট বিক্রি</span><strong>'+(pl.avgDailyNetSales==null?'—':money(pl.avgDailyNetSales))+'</strong><small>'+
+      (pl.breakEvenDailyExVat==null?'Break-even: margin ধনাত্মক হলে দেখাবে':'Break-even দিনে (VAT ছাড়া) '+money(pl.breakEvenDailyExVat))+'</small></div></div>'+
+    (pl.invoices||pl.expenses||pl.purchaseCount?
+    '<div class="table-wrap"><table class="table dense pl-table">'+
+    plRow('মোট বিক্রি (discount-এর আগে)',pl.grossSubtotal)+
+    (pl.discount?plRow('Discount',-pl.discount):'')+
+    (pl.couponDiscount?plRow('Coupon discount',-pl.couponDiscount):'')+
+    plRow('বিক্রি মোট (VATসহ)',pl.salesTotal,'pl-sub')+
+    (pl.refunds?plRow('ফেরত / Returns',-pl.refunds,'',pl.returnsCount+'টি'+(pl.nonRestockRefund?' · restock ছাড়া '+money(pl.nonRestockRefund):'')):'')+
+    plRow('নিট বিক্রি (VATসহ)',pl.netSalesInclVat,'pl-sub')+
+    plRow('VAT (আদায় − ফেরতের VAT)',-pl.netVat,'','আয় নয়')+
+    plRow('নিট আয় (VAT ছাড়া)',pl.netRevenueExVat,'pl-sub')+
+    plRow('পণ্যের খরচ / COGS',-pl.cogsGross)+
+    (pl.restockCogs?plRow('Restock ফেরতে COGS ফেরত',pl.restockCogs):'')+
+    plRow('মোট লাভ / Gross profit',pl.grossProfit,'pl-total',pl.grossMarginPct==null?'':pl.grossMarginPct+'%')+
+    plRow('পরিচালন খরচ / Operating expenses',-pl.expenses,'',pl.expenseCount+' voucher')+
+    (pl.expensesByHead||[]).map(function(h){return plRow('&nbsp;&nbsp;· '+esc(h.label),-h.total,'pl-detail',h.count+'টি');}).join('')+
+    (pl.stockLoss?plRow('স্টক বাদ/ঘাটতি (non-cash)',-pl.stockLoss):'')+
+    (pl.stockGain?plRow('গণনায় বেশি (non-cash)',pl.stockGain):'')+
+    plRow(pl.netProfit<0?'নিট ক্ষতি / Net loss':'নিট লাভ / Net profit',pl.netProfit,'pl-total '+(pl.netProfit<0?'pl-neg':'pl-pos'),pl.netMarginPct==null?'':pl.netMarginPct+'%')+
+    '</table></div>'+
+    '<p class="muted">Memo: এই সময়ে ক্রয় '+money(pl.purchaseValue)+' (খরচ নয় — স্টকে গেছে)'+
+    (pl.purchaseReturns?' · সাপ্লায়ার ফেরত '+money(pl.purchaseReturns):'')+
+    (pl.cogsUnknownLines?' · ⚠️ '+pl.cogsUnknownLines+'টি পুরনো line-এ cost লেখা নেই, COGS কম দেখাতে পারে':'')+'</p>'+
+    '<h3 style="margin-top:14px">🧾 VAT সারাংশ / VAT summary</h3>'+
+    '<div class="table-wrap"><table class="table dense pl-table"><tr><th>VAT হার</th><th class="num">ভিত্তি (VAT ছাড়া)</th><th class="num">VAT</th><th class="num">মোট (VATসহ)</th></tr>'+
+    (pl.vatRates.length?pl.vatRates.map(function(v){return '<tr><td>'+v.rate+'%</td><td class="num">'+money(v.baseExVat)+'</td><td class="num">'+money(v.vat)+'</td><td class="num">'+money(v.totalInclVat)+'</td></tr>';}).join('')
+      :'<tr><td colspan="4" class="muted">এই সময়ে বিক্রি নেই।</td></tr>')+
+    '<tr><td>আদায় করা VAT (output)</td><td class="num" colspan="2">'+money(pl.vatCollected)+'</td><td class="num"><small>বিক্রি থেকে</small></td></tr>'+
+    (pl.returnVat?'<tr><td>− বিক্রি ফেরতের VAT</td><td class="num" colspan="2">−'+money(pl.returnVat)+'</td><td></td></tr>':'')+
+    '<tr><td>− ক্রয়ের input VAT (credit)</td><td class="num" colspan="2">−'+money(pl.inputVat)+'</td><td class="num"><small>'+(pl.inputVatTracked?(pl.purchasesWithVat+'/'+pl.purchaseCount+' ক্রয়ে VAT লেখা আছে'):'কোনো ক্রয়ে VAT লেখা নেই')+'</small></td></tr>'+
+    (pl.purchaseReturnVat?'<tr><td>+ সাপ্লায়ার ফেরতে VAT credit উল্টেছে</td><td class="num" colspan="2">+'+money(pl.purchaseReturnVat)+'</td><td></td></tr>':'')+
+    '<tr class="pl-total"><td>'+(pl.vatPayable<0?'VAT credit সামনে যাবে / Carry-forward':'দেয় VAT (আনুমানিক)')+'</td><td class="num" colspan="2">'+money(Math.abs(pl.vatPayable))+'</td><td class="num"><small>'+(pl.vatPayable<0?'input VAT বেশি — পরের সময়ে বাদ যাবে':'আদায় − ফেরত − input VAT')+'</small></td></tr></table></div>'+
+    '<p class="muted">'+(pl.inputVatTracked&&pl.inputVatCoveragePct<100
+      ?'⚠️ এই সময়ের মাত্র '+pl.inputVatCoveragePct+'% ক্রয়ে VAT লেখা আছে — বাকিগুলোতে ক্রয়ের সময় VAT হার বসালে হিসাব ঠিক হবে। '
+      :'')+'এটা হিসাবরক্ষকের জন্য আনুমানিক অঙ্ক — Mushak রিটার্ন নয়; আসল রিটার্নে Mushak ৬.৩ চালান মিলিয়ে নিন।</p>'
+    :'<p class="muted">এই সময়ে বিক্রি বা খরচ নেই — বিক্রি হলেই লাভ-ক্ষতির হিসাব এখানে আসবে। তারিখ বদলে আগের সময় দেখুন।</p>')+
+    '</div>';
+  $('report-body').innerHTML=pnlHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -5999,7 +6292,7 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('customer_insights_csv','top customers csv');save();
     toast('CSV download হয়েছে: top-customers.csv');};
   if($('abc-window'))$('abc-window').onchange=renderReports;
-  ['cashier-from','cashier-to','branch-from','branch-to'].forEach(function(id){var el=$(id);
+  ['cashier-from','cashier-to','branch-from','branch-to','pnl-from','pnl-to'].forEach(function(id){var el=$(id);
     if(el)el.addEventListener('change',renderReports);});
   if($('branch-csv'))$('branch-csv').onclick=function(){
     var bf=$('branch-from'),bt3=$('branch-to');
@@ -6008,6 +6301,13 @@ document.addEventListener('DOMContentLoaded',function(){
       branchComparisonCsv(rep));
     audit('branch_csv',(rep.from||'all')+' -> '+(rep.to||'all')+' · '+rep.rows.length+' branches');
     save();toast('🏪 Branch comparison CSV download হয়েছে');};
+  if($('pnl-csv'))$('pnl-csv').onclick=function(){
+    var pf=$('pnl-from'),pt=$('pnl-to');
+    var rep=buildProfitLoss(state,{from:pf?pf.value:'',to:pt?pt.value:''});
+    downloadTextFile('profit-loss-'+(rep.from||'all')+'-'+(rep.to||'all')+'.csv',
+      profitLossCsv(rep));
+    audit('pnl_csv',(rep.from||'all')+' -> '+(rep.to||'all')+' · net profit '+rep.netProfit);
+    save();toast('🧮 Profit & Loss CSV download হয়েছে');};
   if($('cashier-csv'))$('cashier-csv').onclick=function(){
     var cf=$('cashier-from'),ct=$('cashier-to');
     var rep=cashierPerformance(state.sales,state.returns,state.audit,state.quotations,
@@ -6127,6 +6427,8 @@ document.addEventListener('DOMContentLoaded',function(){
     var paid=Number($('pur-paid').value)||0,expiry=$('pur-expiry').value;
     if(!p||qty<=0){toast('Enter quantity');return;}
     if(paid>round2(qty*cost)){toast('Paid cannot exceed purchase total '+money(qty*cost));return;}
+    var vatRateChk=Number(($('pur-vat-rate')||{}).value);
+    if(!isFinite(vatRateChk)||vatRateChk<0||vatRateChk>100){toast('VAT হার ০–১০০% হতে হবে');return;}
     if(!guardClosedDate(new Date().toISOString().slice(0,10),'purchase '+p.nameEn))return;
     var batchId=p.id+'-B'+Date.now().toString().slice(-5);
     qty=round3(qty);
@@ -6137,9 +6439,14 @@ document.addEventListener('DOMContentLoaded',function(){
       if(supIdx>=0)state.suppliers[supIdx]=creditRes.supplier;
       dueAdd=creditRes.dueAdded;creditUsed=creditRes.creditUsed;}
     var paidMethodEl=$('pur-paid-method'),paidMethod=paidMethodEl?paidMethodEl.value:'cash';
-    state.purchases.unshift({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),branchId:sanitizeBranchId(state.settings.branchId),supplierName:sup?sup.name:'',productName:p.nameBn,
-      qty:qty,cost:cost,paid:paid,paidMethod:paid>0?paidMethod:'',creditUsed:creditUsed,batchId:batchId,expiry:expiry});
-    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid,creditUsed:creditUsed,dueAdded:dueAdd});
+    var vatRateIn=Number(($('pur-vat-rate')||{}).value);
+    if(!isFinite(vatRateIn)||vatRateIn<0||vatRateIn>100){toast('VAT হার ০–১০০% হতে হবে');return;}
+    var ivIn=inputVatCalc(qty*cost,vatRateIn);
+    var supInvoice=String(($('pur-supplier-invoice')||{}).value||'').trim();
+    state.purchases.unshift({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),branchId:sanitizeBranchId(state.settings.branchId),supplierId:sup?sup.id:'',supplierName:sup?sup.name:'',productId:p.id,productName:p.nameBn,
+      qty:qty,cost:cost,paid:paid,paidMethod:paid>0?paidMethod:'',creditUsed:creditUsed,batchId:batchId,expiry:expiry,
+      vatRate:ivIn.rate,vatAmount:ivIn.vatAmount,vatBase:ivIn.baseExVat,supplierInvoice:supInvoice});
+    emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid,creditUsed:creditUsed,dueAdded:dueAdd,vatRate:ivIn.rate,vatAmount:ivIn.vatAmount,supplierInvoice:supInvoice});
     audit('purchase',p.nameEn+' ×'+qty+(creditUsed>0?' · supplier credit used '+money(creditUsed):''));
     save();renderPurchase();toast('Purchase saved — stock & batch updated, supplier due +'+money(dueAdd)+
       (creditUsed>0?' (credit থেকে কেটেছে '+money(creditUsed)+')':''));};
@@ -6150,6 +6457,14 @@ document.addEventListener('DOMContentLoaded',function(){
   $('hist-clear').onclick=function(){
     ['hist-search','hist-from','hist-to'].forEach(function(id){$(id).value='';});
     $('hist-status').value='';$('hist-method').value='';renderHistory();};
+  ['pur-qty','pur-cost'].forEach(function(id){var el=$(id);
+    if(el)el.addEventListener('input',updatePurVatHint);});
+  var purVatEl=$('pur-vat-rate');
+  if(purVatEl)purVatEl.addEventListener('input',function(){
+    purVatEl.dataset.touched='1';updatePurVatHint();});
+  var purProdEl=$('pur-product');
+  if(purProdEl)purProdEl.addEventListener('change',function(){
+    if(purVatEl)purVatEl.dataset.touched='';updatePurVatHint();});
   ['pur-qty','pur-cost','pur-total','pur-paid','pur-due'].forEach(function(id){
     $(id).addEventListener('change',function(){
       var field={'pur-qty':'qty','pur-cost':'cost','pur-total':'total','pur-paid':'paid','pur-due':'due'}[id];

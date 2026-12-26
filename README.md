@@ -97,7 +97,11 @@ No build step, no server required:
   aging CSV, dashboard overdue card) with **WhatsApp/SMS reminder
   drafts** (polite Bangla, wa.me link / copy — the app never sends,
   logs opened/copied only, 3-day cooldown warning).
-- **Reports** — **📒 Accounts Day-Book (হিসাব খাতা)**: pick a date range and
+- **Reports** — **🧮 Profit & Loss + VAT summary** (VAT-exclusive
+  revenue, COGS with restock/damaged-return handling, expenses by
+  head, stock loss/gain, net profit + margins, break-even,
+  previous-period deltas, VAT by rate, input-VAT credit from purchases, net VAT payable /
+  carry-forward, CSV) and **📒 Accounts Day-Book (হিসাব খাতা)**: pick a date range and
   see every money movement in one ledger — sale payments by method, baki
   given vs collected, refunds, purchase paid-at-once vs supplier due added,
   supplier payments, petty cash — with money-in / money-out / net and a
@@ -184,6 +188,79 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (37) — Input VAT on purchases + net VAT payable (mega upgrade)
+
+- **🧾 Input VAT (Purchase)**: unit cost is entered
+  **VAT-inclusive** (what the supplier is actually paid);
+  the form now takes **VAT rate %** (defaults from the
+  product, editable) + **supplier invoice/challan number**,
+  with a live hint splitting total = base ex-VAT + input
+  VAT. Purchase records stamp `vatRate/vatAmount/vatBase/
+  supplierInvoice` (+ `supplierId/productId`), the
+  `PURCHASE_RECEIVED` event carries them, PO receiving stamps
+  input VAT from the product rate, and the Purchases table
+  shows it. Paid/due/credit money flow is unchanged.
+- **↩️ Purchase return** stamps the reversed input VAT
+  (product rate default, 0–100 validated) — summary + debit
+  note CSV carry it.
+- **VAT summary completed (Reports P&L)**: output VAT −
+  sales-return VAT − **input VAT credit** + purchase-return
+  VAT reversed = **net VAT payable**, or **carry-forward
+  credit** when input exceeds output. Coverage is honest:
+  "x/y purchases tracked" + a warning under 100%, legacy
+  purchases without VAT info never invent a credit. CSV
+  carries the same rows. Still an accountant estimate, not
+  a Mushak return.
+- Pure `inputVatCalc` / `purchaseInputVat`; frontend/
+  DataLayer otherwise unchanged — a server stores the same
+  fields on `purchases` and sums them per period.
+- UI/UX increment: 44px input/button touch targets,
+  form helper-text panel, table row hover, right-aligned
+  purchase money columns, Bangla empty state.
+- Manuals: USER-MANUAL-BN.md §৩৬, BACKEND-MANUAL.md input
+  VAT contract. `app.js?v=39`, `styles.css?v=19`. Tests:
+  183 Node + 6 Apps Script + headless DOM E2E (16 checks:
+  login → purchase with VAT hint/invoice → table → reports
+  VAT carry-forward, all 8 screens) + mobile/desktop CSS
+  audit (helper panel full-width, form 1-col ≤900px).
+
+### 2026-12-26 (36) — Profit & Loss + VAT summary (mega upgrade)
+
+- **🧮 Profit & Loss (Reports panel, first, date range default
+  month-to-date)**: the owner's statement — gross sales −
+  discount − coupon − returns − **VAT** (VAT is not income;
+  the older per-sale "profit est." is VAT-inclusive and reads
+  higher) = net revenue ex-VAT; − COGS (cost frozen on sale
+  lines; restocked returns reverse COGS at original invoice
+  cost, damaged non-restock returns keep the cost) = gross
+  profit + margin %; − operating expenses by head − stock
+  write-off + count-over = **net profit** + net margin %.
+  KPI cards (net sales / gross / net / avg daily + break-even
+  daily ex-VAT), previous same-length period ▲/▼ deltas,
+  statement table, CSV export. Purchases / supplier payments
+  / petty cash / baki collection are memo only — never
+  double-counted as profit or expense. Quotations excluded;
+  cost-less legacy lines flagged.
+- **🧾 VAT summary**: output VAT by rate (base ex-VAT + VAT,
+  allocated after discount/coupon), return VAT, net VAT
+  payable estimate. Input VAT on purchases is not tracked
+  yet — labelled an accountant estimate, not a Mushak return.
+- Pure `buildProfitLoss` / `profitLossCsv` — the same
+  statement a future server runs over the ledger tables;
+  frontend/DataLayer otherwise unchanged. Read-only: no new
+  collection or sync event.
+- UI/UX increment: tabular numbers globally, visible
+  `:focus-visible` ring, sticky table headers, right-aligned
+  amount columns, statement subtotal/total hierarchy,
+  press-scale micro-interaction, `prefers-reduced-motion`.
+- Manuals: USER-MANUAL-BN.md §৩৫, BACKEND-MANUAL.md P&L +
+  VAT contract. `app.js?v=38`, `styles.css?v=18`. Tests:
+  180 Node + 6 Apps Script + headless DOM E2E (login → P&L
+  panel first, gross-profit maths, defaults, empty state,
+  all 8 screens) + mobile/desktop CSS audit (P&L cards
+  2-col ≤900px, statement table in scroll wrap, form-grid
+  1-col).
 
 ### 2026-12-26 (35) — Branch comparison report (mega upgrade)
 

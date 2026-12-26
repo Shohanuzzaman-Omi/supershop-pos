@@ -1111,3 +1111,97 @@ tables (sales/returns/expenses/purchases/closings/transfers)
 with the same attribution + previous-period rules; branch names
 from a `branches` table. Client-side figures only cover records
 synced to this browser — the UI says so plainly.
+
+
+## Profit & Loss + VAT summary contract (2026-12-26 mega)
+
+Read-only aggregate over existing records; no new collection,
+no sync event, DataLayer/frontend screens unchanged.
+
+- `buildProfitLoss(data, {from, to})` — revenue is
+  **VAT-exclusive**: gross subtotal − discount − coupon =
+  sales total (VAT incl.); − refunds = net sales incl. VAT;
+  − (VAT collected − return VAT) = net revenue ex-VAT.
+  COGS = Σ sale-line `cost × qty` (cost frozen at sale time);
+  restocked returns reverse COGS at the **original invoice**
+  line cost (fallback: current product cost), non-restock
+  returns keep the cost and surface `nonRestockRefund`.
+  Lines with no frozen cost count in `cogsUnknownLines`
+  (UI warns COGS may read low). Gross profit = net revenue
+  ex-VAT − net COGS. Operating expenses via
+  `summarizeExpenses` (voided excluded, by head); stock
+  write-off `loss` / count-over `gain` are non-cash lines.
+  Net profit = gross − expenses − stockLoss + stockGain.
+  Margins are % of net revenue ex-VAT (null when zero —
+  never a fake %). Purchases, supplier payments, petty cash
+  and baki collection are balance-sheet/cash movements:
+  memo only (`purchaseValue`, `purchaseReturns`), never in
+  profit. Quotations excluded. Previous period = same-length
+  window before `from`, with ▲/▼ deltas (null on zero base).
+  `breakEvenRevenueExVat = fixedCosts / grossMargin`
+  (fixed = expenses + stockLoss − stockGain), plus per-day.
+  Inputs never mutated; swapped dates normalised.
+- VAT: `vatSummary {outputVat, returnVat, inputVat,
+  purchaseReturnVat, netVatPayable, vatPayableDue,
+  vatCarryForward, byRate[], inputVatTracked,
+  inputVatCoveragePct, purchaseCount, purchasesWithVat}`.
+  Per-rate base/VAT is allocated per line after discount %
+  and coupon factor, so rate rows sum to the invoice VAT.
+  Input VAT: see the input-VAT contract below (run 37).
+  Net VAT remains an accountant estimate, explicitly not a
+  Mushak return.
+- Note: legacy per-sale `profit` (and branch/cashier
+  "profit est.") is VAT-inclusive; P&L gross profit reads
+  lower by the net VAT. That is intentional and documented
+  in the user manual — do not "fix" one to match the other
+  without migrating every report.
+- `profitLossCsv(pl)` — sectioned statement (Revenue / COGS /
+  Profit / Expenses by head / Stock / Memo / VAT by rate /
+  previous period), quoted.
+
+UI: Reports 🧮 panel first + `pnl-from`/`pnl-to` (default
+month-to-date) + `pnl-csv` (audit `pnl_csv`). KPI cards +
+statement table (right-aligned tabular amounts, subtotal/
+total hierarchy, loss in red) + VAT-by-rate table; honest
+empty state. UI/UX increment this run: global
+`font-variant-numeric: tabular-nums`, `:focus-visible`
+amber ring, sticky table headers, press-scale on buttons,
+`prefers-reduced-motion` respect, `.num` right-align class.
+
+Server migration: same statement as SQL over
+sales/sale_lines/returns/expenses/stock_adjustments grouped
+by period; the frozen line cost is what makes historical
+COGS stable after price changes — keep it on the server too.
+
+## Input VAT contract (2026-12-26 mega, run 37)
+
+- Convention: purchase `cost` is **VAT-inclusive** (amount
+  payable to supplier). Input VAT is extracted, never added:
+  `inputVatCalc(totalIncl, rate)` → `vat = total*rate/(100+rate)`,
+  rate clamped 0–100, `baseExVat = total - vat`. Paid/due/
+  supplier-credit flows are untouched.
+- Purchase record gains `vatRate, vatAmount, vatBase,
+  supplierInvoice, supplierId, productId`; `PURCHASE_RECEIVED`
+  event payload carries `vatRate/vatAmount/supplierInvoice`.
+  Direct purchase: rate from form (product default, editable,
+  validated 0–100 before any stock mutation). PO receive:
+  product `vatRate`. Legacy purchases have none of these —
+  `purchaseInputVat(x)` returns `tracked:false` and they
+  contribute **no** credit (never inferred from product rate
+  retroactively, that would fabricate evidence).
+- Purchase return (`makePurchaseReturn`): `vatRate` from
+  input else product, validated 0–100; `vatAmount` extracted
+  from return value = credit reversed. Summary + CSV carry it.
+- P&L: `vatPayable = outputVat - returnVat - inputVat +
+  purchaseReturnVat`; `vatPayableDue = max(0, payable)`,
+  `vatCarryForward = max(0, -payable)`. `netVat` (output −
+  return) still drives VAT-exclusive revenue — input VAT
+  never touches revenue/profit. Coverage:
+  `purchasesWithVat/purchaseCount` + pct, surfaced in UI/CSV.
+- Server migration: `purchases.vat_rate/vat_amount/vat_base/
+  supplier_invoice` columns; same extraction at write time,
+  `SUM(vat_amount)` per period for the VAT return worksheet.
+  Membership: VAT worksheet is a Pro+ reporting feature
+  candidate; recording stays in every tier.
+- UI/UX increment: 44px inputs/buttons, `.field-hint` helper
+  panel, table row hover, right-aligned purchase amounts.
