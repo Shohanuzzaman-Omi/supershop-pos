@@ -2391,4 +2391,62 @@ test('cheques: due states, transitions, summary, csv', () => {
     csv.includes('insufficient fund'));
 });
 
+test('payroll: advance + salary math, duplicate month, recovery FIFO', () => {
+  const a1=L.makeAdvance({employee:'Karim',amount:3000,date:'2026-12-05',method:'cash'},1,'MAIN');
+  assert.strictEqual(a1.ok,true); assert.strictEqual(a1.advance.id,'ADV-MAIN-000001');
+  assert.strictEqual(L.makeAdvance({employee:'Karim',amount:100,date:'2026-12-05',method:'bkash'},2,'MAIN').ok,false); // txn required
+  const a2=L.makeAdvance({employee:'Karim',amount:2000,date:'2026-12-15',method:'cash'},2,'MAIN').advance;
+  const advs=[a2,a1.advance];
+  assert.strictEqual(L.openAdvanceFor(advs,'karim'),5000);
+  const pay=L.makePayroll({employee:'Karim',month:'2026-12',basic:15000,
+    overtimeHours:10,overtimeRate:100,bonus:1000,absentDays:2,
+    advanceDeduct:4000,otherDeduct:200,payDate:'2026-12-31',method:'cash'},
+    [],advs,1,'MAIN');
+  assert.strictEqual(pay.ok,true);
+  assert.deepStrictEqual([pay.payroll.gross,pay.payroll.absenceDeduct,
+    pay.payroll.deductions,pay.payroll.net,pay.payroll.expenseAmount],
+    [17000,1000,5200,11800,15800]);
+  assert.strictEqual(pay.payroll.net+pay.payroll.advanceDeduct,pay.payroll.expenseAmount);
+  const rec=L.applyAdvanceRecovery(advs,'Karim',4000);
+  assert.strictEqual(rec.unrecovered,0);
+  const byId=id=>rec.advances.find(a=>a.id===id);
+  assert.strictEqual(byId('ADV-MAIN-000001').recovered,3000); // oldest first
+  assert.strictEqual(byId('ADV-MAIN-000002').recovered,1000);
+  assert.strictEqual(L.openAdvanceFor(rec.advances,'Karim'),1000);
+  const rev=L.reverseAdvanceRecovery(rec.advances,'Karim',4000);
+  assert.strictEqual(L.openAdvanceFor(rev.advances,'Karim'),5000);
+  // duplicate month + over-deduction guards
+  assert.strictEqual(L.makePayroll({employee:'karim',month:'2026-12',basic:15000,
+    payDate:'2026-12-31',method:'cash'},[pay.payroll],advs,2,'MAIN').ok,false);
+  assert.strictEqual(L.makePayroll({employee:'Karim',month:'2027-01',basic:15000,
+    advanceDeduct:6000,payDate:'2027-01-31',method:'cash'},[],advs,2,'MAIN').ok,false);
+  assert.strictEqual(L.makePayroll({employee:'Karim',month:'2027-13',basic:15000,
+    payDate:'2027-01-31',method:'cash'},[],advs,2,'MAIN').ok,false);
+  assert.strictEqual(L.makePayroll({employee:'Karim',month:'2027-01',basic:1000,
+    absentDays:31,payDate:'2027-01-31',method:'cash'},[],advs,2,'MAIN').ok,false); // net < 0
+});
+test('payroll: void, summary, csv, advance-method expense is non-cash', () => {
+  const pay=L.makePayroll({employee:'Rahim',month:'2026-12',basic:12000,
+    advanceDeduct:1000,payDate:'2026-12-31',method:'bkash',txnId:'TXN9'},
+    [],[L.makeAdvance({employee:'Rahim',amount:1000,date:'2026-12-01',method:'cash'},1,'MAIN').advance],
+    1,'MAIN').payroll;
+  assert.strictEqual(L.voidPayroll(pay,'').ok,false);
+  const v=L.voidPayroll(pay,'wrong amount').payroll;
+  assert.strictEqual(v.voided,true);
+  assert.strictEqual(L.voidPayroll(v,'again').ok,false);
+  const s=L.summarizePayroll([pay,v],
+    [L.makeAdvance({employee:'Rahim',amount:1000,date:'2026-12-01',method:'cash'},1,'MAIN').advance],
+    '2026-12');
+  assert.deepStrictEqual([s.count,s.net,s.openAdvance],[1,11000,1000]);
+  assert.ok(L.payrollCsv([pay]).includes('Net Pay'));
+  assert.ok(L.advanceCsv([{id:'ADV-1',employee:'Rahim',amount:1000,recovered:1000,
+    date:'2026-12-01',method:'cash'}]).includes('recovered'));
+  const exp=L.makeExpense({head:'salary',payee:'Rahim',amount:1000,
+    method:'advance',date:'2026-12-31',note:'advance recovery'},'MAIN',1,'2026-12-31',[]);
+  assert.strictEqual(exp.ok,true);
+  const book=L.buildDayBook({expenses:[exp.expense]},'2026-12-01','2026-12-31');
+  assert.strictEqual(book.totals.expenses,1000);
+  assert.strictEqual(book.totals.moneyOut,0); // non-cash: no drawer/bank movement
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
