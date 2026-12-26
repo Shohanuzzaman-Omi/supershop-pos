@@ -1670,3 +1670,21 @@ closing stock value; monthly adds sales by day. CSV included.
   rebuilt. Nothing removed; membership/admin separate, demo
   auto-sync default OFF, real always auto, hubs/cart/10-per-page
   kept. `app.js?v=102`, `styles.css?v=77`, sw v103.
+
+## Run95 — Alerts centre (dashboard)
+- Dashboard, under the owner summary: 🔔 Alerts centre groups
+  everything needing attention — 🔴 urgent (out of stock, expired
+  batches, sync dead-letter, baki 90+ days / over limit, plan
+  renewal passed), 🟠 warning (low stock, expiring ≤7 days, baki
+  30+ days, held carts >1 day, sync pending, backup due, plan
+  renewing ≤7 days), 🔵 info (expiring ≤30 days, held carts >4h,
+  gift cards expiring in 30 days).
+- Severity filter chips (All/Urgent/Warning/Info, BN/EN pure),
+  each row shows count + first names and a ➡ Go fix it jump to the
+  right screen. Pure/read-only `alertsCentre`; alerts clear
+  themselves once fixed. Help topic `alerts` added (18 topics) +
+  PDF manual rebuilt.
+- Login stays clean (blank shop code, no demo PIN line — run94).
+  Nothing removed; membership/admin separate, demo auto-sync
+  default OFF, real always auto, hubs/cart/10-per-page kept.
+  `app.js?v=103`, `styles.css?v=78`, sw v104.
