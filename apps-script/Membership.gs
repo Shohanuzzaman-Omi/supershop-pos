@@ -32,12 +32,21 @@ function mSheet_(ss, name) {
   if (sh.getLastRow() === 0) { sh.appendRow(M_SHEETS[name]); sh.setFrozenRows(1); }
   return sh;
 }
+function mCell_(ss, v) {
+  /* Sheets coerces 'yyyy-MM-dd' strings into Date cells; normalise back
+     to text or expiry math reads 'Tue Jan 26' and breaks (found live). */
+  if (Object.prototype.toString.call(v) === '[object Date]') {
+    var tz = (ss.getSpreadsheetTimeZone && ss.getSpreadsheetTimeZone()) || 'Asia/Dhaka';
+    return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  }
+  return v;
+}
 function mRows_(ss, name) {
   var sh = mSheet_(ss, name), head = M_SHEETS[name];
   if (sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().map(function (r, i) {
     var o = { _row: i + 2 };
-    head.forEach(function (h, j) { o[h] = r[j]; });
+    head.forEach(function (h, j) { o[h] = mCell_(ss, r[j]); });
     return o;
   });
 }
@@ -47,7 +56,7 @@ function mWrite_(ss, name, obj, row) {
   var r = row || (sh.getLastRow() + 1);
   /* shopCode / phone / txnId stay text (leading zeros survive). */
   head.forEach(function (h, j) {
-    if (['shopCode','phone','txnId','id'].indexOf(h) >= 0) sh.getRange(r, j + 1).setNumberFormat('@');
+    if (['shopCode','phone','txnId','id','startsAt','expiresAt','paidAt'].indexOf(h) >= 0) sh.getRange(r, j + 1).setNumberFormat('@');
   });
   sh.getRange(r, 1, 1, head.length).setValues([values]);
   return r;
