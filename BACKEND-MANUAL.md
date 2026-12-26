@@ -1509,3 +1509,26 @@ COGS stable after price changes — keep it on the server too.
   na, health score = points/(2×scored) as a percentage.
   Warnings cover missing/short period, negative equity and
   positive profit with negative operating cash.
+
+
+## Product & category profitability contract (2026-12-26)
+
+- Read-only derivation, no new collection and no sync event.
+  Pure `productProfitability(data,{from,to})` +
+  `productProfitabilityCsv`. Line revenue allocation mirrors
+  `profitLossCore` exactly: `price*qty*(1-discountPct/100)*
+  couponFactor` where `couponFactor = clamp(total/(subtotal-
+  discount))`, VAT extracted per line rate; returns subtract
+  refund ex-VAT and reverse COGS only when `restock!==false`
+  at the original line cost (fallback current product cost).
+  Totals therefore equal P&L `netRevenueExVat`, `netCogs`
+  and `grossProfit` for the period (asserted in tests).
+- Rows sorted by gross profit desc; category rollup from the
+  same rows. Status: loss (<0), thin (margin <10%), watch
+  (<18%), healthy (≥18%), na (no net revenue). Unknown-cost
+  sale lines counted per row and in totals with a warning —
+  profit is never silently inflated. Shares are null when
+  the denominator is not positive.
+- Server path: same aggregation over order/return lines per
+  branch/company; frontend unchanged. Membership: core
+  reporting, every tier.

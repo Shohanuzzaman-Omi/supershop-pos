@@ -4919,6 +4919,179 @@ function financialRatiosCsv(rep){
     rows.push(['Warning',w,'','','','','','']);});
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
+/* ---------- Product & category profitability (read-only) ----------
+   পণ্য/ক্যাটাগরি লাভ: which products and categories actually earn.
+   Revenue per line uses the SAME allocation as profitLossCore
+   (sale discount % then coupon factor, VAT extracted per line
+   rate), returns subtract refund ex-VAT and reverse COGS only
+   when restocked (original line cost, else current product
+   cost) — so row totals agree with the P&L gross profit for
+   the period. Unknown-cost lines are counted and flagged,
+   never silently treated as free stock. No new collection,
+   no sync event; a server computes the same from order lines. */
+function productProfitability(data,opts){
+  data=data||{};opts=opts||{};
+  var f=String(opts.from||''),t=String(opts.to||'');
+  if(f&&t&&f>t){var tmp=f;f=t;t=tmp;}
+  function inRange(d){d=String(d||'').slice(0,10);
+    return d&&(!f||d>=f)&&(!t||d<=t);}
+  var prodById={},saleByInvoice={};
+  (data.products||[]).forEach(function(x){if(x&&x.id)prodById[x.id]=x;});
+  (data.sales||[]).forEach(function(x){
+    if(x&&x.invoice)saleByInvoice[x.invoice]=x;});
+  var rows={},order=[];
+  function rowFor(id,line){
+    var key=String(id||'unknown');
+    if(!rows[key]){var pr=prodById[id]||{};
+      rows[key]={productId:key,
+        nameBn:(line&&line.nameBn)||pr.nameBn||pr.nameEn||key,
+        nameEn:(line&&line.nameEn)||pr.nameEn||pr.nameBn||key,
+        category:pr.category||'Other',unit:pr.unit||'pcs',
+        soldQty:0,returnQty:0,netQty:0,revenueExVat:0,
+        refundExVat:0,netRevenueExVat:0,cogs:0,restockCogs:0,
+        netCogs:0,grossProfit:0,marginPct:null,
+        revenueSharePct:null,profitSharePct:null,
+        unknownCostLines:0,status:'na'};
+      order.push(key);}
+    return rows[key];}
+  (data.sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||!inRange(sale.date))return;
+    var total=round2(sale.total),disc=round2(sale.discount);
+    var discFactor=1-(Number(sale.discountPct)||0)/100;
+    var afterDisc=round2((Number(sale.subtotal)||0)-disc);
+    var couponFactor=afterDisc>0
+      ?Math.max(0,Math.min(1,total/afterDisc)):1;
+    (sale.items||[]).forEach(function(l){
+      var qty=Number(l.qty)||0;if(qty===0)return;
+      var r=rowFor(l.productId,l);
+      var lineFinal=round2((Number(l.price)||0)*qty
+        *discFactor*couponFactor);
+      var rate=Number(l.vatRate)||0;
+      var lineVat=rate>0?round2(lineFinal*rate/(100+rate)):0;
+      r.soldQty=round2(r.soldQty+qty);
+      r.revenueExVat=round2(r.revenueExVat+lineFinal-lineVat);
+      if(l.cost==null)r.unknownCostLines++;
+      r.cogs=round2(r.cogs+(Number(l.cost)||0)*qty);});});
+  (data.returns||[]).forEach(function(ret){
+    if(!ret||!inRange(ret.date))return;
+    if(round2(ret.refundTotal)<=0)return;
+    var orig=saleByInvoice[ret.invoice];
+    (ret.items||[]).forEach(function(l){
+      var qty=Number(l.qty)||0;if(qty===0)return;
+      var r=rowFor(l.productId,l);
+      var refund=Number(l.refund)||0;
+      var sold=orig?(orig.items||[]).find(function(x){
+        return x.productId===l.productId;}):null;
+      var rate=sold?Number(sold.vatRate)||0:0;
+      var vat=l.vat!=null?Number(l.vat)||0
+        :(rate>0?round2(refund*rate/(100+rate)):0);
+      r.returnQty=round2(r.returnQty+qty);
+      r.refundExVat=round2(r.refundExVat+refund-vat);
+      if(l.restock!==false){
+        var cost=sold&&sold.cost!=null?Number(sold.cost)||0
+          :(prodById[l.productId]
+            ?Number(prodById[l.productId].cost)||0:0);
+        if(sold&&sold.cost==null&&!prodById[l.productId])
+          r.unknownCostLines++;
+        r.restockCogs=round2(r.restockCogs+cost*qty);}});});
+  var list=order.map(function(k){return rows[k];});
+  var totals={netRevenueExVat:0,netCogs:0,grossProfit:0,
+    soldQty:0,returnQty:0,unknownCostLines:0};
+  list.forEach(function(r){
+    r.netQty=round2(r.soldQty-r.returnQty);
+    r.netRevenueExVat=round2(r.revenueExVat-r.refundExVat);
+    r.netCogs=round2(r.cogs-r.restockCogs);
+    r.grossProfit=round2(r.netRevenueExVat-r.netCogs);
+    totals.netRevenueExVat=round2(totals.netRevenueExVat+r.netRevenueExVat);
+    totals.netCogs=round2(totals.netCogs+r.netCogs);
+    totals.grossProfit=round2(totals.grossProfit+r.grossProfit);
+    totals.soldQty=round2(totals.soldQty+r.soldQty);
+    totals.returnQty=round2(totals.returnQty+r.returnQty);
+    totals.unknownCostLines+=r.unknownCostLines;});
+  function finish(r){
+    r.marginPct=r.netRevenueExVat>0
+      ?round2(r.grossProfit/r.netRevenueExVat*100):null;
+    r.revenueSharePct=totals.netRevenueExVat>0
+      ?round2(r.netRevenueExVat/totals.netRevenueExVat*100):null;
+    r.profitSharePct=totals.grossProfit>0
+      ?round2(r.grossProfit/totals.grossProfit*100):null;
+    r.status=r.netRevenueExVat<=0?'na'
+      :r.grossProfit<0?'loss':r.marginPct<10?'thin'
+      :r.marginPct<18?'watch':'healthy';
+    return r;}
+  list.forEach(finish);
+  list.sort(function(a,b){return b.grossProfit-a.grossProfit
+    ||b.netRevenueExVat-a.netRevenueExVat;});
+  var catMap={},cats=[];
+  list.forEach(function(r){
+    if(!catMap[r.category]){catMap[r.category]={category:r.category,
+      products:0,soldQty:0,returnQty:0,netQty:0,netRevenueExVat:0,
+      netCogs:0,grossProfit:0,marginPct:null,revenueSharePct:null,
+      profitSharePct:null,unknownCostLines:0,status:'na'};
+      cats.push(catMap[r.category]);}
+    var c=catMap[r.category];c.products++;
+    c.soldQty=round2(c.soldQty+r.soldQty);
+    c.returnQty=round2(c.returnQty+r.returnQty);
+    c.netQty=round2(c.netQty+r.netQty);
+    c.netRevenueExVat=round2(c.netRevenueExVat+r.netRevenueExVat);
+    c.netCogs=round2(c.netCogs+r.netCogs);
+    c.grossProfit=round2(c.grossProfit+r.grossProfit);
+    c.unknownCostLines+=r.unknownCostLines;});
+  cats.forEach(finish);
+  cats.sort(function(a,b){return b.grossProfit-a.grossProfit;});
+  var loss=list.filter(function(r){return r.status==='loss';});
+  var thin=list.filter(function(r){return r.status==='thin';});
+  var warnings=[];
+  if(loss.length)warnings.push(loss.length+'টি পণ্যে লোকসান — '+
+    'দাম cost-এর নিচে, বেশি ছাড়, বা cost ভুল কিনা দেখুন: '+
+    loss.slice(0,3).map(function(r){return r.nameBn;}).join(', '));
+  if(thin.length)warnings.push(thin.length+'টি পণ্যের margin '+
+    '10%-এর নিচে — ছাড়/কুপনে এগুলো সহজে লোকসানে যাবে।');
+  if(totals.unknownCostLines)warnings.push(totals.unknownCostLines+
+    'টি বিক্রির লাইনে cost ছিল না — ওই পণ্যের লাভ বেশি দেখাতে '+
+    'পারে; পণ্যের cost বসিয়ে নিন।');
+  if(!list.length)warnings.push('এই সময়ে বিক্রি নেই — তারিখ '+
+    'বদলে দেখুন।');
+  return {from:f,to:t,rows:list,categories:cats,totals:totals,
+    marginPct:totals.netRevenueExVat>0
+      ?round2(totals.grossProfit/totals.netRevenueExVat*100):null,
+    counts:{products:list.length,categories:cats.length,
+      loss:loss.length,thin:thin.length,
+      healthy:list.filter(function(r){
+        return r.status==='healthy';}).length},
+    topProduct:list.length?list[0]:null,
+    bottomProduct:list.length?list[list.length-1]:null,
+    topCategory:cats.length?cats[0]:null,warnings:warnings};}
+function productProfitabilityCsv(rep){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  rep=rep||{};var tot=rep.totals||{};
+  var rows=[['Product & Category Profitability / পণ্য ও ক্যাটাগরি লাভ',
+      'From',rep.from||'','To',rep.to||'','Net revenue ex-VAT',
+      tot.netRevenueExVat||0,'Net COGS',tot.netCogs||0,
+      'Gross profit',tot.grossProfit||0,'Margin %',
+      rep.marginPct==null?'':rep.marginPct],
+    ['Section','Product/Category','Category','Sold qty','Return qty',
+     'Net qty','Net revenue ex-VAT','Net COGS','Gross profit',
+     'Margin %','Revenue share %','Profit share %','Status',
+     'Unknown-cost lines']];
+  (rep.categories||[]).forEach(function(c){rows.push(['Category',
+    c.category,c.category,c.soldQty,c.returnQty,c.netQty,
+    c.netRevenueExVat,c.netCogs,c.grossProfit,
+    c.marginPct==null?'':c.marginPct,
+    c.revenueSharePct==null?'':c.revenueSharePct,
+    c.profitSharePct==null?'':c.profitSharePct,c.status,
+    c.unknownCostLines]);});
+  (rep.rows||[]).forEach(function(r){rows.push(['Product',
+    (r.nameBn||'')+' / '+(r.nameEn||''),r.category,r.soldQty,
+    r.returnQty,r.netQty,r.netRevenueExVat,r.netCogs,r.grossProfit,
+    r.marginPct==null?'':r.marginPct,
+    r.revenueSharePct==null?'':r.revenueSharePct,
+    r.profitSharePct==null?'':r.profitSharePct,r.status,
+    r.unknownCostLines]);});
+  (rep.warnings||[]).forEach(function(w){
+    rows.push(['Warning',w,'','','','','','','','','','','','']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -4981,7 +5154,9 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   buildBalanceSheet:buildBalanceSheet,balanceSheetCsv:balanceSheetCsv,
   buildCashFlow:buildCashFlow,cashFlowCsv:cashFlowCsv,
   buildFinancialRatios:buildFinancialRatios,
-  financialRatiosCsv:financialRatiosCsv};
+  financialRatiosCsv:financialRatiosCsv,
+  productProfitability:productProfitability,
+  productProfitabilityCsv:productProfitabilityCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -7998,7 +8173,82 @@ function renderReports(){
       '</table></div>';}).join('')+
     fr.warnings.map(function(w){return '<p class="bs-warn">⚠️ '+
       esc(w)+'</p>';}).join('')+'</div>';
-  $('report-body').innerHTML=pnlHtml+regHtml+bsHtml+cfHtml+frHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
+
+  var pp=productProfitability(state,{from:pfEl?pfEl.value:'',
+    to:ptEl?ptEl.value:''});
+  function ppChip(r){var m={healthy:['✅ সুস্থ margin','fr-good'],
+      watch:['🟢 মোটামুটি','fr-good'],thin:['⚠️ পাতলা margin','fr-watch'],
+      loss:['🔴 লোকসান','fr-risk'],na:['— বিক্রি নেই','fr-na']}[r.status];
+    return '<span class="fr-chip '+m[1]+'">'+m[0]+'</span>';}
+  function ppBar(r){if(r.marginPct==null)return '—';
+    var w=Math.max(2,Math.min(100,Math.abs(r.marginPct)));
+    return '<span class="pp-margin"><b>'+r.marginPct+'%</b>'+
+      '<span class="pp-bar" role="img" aria-label="margin '+
+      r.marginPct+' শতাংশ"><i class="'+
+      (r.marginPct<0?'pp-neg':r.marginPct<10?'pp-thin':'pp-ok')+
+      '" style="width:'+w+'%"></i></span></span>';}
+  var ppHtml='<div class="panel"><h3>🏷️ পণ্য ও ক্যাটাগরি লাভ / '+
+    'Product &amp; Category Profitability — কোন পণ্য আসলে লাভ দেয়</h3>'+
+    '<p class="muted">লাভ-ক্ষতির একই তারিখের সময়। আয় VAT বাদে, '+
+    'ছাড় ও কুপন প্রতিটি লাইনে ভাগ করা; ফেরত বাদ, restock হলে '+
+    'cost-ও ফেরত — মোট লাভ P&amp;L-এর মোট লাভের সঙ্গে মিলবে। '+
+    '🔴 লোকসান আর ⚠️ 10%-এর নিচে margin আগে দেখুন।</p>'+
+    '<div class="cards pl-cards">'+
+    '<div class="stat-card'+(pp.totals.grossProfit<0?' pl-loss':'')+
+    '"><span>মোট লাভ / Gross profit</span><strong>'+
+    money(pp.totals.grossProfit)+'</strong><small>margin '+
+    (pp.marginPct==null?'—':pp.marginPct+'%')+' · আয় (VAT বাদে) '+
+    money(pp.totals.netRevenueExVat)+'</small></div>'+
+    '<div class="stat-card"><span>সেরা পণ্য / Top product</span><strong>'+
+    (pp.topProduct?esc(pp.topProduct.nameBn):'—')+'</strong><small>'+
+    (pp.topProduct?money(pp.topProduct.grossProfit)+' লাভ · margin '+
+      (pp.topProduct.marginPct==null?'—':pp.topProduct.marginPct+'%')
+      :'এই সময়ে বিক্রি নেই')+'</small></div>'+
+    '<div class="stat-card"><span>সেরা ক্যাটাগরি / Top category</span>'+
+    '<strong>'+(pp.topCategory?esc(pp.topCategory.category):'—')+
+    '</strong><small>'+(pp.topCategory
+      ?money(pp.topCategory.grossProfit)+' লাভ · '+
+        pp.topCategory.products+' পণ্য':'—')+'</small></div>'+
+    '<div class="stat-card'+(pp.counts.loss?' pl-loss':'')+
+    '"><span>লোকসানি / পাতলা margin</span><strong>'+
+    pp.counts.loss+' / '+pp.counts.thin+'</strong><small>'+
+    pp.counts.products+' পণ্যের মধ্যে · ✅ সুস্থ '+
+    pp.counts.healthy+'</small></div></div>'+
+    (pp.categories.length?'<h3 style="margin-top:14px">ক্যাটাগরি '+
+      'অনুযায়ী / By category</h3><div class="table-wrap">'+
+      '<table class="table dense pl-table pp-table"><tr><th>ক্যাটাগরি</th>'+
+      '<th class="num">নিট পরিমাণ</th><th class="num">আয় (VAT বাদে)</th>'+
+      '<th class="num">লাভ</th><th class="num">Margin</th><th>অবস্থা</th></tr>'+
+      pp.categories.map(function(c){return '<tr><td><b>'+
+        esc(c.category)+'</b> <small class="muted">'+c.products+
+        ' পণ্য</small></td><td class="num">'+fmtQty(c.netQty)+
+        '</td><td class="num">'+money(c.netRevenueExVat)+
+        '</td><td class="num"><b>'+money(c.grossProfit)+
+        '</b></td><td class="num">'+ppBar(c)+'</td><td>'+
+        ppChip(c)+'</td></tr>';}).join('')+'</table></div>':'')+
+    (pp.rows.length?'<h3 style="margin-top:14px">পণ্য অনুযায়ী / '+
+      'By product <small class="muted">(লাভ অনুযায়ী, প্রথম ১৫টি — '+
+      'পুরোটা CSV-তে)</small></h3><div class="table-wrap">'+
+      '<table class="table dense pl-table pp-table"><tr><th>পণ্য</th>'+
+      '<th class="pp-cat">ক্যাটাগরি</th><th class="num">নিট পরিমাণ</th>'+
+      '<th class="num">আয় (VAT বাদে)</th><th class="num">লাভ</th>'+
+      '<th class="num">Margin</th><th>অবস্থা</th></tr>'+
+      pp.rows.slice(0,15).map(function(r){return '<tr><td><b>'+
+        esc(r.nameBn)+'</b>'+(r.returnQty?' <small class="muted">ফেরত '+
+          fmtQty(r.returnQty)+'</small>':'')+
+        (r.unknownCostLines?' <small class="warn">cost নেই</small>':'')+
+        '</td><td class="pp-cat">'+esc(r.category)+
+        '</td><td class="num">'+fmtQty(r.netQty)+' '+
+        esc(unitLabel(r.unit))+'</td><td class="num">'+
+        money(r.netRevenueExVat)+'</td><td class="num"><b>'+
+        money(r.grossProfit)+'</b></td><td class="num">'+ppBar(r)+
+        '</td><td>'+ppChip(r)+'</td></tr>';}).join('')+
+      '</table></div>'
+      :'<p class="cf-empty">🏷️ এই সময়ে বিক্রি নেই — তারিখ বদলালে '+
+        'পণ্য অনুযায়ী লাভের ছবি আসবে।</p>')+
+    pp.warnings.map(function(w){return '<p class="bs-warn">⚠️ '+
+      esc(w)+'</p>';}).join('')+'</div>';
+  $('report-body').innerHTML=pnlHtml+regHtml+bsHtml+cfHtml+frHtml+ppHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -8265,6 +8515,16 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('financial_ratios_csv',(rep.from||'all')+' -> '+(rep.to||'all')+
       ' · score '+(rep.scorePct==null?'—':rep.scorePct));
     save();toast('🩺 Financial Ratios CSV download হয়েছে');};
+  if($('pp-csv'))$('pp-csv').onclick=function(){
+    var pf=$('pnl-from'),pt=$('pnl-to');
+    var rep=productProfitability(state,{from:pf?pf.value:'',
+      to:pt?pt.value:''});
+    downloadTextFile('product-profitability-'+(rep.from||'all')+'-'+
+      (rep.to||'all')+'.csv',productProfitabilityCsv(rep));
+    audit('product_profitability_csv',(rep.from||'all')+' -> '+
+      (rep.to||'all')+' · gross profit '+rep.totals.grossProfit+
+      ' · loss products '+rep.counts.loss);
+    save();toast('🏷️ Product Profitability CSV download হয়েছে');};
   if($('heat-csv'))$('heat-csv').onclick=function(){
     var hf=$('heat-from'),ht=$('heat-to');
     var rep=salesHeatmap(state,{from:hf?hf.value:'',to:ht?ht.value:'',

@@ -204,6 +204,31 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (48) — Product & category profitability (mega upgrade)
+
+- **🏷️ পণ্য ও ক্যাটাগরি লাভ / Product & Category Profitability
+  (Reports)**: which products and categories actually earn, on
+  the same P&L period. Pure `productProfitability` allocates
+  each sale line exactly as `profitLossCore` does (discount %,
+  then coupon factor, VAT extracted per line rate), subtracts
+  return refunds ex-VAT and reverses COGS only on restocked
+  returns (original line cost) — so row/category totals agree
+  with the P&L gross profit, net revenue and net COGS.
+- Per product and per category: sold/return/net qty, net
+  revenue ex-VAT, net COGS, gross profit, margin %, revenue
+  and profit share, status (✅ healthy ≥18% / মোটামুটি /
+  ⚠️ thin <10% / 🔴 loss). Cards for gross profit + margin,
+  top product, top category, loss/thin counts; category table
+  plus top-15 products by profit; warnings name loss products,
+  thin margins and unknown-cost lines (flagged, never treated
+  as free stock). CSV export (`productProfitabilityCsv`,
+  🏷️ button) carries every product. Read-only, no new
+  collection or sync event; frontend/DataLayer unchanged — a
+  server computes the same from order lines.
+- Design increment: margin value + signed mini-bar (never
+  colour alone), tabular money, status pills shared with the
+  ratios panel; category column folds away on phone.
+
 ### 2026-12-26 (47) — Financial health ratios (mega upgrade)
 
 - **🩺 আর্থিক স্বাস্থ্য / Financial Ratios (Reports)**: the three
