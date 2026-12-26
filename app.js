@@ -564,6 +564,14 @@ function lastLoginFor(auditLog,user){
       &&a.detail.indexOf(prefix)===0&&a.at)return a.at;}
   return null;
 }
+/* Half-typed PIN hygiene: a PIN left sitting in the locked card is
+   wiped after 30s without typing (also on window blur / tab hide),
+   so it never waits in the field for the next person at the till. */
+var PIN_CLEAR_MS=30000;
+function pinClearDue(lastTypedMs,nowMs,timeoutMs){
+  if(!lastTypedMs)return false;
+  return (Number(nowMs)||0)-(Number(lastTypedMs)||0)>=(Number(timeoutMs)||PIN_CLEAR_MS);
+}
 function supervisorPinOk(users,pin){
   return (users||[]).some(function(u){
     return (u.role==='owner'||u.role==='manager')&&verifyPin(u,pin);});
@@ -6456,7 +6464,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -6912,7 +6920,7 @@ function updatePinDots(){
   var pin=$('login-pin'),dots=$('login-pin-dots'); if(!dots)return;
   var n=pin?Math.min(pin.value.length,6):0;
   Array.prototype.forEach.call(dots.children,function(d,i){
-    d.className=i<n?'filled':'';});
+    d.className=i<n?('filled'+(i===n-1?' latest':'')):'';});
   var cnt=$('login-pin-count');
   if(cnt)cnt.textContent=n?LB(bnDigits(n)+'টি সংখ্যা দেওয়া হয়েছে',
     n+(n===1?' digit':' digits')+' entered'):'';
@@ -6922,13 +6930,30 @@ function updatePinDots(){
   dots.classList.toggle('is-ready',n>=4);
   var st=$('login-pin-status');
   if(st){st.classList.toggle('is-ready',n>=4);
+    st.classList.toggle('is-cleared',n===0&&loginPinClearedNotice);
     st.textContent=n>=4?LB('✓ PIN প্রস্তুত','✓ PIN ready')
       :n>0?LB('আরও '+bnDigits(4-n)+'টি সংখ্যা',(4-n)+' more digit'+((4-n)===1?'':'s'))
+      :loginPinClearedNotice?LB('⏳ PIN মুছে গেছে — আবার দিন','⏳ PIN cleared — enter again')
       :LB('৪–৬ সংখ্যার PIN','4–6 digit PIN');}
   var btn=$('login-btn'); if(btn)btn.classList.toggle('is-ready',n>=4);
   updateLoginGate();
 }
+var loginPinClearTimer=null,loginPinClearedNotice=false;
+function cancelLoginPinClear(){
+  if(loginPinClearTimer){clearTimeout(loginPinClearTimer);loginPinClearTimer=null;}}
+function armLoginPinClear(){
+  cancelLoginPinClear();loginPinClearedNotice=false;
+  var pin=$('login-pin'); if(!pin||!pin.value)return;
+  var typedAt=Date.now();
+  loginPinClearTimer=setTimeout(function(){
+    loginPinClearTimer=null;
+    var m=$('login-modal'),p=$('login-pin');
+    if(m&&m.classList.contains('open')&&p&&p.value&&pinClearDue(typedAt,Date.now())){
+      loginPinClearedNotice=true;clearLoginPin();}
+  },PIN_CLEAR_MS);
+}
 function clearLoginPin(){
+  cancelLoginPinClear();
   var pin=$('login-pin'); if(pin){pin.value='';pin.removeAttribute('aria-invalid');}
   var dots=$('login-pin-dots'); if(dots)dots.classList.remove('is-error');
   updatePinDots();
@@ -7001,6 +7026,7 @@ function lockApp(reasonBn,reasonEn){
   if(sel)sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
     return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
   var pin=$('login-pin'); if(pin)pin.value='';
+  cancelLoginPinClear();loginPinClearedNotice=false;
   lastLockReason=reasonBn?{bn:reasonBn,en:reasonEn||reasonBn}:null;
   var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
   var modal=$('login-modal'); if(modal)modal.classList.add('open');
@@ -10976,7 +11002,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var cleaned=this.value.replace(/[^0-9]/g,'').slice(0,6);
     if(cleaned!==this.value)this.value=cleaned;
     var d=$('login-pin-dots'); if(d)d.classList.remove('is-error');
-    $('login-pin').removeAttribute('aria-invalid');updatePinDots();});
+    $('login-pin').removeAttribute('aria-invalid');updatePinDots();armLoginPinClear();});
   /* Focus stays inside the secure card while locked: Tab cycles the
      card controls only, Escape never dismisses the login. */
   $('login-modal').addEventListener('keydown',function(e){
@@ -11002,6 +11028,12 @@ document.addEventListener('DOMContentLoaded',function(){
   document.addEventListener('visibilitychange',function(){
     var m=$('login-modal');
     if(document.hidden&&m&&m.classList.contains('open'))clearLoginPin();});
+  /* Same wipe when the till window itself loses focus (another app
+     brought to front) — a typed PIN never sits unseen. */
+  window.addEventListener('blur',function(){
+    var m=$('login-modal'),p=$('login-pin');
+    if(m&&m.classList.contains('open')&&p&&p.value){
+      loginPinClearedNotice=true;clearLoginPin();}});
   $('lock-btn').onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
   var mlb=$('mobile-lock-btn'); if(mlb)mlb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
   $('add-user-form').onsubmit=function(e){e.preventDefault();

@@ -1548,3 +1548,31 @@ body.login-locked .layout,body.login-locked .bottom-nav{
   .login-last{font-size:11px}
   .login-avatar::after{width:13px;height:13px;font-size:8px}}
 @media (prefers-reduced-motion:reduce){.login-box #login-pin{transition:none}}
+
+/* Run 66: premium secure finish — concentric security rings round the
+   crest, hologram sheen on the identity card, pop on the newest masked
+   dot, amber PIN-cleared pill. No extra card height; blur kept. */
+.login-crest::before,.login-crest::after{content:'';position:absolute;
+  border-radius:50%;pointer-events:none}
+.login-crest::before{inset:-9px;border:2px dashed rgba(201,138,4,.55);
+  animation:login-ring 26s linear infinite}
+.login-crest::after{inset:-16px;border:1px solid rgba(11,122,62,.28);
+  box-shadow:0 0 0 5px rgba(245,185,33,.10)}
+@keyframes login-ring{to{transform:rotate(360deg)}}
+.login-crest .login-logo{position:relative;z-index:1}
+.login-lock-medal{z-index:2}
+.login-identity{position:relative;overflow:hidden}
+.login-identity::after{content:'';position:absolute;inset:0;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,233,163,.20) 48%,transparent 62%);
+  background-size:240% 100%;animation:login-holo 6s ease-in-out infinite;
+  pointer-events:none}
+@keyframes login-holo{0%,100%{background-position:110% 0}50%{background-position:-10% 0}}
+.login-identity>*{position:relative;z-index:1}
+.login-pin-dots span.latest{animation:login-dot-pop .28s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes login-dot-pop{0%{transform:scale(.55)}60%{transform:scale(1.45)}100%{transform:scale(1.18)}}
+.login-pin-status.is-cleared{color:#7a4a00;background:#fff3d6;
+  border-color:#e8c877}
+.login-box{background-image:radial-gradient(420px 200px at 50% -40px,rgba(245,185,33,.14),transparent 70%)}
+@media (prefers-reduced-motion:reduce){
+  .login-crest::before,.login-identity::after,
+  .login-pin-dots span.latest{animation:none}}

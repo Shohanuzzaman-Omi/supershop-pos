@@ -1766,3 +1766,7 @@ Pure `loginAttemptsLeft(user,nowMs)` exported (display only; `loginAttempt` rema
 ## Run 65 UI contract
 
 Pure `lastLoginFor(auditLog,user)` exported (display only): newest `login_ok` audit entry whose detail starts with `user.name + ' ('`, returns its ISO `at` or null. `updateLoginIdentity` renders `#login-last` (inside walker-exempt `#login-identity`, pure BN/EN, BN digits via `bnDigits`); clock pill adds DD/MM. `visibilitychange` handler: when `document.hidden` and login modal open, `clearLoginPin()` wipes a half-typed PIN. No schema/sync/DataLayer/auth change (app.js?v=67, styles.css?v=53).
+
+## Run 66 UI contract
+
+Pure `pinClearDue(lastTypedMs,nowMs,timeoutMs)` + `PIN_CLEAR_MS=30000` exported. `armLoginPinClear()` (re)arms a 30s timer on every PIN input; on fire, if the modal is still open and a PIN is present, sets `loginPinClearedNotice` and `clearLoginPin()` (status pill then renders the BN/EN cleared notice until next typing; language toggle re-renders it via `updatePinDots`). `window blur` wipes a typed PIN the same way; `clearLoginPin`/`lockApp` cancel the timer. CSS-only crest rings/hologram/dot-pop, reduced-motion respected. No schema/sync/DataLayer/auth change (app.js?v=68, styles.css?v=54).
