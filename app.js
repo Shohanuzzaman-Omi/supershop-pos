@@ -7530,6 +7530,7 @@ function applyLang(){
   $('lang-toggle').textContent=state.lang==='bn'?'EN':'বাংলা';
   var ll=$('login-lang'); if(ll)ll.textContent=state.lang==='bn'?'EN':'বাংলা';
   translateDom(document.body);startLangObserver();
+  if(typeof window!=='undefined'&&window.renderPwaStatus)window.renderPwaStatus();
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
@@ -12794,6 +12795,7 @@ document.addEventListener('DOMContentLoaded',function(){
   if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
     window.addEventListener('load',function(){
       navigator.serviceWorker.register('sw.js').catch(function(){});});}
+  window.renderPwaStatus=renderPwaStatus;
   renderPwaStatus();
   applyLang();applyRoleUI();initReportsNav();initPeriodReports();
   if(currentUser)showScreen(defaultScreenFor(currentUser.role)); else lockApp();
