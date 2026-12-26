@@ -563,7 +563,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -611,7 +611,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -3821,6 +3821,88 @@ function vatRegisterCsv(reg){
      '',reg.vatPayableDue||0,reg.vatCarryForward||0,'']);
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
+/* Cheque register (চেক রেজিস্টার / PDC): post-dated cheques received
+   from customers against baki and issued to suppliers are tracked
+   to clearing/bounce. Register only — clearing does NOT move baki
+   or supplier due (record that payment separately) so money is
+   never double-counted. A server keeps the same cheques table. */
+function chequeNumber(branchId,seq){return 'CHQ-'+sanitizeBranchId(branchId)+'-'+String(seq).padStart(6,'0');}
+function validDateStr(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(s||'')))return false;
+  var d=new Date(s+'T00:00:00Z');return !isNaN(d)&&d.toISOString().slice(0,10)===s;}
+function makeCheque(input,existing,seq,branchId){
+  input=input||{};existing=existing||[];var errors=[];
+  var direction=input.direction==='out'?'out':'in';
+  var party=String(input.party||'').trim();
+  var bank=String(input.bank||'').trim();
+  var chequeNo=String(input.chequeNo||'').trim().replace(/\s+/g,'');
+  var amount=round2(Number(input.amount)||0);
+  if(!party)errors.push('কার চেক / কার নামে — party name required');
+  if(!bank)errors.push('ব্যাংকের নাম লাগবে / Bank name required');
+  if(!chequeNo)errors.push('চেক নম্বর লাগবে / Cheque number required');
+  if(!(amount>0))errors.push('পরিমাণ ০-এর বেশি হতে হবে / Amount must be over 0');
+  if(!validDateStr(input.issueDate))errors.push('ইস্যুর তারিখ ঠিক নয় / Invalid issue date');
+  if(!validDateStr(input.chequeDate))errors.push('চেকের তারিখ ঠিক নয় / Invalid cheque date');
+  if(validDateStr(input.issueDate)&&validDateStr(input.chequeDate)&&input.chequeDate<input.issueDate)
+    errors.push('চেকের তারিখ ইস্যুর আগের হতে পারে না / Cheque date before issue date');
+  var dup=existing.some(function(c){return c.status!=='cancelled'&&c.direction===direction&&
+    String(c.bank||'').trim().toLowerCase()===bank.toLowerCase()&&
+    String(c.chequeNo||'').replace(/\s+/g,'')===chequeNo;});
+  if(dup)errors.push('একই ব্যাংকের এই চেক নম্বর আগেই আছে / Duplicate cheque number for this bank');
+  if(errors.length)return {ok:false,errors:errors};
+  return {ok:true,cheque:{id:chequeNumber(branchId,seq),branchId:sanitizeBranchId(branchId),
+    direction:direction,party:party,bank:bank,chequeNo:chequeNo,amount:amount,
+    issueDate:input.issueDate,chequeDate:input.chequeDate,
+    note:String(input.note||'').trim(),status:'pending',settledDate:'',
+    bounceReason:'',by:String(input.by||''),createdAt:input.createdAt||''}};}
+function chequeDueState(c,today){
+  if(!c||c.status!=='pending')return c?c.status:'';
+  today=today||new Date().toISOString().slice(0,10);
+  if(c.chequeDate<today)return 'overdue';
+  if(c.chequeDate===today)return 'due-today';
+  var soon=new Date(today+'T00:00:00Z');soon.setUTCDate(soon.getUTCDate()+7);
+  return c.chequeDate<=soon.toISOString().slice(0,10)?'due-soon':'pending';}
+function transitionCheque(c,action,opts){
+  opts=opts||{};
+  if(!c)return {ok:false,errors:['চেক পাওয়া যায়নি / Cheque not found']};
+  if(c.status!=='pending')return {ok:false,errors:['এই চেক আগেই '+c.status+' — বদলানো যাবে না / Already settled']};
+  if(['cleared','bounced','cancelled'].indexOf(action)<0)
+    return {ok:false,errors:['অজানা কাজ / Unknown action']};
+  if(action==='bounced'&&!String(opts.reason||'').trim())
+    return {ok:false,errors:['বাউন্সের কারণ লাগবে / Bounce reason required']};
+  if(action==='cancelled'&&!String(opts.reason||'').trim())
+    return {ok:false,errors:['বাতিলের কারণ লাগবে / Cancel reason required']};
+  var out=Object.assign({},c,{status:action,
+    settledDate:validDateStr(opts.date)?opts.date:new Date().toISOString().slice(0,10),
+    bounceReason:action==='bounced'?String(opts.reason).trim():c.bounceReason||'',
+    note:(c.note?c.note+' · ':'')+(action==='cancelled'?'Cancelled: '+String(opts.reason).trim():''),
+    settledBy:String(opts.by||'')});
+  return {ok:true,cheque:out};}
+function summarizeCheques(list,today){
+  var s={pendingIn:0,pendingOut:0,pendingInCount:0,pendingOutCount:0,
+    overdue:0,overdueAmount:0,dueSoon:0,dueSoonAmount:0,
+    clearedIn:0,clearedOut:0,bounced:0,bouncedAmount:0,cancelled:0};
+  (list||[]).forEach(function(c){var a=Number(c.amount)||0;
+    if(c.status==='pending'){
+      if(c.direction==='out'){s.pendingOut=round2(s.pendingOut+a);s.pendingOutCount++;}
+      else{s.pendingIn=round2(s.pendingIn+a);s.pendingInCount++;}
+      var st=chequeDueState(c,today);
+      if(st==='overdue'){s.overdue++;s.overdueAmount=round2(s.overdueAmount+a);}
+      if(st==='due-today'||st==='due-soon'){s.dueSoon++;s.dueSoonAmount=round2(s.dueSoonAmount+a);}}
+    else if(c.status==='cleared'){if(c.direction==='out')s.clearedOut=round2(s.clearedOut+a);
+      else s.clearedIn=round2(s.clearedIn+a);}
+    else if(c.status==='bounced'){s.bounced++;s.bouncedAmount=round2(s.bouncedAmount+a);}
+    else if(c.status==='cancelled')s.cancelled++;});
+  return s;}
+function chequeCsv(list,today){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['ID','Direction','Party','Bank','Cheque No','Amount','Issue Date',
+    'Cheque Date','Status','Due State','Settled Date','Bounce Reason','Note','By']];
+  (list||[]).forEach(function(c){rows.push([c.id,c.direction==='out'?'issued':'received',
+    c.party,c.bank,c.chequeNo,c.amount,c.issueDate,c.chequeDate,c.status,
+    chequeDueState(c,today),c.settledDate||'',c.bounceReason||'',c.note||'',c.by||'']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -3858,7 +3940,9 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   validatePlanChange:validatePlanChange,planCsv:planCsv,
   branchOfRecord:branchOfRecord,branchComparison:branchComparison,
   branchComparisonCsv:branchComparisonCsv,
-  buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat,vatRegisters:vatRegisters,vatRegisterCsv:vatRegisterCsv};
+  buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat,vatRegisters:vatRegisters,vatRegisterCsv:vatRegisterCsv,
+  chequeNumber:chequeNumber,makeCheque:makeCheque,chequeDueState:chequeDueState,
+  transitionCheque:transitionCheque,summarizeCheques:summarizeCheques,chequeCsv:chequeCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -3924,7 +4008,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200,creditBalance:0,ledger:[]},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -3969,6 +4053,8 @@ if(!Array.isArray(state.priceChanges))state.priceChanges=[]; // price history st
 if(typeof state.priceSeq!=='number'||state.priceSeq<state.priceChanges.length)state.priceSeq=state.priceChanges.length;
 if(!Array.isArray(state.dayClosings))state.dayClosings=[]; // closing history starts empty, never invented
 if(typeof state.closingSeq!=='number'||state.closingSeq<state.dayClosings.length)state.closingSeq=state.dayClosings.length;
+if(!Array.isArray(state.cheques))state.cheques=[]; // PDC register starts empty, never invented
+if(typeof state.chequeSeq!=='number'||state.chequeSeq<state.cheques.length)state.chequeSeq=state.cheques.length;
 if(!Array.isArray(state.lockOverrides))state.lockOverrides=[]; // closed-date overrides start empty
 state.plan=normalizePlan(state.plan); // membership scaffold: existing shops default enterprise trial, enforcement off
 state.settings=state.settings||{};
@@ -6025,6 +6111,68 @@ function closeDayFromUi(){
 }
 
 /* reports */
+function renderCheques(){
+  var box=$('chq-body');if(!box)return;
+  var today=new Date().toISOString().slice(0,10);
+  ['chq-issue','chq-date'].forEach(function(id){var el=$(id);if(el&&!el.value)el.value=today;});
+  var list=(state.cheques||[]).slice().sort(function(a,b){
+    var pa=a.status==='pending'?0:1,pb=b.status==='pending'?0:1;
+    return pa-pb||String(a.chequeDate).localeCompare(String(b.chequeDate));});
+  var s=summarizeCheques(state.cheques,today);
+  var chips='<div class="abc-chips chq-chips">'+
+    '<span class="chip chip-on">⬇ পাবো (pending) '+money(s.pendingIn)+' · '+s.pendingInCount+'টি</span>'+
+    '<span class="chip">⬆ দেবো (pending) '+money(s.pendingOut)+' · '+s.pendingOutCount+'টি</span>'+
+    (s.dueSoon?'<span class="chip chip-amber">⏰ ৭ দিনে due '+s.dueSoon+'টি · '+money(s.dueSoonAmount)+'</span>':'')+
+    (s.overdue?'<span class="chip chip-off">🔴 মেয়াদ পেরিয়েছে '+s.overdue+'টি · '+money(s.overdueAmount)+'</span>':'')+
+    (s.bounced?'<span class="chip chip-off">↩️ বাউন্স '+s.bounced+'টি · '+money(s.bouncedAmount)+'</span>':'')+
+    '</div>';
+  if(!list.length){box.innerHTML=chips+'<p class="muted chq-empty">🏦 এখনো কোনো চেক লেখা হয়নি — কাস্টমারের কাছ থেকে বাকির বিপরীতে বা সাপ্লায়ারকে দেওয়া post-dated চেক উপরে লিখুন, তারিখ এলেই এখানে সতর্কতা দেখাবে।</p>';return;}
+  var labels={'pending':'⏳ অপেক্ষমাণ','due-soon':'⏰ শীঘ্রই due','due-today':'📅 আজ due',
+    'overdue':'🔴 মেয়াদ পেরিয়েছে','cleared':'✅ ক্লিয়ার','bounced':'↩️ বাউন্স','cancelled':'🚫 বাতিল'};
+  box.innerHTML=chips+'<div class="table-wrap"><table class="table dense chq-table"><thead><tr>'+
+    '<th>চেকের তারিখ</th><th>দিক</th><th>কার / Party</th><th>ব্যাংক · নম্বর</th>'+
+    '<th class="num">পরিমাণ</th><th>অবস্থা</th><th>কাজ</th></tr></thead><tbody>'+
+    list.slice(0,50).map(function(c){var st=chequeDueState(c,today);
+      var cls=st==='overdue'||st==='bounced'?'chq-bad':(st==='due-soon'||st==='due-today'?'chq-soon':'');
+      var chipCls=st==='cleared'?'chip-on':(st==='overdue'||st==='bounced'||st==='cancelled'?'chip-off':
+        (st==='due-soon'||st==='due-today'?'chip-amber':''));
+      return '<tr class="'+cls+'"><td>'+esc(c.chequeDate)+'<br><small>'+esc(c.id)+
+        ' · ইস্যু '+esc(c.issueDate)+'</small></td>'+
+        '<td>'+(c.direction==='out'?'⬆ দিয়েছি':'⬇ পেয়েছি')+'</td>'+
+        '<td>'+esc(c.party)+(c.note?'<br><small>'+esc(c.note)+'</small>':'')+'</td>'+
+        '<td>'+esc(c.bank)+'<br><small>'+esc(c.chequeNo)+'</small></td>'+
+        '<td class="num"><b>'+money(c.amount)+'</b></td>'+
+        '<td><span class="chip '+chipCls+'">'+labels[st]+'</span>'+
+        (c.settledDate?'<br><small>'+esc(c.settledDate)+'</small>':'')+
+        (c.bounceReason?'<br><small>'+esc(c.bounceReason)+'</small>':'')+'</td>'+
+        '<td>'+(c.status==='pending'?
+          '<button class="mini-btn" type="button" data-chq-clear="'+esc(c.id)+'">✅ ক্লিয়ার</button> '+
+          '<button class="mini-btn" type="button" data-chq-bounce="'+esc(c.id)+'">↩️ বাউন্স</button> '+
+          '<button class="mini-btn" type="button" data-chq-cancel="'+esc(c.id)+'">বাতিল</button>':'—')+
+        '</td></tr>';}).join('')+'</tbody></table></div>'+
+    (list.length>50?'<p class="muted">প্রথম ৫০টি দেখানো হচ্ছে — পুরোটা Cheque CSV-তে পাবেন।</p>':'');
+  [['data-chq-clear','cleared'],['data-chq-bounce','bounced'],['data-chq-cancel','cancelled']]
+  .forEach(function(pair){
+    box.querySelectorAll('['+pair[0]+']').forEach(function(btn){
+      btn.onclick=function(){
+        var id=btn.getAttribute(pair[0]);
+        var c=(state.cheques||[]).find(function(x){return x.id===id;});if(!c)return;
+        if(!requirePin('cheque '+pair[1]+' '+id))return;
+        var reason='';
+        if(pair[1]!=='cleared'){reason=window.prompt(pair[1]==='bounced'?
+          'বাউন্সের কারণ লিখুন (যেমন: insufficient fund)':'বাতিলের কারণ লিখুন')||'';
+          if(!reason.trim()){toast('কারণ ছাড়া হবে না');return;}}
+        var r=transitionCheque(c,pair[1],{reason:reason,
+          by:currentUser?currentUser.name:''});
+        if(!r.ok){toast(r.errors.join(' · '));return;}
+        state.cheques[state.cheques.indexOf(c)]=r.cheque;
+        audit('cheque_'+pair[1],id+' '+c.party+' '+money(c.amount)+
+          (reason?' — '+reason:''));
+        save();renderCheques();renderStatus();
+        toast(pair[1]==='cleared'?'✅ চেক ক্লিয়ার — এবার বাকি/supplier payment-ও লিখে নিন':
+          pair[1]==='bounced'?'↩️ বাউন্স লেখা হয়েছে — পার্টিকে জানান':'চেক বাতিল হয়েছে');};});});
+}
+
 function renderReports(){
   var byPay={},byCat={},profit=0;
   state.sales.forEach(function(s){profit+=s.profit||0;
@@ -6064,7 +6212,7 @@ function renderReports(){
       book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
       (book.entries.length>100?'<p class="muted">শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।</p>':'')
       :'')+'</div>';
-  renderExpenses();renderDayEnd();
+  renderExpenses();renderDayEnd();renderCheques();
   var abcWinEl=$('abc-window'),abcFilterEl=$('abc-filter');
   var abcWin=abcWinEl?Number(abcWinEl.value)||90:90;
   var abcFilter=abcFilterEl?abcFilterEl.value:'all';
@@ -6784,6 +6932,26 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('daybook_export',book.from+' -> '+book.to+' · '+book.entries.length+' entries · net '+money(book.totals.net));save();
     toast('📒 Day-book CSV downloaded ('+book.entries.length+' entries)');};
 
+
+  var chqForm=$('cheque-form');
+  if(chqForm)chqForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var r=makeCheque({direction:$('chq-direction').value,party:$('chq-party').value,
+      bank:$('chq-bank').value,chequeNo:$('chq-no').value,amount:$('chq-amount').value,
+      issueDate:$('chq-issue').value,chequeDate:$('chq-date').value,
+      note:$('chq-note').value,by:currentUser?currentUser.name:'',
+      createdAt:new Date().toISOString()},state.cheques,state.chequeSeq+1,
+      state.settings.branchId);
+    if(!r.ok){toast(r.errors.join(' · '));return;}
+    state.chequeSeq++;state.cheques.unshift(r.cheque);
+    audit('cheque_added',r.cheque.id+' '+(r.cheque.direction==='out'?'issued to ':'received from ')+
+      r.cheque.party+' '+money(r.cheque.amount)+' due '+r.cheque.chequeDate);
+    save();chqForm.reset();renderCheques();renderStatus();
+    toast('🏦 চেক লেখা হয়েছে: '+r.cheque.id);});
+  if($('chq-csv'))$('chq-csv').onclick=function(){
+    downloadTextFile('cheques-'+new Date().toISOString().slice(0,10)+'.csv',
+      chequeCsv(state.cheques,new Date().toISOString().slice(0,10)));
+    audit('cheque_csv',(state.cheques||[]).length+' cheques');save();
+    toast('🏦 Cheque CSV download হয়েছে');};
   var expForm=$('expense-form');
   if(expForm){var ed=$('exp-date'); if(ed&&!ed.value)ed.value=new Date().toISOString().slice(0,10);
     expForm.onsubmit=function(e){e.preventDefault();

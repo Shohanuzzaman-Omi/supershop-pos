@@ -287,3 +287,12 @@ textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inheri
 .reg-table tr.reg-neg td{background:#fdf1f0;color:var(--danger)}
 .reg-table tr.reg-neg:hover td{background:#fbe3e1}
 .reg-table td.num{font-variant-numeric:tabular-nums}
+
+/* Cheque register (UI/UX increment): due-state row tints, tabular
+   right-aligned amounts, 44px action targets on mobile. */
+.chq-table td.num,.chq-table th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chq-table tr.chq-bad td{background:#fdf1f0}
+.chq-table tr.chq-soon td{background:#fff8e8}
+.chq-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;line-height:1.6}
+@media(max-width:900px){.chq-chips .chip{flex:1 1 45%;text-align:center}
+  .chq-table .mini-btn{min-height:44px;margin:2px 0}}

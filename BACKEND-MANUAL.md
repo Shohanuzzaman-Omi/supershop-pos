@@ -1268,3 +1268,34 @@ COGS stable after price changes — keep it on the server too.
   right-aligned money, summary chips (credit / output /
   payable / untracked warning), 50-row cap with CSV for the
   full register, Bangla empty states.
+
+## Cheque register contract (2026-12-26 mega, run 40)
+
+- `state.cheques[]` + `state.chequeSeq` (seed/migration:
+  empty, never invented; included in backup counts/restore).
+  Record: `id CHQ-<BRANCH>-<seq6>`, `direction in|out`,
+  `party`, `bank`, `chequeNo` (spaces stripped), `amount`,
+  `issueDate`, `chequeDate`, `note`, `status
+  pending|cleared|bounced|cancelled`, `settledDate`,
+  `bounceReason`, `by/settledBy`, `createdAt`.
+- Pure `makeCheque(input, existing, seq, branchId)` —
+  party/bank/number required, amount > 0, real calendar
+  dates, cheque date ≥ issue date, duplicate
+  bank+number+direction (non-cancelled) refused.
+  `chequeDueState(c, today)` derives
+  overdue/due-today/due-soon(≤7d)/pending for pending
+  cheques. `transitionCheque` settles pending only;
+  bounce/cancel require a reason. `summarizeCheques` /
+  `chequeCsv` for chips and export.
+- **Accounting boundary:** register-only. Clearing does
+  not move baki, supplier due, drawer or day-book — the
+  matching baki collection / supplier payment is recorded
+  in its own flow, so money is never double-counted. A
+  server maps this 1:1 to a `cheques` table with the same
+  status machine; auto-posting on clear is a future
+  server-side option, not frontend behaviour.
+- UI: Reports panel (form + summary chips + due-state
+  row tints + 50-row cap + CSV); settle actions are
+  manager-PIN gated and audit-logged
+  (`cheque_added/cleared/bounced/cancelled/csv`).
+  Membership: core reporting, every tier.

@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
 <div class="layout">
@@ -516,6 +516,23 @@
         </details>
         <div id="dayend-body"></div>
       </div>
+
+      <div class="panel"><h3>🏦 চেক রেজিস্টার / Cheque Register (PDC)</h3>
+        <p class="muted">বাকির বিপরীতে কাস্টমারের দেওয়া বা সাপ্লায়ারকে দেওয়া <b>post-dated চেক</b> এখানে লিখুন — তারিখের ৭ দিন আগে থেকে সতর্কতা, মেয়াদ পেরোলে লাল। ক্লিয়ার/বাউন্স/বাতিলে manager PIN লাগবে, বাউন্সে কারণ বাধ্যতামূলক। <b>খেয়াল:</b> এটা শুধু tracking register — ক্লিয়ার হলে বাকি আদায় / supplier payment আলাদা করে লিখতে হবে, নাহলে হিসাব দুইবার হবে।</p>
+        <form id="cheque-form" class="form-grid">
+          <label>দিক / Direction <select id="chq-direction"><option value="in">⬇ পেয়েছি (কাস্টমার)</option><option value="out">⬆ দিয়েছি (সাপ্লায়ার)</option></select></label>
+          <label>কার / Party * <input id="chq-party" placeholder="কাস্টমার বা সাপ্লায়ারের নাম"></label>
+          <label>ব্যাংক / Bank * <input id="chq-bank" placeholder="যেমন: Dutch-Bangla Bank"></label>
+          <label>চেক নম্বর / Cheque No * <input id="chq-no" inputmode="numeric" placeholder="যেমন: 1234567"></label>
+          <label>পরিমাণ ৳ / Amount * <input id="chq-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>ইস্যুর তারিখ / Issue date <input id="chq-issue" type="date"></label>
+          <label>চেকের তারিখ / Cheque date <input id="chq-date" type="date"></label>
+          <label>Note <input id="chq-note" placeholder="কোন বাকি/বিলের বিপরীতে"></label>
+          <button class="btn btn-primary" type="submit">🏦 চেক লিখুন / Save cheque</button>
+          <button id="chq-csv" class="btn btn-ghost" type="button">⬇ Cheque CSV</button>
+        </form>
+        <div id="chq-body"></div>
+      </div>
       <div id="report-body"></div>
     </section>
 
@@ -721,6 +738,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=41"></script>
+<script src="app.js?v=42"></script>
 </body>
 </html>

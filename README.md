@@ -189,6 +189,33 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (40) — Cheque register / PDC tracking (mega upgrade)
+
+- **🏦 চেক রেজিস্টার (Reports)**: post-dated cheques
+  received from customers against baki and issued to
+  suppliers — party, bank, cheque number (duplicate
+  bank+number+direction refused), amount, issue/cheque
+  dates, `CHQ-<branch>-<seq>` IDs. Summary chips
+  (pending receivable/payable, due ≤7 days, overdue,
+  bounced), due-state row tints, clear/bounce/cancel
+  with manager PIN (bounce/cancel reason mandatory,
+  settled cheques immutable), audit log, Cheque CSV.
+  **Register-only by design:** clearing never moves
+  baki/supplier due/drawer — the matching payment is
+  recorded in its own flow, so no double-counting.
+- Pure `makeCheque` / `chequeDueState` /
+  `transitionCheque` / `summarizeCheques` / `chequeCsv`;
+  `state.cheques` + `chequeSeq` seed/migration/backup.
+  Frontend/DataLayer unchanged — server maps 1:1 to a
+  `cheques` table.
+- UI/UX increment: state chips + row tints (amber due
+  soon, red overdue/bounced), tabular right-aligned
+  amounts, Bangla empty state, 44px mobile actions.
+- Manuals: USER-MANUAL-BN.md §৩৯, BACKEND-MANUAL.md
+  cheque contract. `app.js?v=42`, `styles.css?v=22`.
+  Tests: 189 Node + 6 Apps Script + headless DOM E2E
+  + mobile/desktop CSS audit.
+
 ### 2026-12-26 (39) — Mushak 6.1/6.2-style VAT registers (mega upgrade)
 
 - **📚 মূসক রেজিস্টার (Reports, under P&L, same date range)**:
