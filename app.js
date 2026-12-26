@@ -820,6 +820,159 @@ function snapshotMeta(backup,bytes){
     checksum:backup.checksum||'',bytes:Math.max(0,Number(bytes)||0),
     products:c.products||0,customers:c.customers||0,sales:c.sales||0,users:c.users||0};}
 
+/* Data health check (run90): read-only scan of the whole shop data for
+   problems an owner would otherwise find too late — duplicate barcodes,
+   stock/batch mismatch, expired stock, baki over limit, duplicate
+   invoices, stuck sync, stale backup. Pure: takes a state-like object,
+   changes nothing, returns a 0-100 score + issue list (BN+EN, fix hint,
+   screen to jump to). UI lives with the browser code below. */
+function dataHealth(input,nowMs){
+  input=input||{};
+  var products=input.products||[],customers=input.customers||[],
+      sales=input.sales||[],users=input.users||[],
+      settings=input.settings||{};
+  var now=(typeof nowMs==='number'&&isFinite(nowMs))?nowMs:Date.now();
+  var today=snapshotDateKey(new Date(now));
+  var soon=snapshotDateKey(new Date(now+30*86400000));
+  var issues=[];
+  function add(code,severity,count,screen,bn,en,fixBn,fixEn){
+    if(count>0)issues.push({code:code,severity:severity,count:count,screen:screen,
+      bn:bn,en:en,fixBn:fixBn,fixEn:fixEn});}
+  add('dup-barcode','error',duplicateBarcodes(products).length,'inventory',
+    'একই বারকোড দুই পণ্যে আছে — স্ক্যানে ভুল পণ্য উঠবে',
+    'Same barcode on two products — scanning will pick the wrong one',
+    'ইনভেন্টরিতে বারকোড ঠিক করে প্রতিটা পণ্যের আলাদা কোড দিন',
+    'Fix the barcodes in Inventory so every product has its own code');
+  var noPrice=0,costOver=0,negStock=0,mismatch=0,expired=0,expiring=0,
+      noBarcode=0,lowStock=0;
+  products.forEach(function(p){
+    p=p||{};var price=Number(p.price)||0,cost=Number(p.cost)||0,
+        stock=Number(p.stock)||0;
+    if(!(price>0))noPrice++;
+    else if(cost>price)costOver++;
+    if(stock<0)negStock++;
+    if(!String(p.barcode||'').trim())noBarcode++;
+    if(stock>=0&&stock<=(Number(p.lowAt)>0?Number(p.lowAt):5))lowStock++;
+    var batches=p.batches||[];
+    if(batches.length){
+      var sum=batches.reduce(function(s,b){return s+(Number(b&&b.qty)||0);},0);
+      if(Math.abs(sum-stock)>0.001)mismatch++;
+      var hasExp=false,hasSoon=false;
+      batches.forEach(function(b){
+        var exp=String((b&&b.expiry)||'').slice(0,10);
+        if(!exp||!((Number(b&&b.qty)||0)>0))return;
+        if(exp<today)hasExp=true;
+        else if(exp<=soon)hasSoon=true;});
+      if(hasExp)expired++; else if(hasSoon)expiring++;
+    }});
+  add('negative-stock','error',negStock,'inventory',
+    'স্টক মাইনাস হয়ে আছে — হিসাবের চেয়ে বেশি বিক্রি হয়েছে',
+    'Stock is negative — more was sold than the books show',
+    'স্টক গুনে Stock count / adjustment দিয়ে ঠিক করুন',
+    'Count the shelf and correct it with Stock count / adjustment');
+  add('expired-stock','error',expired,'inventory',
+    'মেয়াদ শেষ পণ্য এখনো স্টকে আছে',
+    'Expired products are still in stock',
+    'তাক থেকে সরিয়ে write-off করুন, কাস্টমারকে দেবেন না',
+    'Remove from the shelf and write off — do not sell');
+  add('batch-mismatch','warn',mismatch,'inventory',
+    'স্টক আর batch-এর যোগ মিলছে না',
+    'Stock does not match the sum of its batches',
+    'স্টক গুনে ঠিক করুন — মেয়াদের হিসাব (FEFO) এতে নির্ভর করে',
+    'Recount and correct — expiry (FEFO) selling depends on it');
+  add('no-price','warn',noPrice,'inventory',
+    'দাম বসানো নেই এমন পণ্য আছে',
+    'Products with no selling price',
+    'ইনভেন্টরিতে বিক্রির দাম বসান, নইলে বিক্রিতে ০ টাকা উঠবে',
+    'Set a selling price in Inventory, or sales will ring up ৳0');
+  add('cost-over-price','warn',costOver,'inventory',
+    'কেনা দাম বিক্রির দামের চেয়ে বেশি — বিক্রিলেই লোকসান',
+    'Cost price is above selling price — every sale loses money',
+    'দাম বাড়ান অথবা কেনা দাম ঠিক আছে কিনা দেখুন',
+    'Raise the price or check the cost price is right');
+  add('expiring-soon','warn',expiring,'inventory',
+    '৩০ দিনের মধ্যে মেয়াদ শেষ হবে এমন পণ্য আছে',
+    'Products expiring within 30 days',
+    'আগে বিক্রি করুন বা ছাড় দিন, যাতে মেয়াদ শেষের আগেই শেষ হয়',
+    'Sell first or discount so they finish before expiry');
+  var phoneSeen={},dupPhone=0,overLimit=0;
+  customers.forEach(function(c){
+    c=c||{};
+    var ph=String(c.phone||'').replace(/\D/g,'');
+    if(ph.length>11)ph=ph.slice(-11);
+    if(ph){if(phoneSeen[ph])dupPhone++;phoneSeen[ph]=1;}
+    var bal=Number(c.balance)||0,lim=Number(c.limit)||0;
+    if(bal>lim&&bal>0)overLimit++;});
+  add('dup-phone','warn',dupPhone,'customers',
+    'একই মোবাইল নম্বর দুই কাস্টমারের নামে আছে',
+    'Same mobile number under two customers',
+    'কাস্টমার তালিকায় মিলিয়ে একটা রেখে বাকিটা ঠিক করুন',
+    'Merge or correct them in the customer list');
+  add('baki-over-limit','warn',overLimit,'customers',
+    'বাকি সীমার বেশি বাকি হয়ে গেছে এমন কাস্টমার আছে',
+    'Customers whose baki is over their limit',
+    'টাকা তুলুন অথবা মালিকের সিদ্ধান্তে সীমা বাড়ান',
+    'Collect payment, or raise the limit with the owner\u2019s decision');
+  var invSeen={},dupInv=0;
+  sales.forEach(function(s){
+    var inv=String((s&&s.invoice)||'').trim();if(!inv)return;
+    if(invSeen[inv])dupInv++;invSeen[inv]=1;});
+  add('dup-invoice','error',dupInv,'history',
+    'একই মেমো নম্বর দুইবার আছে',
+    'Same memo/invoice number appears twice',
+    'বিক্রির তালিকায় দেখুন — সিঙ্ক বা restore থেকে ডুপ্লিকেট হতে পারে',
+    'Check the sales list — may be a sync/restore duplicate');
+  add('dead-letter','error',(input.deadLetter||[]).length,'settings',
+    'সিঙ্কে আটকে যাওয়া হিসাব আছে (conflict)',
+    'Sync conflicts are stuck (dead-letter)',
+    'সেটিংসের Sync অংশে দেখে HQ-র সঙ্গে মিলিয়ে ঠিক করুন',
+    'Review in Settings → Sync and resolve with HQ');
+  var outbox=(input.outbox||[]).length;
+  add('outbox-stuck','warn',outbox>=50?outbox:0,'settings',
+    'অনেক হিসাব সিঙ্কের অপেক্ষায় জমে আছে',
+    'Many records are waiting to sync',
+    'ইন্টারনেট চালু করে সিঙ্ক হতে দিন; Sheet URL ঠিক আছে কিনা দেখুন',
+    'Go online and let it sync; check the Sheet URL');
+  var lastBk=[settings.lastBackupAt,settings.lastSnapshotAt]
+    .filter(Boolean).sort().pop()||'';
+  var bh=backupHealth(lastBk,now);
+  add('backup-stale',bh.status==='ok'?'info':'warn',
+    bh.status==='ok'?0:1,'settings',
+    bh.status==='never'?'এখনো কোনো ব্যাকআপ নেওয়া হয়নি':'ব্যাকআপ পুরনো হয়ে গেছে',
+    bh.status==='never'?'No backup has been taken yet':'Backup is getting old',
+    'সেটিংস → ব্যাকআপ থেকে Export নিয়ে Drive/পেনড্রাইভে রাখুন',
+    'Settings → Backup → Export, keep it on Drive/pen drive');
+  var owners=users.filter(function(u){return u&&u.role==='owner'&&u.active!==false;}).length;
+  add('no-owner','error',users.length&&!owners?1:0,'settings',
+    'সক্রিয় মালিক (Owner) অ্যাকাউন্ট নেই',
+    'No active Owner account',
+    'সেটিংস → Staff থেকে মালিকের অ্যাকাউন্ট ঠিক করুন',
+    'Fix the owner account in Settings → Staff');
+  add('low-stock','info',lowStock,'inventory',
+    'স্টক কমে গেছে এমন পণ্য আছে',
+    'Products running low on stock',
+    'Reorder তালিকা দেখে অর্ডার করুন',
+    'Check the reorder list and order');
+  add('no-barcode','info',noBarcode,'inventory',
+    'বারকোড নেই এমন পণ্য আছে',
+    'Products without a barcode',
+    'লেবেল ছাপিয়ে বারকোড বসালে বিক্রি দ্রুত হবে',
+    'Print labels and add barcodes for faster billing');
+  var rank={error:0,warn:1,info:2};
+  issues.sort(function(a,b){return rank[a.severity]-rank[b.severity]||b.count-a.count;});
+  var counts={error:0,warn:0,info:0};
+  var deduct=0;
+  issues.forEach(function(i){counts[i.severity]++;
+    deduct+=i.severity==='error'?15:(i.severity==='warn'?7:2);});
+  var score=Math.max(0,100-deduct);
+  var grade=score>=90?'excellent':(score>=75?'good':(score>=50?'attention':'critical'));
+  var gradeBn={excellent:'খুব ভালো',good:'ভালো',attention:'মনোযোগ দিন',critical:'জরুরি ঠিক করুন'}[grade];
+  var gradeEn={excellent:'Excellent',good:'Good',attention:'Needs attention',critical:'Fix urgently'}[grade];
+  return {score:score,grade:grade,gradeBn:gradeBn,gradeEn:gradeEn,
+    issues:issues,counts:counts,checkedAt:today,
+    totals:{products:products.length,customers:customers.length,sales:sales.length}};
+}
+
 /* Branch stock transfer: two legs, one transferId. Out leg deducts at the
    sending branch (FEFO batches), in leg adds at the receiving branch.
    Neither leg may apply twice locally; HQ replay flags orphan/duplicate
@@ -1697,7 +1850,19 @@ var HELP_TOPICS=[
  ['ধাপ ৫: শেষ করে ব্যাকআপ Export নিন। পরে যেকোনো সময় উইজার্ড আবার খোলা যাবে, কিছু মুছবে না।','Step 5: finish and take a backup Export. Reopen the wizard anytime later; nothing is erased.']],
  tipBn:'ড্যাশবোর্ডে সেটআপ বাকি থাকলে ব্যানার দেখাবে — চাপলেই উইজার্ড খুলবে।',
  tipEn:'If setup is unfinished, a banner on the Dashboard opens the wizard in one tap.',
- kw:'setup wizard new shop first start সেটআপ উইজার্ড নতুন দোকান শুরু'}];
+ kw:'setup wizard new shop first start সেটআপ উইজার্ড নতুন দোকান শুরু'},
+{id:'data-health',icon:'🩺',bn:'ডেটা হেলথ চেক (হিসাব ঠিক আছে তো?)',en:'Data health check (are the books OK?)',
+ purposeBn:'এক চাপে পুরো হিসাব পরীক্ষা — ভুল বারকোড, স্টক গরমিল, মেয়াদ শেষ পণ্য, সীমার বেশি বাকি, আটকে থাকা সিঙ্ক। ১০০-র মধ্যে স্কোরও দেখায়।',
+ purposeEn:'One tap checks the whole shop — wrong barcodes, stock mismatch, expired goods, baki over limit, stuck sync. Shows a score out of 100.',
+ steps:[
+ ['সেটিংস → 🩺 ডেটা হেলথ চেক খুলুন। স্কোর আর সমস্যার তালিকা নিজে দেখাবে।','Open Settings → 🩺 Data health check. The score and problem list show by themselves.'],
+ ['🔴 লাল মানে জরুরি, 🟠 কমলা মানে সতর্কতা, 🔵 নীল মানে জানা থাকলেই হবে। প্রতিটার পাশে সংখ্যা = কয়টা জায়গায় সমস্যা।','🔴 red is urgent, 🟠 orange is a warning, 🔵 blue is just for awareness. The number beside each = how many places.'],
+ ['প্রতিটা সমস্যার নিচে কী করতে হবে লেখা আছে। ➡ বাটনে চাপলে সরাসরি সেই পর্দায় যাবেন।','Under each problem it says what to do. Tap the ➡ button to jump straight to that screen.'],
+ ['ঠিক করার পর 🔍 আবার চেক করুন চাপুন — স্কোর বেড়ে গেলে বুঝবেন ঠিক হয়েছে।','After fixing, tap 🔍 Check again — a higher score means it is fixed.'],
+ ['এই চেক শুধু দেখে, কিছু বদলায় বা মোছে না — নিশ্চিন্তে যেকোনো সময় চালানো যায়।','This check only reads; it changes and deletes nothing — safe to run anytime.']],
+ tipBn:'সপ্তাহে একবার, বিশেষ করে দিন শেষের আগে, ডেটা হেলথ দেখে নিন — ছোট ভুল বড় হওয়ার আগেই ধরা পড়বে।',
+ tipEn:'Check data health once a week, ideally before day-end — small mistakes get caught before they grow.',
+ kw:'data health check score problem error ডেটা হেলথ চেক সমস্যা ভুল স্কোর'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -7413,7 +7578,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -7794,6 +7959,7 @@ function applyLang(){
   if(typeof window!=='undefined'&&window.renderPwaStatus)window.renderPwaStatus();
   if($('help-list'))renderHelp();
   if($('setup-checklist'))renderSetupPanel();
+  if($('data-health-list'))renderDataHealth();
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
@@ -7820,7 +7986,7 @@ function applyLang(){
    real screen when the role may open it. */
 var HELP_GO={sale:'pos',barcode:'pos','product-add':'inventory',import:'inventory',
   stock:'inventory',baki:'customers',reports:'reports','day-end':'reports',
-  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings'};
+  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings','data-health':'settings'};
 var helpOpenId='';
 function renderHelp(){
   var box=$('help-list'); if(!box)return;
@@ -12024,6 +12190,32 @@ function renderSnapshots(){
         toast(LB('ব্যাকআপ ফেরত এসেছে — আবার PIN দিয়ে লগইন করুন','Backup restored — sign in again with your PIN'));
         setTimeout(function(){location.reload();},600);});};});
   }).catch(function(){});}
+/* Run90 data health panel: score + issue rows with jump buttons.
+   Read-only — renderDataHealth only reads state via pure dataHealth(). */
+function renderDataHealth(){
+  var sum=$('data-health-summary'),list=$('data-health-list');
+  if(!sum||!list||typeof state==='undefined'||!state)return;
+  var h=dataHealth(state,Date.now());
+  var num=function(n){return state.lang==='en'?String(n):bnDigits(n);};
+  var icon=h.grade==='excellent'?'🟢':(h.grade==='good'?'🟢':(h.grade==='attention'?'🟠':'🔴'));
+  sum.innerHTML='<div class="dh-score dh-'+h.grade+'"><strong>'+icon+' '+
+    num(h.score)+'/'+num(100)+'</strong> <span>'+esc(LB(h.gradeBn,h.gradeEn))+'</span>'+
+    '<span class="muted"> · '+LB('পণ্য ','products ')+num(h.totals.products)+
+    ' · '+LB('কাস্টমার ','customers ')+num(h.totals.customers)+
+    ' · '+LB('বিক্রি ','sales ')+num(h.totals.sales)+'</span></div>'+
+    (h.issues.length?'':'<p class="dh-ok">'+LB('✅ কোনো সমস্যা পাওয়া যায়নি — হিসাব পরিষ্কার আছে।',
+      '✅ No problems found — the books are clean.')+'</p>');
+  var sevIcon={error:'🔴',warn:'🟠',info:'🔵'};
+  list.innerHTML=h.issues.map(function(i){
+    return '<div class="dh-row dh-sev-'+i.severity+'"><div class="dh-info"><strong>'+
+      sevIcon[i.severity]+' '+esc(LB(i.bn,i.en))+'</strong> '+
+      '<span class="dh-count">'+num(i.count)+'</span>'+
+      '<div class="muted">'+esc(LB(i.fixBn,i.fixEn))+'</div></div>'+
+      '<button class="mini-btn" type="button" data-dh-go="'+esc(i.screen)+'">➡ '+
+      LB('ঠিক করতে যান','Go fix it')+'</button></div>';}).join('');
+  list.querySelectorAll('[data-dh-go]').forEach(function(b){b.onclick=function(){
+    showScreen(b.dataset.dhGo);};});
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -12049,6 +12241,7 @@ function renderSettings(){
        (bh2.due?' — দিন শেষে export করে Google Drive/pen-drive-এ রাখুন।':''));}
   renderAutoSyncStatus();
   renderSnapshots();
+  renderDataHealth();
   renderSetupPanel();
   renderMembershipSettings();renderMembershipBanner();
   renderCashMovements();
@@ -13084,6 +13277,8 @@ document.addEventListener('DOMContentLoaded',function(){
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
     toast('Backup downloaded — branch token/PIN file-এ নেই, নিরাপদে রাখুন');};
+  if($('data-health-run'))$('data-health-run').onclick=function(){renderDataHealth();
+    toast(LB('🩺 ডেটা হেলথ চেক হয়ে গেছে','🩺 Data health check done'));};
   if($('snapshot-now'))$('snapshot-now').onclick=function(){
     takeSnapshot(true,'manual').then(function(ok){
       toast(ok?LB('📸 আজকের ব্যাকআপ রাখা হয়েছে','📸 Today’s backup saved')

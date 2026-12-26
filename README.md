@@ -1610,3 +1610,19 @@ closing stock value; monthly adds sales by day. CSV included.
   PIN, then re-login). Audit-logged. BN+EN pure; Help backup topic
   + PDF manual updated. Demo auto-sync stays default OFF; real
   always auto. `app.js?v=96`, `styles.css?v=73`.
+
+## Run90 — Data health check
+- Settings → 🩺 Data health check: one read-only scan of the whole shop
+  (pure `dataHealth(state, now)`, input never mutated) with a 0–100
+  score and issue rows (🔴 urgent / 🟠 warning / 🔵 awareness, count,
+  plain BN+EN fix hint, ➡ jump button to the right screen).
+- Checks: duplicate barcodes, negative stock, expired stock, stock vs
+  batch-sum mismatch, no price, cost above price, expiring within
+  30 days, duplicate customer phones, baki over limit, duplicate
+  invoice numbers, sync dead-letter, outbox ≥50 waiting, stale backup
+  (export or daily snapshot counts as fresh), no active owner,
+  low stock, products without barcode.
+- 🔍 Check again re-runs after fixing. Help topic `data-health` added
+  (15 topics) + PDF manual rebuilt with flow diagram. Nothing removed;
+  demo auto-sync stays default OFF, real always auto.
+  `app.js?v=97`, `styles.css?v=74`.

@@ -2007,3 +2007,15 @@ tr.inv-exact td{background:#eaf5ec}
 .snapshot-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:6px 0;border:1px solid var(--border,#d8e2d8);border-radius:10px;background:var(--surface,#fff)}
 .snapshot-info{flex:1 1 180px;min-width:0;font-variant-numeric:tabular-nums}
 .snapshot-row .mini-btn{min-height:40px}
+
+/* run90 data health */
+.dh-score{font-size:20px;padding:12px 14px;border-radius:12px;margin:8px 0;border:1px solid var(--border,#d8e2d8);background:#f4faf5;font-variant-numeric:tabular-nums}
+.dh-score strong{font-size:26px}
+.dh-attention{background:#fff7e0;border-color:#f0d98c}
+.dh-critical{background:#fdecec;border-color:#f3b8b8}
+.dh-ok{font-weight:600;color:#0b3d22}
+.dh-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;margin:6px 0;border:1px solid var(--border,#d8e2d8);border-left-width:5px;border-radius:10px;background:var(--surface,#fff)}
+.dh-sev-error{border-left-color:#d33}.dh-sev-warn{border-left-color:#e8a100}.dh-sev-info{border-left-color:#3a7bd5}
+.dh-info{flex:1 1 220px;min-width:0}
+.dh-count{display:inline-block;min-width:26px;text-align:center;padding:1px 7px;border-radius:99px;background:#e3eee5;font-weight:700;font-variant-numeric:tabular-nums}
+.dh-row .mini-btn{min-height:40px}

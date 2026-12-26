@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=73">
+<link rel="stylesheet" href="styles.css?v=74">
 </head>
 <body>
 <div class="layout">
@@ -1095,6 +1095,13 @@
           <input id="backup-import-file" type="file" accept="application/json,.json" style="display:none">
         </div>
       </div>
+      <div class="panel" id="data-health-panel">
+        <h3><span data-bn="🩺 ডেটা হেলথ চেক" data-en="🩺 Data health check">🩺 ডেটা হেলথ চেক</span></h3>
+        <p class="muted"><span data-bn="এক চাপে পুরো হিসাব পরীক্ষা: ভুল বারকোড, স্টক গরমিল, মেয়াদ শেষ পণ্য, সীমার বেশি বাকি, আটকে থাকা সিঙ্ক ও পুরনো ব্যাকআপ। স্কোর ১০০-র মধ্যে। এই চেক শুধু দেখে — কিছু বদলায় বা মোছে না।" data-en="One tap checks the whole shop: wrong barcodes, stock mismatch, expired goods, baki over limit, stuck sync and old backup. Score out of 100. Read-only — it changes and deletes nothing.">এক চাপে পুরো হিসাব পরীক্ষা: ভুল বারকোড, স্টক গরমিল, মেয়াদ শেষ পণ্য, সীমার বেশি বাকি, আটকে থাকা সিঙ্ক ও পুরনো ব্যাকআপ। স্কোর ১০০-র মধ্যে। এই চেক শুধু দেখে — কিছু বদলায় বা মোছে না।</span></p>
+        <div id="data-health-summary"></div>
+        <div id="data-health-list"></div>
+        <div class="btn-row"><button id="data-health-run" class="btn btn-primary" type="button"><span data-bn="🔍 আবার চেক করুন" data-en="🔍 Check again">🔍 আবার চেক করুন</span></button></div>
+      </div>
       <div class="grid-2">
         <div class="panel">
           <h3 data-i18n="shift">শিফট</h3>
@@ -1322,6 +1329,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=96"></script>
+<script src="app.js?v=97"></script>
 </body>
 </html>
