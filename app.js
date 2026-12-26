@@ -8079,7 +8079,7 @@ function applyLang(){
       ?membershipVerified.staff
       :state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));});
       sel.innerHTML=staffList.map(function(u){
-      return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
+      var nm2=pickName(u.name),rl2=roleLabel(u.role);return '<option value="'+esc(u.id)+'">'+esc(nm2===rl2?nm2:nm2+' — '+rl2)+'</option>';}).join('');
       if(keep)sel.value=keep;}
     updateLoginIdentity();updatePinDots();
     var le=$('login-error');
@@ -8222,14 +8222,20 @@ function membershipFetch(action,extra){
   return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
     body:JSON.stringify(body)}).then(function(r){return r.json();})
     .then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||'Membership server error');return j;});}
+var lastLoginShopStatus=null;
+function LBP(bn,en){return {bn:bn,en:en};}
 function setLoginShopStatus(text,ok){
   var el=$('login-shop-status'); if(!el)return;
-  el.textContent=text||''; el.className='login-shop-status '+(ok===true?'is-ok':ok===false?'is-err':'');}
+  lastLoginShopStatus=text?{text:text,ok:ok}:null;
+  el.textContent=(text&&typeof text==='object')?(state.lang==='bn'?text.bn:text.en):(text||'');
+  el.className='login-shop-status '+(ok===true?'is-ok':ok===false?'is-err':'');}
+function refreshLoginShopStatus(){
+  if(lastLoginShopStatus)setLoginShopStatus(lastLoginShopStatus.text,lastLoginShopStatus.ok);}
 function fillLoginStaffOptions(list){
   var sel=$('login-user'); if(!sel)return;
   sel.innerHTML=(list||[]).map(function(u){
-    return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+
-      esc(memRoleLabel(u.role))+'</option>';}).join('');
+    var nm=pickName(u.name),rl=roleLabel(memRoleToPos(u.role));
+    return '<option value="'+esc(u.id)+'">'+esc(nm===rl?nm:nm+' — '+rl)+'</option>';}).join('');
   updateLoginIdentity();updatePinDots();}
 function verifyShopCode(){
   var M=memCore(),input=$('login-shop-code');
@@ -8237,20 +8243,20 @@ function verifyShopCode(){
   if(input)input.value=code;
   if(membershipMode()==='demo'){
     if(code&&code!=='DEMO'&&code!==M.normalizeShopCode(state.settings.shopCode||'DEMO')){
-      setLoginShopStatus(LB('❌ ডেমোতে shop code DEMO দিন — আসল দোকানের জন্য Settings-এ Real mode চালু করুন',
+      setLoginShopStatus(LBP('❌ ডেমোতে shop code DEMO দিন — আসল দোকানের জন্য Settings-এ Real mode চালু করুন',
         '❌ Demo shop code is DEMO — switch to Real mode in Settings for a real shop'),false);
       return Promise.resolve(false);}
     membershipVerified={shopCode:'DEMO',shopName:state.settings.shopName,subscription:null,
       firstLogin:false,staff:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})};
     fillLoginStaffOptions(membershipVerified.staff);
-    setLoginShopStatus(LB('✅ ডেমো দোকান যাচাই হয়েছে — Owner/Manager/Salesman বেছে PIN দিন',
+    setLoginShopStatus(LBP('✅ ডেমো দোকান যাচাই হয়েছে — Owner/Manager/Salesman বেছে PIN দিন',
       '✅ Demo shop verified — pick Owner/Manager/Salesman and enter PIN'),true);
     var p=$('login-pin'); if(p&&!p.disabled)p.focus();
     return Promise.resolve(true);}
   if(!M||!M.validShopCode(code)){
-    setLoginShopStatus(LB('❌ সঠিক shop code দিন','❌ Enter a valid shop code'),false);
+    setLoginShopStatus(LBP('❌ সঠিক shop code দিন','❌ Enter a valid shop code'),false);
     return Promise.resolve(false);}
-  setLoginShopStatus(LB('⏳ যাচাই হচ্ছে…','⏳ Verifying…'),null);
+  setLoginShopStatus(LBP('⏳ যাচাই হচ্ছে…','⏳ Verifying…'),null);
   return membershipFetch('verifyShop',{shopCode:code}).then(function(j){
     membershipVerified={shopCode:code,shopName:(j.shop&&j.shop.shopName)||'',
       subscription:j.subscription||null,firstLogin:!!j.firstLogin,staff:j.staff||[]};
@@ -8258,14 +8264,14 @@ function verifyShopCode(){
     fillLoginStaffOptions(membershipVerified.staff);
     var s=j.subscription||{};
     if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
-      setLoginShopStatus('⛔ '+(s.code==='suspended'
-        ?LB('সাবস্ক্রিপশন স্থগিত — provider-এর সঙ্গে যোগাযোগ করুন','Subscription suspended — contact the provider')
-        :LB('মেয়াদ ও গ্রেস শেষ — রিনিউ ছাড়া ঢোকা যাবে না','Subscription and grace ended — renewal required')),false);}
-    else setLoginShopStatus('✅ '+membershipVerified.shopName+' · '+
-      (j.firstLogin?LB('প্রথম লগইন — শুধু Owner','First login — Owner only')
-        :LB('দোকান যাচাই হয়েছে','Shop verified'))+
-      (s.code==='grace'?LB(' · ⏳ গ্রেসে শুধু দেখা যাবে',' · ⏳ read-only grace')
-        :s.expiresAt?LB(' · মেয়াদ ',' · until ')+s.expiresAt:''),true);
+      setLoginShopStatus(s.code==='suspended'
+        ?LBP('⛔ সাবস্ক্রিপশন স্থগিত — provider-এর সঙ্গে যোগাযোগ করুন','⛔ Subscription suspended — contact the provider')
+        :LBP('⛔ মেয়াদ ও গ্রেস শেষ — রিনিউ ছাড়া ঢোকা যাবে না','⛔ Subscription and grace ended — renewal required'),false);}
+    else setLoginShopStatus(LBP(
+      '✅ '+membershipVerified.shopName+' · '+(j.firstLogin?'প্রথম লগইন — শুধু Owner':'দোকান যাচাই হয়েছে')+
+        (s.code==='grace'?' · ⏳ গ্রেসে শুধু দেখা যাবে':s.expiresAt?' · মেয়াদ '+s.expiresAt:''),
+      '✅ '+membershipVerified.shopName+' · '+(j.firstLogin?'First login — Owner only':'Shop verified')+
+        (s.code==='grace'?' · ⏳ read-only grace':s.expiresAt?' · until '+s.expiresAt:'')),true);
     renderMembershipBanner();
     var pin=$('login-pin'); if(pin&&!pin.disabled)pin.focus();
     return true;
@@ -8495,15 +8501,15 @@ function lockApp(reasonBn,reasonEn){
   currentUser=null;sessionIssuedAt=0;sessionExpiresAt=0;persistSession();applyRoleUI();
   var sel=$('login-user');
   if(sel)sel.innerHTML=(membershipMode()==='real'?[]:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})).map(function(u){
-    return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
+    var nm2=pickName(u.name),rl2=roleLabel(u.role);return '<option value="'+esc(u.id)+'">'+esc(nm2===rl2?nm2:nm2+' — '+rl2)+'</option>';}).join('');
   var pin=$('login-pin'); if(pin)pin.value='';
   membershipVerified=null;
   var sc=$('login-shop-code'); if(sc)sc.value=state.settings.shopCode||'DEMO';
   setLoginShopStatus(membershipMode()==='real'
-    ?LB('Shop code দিয়ে Verify করুন, তারপর Owner/Manager/Salesman বেছে PIN দিন',
-        'Verify the shop code, then pick Owner/Manager/Salesman and enter PIN')
-    :LB('ডেমো: shop code DEMO → Verify → কর্মী বেছে PIN দিন',
-        'Demo: shop code DEMO → Verify → pick staff and enter PIN'),null);
+    ?LBP('দোকানের কোড যাচাই করুন, তারপর কর্মী বেছে PIN দিন',
+        'Verify the shop code, then pick staff and enter PIN')
+    :LBP('ডেমো: কোড DEMO → যাচাই → কর্মী বেছে PIN দিন',
+        'Demo: code DEMO → Verify → pick staff and enter PIN'),null);
   cancelLoginPinClear();loginPinClearedNotice=false;loginPinBlockNotice=false;
   lastLockReason=reasonBn?{bn:reasonBn,en:reasonEn||reasonBn}:null;
   var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
@@ -12592,7 +12598,7 @@ document.addEventListener('DOMContentLoaded',function(){
        card (showScreen re-locks and would wipe it); the 30s wipe
        timer re-arms, so hygiene is unchanged. */
     var lm0=$('login-modal'),keepPin=(lm0&&lm0.classList.contains('open')&&$('login-pin'))?$('login-pin').value:'';
-    state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+    state.lang=state.lang==='bn'?'en':'bn';save();applyLang();refreshLoginShopStatus();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
     if(keepPin&&$('login-pin')&&!$('login-pin').disabled){
       $('login-pin').value=keepPin;updatePinDots();armLoginPinClear();}
     if(repJump)document.querySelectorAll('.rep-chip').forEach(function(c){
