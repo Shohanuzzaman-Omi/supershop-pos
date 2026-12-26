@@ -1686,3 +1686,20 @@ COGS stable after price changes — keep it on the server too.
   (`.baki-preview small`) is customer message content, exempt
   from the DOM walker. Verification must include a rich-data
   rendered scan, not only fresh-seed.
+
+- **Run 53 layout contract:** POS desktop is a fixed-height
+  workspace — `#screen-pos.active` is `100dvh`-bound, `.pos-layout`
+  is `1fr/1fr` (cart left, products right), cart sections are
+  `flex:none` except `.pos-sec-items`, and only `#cart-lines` and
+  `#product-grid` scroll (`overscroll-behavior:contain`). This is
+  presentation only: cart state, `parkCart()`/`openCheckout()`,
+  holds, PIN/audit/sync and the DataLayer shape are unchanged.
+  Hold inputs live in `details.pos-hold-details`; ids unchanged,
+  `#pos-held-count` is display-only. Sidebar collapse is a UI
+  preference in `localStorage` key `pos-sidebar-collapsed`
+  (never in shop state/backup/sync); a server build should treat
+  it as a per-device UI pref, not account data. Reports panel
+  system is CSS tokens (`--rep-c`/`--rep-tint` per group) over
+  existing `.panel` markup — no report query, collection or
+  export changed. New strings follow the run-52 i18n rule
+  (`data-bn`/`data-en` or TR_PAIRS); static scan enforces it.

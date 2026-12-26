@@ -204,6 +204,35 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (53) — POS 50/50 fixed cart, collapsible sidebar, Reports deep panels
+
+- **🛒 POS 50/50 fixed cart (Omi 13:05):** desktop cart LEFT half /
+  products RIGHT half exactly (`1fr / 1fr`, no 1/3–2/3), both columns
+  full page height. Cart is fixed — customer, charges, totals and
+  Hold/Checkout always visible; only cart lines scroll inside the cart.
+  Product panel scrolls independently (`overscroll-behavior:contain`),
+  so scrolling products never moves the cart or page. Hold name/note/
+  search/held list moved into a collapsible strip with a held-count
+  chip (Hold + Checkout stay visible); short windows tighten, tiny
+  heights fall back to cart scroll so checkout is never clipped.
+  Mobile stacked: products first, cart below, lines scroll in place.
+- **◀ Collapsible sidebar:** toggle in the brand row switches expanded
+  ↔ icon-only (74px, nav labels become tooltips, language/lock/offline
+  stay usable); preference persists in `localStorage`
+  (`pos-sidebar-collapsed`), apart from shop data. BN+EN titles.
+- **📊 Reports deep upgrade (panel system):** every report panel now
+  shares one system per group colour — header band, purpose strip,
+  dashed controls toolbar vs results, KPI cards (tabular, clamped),
+  sticky table headers, zebra/hover rows, right-aligned money,
+  44–48px buttons, dividers, focus rings. Panel-by-panel purpose
+  text continues in later runs; no report removed.
+- **🌐 Language:** new strings pure BN/EN (`data-bn`/`data-en`,
+  TR_PAIRS row for the sidebar aria-label); static scan guard green.
+- Tests: 224 Node (3 new) + 6 Apps Script + jsdom E2E 30 checks
+  (sidebar toggle/persist/tooltips, hold details + recall, EN labels,
+  reports panels, all 8 screens, no JS errors). `app.js?v=54`,
+  `styles.css?v=33`.
+
 ### 2026-12-26 (52) — All-over POS / quotation redesign (workspace till)
 
 - **🧾 Full workspace POS (Omi priority 4, DHM-inspired, own

@@ -5155,6 +5155,7 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+['Collapse or expand sidebar','সাইডবার ছোট বা বড় করুন','Collapse or expand sidebar'],
 ["বিক্রি মোড","বিক্রি মোড","Sale mode"],
 ["কোটেশন মোড — স্টক কমবে না, পেমেন্ট নেওয়া হবে না","কোটেশন মোড — স্টক কমবে না, পেমেন্ট নেওয়া হবে না","Quotation mode — stock will NOT change, no payment taken"],
 ["💵 Cash ৳","💵 নগদ ৳","💵 Cash ৳"],
@@ -7058,6 +7059,8 @@ function renderCart(){
   var mini=$('pos-cart-total-mini'); if(mini)mini.textContent=money(tot.total);
   var cp=$('pos-cart-pill');
   if(cp)cp.textContent=LB('🧺 কার্ট ','🧺 Cart ')+cart.length+LB('টি লাইন · ',' lines · ')+money(tot.total);
+  var hc=$('pos-held-count');
+  if(hc)hc.textContent=state.holds.length?String(state.holds.length):'';
   var hp=$('pos-held-pill');
   if(hp){var hs2=holdSummary(state.holds,Date.now());
     hp.textContent=LB('⏸ হোল্ড ','⏸ Held ')+hs2.count+' · '+money(hs2.value);}
@@ -9963,10 +9966,39 @@ function renderInbound(){
   };});
 }
 
+/* Collapsible sidebar (icon-only / expanded). UI preference only —
+   stored apart from shop data, so the DataLayer/server shape is untouched. */
+function setSidebarCollapsed(collapsed){
+  var layout=document.querySelector('.layout');
+  if(layout)layout.classList.toggle('sidebar-collapsed',!!collapsed);
+  var btn=$('sidebar-toggle');
+  if(btn){btn.setAttribute('aria-expanded',collapsed?'false':'true');
+    btn.querySelector('span').textContent=collapsed?'▶':'◀';
+    btn.title=collapsed?LB('সাইডবার বড় করুন','Expand sidebar')
+                       :LB('সাইডবার ছোট করুন','Collapse sidebar');}
+  document.querySelectorAll('.side-nav button').forEach(function(b){
+    var label=b.querySelector('span');
+    if(collapsed&&label)b.title=label.textContent.trim();
+    else b.removeAttribute('title');});
+  try{localStorage.setItem('pos-sidebar-collapsed',collapsed?'1':'0');}catch(e){}
+}
+function initSidebar(){
+  var collapsed=false;
+  try{collapsed=localStorage.getItem('pos-sidebar-collapsed')==='1';}catch(e){}
+  setSidebarCollapsed(collapsed);
+  var btn=$('sidebar-toggle');
+  if(btn)btn.onclick=function(){
+    var layout=document.querySelector('.layout');
+    setSidebarCollapsed(!(layout&&layout.classList.contains('sidebar-collapsed')));};
+}
+
 /* wire up */
 document.addEventListener('DOMContentLoaded',function(){
+  initSidebar();
   document.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
-  $('lang-toggle').onclick=function(){state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));};
+  $('lang-toggle').onclick=function(){state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+    var layout=document.querySelector('.layout');
+    setSidebarCollapsed(!!(layout&&layout.classList.contains('sidebar-collapsed')));};
   $('offline-toggle').onchange=function(e){state.onlineOverride=e.target.checked;save();renderStatus();
     toast(isOnline()?'Online':'Offline mode — sales will queue with UUID');};
   window.addEventListener('online',renderStatus);window.addEventListener('offline',renderStatus);

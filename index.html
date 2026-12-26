@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=32">
+<link rel="stylesheet" href="styles.css?v=33">
 </head>
 <body>
 <div class="layout">
@@ -14,7 +14,8 @@
     <div class="brand">
       <img id="shop-logo" class="shop-logo" alt="" style="display:none">
       <svg id="brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-1.5 9h-13z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="20" r="1.6" fill="currentColor"/><circle cx="17" cy="20" r="1.6" fill="currentColor"/><path d="M4 7L3 3H1" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-      <div><strong id="shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS</small></div>
+      <div class="brand-text"><strong id="shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS</small></div>
+      <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-expanded="true" aria-label="Collapse or expand sidebar"><span aria-hidden="true">◀</span></button>
     </div>
     <nav class="side-nav">
       <button data-nav="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="3" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="3" y="13" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="13" y="13" width="8" height="8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="dashboard">ড্যাশবোর্ড</span></button>
@@ -28,10 +29,10 @@
     </nav>
     <div class="side-foot">
       <span id="net-chip" class="chip chip-on">● Online</span>
-      <label class="switch-row"><input type="checkbox" id="offline-toggle" checked> Online mode</label>
+      <label class="switch-row"><input type="checkbox" id="offline-toggle" checked> <span class="side-foot-label">Online mode</span></label>
       <button id="lang-toggle" class="lang-btn">EN</button>
       <span id="user-chip" class="chip"></span>
-      <button id="lock-btn" class="lang-btn" type="button">🔒 Lock / লক করুন</button>
+      <button id="lock-btn" class="lang-btn" type="button"><span aria-hidden="true">🔒</span> <span class="side-foot-label" data-bn="লক করুন" data-en="Lock">লক করুন</span></button>
       <small class="side-note"><span data-bn="স্থানীয় ডেমোই মূল রেকর্ড।" data-en="Local demo system of record.">Local demo system of record.</span><br><span data-bn="Google Sheet = ঐচ্ছিক সিঙ্ক/মিরর।" data-en="Google Sheet = optional sync/mirror.">Google Sheet = optional sync/mirror.</span></small>
     </div>
   </aside>
@@ -88,7 +89,7 @@
           <h3 class="pos-cart-title"><span aria-hidden="true">🛒</span><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span><span id="pos-cart-total-mini" class="pos-cart-total-mini"></span></h3>
           <div class="pos-sec pos-sec-customer">
           <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">👤</span><span data-bn="কাস্টমার" data-en="Customer">কাস্টমার</span></div>
-          <label><span data-i18n="customer">কাস্টমার</span></label>
+          <label class="pos-customer-label"><span data-i18n="customer">কাস্টমার</span></label>
           <div class="customer-row">
             <select id="pos-customer" aria-label="Customer"></select>
             <button id="quick-add-customer" class="btn btn-amber" type="button">+ নতুন কাস্টমার</button>
@@ -106,7 +107,7 @@
             <label>ডিসকাউন্ট ৳<input id="pos-discount-amt" type="number" step="any" min="0" placeholder="0"></label>
             <label>দেয় মোট ৳<input id="pos-payable" type="number" step="any" min="0" placeholder="0"></label>
           </div>
-          <p class="muted">যেকোনো একটা বদলালেই বাকি দুটো নিজে মিলে যাবে। Cart line-এও দাম × পরিমাণ = মোট — তিনটাই edit করা যায়।</p>
+          <p class="muted pos-charge-note">যেকোনো একটা বদলালেই বাকি দুটো নিজে মিলে যাবে। Cart line-এও দাম × পরিমাণ = মোট — তিনটাই edit করা যায়।</p>
           <div class="coupon-row">
             <label>🎟 কুপন কোড / Coupon <input id="coupon-code" placeholder="e.g. WELCOME10" autocomplete="off" style="text-transform:uppercase"></label>
             <button id="coupon-apply" class="btn btn-amber" type="button">Apply</button>
@@ -118,18 +119,21 @@
           </div>
           <div class="pos-sec pos-sec-actions">
           <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">⚡</span><span data-bn="কাজ" data-en="Actions">কাজ</span><span class="pos-kbd-hint" data-bn="হোল্ড নামে Enter = হোল্ড" data-en="Enter in hold name = hold">হোল্ড নামে Enter = হোল্ড</span></div>
-          <div class="hold-form">
-            <label>⏸ Hold নাম / Name <input id="hold-name" placeholder="যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার" autocomplete="off" maxlength="60"></label>
-            <label>Note <input id="hold-note" placeholder="যেমন: টাকা আনতে গেছেন" autocomplete="off" maxlength="120"></label>
-          </div>
           <div class="btn-row pos-actions">
             <button id="hold-btn" class="btn btn-hold" data-i18n="hold">হোল্ড</button>
             <button id="checkout-btn" class="btn btn-primary btn-checkout" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
           </div>
           <p class="pos-action-hints"><span data-bn="F9 = হোল্ড · F8 = চেকআউট / কোটেশন সেভ" data-en="F9 = hold · F8 = checkout / save quotation">F9 = হোল্ড · F8 = চেকআউট / কোটেশন সেভ</span></p>
+          <details class="pos-hold-details">
+          <summary class="pos-hold-summary"><span data-bn="⏸ হোল্ডের নাম, নোট ও হেল্ড কার্ট" data-en="⏸ Hold name, note &amp; held carts">⏸ হোল্ডের নাম, নোট ও হেল্ড কার্ট</span><span id="pos-held-count" class="pos-count"></span><span class="pos-returns-hint" data-bn="খুলতে চাপ দিন" data-en="tap to open">খুলতে চাপ দিন</span></summary>
+          <div class="hold-form">
+            <label>⏸ Hold নাম / Name <input id="hold-name" placeholder="যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার" autocomplete="off" maxlength="60"></label>
+            <label>Note <input id="hold-note" placeholder="যেমন: টাকা আনতে গেছেন" autocomplete="off" maxlength="120"></label>
+          </div>
           <label class="hold-search-wrap">🔎 Held cart খুঁজুন <input id="hold-search" type="search" placeholder="নাম / ফোন / HOLD নম্বর" autocomplete="off"></label>
           <div id="hold-list" class="hold-list"></div>
           <div id="last-sale" class="last-sale"></div>
+          </details>
           </div>
           <details class="pos-sec pos-sec-returns">
           <summary class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">↩️</span><span data-bn="ফেরত" data-en="Returns">ফেরত</span><span class="pos-returns-hint" data-bn="খুলতে চাপ দিন" data-en="tap to open">খুলতে চাপ দিন</span></summary>
@@ -961,6 +965,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>

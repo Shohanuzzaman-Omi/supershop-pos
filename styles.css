@@ -788,3 +788,200 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .pay-box #quote-terms{margin-left:14px;margin-right:14px}
 }
 @media (prefers-reduced-motion:reduce){.pos-mode-btn,.tile{transition:none}.tile:hover{transform:none}}
+
+/* ===== Run 53: POS 50/50 fixed cart + collapsible sidebar + Reports deep =====
+   Omi 2026-12-26 13:05: cart LEFT half, products RIGHT half (not 1/3-2/3);
+   cart fixed within page height, cart lines scroll internally only;
+   product panel scrolls independently. Sidebar icon-only/expanded.
+   Reports: every panel gets header band, purpose strip, controls-vs-results
+   separation, KPI + table system. No feature/id removed, BN+EN. */
+
+/* --- collapsible sidebar --- */
+.sidebar{transition:width .2s ease,flex-basis .2s ease}
+.sidebar-toggle{margin-left:auto;width:36px;height:36px;flex:0 0 36px;border:1.5px solid rgba(255,255,255,.4);
+  background:rgba(255,255,255,.12);color:#eaf4ec;border-radius:9px;font-size:14px;font-weight:800}
+.sidebar-toggle:hover{background:rgba(255,255,255,.24)}
+.sidebar-toggle:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.layout.sidebar-collapsed .sidebar{width:74px;flex:0 0 74px;padding:16px 9px}
+.layout.sidebar-collapsed .brand{flex-direction:column;gap:9px;margin-bottom:16px}
+.layout.sidebar-collapsed .brand-text,
+.layout.sidebar-collapsed .side-note,
+.layout.sidebar-collapsed .side-foot-label,
+.layout.sidebar-collapsed #net-chip,
+.layout.sidebar-collapsed .side-nav button span{display:none}
+.layout.sidebar-collapsed .sidebar-toggle{margin-left:0}
+.layout.sidebar-collapsed .side-nav button{justify-content:center;padding:13px 0;min-height:48px}
+.layout.sidebar-collapsed .side-nav button.active{border-left:0;box-shadow:inset 0 -3px 0 var(--amber)}
+.layout.sidebar-collapsed .switch-row{justify-content:center;min-height:40px}
+.layout.sidebar-collapsed .switch-row input{width:20px;height:20px}
+.layout.sidebar-collapsed .lang-btn{padding:9px 2px;font-size:13px;min-height:44px}
+@media (prefers-reduced-motion:reduce){.sidebar{transition:none}}
+
+/* --- POS 50/50 fixed cart (desktop) --- */
+.pos-customer-label{display:none}
+#coupon-status:empty{display:none}
+.pos-hold-summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;
+  min-height:42px;font-weight:700;color:#2c3c8f}
+.pos-hold-summary::-webkit-details-marker{display:none}
+.pos-hold-summary .pos-returns-hint{margin-left:auto}
+.pos-hold-details[open] .pos-hold-summary{margin-bottom:8px}
+@media (min-width:901px){
+  .main:has(#screen-pos.active){padding:14px 18px;max-width:none}
+  #screen-pos.active{display:flex;flex-direction:column;height:calc(100dvh - 28px)}
+  .pos-workspace{padding:12px}
+  .pos-topbar{flex:none;padding:10px 14px;margin-bottom:10px;gap:10px}
+  .pos-top-main{flex:1 1 240px}
+  .pos-top-main p{display:none}
+  .pos-top-icon{width:46px;height:46px;flex-basis:46px;font-size:24px;border-radius:13px}
+  .pos-top-main h1{font-size:23px}
+  .pos-mode-btn{min-height:46px;padding:8px 18px}
+  .pos-top-pills{flex:0 1 auto;margin-left:auto}
+  .pos-pill{min-height:34px;padding:4px 12px;font-size:13px}
+  /* exactly half / half, both columns full height */
+  .pos-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;
+    flex:1;min-height:0;align-items:stretch}
+  .pos-cart{order:1;display:flex;flex-direction:column;height:100%;min-height:0;
+    position:static;margin-bottom:0}
+  .pos-left{order:2;display:flex;flex-direction:column;height:100%;min-height:0;min-width:0}
+  .pos-products-head{flex:none;margin-bottom:10px;padding:11px 14px 4px}
+  .pos-products-head .search{min-height:50px;margin-bottom:9px}
+  .cat-btn{min-height:42px;padding:8px 15px}
+  .cat-rail{margin-bottom:9px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px}
+  .cat-btn{white-space:nowrap}
+  /* products scroll on their own; cart/page do not move */
+  #product-grid{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    align-content:start;padding:2px 6px 14px 2px;scrollbar-width:thin}
+  .tile-img{height:96px}
+  /* cart: fixed sections, only the lines scroll */
+  .pos-cart-title{flex:none;padding:10px 16px;font-size:17px}
+  .pos-sec{flex:none;padding:8px 15px 9px}
+  .pos-sec-head{margin-bottom:6px;font-size:12.5px}
+  .pos-sec-icon{width:26px;height:26px;flex-basis:26px;font-size:14px}
+  .pos-sec-items{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  #cart-lines{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+    padding-right:5px;scrollbar-width:thin}
+  .cart-empty{padding:18px 14px}
+  .cart-line{padding:8px 10px;margin-bottom:7px}
+  .line-fields input{min-height:42px}
+  #pos-customer,#quick-add-customer{min-height:46px}
+  .customer-row{margin:0}
+  #baki-chip{margin-top:5px}
+  #baki-chip:empty{display:none}
+  .discount-row input{min-height:44px;font-size:16px}
+  .pos-charge-note{font-size:12px;margin:4px 0 0;line-height:1.45}
+  .coupon-row{margin-top:5px}
+  .coupon-row label{margin:0}
+  .coupon-row input{min-height:44px}
+  .coupon-row .btn{min-height:44px}
+  #coupon-status{margin:3px 0 0}
+  .pos-quote-check{min-height:38px;padding:6px 11px;margin:6px 0 0}
+  .totals{margin:7px 0 0}
+  .totals>div{padding:2px 0;font-size:13.5px}
+  .totals-strip{margin-bottom:6px}
+  .strip-cell{padding:6px 10px}
+  .totals .grand{padding:9px 14px;margin-top:6px;font-size:23px}
+  .pos-sec-actions .pos-sec-head{display:none}
+  .pos-actions{margin:0}
+  .pos-actions .btn{min-height:54px}
+  .pos-action-hints{margin-top:3px;font-size:12px}
+  .pos-hold-details[open]{max-height:36dvh;overflow-y:auto;overscroll-behavior:contain}
+  .hold-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .hold-form label{margin:0}
+  .hold-form input,.hold-search-wrap input{min-height:44px}
+  .hold-list{max-height:190px;overflow-y:auto}
+  .pos-sec-returns{padding-top:2px;padding-bottom:2px}
+  summary.pos-sec-head{min-height:40px;margin-bottom:0}
+  .pos-sec-returns[open]{max-height:42%;overflow-y:auto;overscroll-behavior:contain}
+  /* wider cart: coupon + quotation check share one row */
+  @media (min-width:1150px){
+    .pos-sec-charges{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+      column-gap:12px;align-items:end}
+    .pos-sec-charges .pos-sec-head,
+    .pos-sec-charges .discount-row,
+    .pos-sec-charges .pos-charge-note,
+    .pos-sec-charges #coupon-status,
+    .pos-sec-charges .totals{grid-column:1/-1}
+    .pos-sec-charges .coupon-row{flex-wrap:nowrap}
+    .pos-sec-charges .pos-quote-check{margin-top:5px;min-height:44px}
+  }
+  /* short desktop windows: tighten, never clip checkout */
+  @media (max-height:860px){
+    .pos-sec{padding:6px 14px 7px}
+    .pos-charge-note,.pos-action-hints{display:none}
+    .discount-row input,.coupon-row input{min-height:41px}
+    .pos-actions .btn{min-height:50px}
+    .pos-hold-summary{min-height:38px}
+    .strip-cell{padding:4px 9px}
+    .totals .grand{padding:7px 13px;font-size:21px}
+    #pos-customer,#quick-add-customer{min-height:43px}
+  }
+  @media (max-height:700px){
+    .pos-top-pills .pos-pill:not(.pos-pill-cart):not(.pos-pill-btn){display:none}
+    .pos-topbar{padding:8px 12px}
+    .pos-mode-btn{min-height:42px}
+  }
+  @media (max-height:600px){
+    .pos-cart{overflow-y:auto}
+    .pos-sec-items{flex:none}
+    #cart-lines{max-height:170px}
+  }
+}
+/* mobile: stacked, products first, cart below, lines scroll in place */
+@media (max-width:900px){
+  #cart-lines{max-height:55dvh;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+  .pos-hold-summary{min-height:48px}
+  .hold-list{max-height:260px;overflow-y:auto}
+}
+
+/* --- Reports deep upgrade: panel system (header/purpose/KPI/controls/results) --- */
+.rep-money{--rep-c:#0a5c2e;--rep-tint:#e7f4ec}
+.rep-profit{--rep-c:#2c3c8f;--rep-tint:#e8ebfb}
+.rep-sales{--rep-c:#8a5a00;--rep-tint:#fdf3dd}
+.rep-expense{--rep-c:#8f2c49;--rep-tint:#fbeaf0}
+.rep-dayend{--rep-c:#37424d;--rep-tint:#edf1f4}
+.rep-group .panel{border:1px solid var(--line);border-top:5px solid var(--rep-c,var(--primary));
+  border-radius:14px;padding:16px 18px 18px;margin-bottom:18px;
+  box-shadow:0 3px 12px rgba(23,33,26,.06)}
+.rep-group .panel>h3:first-child{margin:-16px -18px 13px;padding:12px 18px;
+  background:var(--rep-tint,#eef4ee);border-bottom:1.5px solid var(--line);
+  border-radius:9px 9px 0 0;font-size:17px;line-height:1.35;color:var(--ink)}
+.rep-group .panel>h3:first-child+.muted{background:#fbfcfa;
+  border-left:4px solid var(--rep-c,var(--primary));border-radius:0 9px 9px 0;
+  padding:9px 13px;margin:0 0 14px;line-height:1.65;font-size:13.5px}
+.rep-toolbar{background:var(--rep-tint,#eef4ee);border:1.5px dashed var(--rep-c,var(--primary));
+  border-radius:13px;padding:13px 15px;margin-bottom:18px;align-items:end}
+.rep-toolbar label{font-size:12px;font-weight:800;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--rep-c,var(--sidebar));margin:0}
+.rep-toolbar input,.rep-toolbar select{min-height:47px;border-radius:10px;background:#fff;
+  font-size:15px;font-variant-numeric:tabular-nums}
+.rep-toolbar .btn{min-height:47px;border-radius:10px}
+.rep-group .cards{gap:12px}
+.rep-group .stat-card{border-top:5px solid var(--rep-c,var(--primary));border-radius:13px;
+  padding:14px 16px;box-shadow:0 2px 8px rgba(23,33,26,.05)}
+.rep-group .stat-card span{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.rep-group .stat-card strong{font-size:clamp(21px,2.4vw,28px);font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rep-group .table-wrap{max-height:540px;overflow:auto;border:1px solid var(--line);
+  border-radius:11px;overscroll-behavior:contain}
+.rep-group .table th{position:sticky;top:0;z-index:2;background:var(--rep-tint,#eef4ee);
+  border-bottom:2px solid var(--rep-c,var(--primary));font-size:12.5px;
+  letter-spacing:.02em;white-space:nowrap}
+.rep-group .table td{font-variant-numeric:tabular-nums}
+.rep-group .table tbody tr:nth-child(even){background:#f7faf7}
+.rep-group .table tbody tr:hover{background:var(--rep-tint,#eef4ee)}
+.rep-group .num,.rep-group td.num,.rep-group th.num{text-align:right;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.rep-group .btn{min-height:44px;border-radius:10px}
+.rep-group .mini-btn{min-height:38px;border-radius:8px}
+.rep-group hr{border:0;border-top:1.5px solid var(--line);margin:16px 0}
+.rep-group input,.rep-group select{min-height:44px}
+.rep-group .btn:focus-visible,.rep-group input:focus-visible,
+.rep-group select:focus-visible,.rep-chip:focus-visible,.rep-toggle:focus-visible{
+  outline:3px solid var(--amber);outline-offset:2px}
+@media (max-width:900px){
+  .rep-group .panel{padding:13px 13px 15px}
+  .rep-group .panel>h3:first-child{margin:-13px -13px 11px;padding:11px 13px;font-size:16px}
+  .rep-toolbar{padding:11px 12px}
+  .rep-group .table-wrap{max-height:65dvh}
+  .rep-group .btn{min-height:48px}
+}
