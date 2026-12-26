@@ -2609,4 +2609,58 @@ test('heatmap: empty + out-of-range safe, input not mutated', () => {
   assert.ok(L.salesHeatmapCsv(rep).startsWith('"Weekday"'));
 });
 
+test('balance sheet: assets = liabilities + equity, no double count', () => {
+  const data={
+    products:[{stock:10,cost:100,price:150},{stock:-2,cost:50,price:80}],
+    customers:[{balance:2000,points:100},{balance:-300,points:0}],
+    suppliers:[{due:5000,creditBalance:400}],
+    giftCards:[{amount:1000,balance:600,issuedDate:'2026-01-01',
+      expiryDate:'2027-01-01',method:'cash'}],
+    staffAdvances:[{amount:3000,recovered:1000},{amount:500,recovered:0,voided:true}],
+    fixedAssets:[],moneyAccounts:[],accountTxns:[],cheques:[
+      {direction:'in',amount:2000,status:'pending',chequeDate:'2027-01-01'},
+      {direction:'out',amount:5000,status:'pending',chequeDate:'2027-01-01'}],
+    purchaseOrders:[],sales:[],returns:[],purchases:[],purchaseReturns:[],
+    settings:{loyaltyPointValue:1}};
+  const bs=L.buildBalanceSheet(data,{asOf:'2026-12-26',drawerCash:1500});
+  // assets: inv 1000 + baki 2000 + bank 0 + drawer 1500 + supCredit 400 + advance 2000
+  assert.strictEqual(bs.totalAssets,6900);
+  // liab: supplier 5000 + gift 600 + loyalty 100 + custAdvance 300
+  assert.strictEqual(bs.totalLiabilities,6000);
+  assert.strictEqual(bs.equity,900);
+  assert.strictEqual(bs.balanced,true);
+  assert.strictEqual(bs.currentRatio,1.15);
+  assert.strictEqual(bs.workingCapital,900);
+  // pending cheques are memo only — baki/supplier due already counted
+  assert.deepStrictEqual([bs.memo.pendingChequesIn,bs.memo.pendingChequesOut],[2000,5000]);
+  assert.strictEqual(bs.memo.inventoryAtRetail,1500);
+  assert.ok(bs.warnings.some(w=>w.includes('ঋণাত্মক')));
+  assert.ok(L.balanceSheetCsv(bs).includes('balanced'));
+});
+test('balance sheet: negative bank balance becomes overdraft liability', () => {
+  const data={products:[],customers:[],suppliers:[],giftCards:[],
+    staffAdvances:[],fixedAssets:[],cheques:[],purchaseOrders:[],
+    sales:[],returns:[],purchases:[],purchaseReturns:[],settings:{},
+    moneyAccounts:[{id:'ACC-1',name:'Bank',type:'bank',accountNo:'1234',
+      openingBalance:1000,openingDate:'2026-01-01',active:true}],
+    accountTxns:[{id:'ATX-1',type:'withdraw',amount:1400,fee:0,
+      fromAccountId:'ACC-1',toAccountId:'',date:'2026-02-01',voided:false}]};
+  const bs=L.buildBalanceSheet(data,{asOf:'2026-12-26',drawerCash:0});
+  assert.strictEqual(bs.assetLines.find(l=>l.key==='bank').amount,0);
+  assert.strictEqual(bs.liabilityLines.find(l=>l.key==='overdraft').amount,400);
+  assert.strictEqual(bs.equity,-400);
+  assert.strictEqual(bs.balanced,true);
+  assert.ok(bs.warnings.some(w=>w.includes('ঋণাত্মক')));
+});
+test('balance sheet: empty shop safe, input not mutated', () => {
+  const data={products:[],customers:[],suppliers:[],settings:{}};
+  const before=JSON.stringify(data);
+  const bs=L.buildBalanceSheet(data,{});
+  assert.deepStrictEqual([bs.totalAssets,bs.totalLiabilities,bs.equity,bs.currentRatio],
+    [0,0,0,null]);
+  assert.strictEqual(JSON.stringify(data),before);
+  assert.ok(L.balanceSheetCsv(bs).startsWith('"Section"'));
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
