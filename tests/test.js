@@ -2156,4 +2156,113 @@ test('branch: CSV header, rows, quoting', () => {
 });
 
 
+
+test('pnl: VAT-exclusive revenue, COGS, restock vs damaged return, expenses', () => {
+  const data={
+    sales:[
+      {invoice:'INV-MAIN-000001',date:'2026-12-05',subtotal:1150,discount:0,discountPct:0,
+        total:1150,vat:150,items:[{productId:'P1',price:115,qty:10,cost:70,vatRate:15}]},
+      {invoice:'INV-MAIN-000002',date:'2026-12-06',subtotal:500,discount:50,discountPct:10,
+        coupon:{code:'X',amount:25},total:425,vat:0,
+        items:[{productId:'P2',price:100,qty:5,cost:60,vatRate:0}]},
+      {invoice:'QTN-MAIN-000001',date:'2026-12-06',quotation:true,total:9999,items:[]},
+      {invoice:'INV-MAIN-000000',date:'2026-11-10',subtotal:1000,discount:0,total:1000,vat:0,
+        items:[{productId:'P3',price:1000,qty:1,cost:600,vatRate:0}]}],
+    returns:[
+      {invoice:'INV-MAIN-000001',date:'2026-12-07',refundTotal:230,vatTotal:30,
+        items:[{productId:'P1',qty:2,restock:true,refund:230,vat:30}]},
+      {invoice:'INV-MAIN-000002',date:'2026-12-08',refundTotal:100,vatTotal:0,
+        items:[{productId:'P2',qty:1,restock:false,refund:100,vat:0}]}],
+    expenses:[{date:'2026-12-01',head:'rent',amount:200},
+      {date:'2026-12-02',head:'salary',amount:100},
+      {date:'2026-12-02',head:'rent',amount:999,voided:true}],
+    stockAdjustments:[{date:'2026-12-09',loss:40,gain:10}],
+    purchases:[{date:'2026-12-03',qty:10,cost:50,paid:500}],
+    purchaseReturns:[{date:'2026-12-04',value:80}]};
+  const before=JSON.stringify(data);
+  const pl=L.buildProfitLoss(data,{from:'2026-12-01',to:'2026-12-31'});
+  assert.deepStrictEqual([pl.invoices,pl.grossSubtotal,pl.discount,pl.couponDiscount,pl.salesTotal],
+    [2,1650,50,25,1575]);
+  assert.deepStrictEqual([pl.refunds,pl.netSalesInclVat,pl.netVat,pl.netRevenueExVat],
+    [330,1245,120,1125]);
+  assert.deepStrictEqual([pl.cogsGross,pl.restockCogs,pl.netCogs,pl.nonRestockRefund],
+    [1000,140,860,100]); // damaged return keeps its cost, restocked reverses
+  assert.deepStrictEqual([pl.grossProfit,pl.grossMarginPct,pl.expenses,pl.netProfit,pl.netMarginPct],
+    [265,23.56,300,-65,-5.78]);
+  assert.strictEqual(pl.expensesByHead[0].head,'rent');
+  assert.strictEqual(pl.purchaseValue,500); // memo only, not in profit
+  assert.strictEqual(pl.avgDailyNetSales,40.16);
+  assert.strictEqual(pl.breakEvenRevenueExVat,1400.68);
+  assert.strictEqual(pl.breakEvenDailyExVat,45.18);
+  assert.deepStrictEqual(pl.vatRates.map(v=>[v.rate,v.baseExVat,v.vat]),
+    [[15,1000,150],[0,425,0]]);
+  assert.strictEqual(pl.vatSummary.netVatPayable,120);
+  assert.strictEqual(pl.vatSummary.inputVatTracked,false);
+  assert.deepStrictEqual([pl.prev.from,pl.prev.to,pl.prev.netSalesChangePct,
+    pl.prev.grossProfitChangePct,pl.prev.netProfitChangePct],
+    ['2026-10-31','2026-11-30',24.5,-33.75,-116.25]);
+  assert.strictEqual(JSON.stringify(data),before); // pure
+  const swapped=L.buildProfitLoss(data,{from:'2026-12-31',to:'2026-12-01'});
+  assert.strictEqual(swapped.netProfit,-65);
+});
+test('pnl: empty period is honest zeros, CSV carries statement + VAT note', () => {
+  const pl=L.buildProfitLoss({sales:[],returns:[],expenses:[]},
+    {from:'2026-12-01',to:'2026-12-31'});
+  assert.deepStrictEqual([pl.invoices,pl.netProfit,pl.grossMarginPct,pl.breakEvenRevenueExVat],
+    [0,0,null,null]);
+  const csv=L.profitLossCsv(L.buildProfitLoss({sales:[
+    {invoice:'INV-1',date:'2026-12-05',subtotal:115,discount:0,total:115,vat:15,
+     items:[{productId:'P1',price:115,qty:1,cost:70,vatRate:15}]}]},
+    {from:'2026-12-01',to:'2026-12-31'}));
+  assert.ok(csv.includes('"Net profit","30"')); // 100 ex-VAT - 70 COGS
+  assert.ok(csv.includes('not a Mushak return'));
+  assert.ok(csv.includes('"Rate 15% — base excl. VAT","100"'));
+});
+
+
+test('input VAT: extracted from VAT-inclusive purchase cost, legacy untracked', () => {
+  assert.deepStrictEqual(L.inputVatCalc(1150,15),
+    {rate:15,totalInclVat:1150,vatAmount:150,baseExVat:1000});
+  assert.deepStrictEqual(L.inputVatCalc(500,0).vatAmount,0);
+  assert.strictEqual(L.inputVatCalc(500,999).rate,100); // clamped
+  assert.strictEqual(L.purchaseInputVat({qty:10,cost:115,vatRate:15}).vatAmount,150);
+  assert.strictEqual(L.purchaseInputVat({qty:10,cost:115,vatRate:15,vatAmount:140}).vatAmount,140);
+  assert.strictEqual(L.purchaseInputVat({qty:10,cost:115}).tracked,false);
+});
+test('pnl VAT: input credit, purchase-return reversal, carry-forward, coverage', () => {
+  const data={sales:[{invoice:'INV-1',date:'2026-12-05',subtotal:1150,discount:0,
+      total:1150,vat:150,items:[{productId:'P1',price:115,qty:10,cost:70,vatRate:15}]}],
+    returns:[],expenses:[],
+    purchases:[{date:'2026-12-03',qty:10,cost:115,vatRate:15,vatAmount:150,supplierInvoice:'S-9'},
+      {date:'2026-12-04',qty:5,cost:100}], // legacy: no VAT info
+    purchaseReturns:[{date:'2026-12-06',value:230,vatRate:15,vatAmount:30}]};
+  const pl=L.buildProfitLoss(data,{from:'2026-12-01',to:'2026-12-31'});
+  assert.deepStrictEqual([pl.inputVat,pl.purchaseReturnVat,pl.vatPayable,pl.vatPayableDue],
+    [150,30,30,30]); // 150 output -150 input +30 reversed
+  assert.deepStrictEqual([pl.inputVatTracked,pl.inputVatCoveragePct,pl.purchasesWithVat],
+    [true,50,1]);
+  assert.strictEqual(pl.vatSummary.netVatPayable,30);
+  const csv=L.profitLossCsv(pl);
+  assert.ok(csv.includes('Input VAT on purchases (credit)'));
+  assert.ok(csv.includes('1 of 2 purchases tracked'));
+  // input exceeds output -> carry-forward, due 0
+  const pl2=L.buildProfitLoss({sales:[],returns:[],expenses:[],
+    purchases:[{date:'2026-12-03',qty:10,cost:115,vatRate:15}]},
+    {from:'2026-12-01',to:'2026-12-31'});
+  assert.deepStrictEqual([pl2.vatPayable,pl2.vatPayableDue,pl2.vatCarryForward],[-150,0,150]);
+});
+test('purchase return: input VAT reversal stamped from product rate', () => {
+  const sup={id:'S1',name:'Sup',due:1000,creditBalance:0,ledger:[]};
+  const prod={id:'P1',nameBn:'চাল',nameEn:'Rice',stock:20,cost:115,vatRate:15,unit:'pcs'};
+  const r=L.makePurchaseReturn({qty:2,reason:'damaged',settlement:'due_adjust'},
+    sup,prod,'MAIN',1,'2026-12-10');
+  assert.strictEqual(r.ok,true);
+  assert.deepStrictEqual([r.record.value,r.record.vatRate,r.record.vatAmount],[230,15,30]);
+  assert.strictEqual(L.summarizePurchaseReturns([r.record]).vatAmount,30);
+  assert.ok(L.purchaseReturnCsv([r.record]).includes('Input VAT reversed'));
+  const bad=L.makePurchaseReturn({qty:1,reason:'damaged',vatRate:150},
+    sup,prod,'MAIN',2,'2026-12-10');
+  assert.strictEqual(bad.ok,false);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
