@@ -2876,4 +2876,77 @@ test('layout: cart left / grid right on desktop, grid first on mobile; expense s
     assert.ok(app.includes(cls), 'rendered ' + cls + ' section');
 });
 
+// Reports tab organisation: five groups, jump chips, slots, ids preserved
+test('reports: five groups with chips, toggles and dynamic slots', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  for (const g of ['money', 'profit', 'sales', 'expense', 'dayend']) {
+    assert.ok(html.includes('id="rep-group-' + g + '"'), g + ' group');
+    assert.ok(html.includes('data-rep-jump="rep-group-' + g + '"'), g + ' chip');
+    assert.ok(html.includes('data-rep-toggle="rep-group-' + g + '"'), g + ' toggle');
+    assert.ok(html.includes('id="rep-group-' + g + '-body"'), g + ' body');
+  }
+  for (const slot of ['rep-slot-money', 'rep-slot-profit', 'rep-slot-sales', 'rep-slot-dayend'])
+    assert.ok(html.includes('id="' + slot + '"') && app.includes(slot), slot + ' wired');
+  // every pre-grouping report control/panel id survives
+  for (const id of ['daybook-from', 'daybook-csv', 'export-csv', 'abc-window', 'abc-csv',
+    'cashier-from', 'cashier-csv', 'heat-from', 'heat-csv', 'branch-from', 'branch-csv',
+    'pnl-from', 'pnl-csv', 'mushak-csv', 'bs-csv', 'cf-csv', 'fr-csv', 'pp-csv',
+    'expense-form', 'expense-body', 'dayend-close', 'dayend-body', 'cheque-form', 'chq-body',
+    'payroll-form', 'pay-body', 'account-form', 'acct-body', 'asset-form', 'asset-body'])
+    assert.ok(html.includes('id="' + id + '"'), id + ' preserved');
+  assert.ok(!html.includes('id="report-body"'), 'old report-body replaced by slots');
+  assert.ok(/\.rep-nav\{position:sticky/.test(css), 'sticky chip nav');
+  assert.ok(/\.rep-chip\{min-height:44px/.test(css), '44px chips');
+  const mobile = css.slice(css.lastIndexOf('@media (max-width:900px)'));
+  assert.ok(/\.rep-nav\{flex-wrap:nowrap;overflow-x:auto/.test(mobile), 'mobile chips scroll');
+  for (const cls of ['rep-money', 'rep-profit', 'rep-sales', 'rep-expense', 'rep-dayend'])
+    assert.ok(css.includes('.' + cls + '{'), cls + ' accent');
+});
+
+// Language: phrase fallback must never mangle inside a longer word
+test('language: no partial-translation corruption in composed strings', () => {
+  const en = s => L.translateString(s, 'en');
+  assert.ok(en('অব্যবহৃত gift card balance ৳650').startsWith('unused gift card'));
+  assert.ok(!en('মজুদ বিক্রয়মূল্যে ৳100').includes('বিCost'));
+  assert.ok(en('মজুদ বিক্রয়মূল্যে ৳100').includes('at selling price'));
+  assert.strictEqual(en('খোলা মিনিকেট চাল (কেজি)'), 'খোলা মিনিকেট চাল (কেজি)');
+  assert.ok(en('দোকানের আয় নয়').includes('the shop’s income'));
+  assert.ok(!en('দোকানের আয় নয়').includes('of the shop আয়'));
+  assert.ok(en('কোথায় নজর দেবেন').startsWith('Where'));
+  assert.ok(en('৳495.00/টি').includes('/pcs'));
+  assert.strictEqual(L.translateString('কার্ট', 'en'), 'Cart');
+});
+
+// Day-end checklist carries English label/detail for EN mode
+test('day-end checklist: English label and detail on every item', () => {
+  const c = L.dayEndChecklist({ products: [], customers: [], holds: [],
+    recurringExpenses: [], expenses: [], purchaseOrders: [], suppliers: [],
+    giftCards: [], dayClosings: [], settings: {}, shift: { open: false } },
+    '2026-12-26', Date.parse('2026-12-26T12:00:00Z'));
+  assert.ok(c.items.length >= 8);
+  for (const i of c.items) {
+    assert.ok(i.labelEn && !/[\u0980-\u09F2\u09F4-\u09FF]/.test(i.labelEn), i.id + ' labelEn');
+    assert.ok(i.detailEn && !/[\u0980-\u09F2\u09F4-\u09FF]/.test(i.detailEn), i.id + ' detailEn: ' + i.detailEn);
+  }
+  const shift = c.items.find(i => i.id === 'shift');
+  assert.strictEqual(shift.detailEn, 'Shift is closed');
+  const gift = c.items.find(i => i.id === 'gift-liability');
+  assert.ok(gift.detailEn.startsWith('Unused gift card balance'));
+});
+
+// DHM pattern: quotation mode hides payment fields, shows terms
+test('quotation: mode chip, terms block, payment grid toggle wired', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  for (const id of ['pos-mode-chip', 'pay-title', 'quote-terms', 'pay-grid', 'pay-fill-row'])
+    assert.ok(html.includes('id="' + id + '"'), id + ' present');
+  assert.ok(app.includes("$('pay-grid').style.display=isQuotation?'none':''"));
+  assert.ok(app.includes("$('quote-terms').hidden=!isQuotation"));
+  assert.ok(app.includes('function updatePosMode()'));
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
