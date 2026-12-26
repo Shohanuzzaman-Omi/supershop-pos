@@ -175,6 +175,23 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (25) — ABC / Dead-stock analysis (mega upgrade)
+- **Reports → 📊 ABC / Dead-stock**: Pareto class by **net revenue**
+  share over 30/60/90/180 days (A = first ~80%, B = next ~15%,
+  C = rest incl. zero-sale), net of % discount, coupon allocated
+  pro-rata and returns refunded; quotations never count.
+  **🧊 Dead** = stock on hand but no sale for 60+ days (or never
+  sold) with **capital locked** (stock × cost) and its share of
+  total stock value; **🐢 Slow** = 90+ days of cover. Per product:
+  sold qty, net revenue + share/cumulative, est. profit + margin,
+  stock, locked taka, last-sale age, sell-through and a plain
+  action (protect / watch / clearance / stop-reorder / restock-now).
+  Class/status filter + ABC CSV; dashboard dead-stock card.
+- Pure `abcAnalysis` / `abcCsv`; read-only analytics, no new
+  collection or sync event, DataLayer boundary kept. Manuals:
+  USER-MANUAL-BN.md §২৪, BACKEND-MANUAL.md ABC contract.
+  `app.js?v=27`, `styles.css?v=16`.
+
 ### 2026-12-26 (24) — Baki Aging + WhatsApp/SMS Reminder drafts (mega upgrade)
 - **Customers → ⏰ বাকি বয়স ও Reminder**: FIFO aging — payments
   clear the oldest baki tranche first, so buckets

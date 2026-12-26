@@ -1824,12 +1824,133 @@ function bakiAgingCsv(customers,today){
 }
 
 
+/* ABC / dead-stock analysis (কোন পণ্য টাকা আনে, কোনটা তাকে আটকে আছে):
+   Pareto class by NET revenue share in the window (A = up to ~80% of
+   revenue, B = next ~15%, C = rest incl. zero-sale), dead = stock on
+   hand but no sale for deadDays+ (or never sold), slow = 90+ days of
+   cover at current velocity. Revenue is after % discount, coupon
+   allocated pro-rata by line value, minus returns refunded in window;
+   quotations never count. Capital locked = stock x cost, so the owner
+   sees taka stuck on the shelf, not just unit counts. Pure; today and
+   window are inputs, inputs untouched. No new collection/sync event. */
+function abcAnalysis(products,sales,returns,opts){
+  var o=opts||{};
+  var win=Math.max(1,Math.min(365,Math.floor(Number(o.windowDays)||90)));
+  var deadDays=Math.max(1,Math.floor(Number(o.deadDays)||60));
+  var today=String(o.today||'').slice(0,10);
+  var endMs=today?Date.parse(today+'T00:00:00Z'):NaN;
+  var startMs=isNaN(endMs)?NaN:endMs-(win-1)*864e5;
+  function inWin(d){d=String(d||'').slice(0,10);if(!d)return false;
+    if(isNaN(endMs))return true;var ms=Date.parse(d+'T00:00:00Z');
+    return !isNaN(ms)&&ms>=startMs&&ms<=endMs;}
+  var agg={};
+  function slot(id){if(!agg[id])agg[id]={soldQty:0,revenue:0,profit:0,lastSaleDate:''};
+    return agg[id];}
+  (sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation)return;
+    var date=String(sale.date||'').slice(0,10);
+    var items=sale.items||[];
+    var sub=items.reduce(function(a,l){return a+(Number(l.price)||0)*(Number(l.qty)||0);},0);
+    var discF=1-Math.max(0,Math.min(100,Number(sale.discountPct)||0))/100;
+    var coupon=sale.coupon?Math.max(0,Number(sale.coupon.amount)||0):0;
+    items.forEach(function(l){
+      if(!l||!l.productId)return;
+      var s=slot(l.productId),qty=Number(l.qty)||0;
+      if(date&&date>s.lastSaleDate)s.lastSaleDate=date;
+      if(!inWin(date))return;
+      var gross=(Number(l.price)||0)*qty;
+      var net=gross*discF-(sub>0?coupon*gross/sub:0);
+      s.soldQty=round3(s.soldQty+qty);
+      s.revenue=round2(s.revenue+net);
+      s.profit=round2(s.profit+net-qty*(Number(l.cost)||0));
+    });});
+  (returns||[]).forEach(function(r){
+    if(!r||!inWin(r.date))return;
+    (r.items||[]).forEach(function(l){
+      if(!l||!l.productId)return;
+      var s=slot(l.productId),qty=Number(l.qty)||0;
+      var refund=l.refund!=null?Number(l.refund)||0:(Number(l.unitPrice)||0)*qty;
+      s.soldQty=round3(s.soldQty-qty);
+      s.revenue=round2(s.revenue-refund);
+      s.profit=round2(s.profit-(refund-qty*(Number(l.cost)||0)));
+    });});
+  var rows=(products||[]).map(function(p){
+    var s=agg[p.id]||{soldQty:0,revenue:0,profit:0,lastSaleDate:''};
+    var stock=round3(Number(p.stock)||0),cost=round2(p.cost);
+    var soldQty=round3(Math.max(0,s.soldQty));
+    var revenue=round2(Math.max(0,s.revenue));
+    var perDay=round3(soldQty/win);
+    var daysCover=perDay>0?round2(stock/perDay):null;
+    var daysSince=s.lastSaleDate&&today?bakiDayDiff(s.lastSaleDate,today):null;
+    var status;
+    if(stock<=0)status=soldQty>0?'out':'empty';
+    else if(!s.lastSaleDate||(daysSince!=null&&daysSince>=deadDays))status='dead';
+    else if(daysCover!=null&&daysCover>90)status='slow';
+    else status='ok';
+    return {productId:p.id,nameBn:p.nameBn||'',nameEn:p.nameEn||'',
+      category:p.category||'',unit:normalizeUnit(p.unit),cost:cost,
+      price:round2(p.price),stock:stock,capitalLocked:round2(stock*cost),
+      soldQty:soldQty,revenue:revenue,profit:round2(s.profit),
+      marginPct:revenue>0?Math.round(s.profit/revenue*1000)/10:null,
+      perDay:perDay,daysCover:daysCover,lastSaleDate:s.lastSaleDate,
+      daysSinceSale:daysSince,status:status,abcClass:'C',
+      sharePct:0,cumulativePct:0,
+      sellThroughPct:(soldQty+stock)>0?Math.round(soldQty/(soldQty+stock)*1000)/10:null};
+  });
+  rows.sort(function(a,b){return b.revenue-a.revenue||b.profit-a.profit||
+    String(a.nameEn).localeCompare(String(b.nameEn));});
+  var totalRevenue=round2(rows.reduce(function(a,r){return a+r.revenue;},0));
+  var cum=0;
+  rows.forEach(function(r){
+    var before=totalRevenue>0?cum/totalRevenue*100:100;
+    r.abcClass=r.revenue<=0?'C':before<80?'A':before<95?'B':'C';
+    cum=round2(cum+r.revenue);
+    r.sharePct=totalRevenue>0?Math.round(r.revenue/totalRevenue*1000)/10:0;
+    r.cumulativePct=totalRevenue>0?Math.round(cum/totalRevenue*1000)/10:0;
+    r.action=r.status==='dead'?'clearance':r.status==='slow'?'stop-reorder'
+      :r.status==='out'&&r.abcClass==='A'?'restock-now'
+      :r.abcClass==='A'?'protect':r.abcClass==='B'?'watch':'review';
+  });
+  var classes={A:{count:0,revenue:0,sharePct:0},B:{count:0,revenue:0,sharePct:0},
+    C:{count:0,revenue:0,sharePct:0}};
+  var dead=rows.filter(function(r){return r.status==='dead';})
+    .sort(function(a,b){return b.capitalLocked-a.capitalLocked;});
+  var slow=rows.filter(function(r){return r.status==='slow';});
+  rows.forEach(function(r){var c=classes[r.abcClass];c.count++;
+    c.revenue=round2(c.revenue+r.revenue);});
+  ['A','B','C'].forEach(function(k){classes[k].sharePct=totalRevenue>0?
+    Math.round(classes[k].revenue/totalRevenue*1000)/10:0;});
+  var stockValue=round2(rows.reduce(function(a,r){return a+r.capitalLocked;},0));
+  var deadCapital=round2(dead.reduce(function(a,r){return a+r.capitalLocked;},0));
+  return {windowDays:win,deadDays:deadDays,today:today,rows:rows,
+    totalRevenue:totalRevenue,totalProfit:round2(rows.reduce(function(a,r){return a+r.profit;},0)),
+    classes:classes,deadRows:dead,slowRows:slow,
+    deadCount:dead.length,deadCapital:deadCapital,slowCount:slow.length,
+    stockValue:stockValue,
+    deadShareOfStockPct:stockValue>0?Math.round(deadCapital/stockValue*1000)/10:0};
+}
+function abcCsv(analysis){
+  function q(v){var s=String(v==null?'':v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+  var a=analysis||{},lines=[['Product','Category','ABC class','Status','Action',
+    'Sold qty ('+(a.windowDays||90)+'d)','Unit','Net revenue','Share %','Cumulative %',
+    'Est profit','Margin %','Stock','Capital locked','Per day','Days cover',
+    'Last sale','Days since sale','Sell-through %'].join(',')];
+  (a.rows||[]).forEach(function(r){lines.push([r.nameEn||r.nameBn,r.category,
+    r.abcClass,r.status,r.action,r.soldQty,r.unit,r.revenue,r.sharePct,
+    r.cumulativePct,r.profit,r.marginPct==null?'':r.marginPct,r.stock,
+    r.capitalLocked,r.perDay,r.daysCover==null?'':r.daysCover,r.lastSaleDate,
+    r.daysSinceSale==null?'':r.daysSinceSale,
+    r.sellThroughPct==null?'':r.sellThroughPct].map(q).join(','));});
+  return lines.join('\n');
+}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -2154,6 +2275,9 @@ function renderDashboard(){
     card(t('expiring'),exp.length,'≤ 7 days')+
     card(t('baki')+' receivable',money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+' customers')+
     (function(){var bs=bakiAgingSummary(state.customers,today);return card('⏰ বাকি overdue (30+ দিন)',money(round2(bs.buckets.d31_60+bs.buckets.d61_90+bs.buckets.d90p)),(bs.overdue+bs.critical)+' customers · Customers screen-এ reminder');})()+
+    (function(){var ab=abcAnalysis(state.products,state.sales,state.returns,{windowDays:90,today:today});
+      return card('🧊 Dead stock (60+ দিন বিক্রি নেই)',money(ab.deadCapital),
+        ab.deadCount+' পণ্য · স্টকের '+ab.deadShareOfStockPct+'% টাকা আটকে · Reports-এ ABC');})()+
     card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync')+
     (function(){var hs=holdSummary(state.holds,Date.now());return card('⏸ Held carts',hs.count+' · '+money(hs.value),(hs.expired?hs.expired+' expired (>1 day) · ':'')+(hs.stale?hs.stale+' stale (>4h)':'POS-এ recall করুন'));})();
   // 7-day bar chart
@@ -3453,7 +3577,35 @@ function renderReports(){
       (book.entries.length>100?'<p class="muted">শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।</p>':'')
       :'')+'</div>';
   renderExpenses();
-  $('report-body').innerHTML=dayBookHtml+
+  var abcWinEl=$('abc-window'),abcFilterEl=$('abc-filter');
+  var abcWin=abcWinEl?Number(abcWinEl.value)||90:90;
+  var abcFilter=abcFilterEl?abcFilterEl.value:'all';
+  var abc=abcAnalysis(state.products,state.sales,state.returns,{windowDays:abcWin,today:today});
+  var abcAction={'protect':'🛡 Stock-out হতে দেবেন না','watch':'👀 নজরে রাখুন',
+    'review':'🔍 রাখবেন কিনা ভাবুন','clearance':'🏷 Discount/bundle করে ছাড়ুন',
+    'stop-reorder':'✋ নতুন অর্ডার বন্ধ','restock-now':'🚨 এখনই restock'};
+  var abcRows=abc.rows.filter(function(r){
+    return abcFilter==='all'||r.abcClass===abcFilter||r.status===abcFilter;});
+  if(abcFilter==='dead')abcRows=abc.deadRows;
+  var abcHtml='<div class="panel"><h3>📊 ABC / Dead-stock — কোন পণ্য টাকা আনে, কোনটা তাকে আটকে আছে (শেষ '+abc.windowDays+' দিন)</h3>'+
+    '<p class="muted">A = মোট বিক্রির প্রথম ~৮০% আনে এমন পণ্য (কখনো stock-out নয়) · B = পরের ~১৫% · C = বাকি সব। '+
+    'Dead = স্টক আছে কিন্তু '+abc.deadDays+'+ দিন বিক্রি নেই — ওই টাকা তাকে আটকে আছে। Slow = বর্তমান গতিতে ৯০+ দিনের স্টক।</p>'+
+    '<div class="abc-chips">'+
+    '<span class="chip chip-on">A: '+abc.classes.A.count+' পণ্য · '+money(abc.classes.A.revenue)+' ('+abc.classes.A.sharePct+'%)</span>'+
+    '<span class="chip chip-amber">B: '+abc.classes.B.count+' পণ্য · '+money(abc.classes.B.revenue)+' ('+abc.classes.B.sharePct+'%)</span>'+
+    '<span class="chip">C: '+abc.classes.C.count+' পণ্য · '+money(abc.classes.C.revenue)+' ('+abc.classes.C.sharePct+'%)</span>'+
+    '<span class="chip chip-off">🧊 Dead: '+abc.deadCount+' পণ্য · '+money(abc.deadCapital)+' আটকে (স্টকের '+abc.deadShareOfStockPct+'%)</span>'+
+    '<span class="chip chip-amber">🐢 Slow: '+abc.slowCount+' পণ্য</span></div>'+
+    (abc.totalRevenue<=0?'<p class="muted">এই সময়ে বিক্রি নেই — বিক্রি হলেই A/B/C ভাগ দেখা যাবে। স্টক থাকা পণ্য ততদিন Dead হিসেবে দেখাবে।</p>':'')+
+    (abcRows.length?'<div class="table-wrap"><table class="table dense"><tr><th>পণ্য</th><th>Class</th><th>অবস্থা</th><th>বিক্রি ('+abc.windowDays+'d)</th><th>Net বিক্রি</th><th>Share</th><th>লাভ (est.)</th><th>স্টক</th><th>আটকে থাকা টাকা</th><th>শেষ বিক্রি</th><th>করণীয়</th></tr>'+
+      abcRows.slice(0,60).map(function(r){return '<tr><td>'+esc(r.nameBn)+'</td><td><b>'+r.abcClass+'</b></td><td>'+
+        (r.status==='dead'?'🧊 Dead':r.status==='slow'?'🐢 Slow':r.status==='out'?'⛔ Stock-out':r.status==='empty'?'—':'✅ চলছে')+
+        '</td><td>'+fmtQty(r.soldQty,r.unit)+'</td><td>'+money(r.revenue)+'</td><td>'+r.sharePct+'%</td><td>'+money(r.profit)+
+        (r.marginPct!=null?' ('+r.marginPct+'%)':'')+'</td><td>'+fmtQty(r.stock,r.unit)+'</td><td>'+money(r.capitalLocked)+'</td><td>'+
+        (r.lastSaleDate?esc(r.lastSaleDate)+(r.daysSinceSale!=null?' ('+r.daysSinceSale+'d আগে)':''):'কখনো নয়')+'</td><td>'+esc(abcAction[r.action]||r.action)+'</td></tr>';}).join('')+'</table></div>'+
+      (abcRows.length>60?'<p class="muted">প্রথম ৬০টি দেখানো হচ্ছে — পুরোটা ABC CSV-তে পাবেন।</p>':'')
+      :'<p class="muted">এই filter-এ কোনো পণ্য নেই।</p>')+'</div>';
+  $('report-body').innerHTML=abcHtml+dayBookHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -3651,6 +3803,14 @@ document.addEventListener('DOMContentLoaded',function(){
   $('quick-add-customer').onclick=function(){openQuickAdd(true);};
   $('add-customer-btn').onclick=function(){openQuickAdd(false);};
   if($('baki-filter'))$('baki-filter').onchange=renderCustomers;
+  if($('abc-window'))$('abc-window').onchange=renderReports;
+  if($('abc-filter'))$('abc-filter').onchange=renderReports;
+  if($('abc-csv'))$('abc-csv').onclick=function(){
+    var w=$('abc-window')?Number($('abc-window').value)||90:90;
+    downloadTextFile('abc-dead-stock-'+new Date().toISOString().slice(0,10)+'.csv',
+      abcCsv(abcAnalysis(state.products,state.sales,state.returns,
+        {windowDays:w,today:new Date().toISOString().slice(0,10)})));
+    audit('abc_csv',w+'d');save();toast('ABC / dead-stock CSV download হয়েছে');};
   if($('baki-aging-csv'))$('baki-aging-csv').onclick=function(){
     downloadTextFile('baki-aging.csv',bakiAgingCsv(state.customers,new Date().toISOString().slice(0,10)));
     audit('baki_aging_csv','');save();toast('বাকি aging CSV download হয়েছে');};

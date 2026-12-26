@@ -558,3 +558,37 @@ Server migration: same pure functions over `customers` +
 identical row shape; a future server-side WhatsApp/SMS gateway
 would add a real `sent` channel with provider message IDs and
 consent/opt-out handling — until then drafts stay human-sent.
+
+## ABC / dead-stock analysis (2026-12-26)
+
+Read-only analytics over existing `products` / `sales` / `returns` —
+no new collection, no sync event, no stock/money movement.
+
+Pure contract (`app.js`, inputs untouched, `today` + window injected):
+`abcAnalysis(products, sales, returns, {windowDays=90 (1–365),
+deadDays=60, today})` aggregates per product over the window:
+net revenue = Σ line price×qty × (1 − discountPct) − coupon allocated
+pro-rata by line value − returns refunded in window (`refund` field,
+fallback `unitPrice×qty`); quotations excluded; `lastSaleDate` scans
+all history (not just the window) so dead detection is honest.
+Rows sort revenue-desc; class by cumulative share **before** the row
+(A <80%, B <95%, else C; zero revenue always C — so a single product
+earning >80% is still A). Status: `dead` (stock>0 and never sold or
+≥deadDays since last sale), `slow` (daysCover>90 at window velocity),
+`out` (stock≤0 with sales), `empty`, else `ok`. Each row carries
+soldQty, revenue, share/cumulative %, est. profit + margin % (line
+cost), stock, `capitalLocked` (stock×cost), perDay, daysCover,
+daysSinceSale, sellThrough % and an `action`
+(`protect|watch|review|clearance|stop-reorder|restock-now`).
+Summary: class counts/revenue/share, dead/slow rows (dead sorted by
+capital locked desc), dead capital + its % of total stock value.
+`abcCsv(analysis)` exports the full table.
+
+UI: Reports panel (window 30/60/90/180, class/status filter, top-60
+table, CSV button, audit `abc_csv`) + dashboard dead-stock card.
+
+Server migration: same pure function over `products` + `sale_lines` +
+`return_lines`, or `GET /reports/abc?windowDays=90` returning the
+identical shape; class thresholds (80/95) and deadDays become shop
+settings server-side. Note the honest limit: margin uses recorded
+line cost, and revenue is VAT-inclusive like the rest of the app.

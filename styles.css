@@ -224,3 +224,7 @@ label{display:block;margin:8px 0;font-weight:500}
 .baki-preview{margin:4px 0;max-width:420px}
 .baki-preview summary{cursor:pointer;font-size:13px;font-weight:600}
 @media(max-width:900px){.baki-buckets .chip{flex:1 1 45%;text-align:center}.baki-tools .btn{width:100%}.baki-preview{max-width:100%}}
+
+/* ABC / dead-stock report */
+.abc-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+@media(max-width:900px){.abc-chips .chip{flex:1 1 45%;text-align:center}}
