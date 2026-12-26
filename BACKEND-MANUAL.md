@@ -1770,3 +1770,7 @@ Pure `lastLoginFor(auditLog,user)` exported (display only): newest `login_ok` au
 ## Run 66 UI contract
 
 Pure `pinClearDue(lastTypedMs,nowMs,timeoutMs)` + `PIN_CLEAR_MS=30000` exported. `armLoginPinClear()` (re)arms a 30s timer on every PIN input; on fire, if the modal is still open and a PIN is present, sets `loginPinClearedNotice` and `clearLoginPin()` (status pill then renders the BN/EN cleared notice until next typing; language toggle re-renders it via `updatePinDots`). `window blur` wipes a typed PIN the same way; `clearLoginPin`/`lockApp` cancel the timer. CSS-only crest rings/hologram/dot-pop, reduced-motion respected. No schema/sync/DataLayer/auth change (app.js?v=68, styles.css?v=54).
+
+## Run 66b UI contract
+
+≤820px-height compaction deepened (crest 40px + 14px ring clearance, tighter badges/identity/shield/inputs/notices/trust/demo) after live 1536×743 showed ring clipping + demo below fold; BN attempts label shortened to avoid ellipsis truncation. CSS/copy only (app.js?v=69, styles.css?v=55).

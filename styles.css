@@ -1576,3 +1576,30 @@ body.login-locked .layout,body.login-locked .bottom-nav{
 @media (prefers-reduced-motion:reduce){
   .login-crest::before,.login-identity::after,
   .login-pin-dots span.latest{animation:none}}
+
+/* Run 66b: live-found at 1536x743 — security ring clipped at card top
+   and demo line below the fold. Short windows compact further and the
+   crest gets ring clearance so the whole card fits without scrolling. */
+@media (max-height:820px){
+  .login-box{padding:12px 22px 8px}
+  .login-crest{width:40px;margin:14px auto 2px}
+  .login-crest .login-logo{width:40px;height:40px}
+  .login-crest::before{inset:-7px}
+  .login-crest::after{inset:-12px}
+  .login-lock-medal{width:22px;height:22px;right:-4px;bottom:-3px}
+  .login-box h3{font-size:17px}
+  .login-sub{margin-bottom:3px;font-size:12.5px}
+  .login-badges{margin-bottom:4px;gap:5px}
+  .login-badge{padding:2px 9px;font-size:11.5px}
+  .login-box .muted{margin:3px 0;font-size:13px;line-height:1.35}
+  .login-identity{margin:4px 0;padding:5px 12px}
+  .login-shield-row{margin-bottom:5px;padding:4px 10px}
+  .login-box select,.login-box input{min-height:40px}
+  .login-pin-row{margin:4px 0 0}
+  #login-error{min-height:16px;margin:2px 0}
+  .login-box .login-btn{min-height:42px;margin:2px 0}
+  .login-notice{margin-top:4px;gap:6px}
+  .login-notice span{padding:4px 8px;font-size:11.5px}
+  .login-trust{margin-top:5px;padding:4px 8px;font-size:11.5px;line-height:1.35}
+  .login-demo{margin-top:4px;font-size:11px}
+}

@@ -6971,7 +6971,7 @@ function updateLoginShieldRow(user){
   var locked=!!(user&&(Number(user.lockedUntil)||0)>Date.now());
   var at=$('login-attempts');
   if(at)at.textContent=locked?LB('🔒 অ্যাকাউন্ট লক আছে','🔒 Account locked')
-    :LB('🛡️ লক হওয়ার আগে আরও '+bnDigits(left)+' বার চেষ্টা',
+    :LB('🛡️ আরও '+bnDigits(left)+' বার চেষ্টা বাকি',
         '🛡️ '+left+' attempt'+(left===1?'':'s')+' left before lock');
   var pips=$('login-pips');
   if(pips){pips.className='login-pips'+(locked?' is-locked':left<=2?' is-low':'');
