@@ -435,3 +435,42 @@ server returns the identical statement shape from
 Note: purchase rows match suppliers by name (legacy shape); a server
 schema should carry `supplierId` on purchases and the builder then
 matches on id.
+
+## Reorder planning (velocity-based replenishment)
+
+Pure, deterministic planning over existing collections — no new
+collections, no sync schema change. Product master gains optional
+fields `supplierId` (preferred supplier), `parLevel` (target stock),
+`leadDays`, `packSize` (order multiple); defaults when absent:
+`parLevel = lowAt*3`, `leadDays = 2`, `packSize = 1` (`reorderCfg`).
+Saved products are migrated to explicit values on load; HQ catalog
+pull carries the four fields when present (stock still untouched);
+backup already carries whole products, so they ride along.
+
+Contract (`app.js` pure layer, all inputs untouched):
+`salesVelocity(sales, returns, windowDays, today)` — net sold qty
+per product inside the inclusive window ending `today`, returns
+subtracted, quotations excluded, clamped at 0, `perDay = net/window`.
+`onOrderQty(purchaseOrders)` — remaining qty (`qty − receivedQty`)
+on non-cancelled POs. `reorderPlan(products, sales, returns, pos,
+{windowDays, coverDays, today})` per product:
+`reorderPoint = max(lowAt, perDay×leadDays)`,
+`target = max(parLevel, perDay×coverDays)`,
+`suggested = ceil((target − onHand − onOrder)/packSize)×packSize`
+(never negative), `daysCover = onHand/perDay` (null when no sales),
+status `out|critical|low|dead|overstock|ok` (critical = shelf
+empties within lead time; dead = stock above target with zero
+velocity — never suggested), rows sorted urgent-first.
+`reorderGroups(rows, suppliers)` groups suggested lines by preferred
+supplier with estimated cost; `reorderCsv(rows)` exports the plan.
+
+UI (Purchase screen): window/cover selectors, editable suggested
+qty, one-tap PO per supplier via the existing `makePurchaseOrder`
+(expected date = today + max lead days, note marks reorder origin,
+`PO_CREATED` event + `reorder_po_created` audit). Stock and supplier
+due still move only on PO receive — the plan itself writes nothing.
+Server migration: same pure functions run over `products` / `sales`
+/ `returns` / `purchase_orders` tables, or the server returns the
+identical row shape from `GET /reorder-plan?window&cover` — frontend
+unchanged. A server can also schedule the plan (e.g. nightly draft
+POs) because it is side-effect free.

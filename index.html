@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 <div class="layout">
@@ -131,6 +131,10 @@
         </select></label>
         <input id="np-stock" type="number" step="any" placeholder="Stock qty (একক অনুযায়ী)">
         <input id="np-low" type="number" step="any" placeholder="Low at" value="10">
+        <label>Supplier (reorder) <select id="np-supplier"></select></label>
+        <input id="np-par" type="number" step="any" placeholder="Target stock / Par level">
+        <input id="np-lead" type="number" step="any" placeholder="Lead days (supplier আসতে দিন)" value="2">
+        <input id="np-pack" type="number" step="any" placeholder="Pack size (একবারে কত করে)" value="1">
         <input id="np-expiry" type="date">
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
@@ -229,6 +233,20 @@
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
         <button class="btn btn-primary" type="submit">Save purchase</button>
       </form>
+      <div class="panel" id="reorder-panel">
+        <h3>🔁 Reorder Plan — বিক্রির গতি দেখে অর্ডার সাজেশন</h3>
+        <p class="muted">গত দিনের আসল বিক্রি (return বাদে) থেকে প্রতিদিন কত বিক্রি হয়, স্টক কত দিন চলবে, আর কত অর্ডার করা উচিত — pack size অনুযায়ী গোল করে, খোলা PO-তে আসছে এমন পরিমাণ বাদ দিয়ে হিসাব হয়। পরিমাণ বদলে supplier অনুযায়ী এক চাপে PO তৈরি করুন; স্টক ও supplier due বদলাবে শুধু গ্রহণের সময়।</p>
+        <div class="form-grid">
+          <label>বিক্রি দেখুন গত <select id="reorder-window"><option value="7">৭ দিন</option><option value="14">১৪ দিন</option><option value="30" selected>৩০ দিন</option><option value="60">৬০ দিন</option></select></label>
+          <label>স্টক রাখতে চাই <select id="reorder-cover"><option value="7">৭ দিনের</option><option value="14" selected>১৪ দিনের</option><option value="30">৩০ দিনের</option></select></label>
+          <button id="reorder-csv" class="btn btn-ghost" type="button">CSV download</button>
+        </div>
+        <p id="reorder-summary"></p>
+        <div id="reorder-groups"></div>
+        <div class="table-wrap"><table class="table dense">
+          <thead><tr><th>Product</th><th>অবস্থা</th><th>স্টক</th><th>বিক্রির গতি</th><th>Reorder point</th><th>Target</th><th>অর্ডার সাজেশন</th><th>আনুমানিক খরচ</th></tr></thead>
+          <tbody id="reorder-body"></tbody></table></div>
+      </div>
       <div class="panel">
         <h3>📦 Purchase Order (PO) — অর্ডার আগে, স্টক আসবে গ্রহণের সময়</h3>
         <div class="form-grid">
@@ -531,6 +549,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

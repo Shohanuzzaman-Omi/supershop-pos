@@ -62,7 +62,10 @@ No build step, no server required:
   owner gated, audit + `STOCK_ADJUSTED` event, month shrinkage summary
   in Inventory and Reports, and the loss shown as a non-cash line in the
   Accounts Day-Book.
-- **Purchase** — supplier + product + qty/cost/expiry; updates stock, adds a batch,
+- **Purchase** — **🔁 Reorder Plan** (velocity-based order suggestions
+  grouped by preferred supplier, pack-size rounding, on-order deducted,
+  one-tap PO, CSV; dead/overstock flagged, never suggested);
+  supplier + product + qty/cost/expiry; updates stock, adds a batch,
   increases supplier due by the unpaid amount; supplier due table.
   **Purchase Orders** (multi-line `PO-<branch>-<seq>`, expected date/overdue
   flag; creating a PO moves neither stock nor due — partial/full receiving
@@ -167,6 +170,30 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (22) — Reorder Plan / বিক্রির গতি দেখে অর্ডার (mega upgrade)
+- **Purchase → 🔁 Reorder Plan**: suggested order quantities from
+  real sales velocity (net of returns, quotations excluded) instead
+  of guesswork — per product: on hand, on order (open PO remaining,
+  cancelled ignored), sold/day, days of cover, reorder point
+  (`max(lowAt, velocity × leadDays)`), target
+  (`max(parLevel, velocity × coverDays)`), suggestion rounded up to
+  the supplier **pack size**, estimated cost, and status
+  out/critical/low/ok/overstock/dead (dead stock is never
+  suggested). Window (7/14/30/60d) and cover (7/14/30d) selectors,
+  editable suggested qty, CSV export.
+- **One-tap PO per supplier**: lines group by the product's
+  preferred supplier; creating the PO uses the existing PO flow
+  (expected date from lead days, `PO_CREATED` event, audit) — stock
+  and supplier due still move only on receive, and on-order qty is
+  deducted so the same goods are never suggested twice.
+- Product master gains `supplierId` / `parLevel` / `leadDays` /
+  `packSize` (add-product form, seed values by category, migration
+  defaults for saved products, HQ catalog pull carries them).
+  Pure `salesVelocity` / `onOrderQty` / `reorderPlan` /
+  `reorderGroups` / `reorderCsv`; frontend otherwise as-is,
+  DataLayer boundary kept. Manuals: USER-MANUAL-BN.md §২১,
+  BACKEND-MANUAL.md reorder contract. `app.js?v=23`.
 
 ### 2026-12-26 (21) — Customer & Supplier Statements / হিসাব বিবরণী (mega upgrade)
 - **Customers screen → 🧾 Statement** per customer and **Purchase →

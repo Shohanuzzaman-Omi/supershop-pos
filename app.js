@@ -687,13 +687,20 @@ function mergeCatalog(products,catalog){
       local.cost=cost;local.price=price;
       local.wholesale=Number(r.wholesale)>=0?Number(r.wholesale):local.wholesale;
       local.vatRate=Number(r.vatRate)>=0?Number(r.vatRate):local.vatRate;
+      if(r.supplierId)local.supplierId=String(r.supplierId);
+      if(Number(r.parLevel)>0)local.parLevel=Number(r.parLevel);
+      if(Number(r.leadDays)>=0&&r.leadDays!=null)local.leadDays=Number(r.leadDays);
+      if(Number(r.packSize)>0)local.packSize=Number(r.packSize);
       local.catalogVersion=ver;updated++;
     }else{
       var np={id:id,nameBn:String(r.nameBn||r.nameEn||id),nameEn:String(r.nameEn||r.nameBn||id),
         barcode:String(r.barcode||''),category:String(r.category||'অন্যান্য'),cost:cost,price:price,
         wholesale:Number(r.wholesale)>=0?Number(r.wholesale):price,
         vatRate:Number(r.vatRate)>=0?Number(r.vatRate):0,
-        unit:normalizeUnit(r.unit),stock:0,lowAt:5,image:'',batches:[],catalogVersion:ver};
+        unit:normalizeUnit(r.unit),stock:0,lowAt:Number(r.lowAt)>0?Number(r.lowAt):5,image:'',batches:[],catalogVersion:ver,
+        supplierId:String(r.supplierId||''),parLevel:Number(r.parLevel)>0?Number(r.parLevel):15,
+        leadDays:(r.leadDays!=null&&Number(r.leadDays)>=0)?Number(r.leadDays):2,
+        packSize:Number(r.packSize)>0?Number(r.packSize):1};
       out.push(np);byId[id]=np;if(np.barcode)byBarcode[np.barcode]=np;added++;
     }
   });
@@ -1481,12 +1488,116 @@ function statementCsv(stmt){
 }
 
 
+/* Reorder planning (enterprise replenishment): suggested order qty from
+   REAL sales velocity (net of returns) instead of guesswork.
+   reorderPoint = max(lowAt, velocity x leadDays)  -- order before shelf empties
+   target       = max(parLevel, velocity x coverDays)
+   suggested    = target - onHand - onOrder(open PO remaining), rounded UP
+                  to the supplier pack size; never negative.
+   Status: out / critical (<= lead-time demand) / low (<= reorder point) /
+   ok / overstock (> 2x target with sales) / dead (stock but no sales).
+   Pure + deterministic: today/window/cover are inputs, inputs untouched.
+   Product fields: supplierId, parLevel, leadDays, packSize (all optional;
+   defaults parLevel=lowAt*3, leadDays=2, packSize=1). */
+function reorderCfg(product){
+  var p=product||{},lowAt=Math.max(0,Number(p.lowAt)||0);
+  var par=Number(p.parLevel); if(!(par>0))par=lowAt*3;
+  var lead=Number(p.leadDays); if(!(lead>=0))lead=2;
+  var pack=Number(p.packSize); if(!(pack>0))pack=1;
+  return {supplierId:String(p.supplierId||''),lowAt:lowAt,parLevel:round3(par),
+    leadDays:lead,packSize:round3(pack)};
+}
+function salesVelocity(sales,returns,windowDays,today){
+  var win=Math.max(1,Math.floor(Number(windowDays)||30));
+  var end=String(today||'').slice(0,10);
+  var startMs=end?Date.parse(end+'T00:00:00Z')-(win-1)*864e5:NaN;
+  function inWin(d){d=String(d||'').slice(0,10);if(!d)return false;
+    if(!end)return true;var ms=Date.parse(d+'T00:00:00Z');
+    return !isNaN(ms)&&ms>=startMs&&ms<=Date.parse(end+'T00:00:00Z');}
+  var net={};
+  (sales||[]).forEach(function(sale){if(!sale||sale.quotation||!inWin(sale.date))return;
+    (sale.items||[]).forEach(function(l){if(l&&l.productId)
+      net[l.productId]=round3((net[l.productId]||0)+(Number(l.qty)||0));});});
+  (returns||[]).forEach(function(r){if(!r||!inWin(r.date))return;
+    (r.items||[]).forEach(function(l){if(l&&l.productId)
+      net[l.productId]=round3((net[l.productId]||0)-(Number(l.qty)||0));});});
+  var out={};Object.keys(net).forEach(function(id){
+    out[id]={soldQty:round3(Math.max(0,net[id])),
+      perDay:round3(Math.max(0,net[id])/win)};});
+  return out;
+}
+function onOrderQty(purchaseOrders){
+  var out={};
+  (purchaseOrders||[]).forEach(function(po){
+    if(!po||po.status==='cancelled')return;
+    (po.items||[]).forEach(function(l){if(!l||!l.productId)return;
+      var rem=Math.max(0,(Number(l.qty)||0)-(Number(l.receivedQty)||0));
+      if(rem>0)out[l.productId]=round3((out[l.productId]||0)+rem);});});
+  return out;
+}
+function reorderPlan(products,sales,returns,purchaseOrders,opts){
+  var o=opts||{},win=Math.max(1,Math.floor(Number(o.windowDays)||30));
+  var cover=Math.max(1,Number(o.coverDays)||14),today=String(o.today||'').slice(0,10);
+  var vel=salesVelocity(sales,returns,win,today),onOrder=onOrderQty(purchaseOrders);
+  var rows=(products||[]).map(function(p){
+    var cfg=reorderCfg(p),v=vel[p.id]||{soldQty:0,perDay:0};
+    var onHand=round3(Number(p.stock)||0),oo=round3(onOrder[p.id]||0);
+    var reorderPoint=round3(Math.max(cfg.lowAt,v.perDay*cfg.leadDays));
+    var target=round3(Math.max(cfg.parLevel,v.perDay*cover));
+    var need=target-onHand-oo;
+    var suggested=need>0?round3(Math.ceil(need/cfg.packSize-1e-9)*cfg.packSize):0;
+    var daysCover=v.perDay>0?round2(onHand/v.perDay):null;
+    var status;
+    if(onHand<=0)status='out';
+    else if(v.perDay>0&&onHand<=v.perDay*cfg.leadDays)status='critical';
+    else if(onHand<=reorderPoint)status='low';
+    else if(v.perDay<=0)status=onHand>target&&target>0?'dead':'ok';
+    else if(target>0&&onHand>target*2)status='overstock';
+    else status='ok';
+    return {productId:p.id,nameBn:p.nameBn||'',nameEn:p.nameEn||'',unit:normalizeUnit(p.unit),
+      supplierId:cfg.supplierId,cost:round2(p.cost),onHand:onHand,onOrder:oo,
+      soldQty:v.soldQty,perDay:v.perDay,daysCover:daysCover,lowAt:cfg.lowAt,
+      leadDays:cfg.leadDays,packSize:cfg.packSize,parLevel:cfg.parLevel,
+      reorderPoint:reorderPoint,target:target,suggested:suggested,
+      estCost:round2(suggested*(Number(p.cost)||0)),status:status};
+  });
+  var rank={out:0,critical:1,low:2,dead:3,overstock:4,ok:5};
+  rows.sort(function(a,b){return (rank[a.status]-rank[b.status])||
+    ((a.daysCover==null?9999:a.daysCover)-(b.daysCover==null?9999:b.daysCover))||
+    String(a.nameEn).localeCompare(String(b.nameEn));});
+  return rows;
+}
+function reorderGroups(rows,suppliers){
+  var names={};(suppliers||[]).forEach(function(x){names[x.id]=x.name;});
+  var groups={},order=[];
+  (rows||[]).forEach(function(r){if(!(r.suggested>0))return;
+    var key=r.supplierId||'';
+    if(!groups[key]){groups[key]={supplierId:key,
+      supplierName:names[key]||(key?'Unknown supplier':'No supplier set'),
+      lines:[],totalQty:0,estCost:0};order.push(key);}
+    groups[key].lines.push(r);
+    groups[key].totalQty=round3(groups[key].totalQty+r.suggested);
+    groups[key].estCost=round2(groups[key].estCost+r.estCost);});
+  return order.map(function(k){return groups[k];})
+    .sort(function(a,b){return b.estCost-a.estCost;});
+}
+function reorderCsv(rows){
+  function q(v){var s=String(v==null?'':v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+  var lines=[['Product','Supplier ID','Status','On hand','On order','Sold (window)',
+    'Per day','Days cover','Reorder point','Target','Suggested qty','Unit','Unit cost','Est cost'].join(',')];
+  (rows||[]).forEach(function(r){lines.push([r.nameEn||r.nameBn,r.supplierId,r.status,
+    r.onHand,r.onOrder,r.soldQty,r.perDay,r.daysCover==null?'':r.daysCover,
+    r.reorderPoint,r.target,r.suggested,r.unit,r.cost,r.estCost].map(q).join(','));});
+  return lines.join('\n');
+}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1532,6 +1643,9 @@ function seed(){
     var half=Math.floor(r[9]/2);
     return {id:r[0],nameBn:r[1],nameEn:r[2],barcode:r[3],category:r[4],cost:r[5],price:r[6],wholesale:r[7],
       vatRate:r[8],stock:r[9],lowAt:r[10],unit:r[13]||'pcs',image:IMG(r[11]),
+      supplierId:(r[4]==='দুধ ও ডিম'||r[4]==='হিমায়িত')?'S03':(r[4]==='পরিষ্কার'||r[4]==='ব্যক্তিগত যত্ন')?'S02':'S01',
+      parLevel:Math.round(r[10]*3),leadDays:(r[4]==='দুধ ও ডিম')?1:2,
+      packSize:(r[13]==='kg'||r[13]==='litre')?5:((r[9]>=40)?12:6),
       batches:[{id:r[0]+'-B1',qty:half,expiry:d(Math.min(r[12],14)),cost:r[5]},
                {id:r[0]+'-B2',qty:r[9]-half,expiry:d(r[12]),cost:r[5]}]};
   });
@@ -1558,7 +1672,9 @@ function seed(){
 var state;
 try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();} /* initial load; all later writes go through DataLayer */
 if(!state.products||!state.products.length)state=seed();
-state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p.stock);}); // units: older saved products are whole pcs
+state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p.stock);
+  var rc=reorderCfg(p);p.parLevel=rc.parLevel;p.leadDays=rc.leadDays;p.packSize=rc.packSize;
+  if(typeof p.supplierId!=='string')p.supplierId='';}); // units + reorder defaults for older saved products
 state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];if(typeof c.points!=='number')c.points=0;if(!Array.isArray(c.loyaltyLedger))c.loyaltyLedger=[];});
 if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
 if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
@@ -2284,6 +2400,7 @@ function duplicateQuotation(q){
 
 /* inventory */
 function renderInventory(){renderTransfers();renderLabels();renderStockAdjust();
+  var nps=$('np-supplier');if(nps){var keepNps=nps.value;nps.innerHTML='<option value="">Supplier (reorder-এর জন্য)</option>'+state.suppliers.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');nps.value=keepNps;}
   var list=state.products.filter(function(p){
     if(invFilter==='low')return p.stock<=p.lowAt;
     if(invFilter==='expiry')return p.batches.some(function(b){return b.qty>0&&daysTo(b.expiry)<=30;});
@@ -2549,7 +2666,7 @@ function renderPurchase(){
     var st=supplierStatementFromUi(b.dataset.supstmtcsv);
     downloadTextFile('supplier-statement-'+st.partyId+'.csv',statementCsv(st));
     audit('statement_csv','supplier '+st.partyName);save();toast('CSV download হয়েছে: '+st.partyName);};});
-  renderPurchaseOrders(); renderSupplierPayments();
+  renderPurchaseOrders(); renderSupplierPayments(); renderReorder();
 }
 var poLines=[];
 function renderPoLines(){
@@ -2626,6 +2743,64 @@ function renderSupplierPayments(){
     '<table class="table dense"><tr><th>Date</th><th>Supplier</th><th>Amount</th><th>Method</th><th>Txn</th><th>Due after</th></tr>'+
     state.supplierPayments.slice(0,20).map(function(x){return '<tr><td>'+esc(x.date)+'</td><td>'+esc(x.supplierName)+'</td><td>'+money(x.amount)+'</td><td>'+esc(x.method)+'</td><td>'+esc(x.txnId||'—')+'</td><td>'+money(x.dueAfter)+'</td></tr>';}).join('')+'</table>'
     :'<p class="muted">No supplier payments yet.</p>';
+}
+
+
+/* Reorder plan UI: velocity-based suggestions grouped by preferred
+   supplier; one tap creates a real PO (stock/due move only on receive,
+   same as manual PO). Editable suggested qty per line before creating. */
+function reorderFromUi(){
+  var win=Number(($('reorder-window')||{}).value)||30;
+  var cover=Number(($('reorder-cover')||{}).value)||14;
+  return reorderPlan(state.products,state.sales,state.returns,state.purchaseOrders,
+    {windowDays:win,coverDays:cover,today:new Date().toISOString().slice(0,10)});
+}
+var REORDER_STATUS={out:'⛔ শেষ / Out',critical:'🔴 জরুরি / Critical',low:'🟠 কম / Low',
+  ok:'🟢 ঠিক আছে / OK',overstock:'🔵 বেশি / Overstock',dead:'⚪ বিক্রি নেই / Dead'};
+function renderReorder(){
+  var box=$('reorder-body'); if(!box)return;
+  var rows=reorderFromUi(),groups=reorderGroups(rows,state.suppliers);
+  var need=rows.filter(function(r){return r.suggested>0;});
+  var est=need.reduce(function(a,r){return a+r.estCost;},0);
+  $('reorder-summary').innerHTML='<b>'+need.length+'</b> পণ্যে অর্ডার দরকার · আনুমানিক খরচ <b>'+
+    money(est)+'</b> · '+groups.length+' supplier · '+
+    rows.filter(function(r){return r.status==='out'||r.status==='critical';}).length+' জরুরি/শেষ · '+
+    rows.filter(function(r){return r.status==='dead'||r.status==='overstock';}).length+' dead/বেশি স্টক';
+  box.innerHTML=rows.map(function(r){
+    return '<tr><td>'+esc(r.nameBn)+'<br><small>'+esc(r.supplierId||'supplier নেই')+'</small></td>'+
+    '<td>'+(REORDER_STATUS[r.status]||r.status)+'</td>'+
+    '<td>'+fmtQty(r.onHand,r.unit)+(r.onOrder?' <small>(+'+fmtQty(r.onOrder,r.unit)+' আসছে)</small>':'')+'</td>'+
+    '<td>'+r.perDay+'/দিন<br><small>'+(r.daysCover==null?'—':r.daysCover+' দিন চলবে')+'</small></td>'+
+    '<td>'+fmtQty(r.reorderPoint,r.unit)+'</td><td>'+fmtQty(r.target,r.unit)+'</td>'+
+    '<td>'+(r.suggested>0?'<input type="number" step="any" min="0" class="reorder-qty" data-product="'+esc(r.productId)+'" value="'+r.suggested+'" aria-label="Suggested qty"> <small>pack '+r.packSize+'</small>':'—')+'</td>'+
+    '<td>'+(r.suggested>0?money(r.estCost):'—')+'</td></tr>';}).join('');
+  $('reorder-groups').innerHTML=groups.length?groups.map(function(g){
+    return '<div class="panel"><b>'+esc(g.supplierName)+'</b> · '+g.lines.length+' পণ্য · আনুমানিক '+money(g.estCost)+
+    (g.supplierId?' <button type="button" class="btn btn-primary" data-reorder-po="'+esc(g.supplierId)+'">এই supplier-এর PO তৈরি করুন</button>'
+      :' <span class="chip chip-off">আগে পণ্যে supplier বসান</span>')+'</div>';}).join('')
+    :'<p class="muted">এখন কোনো পণ্যে অর্ডার দরকার নেই।</p>';
+  $('reorder-groups').querySelectorAll('[data-reorder-po]').forEach(function(b){
+    b.onclick=function(){createReorderPO(b.dataset.reorderPo);};});
+}
+function createReorderPO(supplierId){
+  var rows=reorderFromUi().filter(function(r){return r.supplierId===supplierId&&r.suggested>0;});
+  var items=[];
+  rows.forEach(function(r){
+    var el=document.querySelector('.reorder-qty[data-product="'+r.productId+'"]');
+    var qty=round3(el?Number(el.value)||0:r.suggested);
+    if(qty>0)items.push({productId:r.productId,nameBn:r.nameBn,nameEn:r.nameEn,qty:qty,cost:r.cost});});
+  var sup=state.suppliers.find(function(x){return x.id===supplierId;});
+  var lead=Math.max.apply(null,rows.map(function(r){return r.leadDays;}).concat([2]));
+  var expected=new Date(Date.now()+lead*864e5).toISOString().slice(0,10);
+  var r=makePurchaseOrder({supplierId:supplierId,supplierName:sup?sup.name:'',items:items,
+    expectedDate:expected,note:'Reorder plan থেকে তৈরি (velocity-based)'},
+    state.settings.branchId,(state.poSeq||0)+1,new Date().toISOString().slice(0,10));
+  if(!r.ok){toast(r.errors.join('; '));return;}
+  state.poSeq=(state.poSeq||0)+1;state.purchaseOrders.unshift(r.po);
+  emitEvent('PO_CREATED',r.po.id,r.po);
+  audit('reorder_po_created',r.po.id+' '+r.po.supplierName+' '+items.length+' lines '+money(r.po.total));
+  save();renderPurchase();
+  toast('📦 '+r.po.id+' তৈরি ('+items.length+' পণ্য, '+money(r.po.total)+') — গ্রহণের সময় stock/due বদলাবে');
 }
 
 /* quick-add customer (POS + Customers screen, cart is preserved) */
@@ -3096,6 +3271,8 @@ document.addEventListener('DOMContentLoaded',function(){
       barcode:enteredBarcode||makeInternalBarcode(state.products.map(function(x){return x.barcode;}),state.products.length+1),category:$('np-category').value,
       cost:cost,price:Number($('np-price').value)||0,wholesale:Number($('np-wholesale').value)||0,
       vatRate:Number($('np-vat').value)||0,stock:stock,unit:unit,lowAt:Number($('np-low').value)||10,
+      supplierId:($('np-supplier')||{}).value||'',parLevel:Number(($('np-par')||{}).value)||0,
+      leadDays:Number(($('np-lead')||{}).value)||2,packSize:Number(($('np-pack')||{}).value)||1,
       image:'',batches:[{id:id+'-B1',qty:stock,expiry:$('np-expiry').value||new Date(Date.now()+90*864e5).toISOString().slice(0,10),cost:cost}]});
     audit('add_product',$('np-name-en').value);save();e.target.reset();renderInventory();toast('Product added');};
   $('purchase-form').onsubmit=function(e){
@@ -3146,6 +3323,11 @@ document.addEventListener('DOMContentLoaded',function(){
     emitEvent('PO_CREATED',r.po.id,r.po);
     audit('po_created',r.po.id+' '+r.po.supplierName+' '+money(r.po.total));
     save();renderPurchase();toast('📦 '+r.po.id+' তৈরি — stock এখনো বদলায়নি, গ্রহণের সময় বদলাবে');};
+  ['reorder-window','reorder-cover'].forEach(function(id){var el=$(id);if(el)el.addEventListener('change',renderReorder);});
+  var reorderCsvBtn=$('reorder-csv');
+  if(reorderCsvBtn)reorderCsvBtn.onclick=function(){
+    var rows=reorderFromUi();downloadTextFile('reorder-plan-'+new Date().toISOString().slice(0,10)+'.csv',reorderCsv(rows));
+    audit('reorder_csv',rows.filter(function(r){return r.suggested>0;}).length+' lines to order');save();toast('Reorder CSV download হয়েছে');};
   var spPay=$('sp-pay');
   if(spPay)spPay.onclick=function(){
     var idx=state.suppliers.findIndex(function(x){return x.id===$('sp-supplier').value;});
