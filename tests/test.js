@@ -792,4 +792,109 @@ test('day-book CSV: header, entries, totals, quoting', () => {
 });
 
 
+
+// Stock count & write-off: reason-coded shrinkage, FEFO, valued at cost
+function adjProduct(){
+  return {id:'P09',nameBn:'দুধ',nameEn:'Milk',cost:82,price:95,stock:28,
+    batches:[{id:'B1',qty:10,expiry:'2026-12-28',cost:82},
+             {id:'B2',qty:18,expiry:'2027-01-20',cost:82}]};
+}
+test('write-off: FEFO batches, stock, loss at cost, input untouched', () => {
+  const prod=adjProduct();
+  const r=L.makeStockAdjustment({mode:'writeoff',qty:12,reason:'expired',note:'date over'},
+    prod,'MIRPUR-01',7,'2026-12-26');
+  assert.strictEqual(r.ok,true);
+  assert.strictEqual(r.adjustment.id,'ADJ-MIRPUR-01-000007');
+  assert.strictEqual(r.adjustment.delta,-12);
+  assert.strictEqual(r.adjustment.stockAfter,16);
+  assert.strictEqual(r.adjustment.loss,984); // 12 x 82
+  assert.deepStrictEqual(r.adjustment.allocations.map(a=>[a.batchId,a.qty]),
+    [['B1',10],['B2',2]]); // oldest expiry first
+  assert.strictEqual(r.product.batches[0].qty,0);
+  assert.strictEqual(prod.stock,28); // pure: caller swaps product in
+  assert.strictEqual(prod.batches[0].qty,10);
+});
+test('write-off guards: over-stock, bad reason, lost needs note', () => {
+  const prod=adjProduct();
+  assert.strictEqual(L.makeStockAdjustment({mode:'writeoff',qty:29,reason:'damaged'},prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makeStockAdjustment({mode:'writeoff',qty:0,reason:'damaged'},prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makeStockAdjustment({mode:'writeoff',qty:1,reason:'whatever'},prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makeStockAdjustment({mode:'writeoff',qty:1,reason:'lost'},prod,'MAIN',1,'2026-12-26').ok,false);
+  assert.strictEqual(L.makeStockAdjustment({mode:'writeoff',qty:1,reason:'lost',note:'shelf empty'},prod,'MAIN',1,'2026-12-26').ok,true);
+  assert.strictEqual(L.makeStockAdjustment({mode:'writeoff',qty:1,reason:'expired'},null,'MAIN',1,'2026-12-26').ok,false);
+});
+test('stock count: short, over (dated batch), verified zero-variance', () => {
+  const prod=adjProduct();
+  const short=L.makeStockAdjustment({mode:'count',countedQty:25,note:'3 missing'},prod,'MAIN',2,'2026-12-26');
+  assert.strictEqual(short.ok,true);
+  assert.strictEqual(short.adjustment.reason,'count_short');
+  assert.strictEqual(short.adjustment.delta,-3);
+  assert.strictEqual(short.adjustment.loss,246);
+  assert.strictEqual(short.product.stock,25);
+  const over=L.makeStockAdjustment({mode:'count',countedQty:30,note:'found in store room'},prod,'MAIN',3,'2026-12-26');
+  assert.strictEqual(over.ok,true);
+  assert.strictEqual(over.adjustment.reason,'count_over');
+  assert.strictEqual(over.adjustment.gain,164);
+  assert.strictEqual(over.adjustment.batchAdded.qty,2);
+  assert.strictEqual(over.adjustment.batchAdded.expiry,'2027-01-20'); // latest existing batch
+  const overDated=L.makeStockAdjustment({mode:'count',countedQty:29,note:'x',expiry:'2027-03-01'},prod,'MAIN',4,'2026-12-26');
+  assert.strictEqual(overDated.adjustment.batchAdded.expiry,'2027-03-01');
+  const ok=L.makeStockAdjustment({mode:'count',countedQty:28},prod,'MAIN',5,'2026-12-26');
+  assert.strictEqual(ok.ok,true);
+  assert.strictEqual(ok.adjustment.reason,'verified');
+  assert.strictEqual(ok.adjustment.delta,0);
+  assert.strictEqual(ok.adjustment.loss,0);
+  // variance without a note, negative count, blank count all refused
+  assert.strictEqual(L.makeStockAdjustment({mode:'count',countedQty:20},prod,'MAIN',6,'2026-12-26').ok,false);
+  assert.strictEqual(L.makeStockAdjustment({mode:'count',countedQty:-1,note:'x'},prod,'MAIN',6,'2026-12-26').ok,false);
+  assert.strictEqual(L.makeStockAdjustment({mode:'count',countedQty:'',note:'x'},prod,'MAIN',6,'2026-12-26').ok,false);
+  // count-over with no batches and no expiry cannot invent a date
+  const bare={id:'PX',nameEn:'X',cost:10,stock:0,batches:[]};
+  assert.strictEqual(L.makeStockAdjustment({mode:'count',countedQty:5,note:'x'},bare,'MAIN',6,'2026-12-26').ok,false);
+  assert.strictEqual(L.makeStockAdjustment({mode:'count',countedQty:5,note:'x',expiry:'2027-06-01'},bare,'MAIN',6,'2026-12-26').ok,true);
+});
+test('stock adjustment summary by month and reason', () => {
+  const list=[
+    {date:'2026-12-26',mode:'writeoff',reason:'expired',writeOffQty:12,loss:984,gain:0,valueDelta:-984},
+    {date:'2026-12-26',mode:'count',reason:'count_short',loss:246,gain:0,valueDelta:-246},
+    {date:'2026-12-20',mode:'count',reason:'count_over',loss:0,gain:164,valueDelta:164},
+    {date:'2026-12-20',mode:'count',reason:'verified',loss:0,gain:0,valueDelta:0},
+    {date:'2026-11-30',mode:'writeoff',reason:'damaged',writeOffQty:2,loss:100,gain:0,valueDelta:-100}];
+  const dec=L.summarizeStockAdjustments(list,'2026-12-01','2026-12-31');
+  assert.strictEqual(dec.count,4);
+  assert.strictEqual(dec.writeOffLoss,984);
+  assert.strictEqual(dec.countShortLoss,246);
+  assert.strictEqual(dec.totalLoss,1230);
+  assert.strictEqual(dec.countOverGain,164);
+  assert.strictEqual(dec.verified,1);
+  assert.strictEqual(dec.byReason.expired.loss,984);
+  assert.strictEqual(L.summarizeStockAdjustments(list).totalLoss,1330);
+});
+test('day-book: stock loss/gain are non-cash, never money out/in', () => {
+  const data=dayBookFixture();
+  data.stockAdjustments=[
+    {id:'ADJ-1',date:'2026-12-26',reason:'expired',nameBn:'দুধ',loss:984,gain:0},
+    {id:'ADJ-2',date:'2026-12-26',reason:'count_over',nameBn:'চাল',loss:0,gain:164},
+    {id:'ADJ-3',date:'2026-12-26',reason:'verified',nameBn:'ডিম',loss:0,gain:0}];
+  const b=L.buildDayBook(data,'2026-12-26','2026-12-26');
+  assert.strictEqual(b.totals.stockLoss,984);
+  assert.strictEqual(b.totals.stockGain,164);
+  assert.strictEqual(b.totals.moneyIn,1450);  // unchanged by stock entries
+  assert.strictEqual(b.totals.moneyOut,1820);
+  assert.ok(!b.byMethod.some(m=>m.method==='stock'));
+  assert.strictEqual(b.entries.filter(e=>e.type==='stock_loss').length,1);
+  assert.ok(L.dayBookCsv(b).includes('stock_loss'));
+});
+test('backup carries stock adjustments and adjSeq', () => {
+  const state={products:[{id:'P1',price:10}],customers:[{id:'C1'}],
+    users:[L.makeUser('U1','Owner','owner','1234')],settings:{branchId:'MAIN'},
+    stockAdjustments:[{id:'ADJ-MAIN-000001',date:'2026-12-26',reason:'expired',loss:50}],adjSeq:1};
+  const bk=L.makeBackup(state,{});
+  assert.strictEqual(bk.counts.stockAdjustments,1);
+  const restored=L.restoreBackup(bk);
+  assert.strictEqual(restored.ok,true);
+  assert.strictEqual(restored.state.stockAdjustments.length,1);
+  assert.strictEqual(restored.state.adjSeq,1);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
