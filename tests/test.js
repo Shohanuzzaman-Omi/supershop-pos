@@ -717,4 +717,79 @@ test('duplicate barcodes detected, blanks ignored', () => {
 });
 
 
+
+// Accounts day-book: money in/out by method, non-cash legs separated
+function dayBookFixture(){
+  return {
+    sales:[
+      {invoice:'INV-1',date:'2026-12-26',customerName:'Rahim',total:1000,vat:40,discount:50,profit:200,
+       coupon:{code:'X',amount:50},
+       payments:[{method:'cash',amount:400},{method:'bkash',amount:300,txnId:'T1'},
+                 {method:'baki',amount:200},{method:'loyalty',amount:100}]},
+      {invoice:'INV-OLD',date:'2026-12-20',customerName:'Old',total:999,vat:0,discount:0,profit:9,
+       payments:[{method:'cash',amount:999}]},
+      {invoice:'QTN-1',date:'2026-12-26',quotation:true,total:5000,payments:[]}
+    ],
+    returns:[
+      {id:'RET-1',invoice:'INV-1',date:'2026-12-26',customerName:'Rahim',refundTotal:100,method:'cash'},
+      {id:'RET-2',invoice:'INV-1',date:'2026-12-26',customerName:'Rahim',refundTotal:50,method:'baki-adjust'}
+    ],
+    customers:[{id:'C01',name:'Rahim',ledger:[
+      {date:'2026-12-26',type:'payment',amount:250,method:'bkash'},
+      {date:'2026-12-26',type:'baki',amount:200,note:'INV-1'},
+      {date:'2026-12-01',type:'payment',amount:700,method:'cash'}]}],
+    purchases:[{date:'2026-12-26',supplierName:'Dhaka Wholesale',qty:10,cost:100,paid:600,paidMethod:'bank',batchId:'B1'}],
+    supplierPayments:[{date:'2026-12-26',supplierName:'Dhaka Wholesale',amount:1000,method:'bkash',txnId:'T2'}],
+    cashMovements:[
+      {date:'2026-12-26',type:'in',amount:500,reason:'change top-up'},
+      {date:'2026-12-26',type:'out',amount:120,reason:'rickshaw'}]
+  };
+}
+test('day-book: money in/out/net and by-method reconcile', () => {
+  const b=L.buildDayBook(dayBookFixture(),'2026-12-26','2026-12-26');
+  // in: cash400+bkash300+baki bkash250+petty500 = 1450
+  assert.strictEqual(b.totals.moneyIn,1450);
+  // out: refund100+purchase600+supplier1000+petty120 = 1820
+  assert.strictEqual(b.totals.moneyOut,1820);
+  assert.strictEqual(b.totals.net,-370);
+  const cash=b.byMethod.find(m=>m.method==='cash');
+  assert.deepStrictEqual([cash.in,cash.out,cash.net],[900,220,680]);
+  const bkash=b.byMethod.find(m=>m.method==='bkash');
+  assert.deepStrictEqual([bkash.in,bkash.out,bkash.net],[550,1000,-450]);
+  assert.strictEqual(b.byMethod.reduce((a,m)=>a+m.net,0),b.totals.net);
+});
+test('day-book: non-cash legs never counted as money', () => {
+  const b=L.buildDayBook(dayBookFixture(),'2026-12-26','2026-12-26');
+  assert.strictEqual(b.totals.bakiGiven,200);
+  assert.strictEqual(b.totals.bakiCollected,250);
+  assert.strictEqual(b.totals.bakiAdjust,50);
+  assert.strictEqual(b.totals.loyaltyRedeemed,100);
+  assert.strictEqual(b.totals.supplierDueAdded,400);
+  assert.strictEqual(b.totals.purchaseValue,1000);
+  assert.strictEqual(b.totals.purchasePaid,600);
+  assert.strictEqual(b.totals.salesTotal,1000); // quotation + old sale excluded
+  assert.strictEqual(b.totals.invoices,1);
+  assert.strictEqual(b.totals.salesDiscount,100); // 50 discount + 50 coupon
+  assert.ok(b.entries.filter(e=>e.nonCash).length>=4);
+  assert.ok(!b.byMethod.some(m=>m.method==='baki'||m.method==='loyalty'||m.method==='due'));
+});
+test('day-book: range swap, empty range, legacy rows without method', () => {
+  const swapped=L.buildDayBook(dayBookFixture(),'2026-12-26','2026-12-20');
+  assert.strictEqual(swapped.from,'2026-12-20'); assert.strictEqual(swapped.to,'2026-12-26');
+  assert.strictEqual(swapped.totals.invoices,2);
+  const empty=L.buildDayBook({},'2026-12-26','2026-12-26');
+  assert.strictEqual(empty.entries.length,0); assert.strictEqual(empty.totals.net,0);
+  const legacy=L.buildDayBook({customers:[{name:'A',ledger:[{date:'2026-12-26',type:'payment',amount:80}]}],
+    purchases:[{date:'2026-12-26',supplierName:'S',qty:1,cost:100,paid:100}]},'2026-12-26','2026-12-26');
+  assert.strictEqual(legacy.byMethod.find(m=>m.method==='cash').in,80); // old baki payment = cash
+  assert.strictEqual(legacy.byMethod.find(m=>m.method==='paid').out,100); // method unknown, not faked as cash
+});
+test('day-book CSV: header, entries, totals, quoting', () => {
+  const csv=L.dayBookCsv(L.buildDayBook(dayBookFixture(),'2026-12-26','2026-12-26'));
+  assert.ok(csv.startsWith('"date","type","label"'));
+  assert.ok(csv.includes('"INV-1"')); assert.ok(csv.includes('"TOTALS"'));
+  assert.ok(csv.includes('"net","-370"')||csv.includes('-370'));
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
