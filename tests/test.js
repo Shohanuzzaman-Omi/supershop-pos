@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=37'), 'cache bust');
+  assert.ok(html.includes('app.js?v=55') && html.includes('styles.css?v=38'), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3194,5 +3194,52 @@ test('pos run53e: totals fixed section outside shrinkable charges', () => {
   assert.ok(html.indexOf('pos-sec-totals') < html.indexOf('pos-sec-actions'));
   assert.ok(css.includes('.pos-sec-totals{flex:none;'));
 });
+
+test('pos run54: items taller, totals smaller, sticky cart, scroll products, no card overlap', () => {
+  const fs = require('fs');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  assert.ok(css.includes('.pos-sec-items{flex:1 1 260px;min-height:240px}'));
+  assert.ok(css.includes('#cart-lines{min-height:206px}'));
+  assert.ok(css.includes('.totals .grand{padding:6px 13px;margin-top:4px;font-size:19px'));
+  assert.ok(css.includes('.pos-cart{position:sticky;top:0}'));
+  assert.ok(css.includes('#product-grid{overflow-y:auto;overscroll-behavior:contain}'));
+  assert.ok(css.includes('.tile-img{flex:none;height:104px;overflow:hidden}'));
+  assert.ok(css.includes('-webkit-line-clamp:2'));
+  assert.ok(css.includes('.tile:hover{transform:none}'));
+});
+
+test('logo run54: simple logo in POS/dashboard/login/sidebar, OG/Twitter/favicon, Excel', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  for (const f of ['logo.svg','logo.png','og-image.png','favicon.png','apple-touch-icon.png'])
+    assert.ok(fs.existsSync(__dirname + '/../' + f), f);
+  assert.ok(html.includes('property="og:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png"'));
+  assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+  assert.ok(html.includes('rel="icon" type="image/svg+xml" href="logo.svg"'));
+  assert.ok(html.includes('class="login-logo" src="logo.svg"'));
+  assert.ok(html.includes('class="dash-logo" src="logo.svg"'));
+  assert.ok(html.includes('class="pos-logo" src="logo.svg"'));
+  assert.ok(html.includes('id="brand-icon" class="brand-logo" src="logo.svg"'));
+  assert.ok(html.includes('id="export-excel"'));
+  assert.ok(js.includes('function exportExcel()'));
+  assert.ok(js.includes('supershop-sales.xls'));
+});
+
+test('dashboard run54: organised groups + quick actions, nothing omitted', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  assert.ok(html.includes('class="dash-head"') && html.includes('id="dash-date"'));
+  for (const n of ['pos','inventory','customers','reports'])
+    assert.ok(html.includes('data-nav="' + n + '"'), n);
+  for (const g of ['dash-g-money','dash-g-stock','dash-g-baki','dash-g-system'])
+    assert.ok(js.includes(g), g);
+  // all pre-existing dashboard cards still rendered
+  for (const k of ["t('todaySales')","t('stockValue')","t('lowStock')","t('expiring')",
+                   'Baki receivable','Dead stock','Gift card liability','backupHealth','planSummary','holdSummary'])
+    assert.ok(js.includes(k), k);
+});
+
 
 console.log('\nAll ' + passed + ' tests passed.');
