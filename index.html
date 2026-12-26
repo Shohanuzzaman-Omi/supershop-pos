@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
 <div class="layout">
@@ -334,6 +334,12 @@
     <section id="screen-customers" class="screen">
       <h1 data-i18n="customers">কাস্টমার / বাকি</h1>
       <div class="btn-row"><button id="add-customer-btn" class="btn btn-primary" type="button">+ নতুন কাস্টমার যোগ করুন</button></div>
+      <div class="panel"><h3>⏰ বাকি বয়স ও Reminder / Baki Aging</h3>
+        <div id="baki-summary"></div>
+        <div class="form-grid baki-tools">
+          <label>Filter <select id="baki-filter"><option value="all">সব কাস্টমার</option><option value="recent">নতুন বাকি (০–৭ দিন)</option><option value="due">Due (৮–৩০ দিন)</option><option value="overdue">Overdue (৩১–৬০ দিন)</option><option value="critical">Critical (৬০+ দিন / সীমা ছাড়ানো)</option><option value="nophone">নম্বর নেই</option></select></label>
+          <button id="baki-aging-csv" class="btn btn-ghost" type="button">⬇ বাকি Aging CSV</button>
+        </div></div>
       <div class="panel"><h3>🧾 বাকি বিবরণী / Customer Statement</h3>
         <p class="muted">তারিখ বেছে (খালি রাখলে শুরু থেকে আজ পর্যন্ত) কাস্টমারের পাশে <b>🧾 Statement</b> চাপুন — আগের বাকি, প্রতিটা বাকি/পরিশোধ, মোট বাকি স্বাক্ষরের জায়গাসহ A4-তে ছাপা হবে। CSV-ও নেওয়া যাবে।</p>
         <div class="form-grid">
@@ -567,6 +573,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

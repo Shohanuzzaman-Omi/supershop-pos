@@ -82,7 +82,11 @@ No build step, no server required:
   (manager PIN) or **converted to a sale** (stock-shortage check, quoted prices
   honoured, price drift reported, quote marked converted with the sale invoice).
 - **Customers / Baki** — add customer (same quick-add form), balance vs limit,
-  address, recent ledger, receive baki payment.
+  address, recent ledger, receive baki payment; **⏰ baki aging**
+  (FIFO buckets 0–7/8–30/31–60/61–90/90+/unknown, status filter,
+  aging CSV, dashboard overdue card) with **WhatsApp/SMS reminder
+  drafts** (polite Bangla, wa.me link / copy — the app never sends,
+  logs opened/copied only, 3-day cooldown warning).
 - **Reports** — **📒 Accounts Day-Book (হিসাব খাতা)**: pick a date range and
   see every money movement in one ledger — sale payments by method, baki
   given vs collected, refunds, purchase paid-at-once vs supplier due added,
@@ -170,6 +174,29 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (24) — Baki Aging + WhatsApp/SMS Reminder drafts (mega upgrade)
+- **Customers → ⏰ বাকি বয়স ও Reminder**: FIFO aging — payments
+  clear the oldest baki tranche first, so buckets
+  (0–7 / 8–30 / 31–60 / 61–90 / 90+ / unknown-date) show the true
+  age and always reconcile to the live balance. Status
+  recent/due/overdue/critical (>60d or over limit), filter
+  (incl. no-phone), oldest-first, aging CSV, per-row oldest-baki
+  badge, last payment, limit utilisation; dashboard overdue
+  (30d+) card.
+- **Reminder drafts, never auto-sent**: 💬 WhatsApp opens
+  `wa.me/8801…` with a polite Bangla message prefilled (shop,
+  balance, oldest-baki age, "ভুল মনে হলে জানাবেন"), 📋 SMS copy
+  copies a shorter text, message preview before either. Guards:
+  no balance / no valid BD mobile → no button, reason shown.
+  Open/copy is logged on the customer + audit as
+  `whatsapp_opened`/`sms_copied` (never "sent") with a 3-day
+  cooldown warning.
+- Pure `bakiAging` / `bakiAgingSummary` / `bakiReminder` /
+  `bakiAgingCsv`; no new collection or sync event, `reminders[]`
+  rides in backup; frontend otherwise as-is, DataLayer boundary
+  kept. Manuals: USER-MANUAL-BN.md §২৩, BACKEND-MANUAL.md baki
+  aging contract. `app.js?v=26`, `styles.css?v=15`.
 
 ### 2026-12-26 (23) — Named Hold / Park carts (mega upgrade)
 - **POS → ⏸ Hold with a name**: park a cart under a customer /

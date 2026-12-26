@@ -516,3 +516,45 @@ to a `holds` table keyed by id with branch/device columns —
 `POST /holds`, `GET /holds?branch=`, `DELETE /holds/:id` behind
 membership auth lets counters share parked carts; screens and
 pure functions stay unchanged, only the DataLayer adapter moves.
+
+## Baki aging + reminder drafts (2026-12-26)
+
+Read-mostly analytics over the existing customer ledger — no new
+collection, no sync event, no money movement. Customer records gain
+one optional field: `reminders[]` (`{date, at, channel:
+whatsapp_opened|sms_copied, amount, by}`), migrated to `[]` on load
+and carried inside whole-customer backup. The channel names are
+deliberately honest: the app opens a `wa.me` link / copies SMS text,
+it never sends, so nothing is ever logged as "sent".
+
+Pure contract (`app.js`, inputs untouched, `today` injected):
+`bakiAging(customer, today)` FIFO-allocates payment/return credits
+against oldest `baki` tranches, buckets remaining into
+`d0_7|d8_30|d31_60|d61_90|d90p|unknown`, and always reconciles to
+the live balance (balance above ledger → undated unknown tranche;
+ledger above balance → oldest trimmed as assumed paid). Returns
+oldest date/days, last payment, over-limit + utilisation, status
+`none|recent|due|overdue|critical` (critical = >60d or over limit),
+canonical phone, last reminder + `reminderTooSoon` (<3 days, a
+warning, never a block). `bakiAgingSummary(customers, today)` totals
++ buckets, rows oldest-first, balance>0 only.
+`bakiReminder(customer, shopName, today)` guards balance>0 and a
+valid BD mobile (`normalizeBdPhone`), then returns polite Bangla
+WhatsApp text, a shorter SMS text, and
+`https://wa.me/8801XXXXXXXXX?text=…` — no shop payment number is
+invented in the message. `bakiAgingCsv(customers, today)` exports
+the aging table.
+
+UI: Customers screen summary panel (bucket chips, status filter,
+CSV), per-row oldest-baki badge / last payment / last reminder,
+WhatsApp anchor (`target=_blank rel=noopener`) + SMS copy +
+message preview `<details>`; dashboard overdue (30d+) card.
+Reminder open/copy writes `reminders[]` + audit
+(`baki_reminder_whatsapp_opened` / `baki_reminder_sms_copied`)
+through the normal `save()`/DataLayer path.
+
+Server migration: same pure functions over `customers` +
+`customer_ledger` tables, or `GET /baki-aging` returning the
+identical row shape; a future server-side WhatsApp/SMS gateway
+would add a real `sent` channel with provider message IDs and
+consent/opt-out handling — until then drafts stay human-sent.

@@ -216,3 +216,11 @@ label{display:block;margin:8px 0;font-weight:500}
 .hold-main small{color:var(--muted,#666);overflow-wrap:anywhere}
 .hold-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:900px){.hold-form{grid-template-columns:1fr}.hold-card{align-items:flex-start;flex-direction:column}.hold-actions{justify-content:flex-start}}
+
+/* Baki aging + reminders */
+.baki-buckets{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.baki-tools{margin-top:10px;align-items:end}
+.baki-wa{display:inline-block;text-decoration:none;color:inherit;margin:4px 0}
+.baki-preview{margin:4px 0;max-width:420px}
+.baki-preview summary{cursor:pointer;font-size:13px;font-weight:600}
+@media(max-width:900px){.baki-buckets .chip{flex:1 1 45%;text-align:center}.baki-tools .btn{width:100%}.baki-preview{max-width:100%}}

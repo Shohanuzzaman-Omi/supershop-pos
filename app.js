@@ -1706,12 +1706,130 @@ function migrateHold(hold,index,branchId){
 }
 
 
+/* Baki aging + reminder drafts (বাকি বয়স ও মনে করিয়ে দেওয়া): FIFO
+   allocation of payments/returns against oldest baki tranches first, so
+   "কতদিনের বাকি" is honest, not just last-transaction date. Buckets
+   0-7 / 8-30 / 31-60 / 61-90 / 90+ / unknown-date; remaining always
+   reconciles to the live balance (undated opening -> unknown bucket,
+   ledger over balance -> oldest trimmed as assumed paid). Reminders are
+   DRAFTS only: WhatsApp link opens wa.me with text prefilled, SMS text
+   is copied — this app never sends anything itself and logs only
+   "opened/copied", never "sent". Pure; today is an input. */
+function bakiDayDiff(fromDate,today){
+  var a=Date.parse(String(fromDate||'').slice(0,10)+'T00:00:00Z');
+  var b=Date.parse(String(today||'').slice(0,10)+'T00:00:00Z');
+  if(isNaN(a)||isNaN(b))return null;
+  return Math.max(0,Math.round((b-a)/86400000));
+}
+function bakiBucketKey(days){
+  if(days==null)return 'unknown';
+  if(days<=7)return 'd0_7'; if(days<=30)return 'd8_30';
+  if(days<=60)return 'd31_60'; if(days<=90)return 'd61_90'; return 'd90p';
+}
+var BAKI_BUCKETS=[['d0_7','০–৭ দিন'],['d8_30','৮–৩০ দিন'],['d31_60','৩১–৬০ দিন'],
+  ['d61_90','৬১–৯০ দিন'],['d90p','৯০+ দিন'],['unknown','তারিখ জানা নেই']];
+function bakiAging(customer,today){
+  var c=customer||{},balance=round2(Math.max(0,Number(c.balance)||0));
+  var buckets={};BAKI_BUCKETS.forEach(function(b){buckets[b[0]]=0;});
+  var ledger=(c.ledger||[]).slice().sort(function(x,y){
+    return String(x.date||'').localeCompare(String(y.date||''));});
+  var tranches=[],lastPaymentDate='',lastBakiDate='';
+  ledger.forEach(function(l){
+    var amt=round2(Math.abs(Number(l.amount)||0)); if(!amt)return;
+    var date=String(l.date||'').slice(0,10);
+    if(l.type==='baki'){tranches.push({date:date,amount:amt,remaining:amt});
+      if(date)lastBakiDate=date;}
+    else if(l.type==='payment'||l.type==='return'){
+      if(l.type==='payment'&&date)lastPaymentDate=date;
+      var left=amt;
+      for(var i=0;i<tranches.length&&left>0;i++){
+        var take=Math.min(tranches[i].remaining,left);
+        tranches[i].remaining=round2(tranches[i].remaining-take);
+        left=round2(left-take);}
+    }});
+  tranches=tranches.filter(function(x){return x.remaining>0;});
+  var remaining=round2(tranches.reduce(function(s,x){return s+x.remaining;},0));
+  if(balance>remaining)tranches.unshift({date:'',amount:round2(balance-remaining),
+    remaining:round2(balance-remaining)});
+  else if(balance<remaining){var excess=round2(remaining-balance);
+    for(var j=0;j<tranches.length&&excess>0;j++){
+      var cut=Math.min(tranches[j].remaining,excess);
+      tranches[j].remaining=round2(tranches[j].remaining-cut);
+      excess=round2(excess-cut);}
+    tranches=tranches.filter(function(x){return x.remaining>0;});}
+  var oldestDate='',oldestDays=null;
+  tranches.forEach(function(x){
+    var days=x.date?bakiDayDiff(x.date,today):null;
+    x.days=days; x.bucket=bakiBucketKey(days);
+    buckets[x.bucket]=round2(buckets[x.bucket]+x.remaining);
+    if(days!=null&&(oldestDays==null||days>oldestDays)){
+      oldestDays=days;oldestDate=x.date;}});
+  var limit=round2(c.limit),overLimit=limit>0&&balance>limit;
+  var status=balance<=0?'none':(overLimit||(oldestDays!=null&&oldestDays>60))?'critical'
+    :(oldestDays!=null&&oldestDays>30)?'overdue'
+    :(oldestDays!=null&&oldestDays>7)?'due':'recent';
+  var reminders=Array.isArray(c.reminders)?c.reminders:[];
+  var lastReminder=reminders.length?reminders[reminders.length-1]:null;
+  var daysSinceReminder=lastReminder?bakiDayDiff(lastReminder.date,today):null;
+  return {customerId:c.id||'',balance:balance,limit:limit,overLimit:overLimit,
+    utilisationPct:limit>0?Math.round(balance/limit*1000)/10:null,
+    buckets:buckets,tranches:tranches,oldestDate:oldestDate,oldestDays:oldestDays,
+    lastBakiDate:lastBakiDate,lastPaymentDate:lastPaymentDate,
+    daysSincePayment:lastPaymentDate?bakiDayDiff(lastPaymentDate,today):null,
+    status:status,phone:normalizeBdPhone(c.phone),
+    lastReminder:lastReminder,daysSinceReminder:daysSinceReminder,
+    reminderTooSoon:daysSinceReminder!=null&&daysSinceReminder<3};
+}
+function bakiAgingSummary(customers,today){
+  var s={total:0,customers:0,due:0,overdue:0,critical:0,overLimit:0,noPhone:0,
+    buckets:{}};BAKI_BUCKETS.forEach(function(b){s.buckets[b[0]]=0;});
+  var rows=(customers||[]).map(function(c){
+    var a=bakiAging(c,today);a.name=c.name||'';return a;})
+    .filter(function(a){return a.balance>0;})
+    .sort(function(x,y){return (y.oldestDays==null?-1:y.oldestDays)-
+      (x.oldestDays==null?-1:x.oldestDays)||y.balance-x.balance;});
+  rows.forEach(function(a){s.total=round2(s.total+a.balance);s.customers++;
+    if(a.status==='due')s.due++; if(a.status==='overdue')s.overdue++;
+    if(a.status==='critical')s.critical++; if(a.overLimit)s.overLimit++;
+    if(!a.phone)s.noPhone++;
+    BAKI_BUCKETS.forEach(function(b){
+      s.buckets[b[0]]=round2(s.buckets[b[0]]+a.buckets[b[0]]);});});
+  s.rows=rows;return s;
+}
+function bakiReminder(customer,shopName,today){
+  var a=bakiAging(customer,today),errors=[];
+  if(a.balance<=0)errors.push('এই কাস্টমারের বাকি নেই / No baki balance');
+  if(!a.phone)errors.push('সঠিক মোবাইল নম্বর নেই / No valid BD mobile number');
+  if(errors.length)return {ok:false,errors:errors,aging:a};
+  var shop=String(shopName||'আমাদের দোকান').trim();
+  var amt='৳'+a.balance.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  var ageLine=a.oldestDays!=null?(' সবচেয়ে পুরোনো বাকিটি '+a.oldestDays+' দিনের ('+a.oldestDate+')।'):'';
+  var message='আসসালামু আলাইকুম '+(customer.name||'')+', '+shop+' থেকে মনে করিয়ে দিচ্ছি — আপনার বর্তমান বাকি '+amt+'।'+ageLine+
+    ' সুবিধামতো সময়ে দোকানে এসে অথবা bKash/Nagad-এ পরিশোধ করলে কৃতজ্ঞ থাকব। হিসাব নিয়ে কোনো প্রশ্ন বা ভুল মনে হলে জানাবেন, বিবরণী দেখিয়ে দেব। ধন্যবাদ।';
+  var sms=shop+': আপনার বাকি '+amt+(a.oldestDays!=null?' ('+a.oldestDays+' দিনের পুরোনো বাকিসহ)':'')+
+    '। সুবিধামতো পরিশোধ করুন। ভুল মনে হলে জানাবেন। ধন্যবাদ।';
+  return {ok:true,errors:[],aging:a,phone:a.phone,phoneIntl:'880'+a.phone.slice(1),
+    message:message,sms:sms,
+    whatsappUrl:'https://wa.me/880'+a.phone.slice(1)+'?text='+encodeURIComponent(message)};
+}
+function bakiAgingCsv(customers,today){
+  function q(v){var s=String(v==null?'':v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
+  var s=bakiAgingSummary(customers,today);
+  var lines=['Customer,Phone,Balance,Limit,Status,Oldest date,Oldest days,Last payment,0-7,8-30,31-60,61-90,90+,Unknown date'];
+  s.rows.forEach(function(a){lines.push([a.name,a.phone,a.balance,a.limit,a.status,
+    a.oldestDate,a.oldestDays==null?'':a.oldestDays,a.lastPaymentDate,
+    a.buckets.d0_7,a.buckets.d8_30,a.buckets.d31_60,a.buckets.d61_90,
+    a.buckets.d90p,a.buckets.unknown].map(q).join(','));});
+  return lines.join('\n');
+}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1789,7 +1907,7 @@ if(!state.products||!state.products.length)state=seed();
 state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p.stock);
   var rc=reorderCfg(p);p.parLevel=rc.parLevel;p.leadDays=rc.leadDays;p.packSize=rc.packSize;
   if(typeof p.supplierId!=='string')p.supplierId='';}); // units + reorder defaults for older saved products
-state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];if(typeof c.points!=='number')c.points=0;if(!Array.isArray(c.loyaltyLedger))c.loyaltyLedger=[];});
+state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];if(typeof c.points!=='number')c.points=0;if(!Array.isArray(c.loyaltyLedger))c.loyaltyLedger=[];if(!Array.isArray(c.reminders))c.reminders=[];});
 if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
 if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
@@ -2035,6 +2153,7 @@ function renderDashboard(){
     card(t('lowStock'),low.length,low.slice(0,3).map(function(p){return esc(p.nameBn);}).join(', '))+
     card(t('expiring'),exp.length,'≤ 7 days')+
     card(t('baki')+' receivable',money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+' customers')+
+    (function(){var bs=bakiAgingSummary(state.customers,today);return card('⏰ বাকি overdue (30+ দিন)',money(round2(bs.buckets.d31_60+bs.buckets.d61_90+bs.buckets.d90p)),(bs.overdue+bs.critical)+' customers · Customers screen-এ reminder');})()+
     card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync')+
     (function(){var hs=holdSummary(state.holds,Date.now());return card('⏸ Held carts',hs.count+' · '+money(hs.value),(hs.expired?hs.expired+' expired (>1 day) · ':'')+(hs.stale?hs.stale+' stale (>4h)':'POS-এ recall করুন'));})();
   // 7-day bar chart
@@ -3094,12 +3213,65 @@ function saveQuickAdd(){
 
 /* customers */
 function renderCustomers(){
-  $('cust-table').innerHTML=state.customers.map(function(c){
+  var today=new Date().toISOString().slice(0,10);
+  var filterEl=$('baki-filter'),filter=filterEl?filterEl.value:'all';
+  var summary=bakiAgingSummary(state.customers,today);
+  var sumEl=$('baki-summary');
+  if(sumEl){
+    var bucketChips=BAKI_BUCKETS.map(function(b){
+      return '<span class="chip'+(b[0]==='d61_90'||b[0]==='d90p'?' chip-off':b[0]==='d31_60'?' chip-amber':'')+'">'+b[1]+': '+money(summary.buckets[b[0]])+'</span>';}).join(' ');
+    sumEl.innerHTML='<strong>মোট বাকি '+money(summary.total)+'</strong> · '+summary.customers+' জন কাস্টমার'+
+      (summary.overdue?' · <span class="chip chip-amber">overdue (৩১–৬০ দিন) '+summary.overdue+' জন</span>':'')+
+      (summary.critical?' · <span class="chip chip-off">critical (৬০+ দিন/সীমা ছাড়ানো) '+summary.critical+' জন</span>':'')+
+      (summary.noPhone?' · ⚠️ নম্বর নেই '+summary.noPhone+' জন':'')+
+      '<div class="baki-buckets">'+bucketChips+'</div>'+
+      '<small class="muted">WhatsApp বাটন শুধু বার্তা সাজিয়ে WhatsApp খোলে — পাঠানো আপনার হাতে। SMS লেখা copy হয়। ৩ দিনের মধ্যে আবার reminder দিলে সতর্কবার্তা দেখাবে।</small>';
+  }
+  var agingById={};summary.rows.forEach(function(a){agingById[a.customerId]=a;});
+  var list=state.customers.filter(function(c){
+    if(filter==='all')return true;
+    var a=agingById[c.id];
+    if(filter==='nophone')return c.balance>0&&!(a&&a.phone);
+    return a&&a.status===filter;});
+  // oldest baki first when filtering; full list keeps entry order
+  if(filter!=='all')list=list.slice().sort(function(x,y){
+    var ax=agingById[x.id],ay=agingById[y.id];
+    return ((ay&&ay.oldestDays!=null?ay.oldestDays:-1)-(ax&&ax.oldestDays!=null?ax.oldestDays:-1));});
+  $('cust-table').innerHTML=list.map(function(c){
+    var a=bakiAging(c,today);
     var ledger=c.ledger.slice(-4).map(function(l){return esc(l.date)+' '+esc(l.type)+' '+money(l.amount)+' '+esc(l.note||'');}).join('<br>');
-    return '<tr><td><strong>'+esc(c.name)+'</strong><br><small>'+esc(c.phone)+'</small><br><small>⭐ '+(c.points||0)+' pts</small></td><td>'+money(c.balance)+'</td><td>'+money(c.limit)+'</td>'+
+    var ageHtml=c.balance>0?'<br><span class="chip '+(a.status==='critical'?'chip-off':a.status==='overdue'?'chip-amber':'')+'">'+
+      (a.oldestDays!=null?'সবচেয়ে পুরোনো বাকি '+a.oldestDays+' দিনের':'বাকির তারিখ জানা নেই')+'</span>'+
+      (a.overLimit?'<br><small>⚠️ সীমা ছাড়িয়েছে ('+a.utilisationPct+'%)</small>':'')+
+      '<br><small>'+(a.lastPaymentDate?'শেষ পরিশোধ: '+esc(a.lastPaymentDate)+' ('+a.daysSincePayment+' দিন আগে)':'এখনো কোনো পরিশোধ নেই')+'</small>'+
+      (a.lastReminder?'<br><small>শেষ reminder খোলা/copy: '+esc(String(a.lastReminder.date||'').slice(0,10))+' ('+esc(a.lastReminder.channel||'')+')'+(a.reminderTooSoon?' ⚠️ ৩ দিন হয়নি':'')+'</small>':'')
+      :'';
+    var rem=bakiReminder(c,state.settings.shopName,today);
+    var remHtml=rem.ok?'<br><a class="mini-btn baki-wa" target="_blank" rel="noopener" href="'+esc(rem.whatsappUrl)+'" data-bakiwa="'+c.id+'">💬 WhatsApp reminder</a> '+
+      '<button class="mini-btn" type="button" data-bakisms="'+c.id+'">📋 SMS copy</button>'+
+      '<details class="baki-preview"><summary>বার্তা দেখুন</summary><small>'+esc(rem.message)+'</small></details>'
+      :(c.balance>0?'<br><small>⚠️ '+esc(rem.errors.join(' · '))+'</small>':'');
+    return '<tr><td><strong>'+esc(c.name)+'</strong><br><small>'+esc(c.phone)+'</small><br><small>⭐ '+(c.points||0)+' pts</small>'+ageHtml+'</td><td>'+money(c.balance)+'</td><td>'+money(c.limit)+'</td>'+
     '<td><small>'+(ledger||'—')+'</small></td>'+
-    '<td><button class="mini-btn" type="button" data-custstmt="'+c.id+'">🧾 Statement</button> <button class="mini-btn" type="button" data-custstmtcsv="'+c.id+'">CSV</button><br><input type="number" min="0" placeholder="Pay ৳" id="paycust-'+c.id+'" style="width:90px"> <select id="paycust-method-'+c.id+'" aria-label="Baki payment method"><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">Card</option></select> <button class="mini-btn" data-custpay="'+c.id+'">Receive</button></td></tr>';
-  }).join('');
+    '<td><button class="mini-btn" type="button" data-custstmt="'+c.id+'">🧾 Statement</button> <button class="mini-btn" type="button" data-custstmtcsv="'+c.id+'">CSV</button>'+remHtml+'<br><input type="number" min="0" placeholder="Pay ৳" id="paycust-'+c.id+'" style="width:90px"> <select id="paycust-method-'+c.id+'" aria-label="Baki payment method"><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">Card</option></select> <button class="mini-btn" data-custpay="'+c.id+'">Receive</button></td></tr>';
+  }).join('')||'<tr><td colspan="5">এই filter-এ কোনো কাস্টমার নেই / No customers in this filter</td></tr>';
+  function logReminder(id,channel){
+    var c=state.customers.find(function(x){return x.id===id;});if(!c)return;
+    if(!Array.isArray(c.reminders))c.reminders=[];
+    c.reminders.push({date:today,at:new Date().toISOString(),channel:channel,
+      amount:round2(c.balance),by:currentUser?currentUser.name+' ('+currentUser.role+')':''});
+    audit('baki_reminder_'+channel,c.name+' '+money(c.balance));save();}
+  document.querySelectorAll('[data-bakiwa]').forEach(function(b){
+    b.onclick=function(){logReminder(b.dataset.bakiwa,'whatsapp_opened');
+      toast('WhatsApp খুলেছে — বার্তাটি দেখে নিজে পাঠান');};});
+  document.querySelectorAll('[data-bakisms]').forEach(function(b){b.onclick=function(){
+    var c=state.customers.find(function(x){return x.id===b.dataset.bakisms;});
+    var rem=bakiReminder(c,state.settings.shopName,today);if(!rem.ok){toast(rem.errors[0]);return;}
+    function done(){logReminder(c.id,'sms_copied');renderCustomers();
+      toast('SMS লেখা copy হয়েছে — Messages app-এ paste করে পাঠান');}
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(rem.sms).then(done,function(){toast(rem.sms);});
+    else toast(rem.sms);};});
   document.querySelectorAll('[data-custstmt]').forEach(function(b){b.onclick=function(){
     printStatement(customerStatementFromUi(b.dataset.custstmt));};});
   document.querySelectorAll('[data-custstmtcsv]').forEach(function(b){b.onclick=function(){
@@ -3115,7 +3287,6 @@ function renderCustomers(){
     emitEvent('BAKI_PAYMENT',c.id,{customerId:c.id,amount:amt,method:method,balance:c.balance});
     audit('baki_payment',c.name+' '+money(amt)+' via '+method);save();renderCustomers();toast('Payment received from '+c.name+' ('+method+')');};});
 }
-
 
 /* customer / supplier statement print + CSV (read-only, audit only) */
 function downloadTextFile(name,text){
@@ -3479,6 +3650,10 @@ document.addEventListener('DOMContentLoaded',function(){
   $('pos-customer').onchange=renderCart;
   $('quick-add-customer').onclick=function(){openQuickAdd(true);};
   $('add-customer-btn').onclick=function(){openQuickAdd(false);};
+  if($('baki-filter'))$('baki-filter').onchange=renderCustomers;
+  if($('baki-aging-csv'))$('baki-aging-csv').onclick=function(){
+    downloadTextFile('baki-aging.csv',bakiAgingCsv(state.customers,new Date().toISOString().slice(0,10)));
+    audit('baki_aging_csv','');save();toast('বাকি aging CSV download হয়েছে');};
   $('qc-cancel').onclick=closeQuickAdd;
   $('qc-save').onclick=saveQuickAdd;
   $('qc-use-existing').onclick=function(){
