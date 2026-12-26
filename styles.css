@@ -2124,3 +2124,9 @@ tr.inv-exact td{background:#eaf5ec}
 /* Run96 ecommerce panel */
 #ecom-order-json{width:100%;box-sizing:border-box;font-family:monospace;font-size:.85em}
 #ecom-preview .dh-row{align-items:center}
+
+/* Run97 variant picker */
+.variant-list{display:grid;gap:8px;margin:10px 0}
+.variant-btn{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;padding:12px 14px;border:1px solid var(--border,#d8e2da);border-radius:12px;background:var(--surface,#fff);color:inherit;cursor:pointer;font:inherit}
+.variant-btn span{opacity:.75;font-size:.9em}
+.variant-btn:disabled{opacity:.45;cursor:not-allowed}

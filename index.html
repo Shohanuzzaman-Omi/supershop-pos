@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=79">
+<link rel="stylesheet" href="styles.css?v=80">
 </head>
 <body>
 <div class="layout">
@@ -233,6 +233,8 @@
         <input id="np-lead" type="number" step="any" placeholder="Lead days (supplier আসতে দিন)" value="2">
         <input id="np-pack" type="number" step="any" placeholder="Pack size (একবারে কত করে)" value="1">
         <input id="np-expiry" type="date">
+        <label class="span-2"><span data-bn="🥻 Variant (শাড়ি/কাপড়ের রঙ/সাইজ) — প্রতি লাইনে একটি: নাম | English | বারকোড | স্টক | দাম (দাম ফাঁকা = পণ্যের দাম)। Variant দিলে মোট স্টক রঙগুলোর যোগফল হবে।" data-en="🥻 Variants (saree/cloth colour/size) — one per line: name | English | barcode | stock | price (blank price = product price). With variants, total stock is the sum of the colours.">🥻 Variant (শাড়ি/কাপড়ের রঙ/সাইজ) — প্রতি লাইনে একটি: নাম | English | বারকোড | স্টক | দাম (দাম ফাঁকা = পণ্যের দাম)। Variant দিলে মোট স্টক রঙগুলোর যোগফল হবে।</span>
+          <textarea id="np-variants" rows="3" style="width:100%" placeholder="লাল | Red | 8901001 | 5 | 1350"></textarea></label>
         <div class="photo-edit span-2">
           <strong data-bn="📷 পণ্যের ছবি (ঐচ্ছিক)" data-en="📷 Product photo (optional)">📷 পণ্যের ছবি (ঐচ্ছিক)</strong>
           <img id="np-photo-preview" class="photo-preview" alt="" hidden>
@@ -1240,6 +1242,17 @@
   </div>
 </div>
 
+<!-- Variant picker modal (saree/cloth colour/size) -->
+<div id="variant-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="variant-title">
+  <div class="modal-box">
+    <h3 id="variant-title">🥻</h3>
+    <div id="variant-list" class="variant-list"></div>
+    <div class="btn-row">
+      <button id="variant-close" class="btn btn-ghost" type="button"><span data-bn="বন্ধ করুন" data-en="Close">বন্ধ করুন</span></button>
+    </div>
+  </div>
+</div>
+
 <!-- Split payment modal -->
 <div id="pay-modal" class="modal">
   <div class="modal-box pay-box">
@@ -1356,6 +1369,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=105"></script>
+<script src="app.js?v=106"></script>
 </body>
 </html>

@@ -1691,3 +1691,15 @@ closing stock value; monthly adds sales by day. CSV included.
 
 ## Run 96 — Ecommerce API (online shop bridge)
 Settings → 🛒 Online shop / Ecommerce API: download or copy a public product feed JSON (name BN/EN, category, selling price, unit, stock, in-stock flag; http(s) image only — cost/wholesale/PIN/customer data never included) for a website or Facebook Page shop. Paste an online order JSON (`{orderRef, customer:{name,phone,address}, items:[{sku|id|name, qty, price?}]}`) to preview matched lines, unmatched items, low-stock and price-difference warnings — prices always come from the POS, never the payload. Load into POS cart, then check out normally. Help topic 19; app.js?v=104, styles.css?v=79, sw v105.
+
+## Run 97 — Saree/cloth variants (colour/size stock)
+Inventory → Add product: optional variant box, one colour/size per
+line `labelBn | labelEn | barcode | stock | price` (blank price =
+product price). Product stock becomes the variant total. POS tile
+shows variant count; tapping opens a colour picker (out-of-stock
+colours disabled), cart/memo lines carry the colour name, variant
+barcode scan/typing adds that exact colour, checkout decrements
+only that variant (and the total). Inventory stock list shows
+per-colour stock; POS search matches variant labels/barcodes.
+Help topic 20; app.js?v=106, styles.css?v=80, sw v107. Nothing
+removed; membership/admin separate, demo sync OFF, real auto.
