@@ -2772,4 +2772,63 @@ test('financial ratios: no period = days null, empty safe, loss warns', () => {
 });
 
 
+
+test('product profitability: rows agree with P&L, loss/thin flagged', () => {
+  const data={
+    products:[
+      {id:'P1',nameBn:'চাল',nameEn:'Rice',category:'Grocery',unit:'kg',cost:80,price:100},
+      {id:'P2',nameBn:'তেল',nameEn:'Oil',category:'Grocery',unit:'litre',cost:180,price:170},
+      {id:'P3',nameBn:'সাবান',nameEn:'Soap',category:'Care',unit:'pcs',cost:45,price:50}],
+    sales:[{date:'2026-12-05',invoice:'S1',total:3150,subtotal:3150,vat:0,
+      discount:0,discountPct:0,items:[
+        {productId:'P1',nameBn:'চাল',qty:20,cost:80,price:100,vatRate:0},
+        {productId:'P2',nameBn:'তেল',qty:5,cost:180,price:170,vatRate:0},
+        {productId:'P3',nameBn:'সাবান',qty:6,cost:45,price:50,vatRate:0}],
+      payments:[{method:'cash',amount:3150}]}],
+    returns:[{date:'2026-12-06',invoice:'S1',refundTotal:100,vatTotal:0,
+      items:[{productId:'P1',nameBn:'চাল',qty:1,refund:100,vat:0,restock:true}]}],
+    expenses:[]};
+  const before=JSON.stringify(data);
+  const pp=L.productProfitability(data,{from:'2026-12-01',to:'2026-12-31'});
+  const pl=L.buildProfitLoss(data,{from:'2026-12-01',to:'2026-12-31'});
+  // Rice: rev 1900, cogs 1520, profit 380 (20% healthy)
+  // Oil: rev 850, cogs 900, profit -50 (loss); Soap: 300-270=30 (10% watch)
+  assert.deepStrictEqual(pp.rows.map(r=>[r.productId,r.grossProfit,r.status]),
+    [['P1',380,'healthy'],['P3',30,'watch'],['P2',-50,'loss']]);
+  assert.strictEqual(pp.totals.grossProfit,360);
+  assert.strictEqual(pp.totals.grossProfit,pl.grossProfit);
+  assert.strictEqual(pp.totals.netRevenueExVat,pl.netRevenueExVat);
+  assert.strictEqual(pp.totals.netCogs,pl.netCogs);
+  assert.strictEqual(pp.topProduct.productId,'P1');
+  assert.strictEqual(pp.bottomProduct.productId,'P2');
+  assert.strictEqual(pp.counts.loss,1);
+  const grocery=pp.categories.find(c=>c.category==='Grocery');
+  assert.deepStrictEqual([grocery.grossProfit,grocery.products],[330,2]);
+  assert.ok(pp.warnings.some(w=>w.includes('লোকসান')));
+  assert.ok(L.productProfitabilityCsv(pp).includes('Product & Category'));
+  assert.strictEqual(JSON.stringify(data),before);
+});
+test('product profitability: VAT/discount/coupon allocation, unknown cost, empty', () => {
+  // 10% discount + coupon: subtotal 1150, discount 115, total 935
+  // line final = 1150*0.9*(935/1035)=935 incl 15% VAT -> ex-VAT 813.04
+  const data={products:[{id:'P1',nameBn:'দুধ',category:'Dairy',cost:60}],
+    sales:[{date:'2026-12-05',invoice:'S1',total:935,subtotal:1150,vat:121.96,
+      discount:115,discountPct:10,coupon:{amount:100},items:[
+        {productId:'P1',qty:10,cost:60,price:115,vatRate:15},
+        {productId:'PX',nameBn:'অজানা',qty:2,price:0,vatRate:0}],
+      payments:[{method:'cash',amount:935}]}],returns:[]};
+  const pp=L.productProfitability(data,{from:'2026-12-31',to:'2026-12-01'});
+  assert.deepStrictEqual([pp.from,pp.to],['2026-12-01','2026-12-31']);
+  const milk=pp.rows.find(r=>r.productId==='P1');
+  assert.strictEqual(milk.netRevenueExVat,813.04);
+  assert.strictEqual(milk.grossProfit,213.04);
+  assert.strictEqual(pp.totals.unknownCostLines,1);
+  assert.ok(pp.warnings.some(w=>w.includes('cost ছিল না')));
+  const empty=L.productProfitability({},{});
+  assert.deepStrictEqual([empty.rows.length,empty.marginPct,empty.topProduct],
+    [0,null,null]);
+  assert.ok(L.productProfitabilityCsv(empty).includes('Profitability'));
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
