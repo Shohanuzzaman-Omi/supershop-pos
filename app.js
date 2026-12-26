@@ -6802,7 +6802,9 @@ function applyLang(){
     if(sel){sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
       return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
       if(keep)sel.value=keep;}
-    updateLoginIdentity();}
+    updateLoginIdentity();
+    var le=$('login-error');
+    if(le&&lastLockReason)le.textContent=LB(lastLockReason.bn,lastLockReason.en);}
   renderStatus();
 }
 function renderStatus(){
@@ -6873,13 +6875,15 @@ function updateLoginIdentity(){
     ?' · 🔒 '+LB('লক আছে, আরও ','locked, ')+Math.ceil((user.lockedUntil-Date.now())/60000)+LB(' মিনিট',' min left'):'');
   var box=$('login-identity'); if(box)box.classList.toggle('is-locked',locked);
 }
-function lockApp(reason){
+var lastLockReason=null;
+function lockApp(reasonBn,reasonEn){
   currentUser=null;persistSession();applyRoleUI();
   var sel=$('login-user');
   if(sel)sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
     return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
   var pin=$('login-pin'); if(pin)pin.value='';
-  var err=$('login-error'); if(err)err.textContent=reason||'';
+  lastLockReason=reasonBn?{bn:reasonBn,en:reasonEn||reasonBn}:null;
+  var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
   var modal=$('login-modal'); if(modal)modal.classList.add('open');
   updateLoginIdentity();updatePinDots();
   if(pin)pin.focus();
@@ -6889,7 +6893,11 @@ function doLogin(){
   var r=loginAttempt(user,$('login-pin').value,Date.now());
   if(user){user.fails=r.fails;user.lockedUntil=r.lockedUntil;}
   if(!r.ok){audit('login_fail',(user?user.name:'?')+' — '+r.error);save();
-    $('login-error').textContent=r.error;$('login-pin').value='';updatePinDots();updateLoginIdentity();
+    lastLockReason=null;
+    var mLocked=/try again in (\d+) min/.exec(r.error),mWrong=/Wrong PIN \((\d+)\/5\)/.exec(r.error);
+    $('login-error').textContent=mLocked?LB('অনেকবার ভুল PIN — আরও '+mLocked[1]+' মিনিট পর চেষ্টা করুন','Locked after too many wrong PINs — try again in '+mLocked[1]+' min')
+      :mWrong?LB('ভুল PIN ('+mWrong[1]+'/৫)','Wrong PIN ('+mWrong[1]+'/5)')
+      :LB('অনেকবার ভুল PIN — ৫ মিনিটের জন্য লক হয়েছে','Too many wrong PINs — locked for 5 minutes');$('login-pin').value='';updatePinDots();updateLoginIdentity();
     var box=document.querySelector('.login-box');
     if(box){box.classList.remove('login-shake');void box.offsetWidth;box.classList.add('login-shake');}
     return;}
@@ -10830,8 +10838,8 @@ document.addEventListener('DOMContentLoaded',function(){
     var p=$('login-pin'); if(p)p.focus();});
   $('login-pin').addEventListener('input',updatePinDots);
   $('login-pin').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
-  $('lock-btn').onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('Locked — PIN দিয়ে আবার ঢুকুন।');};
-  var mlb=$('mobile-lock-btn'); if(mlb)mlb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('Locked — PIN দিয়ে আবার ঢুকুন।');};
+  $('lock-btn').onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
+  var mlb=$('mobile-lock-btn'); if(mlb)mlb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
   $('add-user-form').onsubmit=function(e){e.preventDefault();
     if(!currentUser||!canDo(currentUser.role,'users')){toast('শুধু Owner staff যোগ করতে পারেন');return;}
     var name=$('nu-name').value,role=$('nu-role').value,pin=$('nu-pin').value;
@@ -10848,7 +10856,7 @@ document.addEventListener('DOMContentLoaded',function(){
     },{passive:true});});
   setInterval(function(){
     if(currentUser&&sessionExpired(lastActiveMs,Date.now(),15)){
-      audit('auto_lock','15 min idle');save();lockApp('15 মিনিট idle থাকায় auto-lock হয়েছে — PIN দিন।');}
+      audit('auto_lock','15 min idle');save();lockApp('১৫ মিনিট নিষ্ক্রিয় থাকায় অটো-লক হয়েছে — PIN দিন।','Auto-locked after 15 minutes idle — enter your PIN.');}
   },60000);
   applyLang();applyRoleUI();initReportsNav();
   if(currentUser)showScreen(defaultScreenFor(currentUser.role)); else lockApp();

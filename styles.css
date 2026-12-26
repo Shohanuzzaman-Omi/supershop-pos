@@ -1393,3 +1393,25 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .login-box,.login-lock-medal{animation:none}
   .login-pin-dots span{transition:none}
 }
+
+/* Run 60b: live 1536x743 — lock reason pushed notice chips below the
+   card fold. Reserve the error line and compact short windows so the
+   whole secure card fits without internal scrolling. */
+#login-error{min-height:22px;margin:6px 0;text-align:center;font-weight:700}
+@media (max-height:820px){
+  .login-crest{width:56px;margin-bottom:4px}
+  .login-crest .login-logo{width:56px;height:56px}
+  .login-lock-medal{width:27px;height:27px;right:-5px;bottom:-4px}
+  .login-box h3{font-size:19px}
+  .login-sub{margin-bottom:7px}
+  .login-badges{margin-bottom:7px}
+  .login-box .muted{margin:6px 0}
+  .login-identity{margin:7px 0;padding:7px 12px}
+  .login-avatar{width:34px;height:34px;flex-basis:34px;font-size:16px}
+  .login-box select,.login-box input{min-height:45px}
+  .login-pin-dots{margin:7px 0 0}
+  .login-box .login-btn{min-height:48px;margin:4px 0}
+  .login-notice{margin-top:8px}
+  .login-notice span{padding:6px 8px}
+  .login-demo{margin-top:7px}
+}

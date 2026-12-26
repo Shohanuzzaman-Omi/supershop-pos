@@ -1735,3 +1735,7 @@ desktop with first two groups' cards spanning 2. No data/schema/sync change.
 
 ## Run 60 UI contract
 Login presentation only: `#login-modal` backdrop blur, `.login-lock-medal`, secure badges (`data-bn`/`data-en`), `#login-identity`/`#login-avatar`/`#login-id-name`/`#login-id-role` rendered by `updateLoginIdentity()` (role access text via LB, locked state from existing `lockedUntil`), `#login-pin-dots` filled by `updatePinDots()` from PIN length only (never the digits; input remains `type=password`, `maxlength=6` matching the existing 4–6 rule). Wrong PIN adds `.login-shake`; animations honour `prefers-reduced-motion`. `loginAttempt`/lockout/idle/audit/DataLayer unchanged; no data/schema/sync change (app.js?v=59, styles.css?v=46).
+
+
+## Run 60b UI contract
+`lockApp(reasonBn, reasonEn)` stores `lastLockReason`; applyLang re-renders it. Wrong-PIN display text mapped from `loginAttempt` result at UI layer only (logic/audit unchanged). `#login-error` reserves min-height; short-window login CSS compacted. No data/schema/sync change (app.js?v=60, styles.css?v=47).
