@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=55') && html.includes('styles.css?v=38'), 'cache bust');
+  assert.ok(html.includes('app.js?v=55') && html.includes('styles.css?v=39'), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3241,5 +3241,16 @@ test('dashboard run54: organised groups + quick actions, nothing omitted', () =>
     assert.ok(js.includes(k), k);
 });
 
+
+test('pos run54b: charges never clips discount/coupon on short windows', () => {
+  const fs = require('fs');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  assert.ok(css.includes('.pos-sec-charges{flex:none;overflow:visible}'));
+  assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:150px}'));
+  for (const id of ['pos-discount','pos-discount-amt','pos-payable','coupon-code','coupon-apply','coupon-remove'])
+    assert.ok(html.includes('id="' + id + '"'), id);
+  assert.ok(html.includes('styles.css?v=39'));
+});
 
 console.log('\nAll ' + passed + ' tests passed.');
