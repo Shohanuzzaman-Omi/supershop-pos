@@ -1133,6 +1133,57 @@ function ownerDailySummary(data,today){
     whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
     whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};}
 
+
+/* WhatsApp memo per invoice (run94): ready-to-send memo text for one
+   sale/quotation. Customer phone (BD mobile) goes straight to that
+   chat; without a usable phone the wa.me share picker opens instead.
+   Pure/read-only; sending stays in the user's hands. */
+function invoiceWhatsAppMemo(sale,settings){
+  sale=sale||{};settings=settings||{};
+  var shopBn=settings.shopNameBn||settings.shopName||settings.shopNameEn||'Super Shop POS';
+  var shopEn=settings.shopNameEn||settings.shopName||settings.shopNameBn||'Super Shop POS';
+  var digits=String(sale.customerPhone||'').replace(/[^0-9]/g,'');
+  if(digits.indexOf('880')===0)digits=digits.slice(3);
+  if(digits.indexOf('0')===0)digits=digits.slice(1);
+  var phone=/^1[3-9][0-9]{8}$/.test(digits)?'880'+digits:'';
+  var tk=function(v){return '৳'+round2(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  var pay=docPaymentSummary(sale);
+  var methodBn={cash:'নগদ',bkash:'bKash',nagad:'Nagad',card:'কার্ড',baki:'বাকি'};
+  var methodEn={cash:'Cash',bkash:'bKash',nagad:'Nagad',card:'Card',baki:'Baki'};
+  function lines(bn){
+    var out=['🧾 '+(bn?shopBn:shopEn)];
+    if(settings.address)out.push(String(settings.address));
+    out.push((sale.quotation?(bn?'কোটেশন: ':'Quotation: '):(bn?'ইনভয়েস: ':'Invoice: '))+(sale.invoice||'—')+
+      (sale.date?' · '+sale.date:''));
+    if(sale.customerName)out.push((bn?'কাস্টমার: ':'Customer: ')+sale.customerName);
+    out.push('—');
+    (sale.items||[]).forEach(function(l){
+      var name=bn?(l.nameBn||l.nameEn||l.productId||''):(l.nameEn||l.nameBn||l.productId||'');
+      out.push('• '+name+' × '+(Number(l.qty)||0)+' = '+tk((Number(l.price)||0)*(Number(l.qty)||0)));});
+    out.push('—');
+    if(Number(sale.subtotal))out.push((bn?'সাবটোটাল: ':'Subtotal: ')+tk(sale.subtotal));
+    if(Number(sale.discount)>0)out.push((bn?'ছাড়: −':'Discount: −')+tk(sale.discount));
+    if(Number(sale.vat)>0)out.push((bn?'ভ্যাট (সহ): ':'VAT (incl.): ')+tk(sale.vat));
+    out.push((bn?'মোট: ':'Total: ')+tk(sale.total));
+    if(sale.quotation){
+      if(sale.validUntil)out.push((bn?'মেয়াদ: ':'Valid till: ')+sale.validUntil);
+    }else{
+      var pays=(sale.payments||[]).map(function(p){
+        var m=String(p.method||'').toLowerCase();
+        return ((bn?methodBn[m]:methodEn[m])||p.method)+' '+tk(p.amount);});
+      if(pays.length)out.push((bn?'পরিশোধ: ':'Paid: ')+pays.join(' · '));
+      if(pay.baki>0)out.push((bn?'বাকি বাকি আছে: ':'Baki still due: ')+tk(pay.baki));
+      if(Number(sale.change)>0)out.push((bn?'ফেরত: ':'Change: ')+tk(sale.change));
+    }
+    out.push(bn?'ধন্যবাদ! আবার আসবেন।':'Thank you! Please visit again.');
+    return out.join('\n');}
+  var textBn=lines(true),textEn=lines(false);
+  var base=phone?'https://wa.me/'+phone+'?text=':'https://wa.me/?text=';
+  return {textBn:textBn,textEn:textEn,phone:phone,total:pay.total,
+    paidNow:pay.paidNow,baki:pay.baki,
+    whatsappUrlBn:base+encodeURIComponent(textBn),
+    whatsappUrlEn:base+encodeURIComponent(textEn)};}
+
 /* Branch stock transfer: two legs, one transferId. Out leg deducts at the
    sending branch (FEFO batches), in leg adds at the receiving branch.
    Neither leg may apply twice locally; HQ replay flags orphan/duplicate
@@ -1845,8 +1896,8 @@ var HELP_TOPICS=[
  ['নিজের PIN দিন (৪–৬ সংখ্যা) এবং 🔓 ঢুকুন চাপুন। অন্যের PIN কখনো ব্যবহার করবেন না — কে কী করল তা লগে থাকে।','Enter your own PIN (4–6 digits) and tap 🔓 Sign in. Never use someone else\u2019s PIN — every action is logged.'],
  ['৫ বার ভুল PIN দিলে ৫ মিনিট লক থাকবে। সেলসম্যান একবার ঢুকলে ১২ ঘণ্টা থাকতে পারবেন; মালিক/ম্যানেজারকে প্রতিবার PIN দিতে হয়।','5 wrong PINs lock the screen for 5 minutes. A salesman stays signed in for 12 hours; owner/manager sign in every time.'],
  ['কাজ শেষে 🔒 লক করুন চাপুন, যাতে অন্য কেউ আপনার নামে কাজ করতে না পারে।','Tap 🔒 Lock when you finish, so nobody can work under your name.']],
- tipBn:'ডেমো দেখতে Shop code-এ DEMO লিখে Verify করুন। ডেমো আর আসল দোকানের হিসাব আলাদা থাকে।',
- tipEn:'To see the demo, type DEMO as the shop code and Verify. Demo and real shop accounts stay separate.',
+ tipBn:'Shop code provider-এর কাছ থেকে পাবেন — লগইন পর্দায় আগে থেকে কিছু লেখা থাকে না। ডেমো আর আসল দোকানের হিসাব আলাদা থাকে।',
+ tipEn:'Your shop code comes from your provider — nothing is pre-filled on the login screen. Demo and real shop accounts stay separate.',
  kw:'login shop code verify pin lock ডেমো লগইন পিন'},
 {id:'sale',icon:'🧾',bn:'বিক্রি করা (POS)',en:'Making a sale (POS)',
  purposeBn:'কাস্টমারের পণ্য কার্টে তুলে টাকা নিয়ে মেমো দেওয়া — এটাই প্রতিদিনের মূল কাজ।',
@@ -1982,10 +2033,11 @@ var HELP_TOPICS=[
  ['বিক্রির পর ছাপার বাটন আসবে: ছোট প্রিন্টার হলে 58mm, বড় হলে 80mm, কাগজে চাইলে A4।','After a sale, print buttons appear: 58mm for small printers, 80mm for wider ones, A4 for paper.'],
  ['আগের বিক্রির মেমো আবার ছাপতে বিক্রি / কোটেশন তালিকা থেকে সেই বিক্রি খুলুন।','To reprint an old memo, open that sale in the Sales / Quotations list.'],
  ['দামের লেবেল: ইনভেন্টরি → বারকোড লেবেল ছাপান। পণ্য বাছুন, কয়টা লেবেল, কোন মাপ — ধাপে ধাপে দেখাবে, শেষে ছাপুন।','Price labels: Inventory → Print barcode labels. Pick product, quantity and size — it guides you step by step, then print.'],
- ['ছাপার জানালা না এলে ব্রাউজারের popup অনুমতি দিন (Allow)।','If the print window does not appear, allow popups in the browser.']],
+ ['ছাপার জানালা না এলে ব্রাউজারের popup অনুমতি দিন (Allow)।','If the print window does not appear, allow popups in the browser.'],
+ ['কাগজ ছাড়া মেমো পাঠাতে বিক্রির পর বা বিক্রি তালিকার বিবরণে 💬 WhatsApp মেমো চাপুন — কাস্টমারের নম্বর থাকলে সরাসরি তার চ্যাটে, না থাকলে কাকে পাঠাবেন বেছে নিতে হবে। পাঠানো আপনার হাতে।','To send a paperless memo, tap 💬 WhatsApp memo after a sale or in the sale detail — with a customer number it opens their chat, otherwise you pick who receives it. Sending stays in your hands.']],
  tipBn:'সেটিংসে দোকানের নাম, ঠিকানা ও লোগো বসালে মেমোতে নিজে নিজে আসবে।',
  tipEn:'Set your shop name, address and logo in Settings and they appear on every memo.',
- kw:'print memo receipt 58mm 80mm a4 label ছাপা মেমো লেবেল প্রিন্টার'},
+ kw:'print memo receipt 58mm 80mm a4 label whatsapp ছাপা মেমো লেবেল প্রিন্টার হোয়াটসঅ্যাপ'},
 {id:'backup',icon:'🛟',bn:'ব্যাকআপ ও ফোনে অ্যাপ বসানো',en:'Backup & installing the app',
  purposeBn:'ফোন নষ্ট হলেও হিসাব যাতে না হারায়, আর অ্যাপটা যাতে হোম স্ক্রিন থেকে খোলে।',
  purposeEn:'So accounts survive a broken phone, and the app opens from the home screen.',
@@ -7761,7 +7813,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,invoiceWhatsAppMemo:invoiceWhatsAppMemo,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -8316,14 +8368,14 @@ function verifyShopCode(){
   if(input)input.value=code;
   if(membershipMode()==='demo'){
     if(code&&code!=='DEMO'&&code!==M.normalizeShopCode(state.settings.shopCode||'DEMO')){
-      setLoginShopStatus(LBP('❌ ডেমোতে shop code DEMO দিন — আসল দোকানের জন্য Settings-এ Real mode চালু করুন',
-        '❌ Demo shop code is DEMO — switch to Real mode in Settings for a real shop'),false);
+      setLoginShopStatus(LBP('❌ সঠিক দোকানের কোড দিন',
+        '❌ Enter the correct shop code'),false);
       return Promise.resolve(false);}
     membershipVerified={shopCode:'DEMO',shopName:state.settings.shopName,subscription:null,
       firstLogin:false,staff:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})};
     fillLoginStaffOptions(membershipVerified.staff);
-    setLoginShopStatus(LBP('✅ ডেমো দোকান যাচাই হয়েছে — Owner/Manager/Salesman বেছে PIN দিন',
-      '✅ Demo shop verified — pick Owner/Manager/Salesman and enter PIN'),true);
+    setLoginShopStatus(LBP('✅ দোকান যাচাই হয়েছে — কর্মী বেছে PIN দিন',
+      '✅ Shop verified — pick staff and enter PIN'),true);
     var p=$('login-pin'); if(p&&!p.disabled)p.focus();
     return Promise.resolve(true);}
   if(!M||!M.validShopCode(code)){
@@ -8577,12 +8629,10 @@ function lockApp(reasonBn,reasonEn){
     var nm2=pickName(u.name),rl2=roleLabel(u.role);return '<option value="'+esc(u.id)+'">'+esc(nm2===rl2?nm2:nm2+' — '+rl2)+'</option>';}).join('');
   var pin=$('login-pin'); if(pin)pin.value='';
   membershipVerified=null;
-  var sc=$('login-shop-code'); if(sc)sc.value=state.settings.shopCode||'DEMO';
-  setLoginShopStatus(membershipMode()==='real'
-    ?LBP('দোকানের কোড যাচাই করুন, তারপর কর্মী বেছে PIN দিন',
-        'Verify the shop code, then pick staff and enter PIN')
-    :LBP('ডেমো: কোড DEMO → যাচাই → কর্মী বেছে PIN দিন',
-        'Demo: code DEMO → Verify → pick staff and enter PIN'),null);
+  var sc=$('login-shop-code');
+  if(sc)sc.value=membershipMode()==='real'?(state.settings.shopCode||''):'';
+  setLoginShopStatus(LBP('দোকানের কোড যাচাই করুন, তারপর কর্মী বেছে PIN দিন',
+        'Verify the shop code, then pick staff and enter PIN'),null);
   cancelLoginPinClear();loginPinClearedNotice=false;loginPinBlockNotice=false;
   lastLockReason=reasonBn?{bn:reasonBn,en:reasonEn||reasonBn}:null;
   var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
@@ -9279,9 +9329,11 @@ function confirmCheckout(){
   lastSale=sale;cart=[];appliedCouponCode='';var ci2=$('coupon-code');if(ci2)ci2.value='';$('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
   $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
   toast((isQuotation?'Quotation ':'Sale ')+sale.invoice+' saved · '+money(sale.total)+(sale.change?' · Change '+money(sale.change):''));
+  var waMemo=invoiceWhatsAppMemo(sale,state.settings);
   $('last-sale').innerHTML='<button class="mini-btn" id="print-thermal">Print 80mm Receipt</button> '+
     '<button class="mini-btn" id="print-thermal58">Print 58mm Receipt</button> '+
-    '<button class="mini-btn" id="print-mushak">Print A4 Mushak 6.3-style</button> <span>'+esc(sale.invoice)+' · '+money(sale.total)+'</span>';
+    '<button class="mini-btn" id="print-mushak">Print A4 Mushak 6.3-style</button> '+
+    '<a class="mini-btn" id="wa-memo" target="_blank" rel="noopener" href="'+esc(state.lang==='en'?waMemo.whatsappUrlEn:waMemo.whatsappUrlBn)+'">'+LB('💬 WhatsApp মেমো','💬 WhatsApp memo')+'</a> <span>'+esc(sale.invoice)+' · '+money(sale.total)+'</span>';
   $('print-thermal').onclick=function(){printReceipt(sale,'80');};
   $('print-thermal58').onclick=function(){printReceipt(sale,'58');};
   $('print-mushak').onclick=function(){printReceipt(sale,true);};
@@ -9434,8 +9486,10 @@ function renderHistory(){
     var st=d.quotation?quotationStatus(d):docPaymentSummary(d).status;
     var pay=docPaymentSummary(d);
     var chipCls=(st==='paid'||st==='open')?'chip-on':(st==='partial'||st==='expired')?'chip-amber':'chip-off';
+    var waRow=invoiceWhatsAppMemo(d,state.settings);
     var acts='<button class="mini-btn" data-hview="'+esc(d.invoice)+'">View</button> '+
-      '<button class="mini-btn" data-hprint="'+esc(d.invoice)+'">Print</button> ';
+      '<button class="mini-btn" data-hprint="'+esc(d.invoice)+'">Print</button> '+
+      '<a class="mini-btn" target="_blank" rel="noopener" href="'+esc(state.lang==='en'?waRow.whatsappUrlEn:waRow.whatsappUrlBn)+'">💬 WhatsApp</a> ';
     if(histTab==='sales')acts+='<button class="mini-btn" data-hreturn="'+esc(d.invoice)+'">Return</button>';
     else{
       if(st==='open'||st==='expired')acts+='<button class="mini-btn" data-hconvert="'+esc(d.invoice)+'">Convert to sale</button> ';
@@ -9479,7 +9533,8 @@ function viewDocument(d){
         (p.txnId?' ('+esc(p.txnId)+')':'');}).join(', ')||'—'))+'</p>'+
     '<div class="btn-row"><button class="mini-btn" id="hd-print80">Print 80mm</button>'+
     '<button class="mini-btn" id="hd-print58">Print 58mm</button>'+
-    '<button class="mini-btn" id="hd-printa4">Print A4</button></div>';
+    '<button class="mini-btn" id="hd-printa4">Print A4</button>'+
+    '<a class="mini-btn" id="hd-wa" target="_blank" rel="noopener" href="'+esc(state.lang==='en'?invoiceWhatsAppMemo(d,state.settings).whatsappUrlEn:invoiceWhatsAppMemo(d,state.settings).whatsappUrlBn)+'">'+LB('💬 WhatsApp মেমো','💬 WhatsApp memo')+'</a></div>';
   $('hd-print80').onclick=function(){printReceipt(d,'80');};
   $('hd-print58').onclick=function(){printReceipt(d,'58');};
   $('hd-printa4').onclick=function(){printReceipt(d,true);};

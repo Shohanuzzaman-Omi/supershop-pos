@@ -1653,3 +1653,20 @@ closing stock value; monthly adds sales by day. CSV included.
   Nothing removed; membership/admin separate, demo auto-sync default
   OFF, real always auto, hubs/cart/10-per-page kept.
   `app.js?v=101`, `styles.css?v=77`.
+
+## Run94 — Clean login + WhatsApp memo per invoice
+- Login: shop-code field starts blank (blank placeholder, no DEMO
+  prefill/hint) and the demo PIN numbers line is removed — demo
+  details are provided directly by Omi. Neutral verify/status text;
+  real shops still prefill their own code. Demo PIN reminder remains
+  only inside Settings (post-login).
+- 💬 WhatsApp memo per invoice: after checkout, in the Sales/
+  Quotations list row and in the invoice detail. Memo text (BN/EN):
+  shop, invoice, customer, item lines, subtotal/discount/VAT/total,
+  payments, baki still due, change. Customer BD mobile → straight
+  to that chat; no usable number → wa.me share picker. Sending
+  stays in the user's hands. Pure `invoiceWhatsAppMemo`.
+- Help print topic gained the WhatsApp memo step; PDF manual
+  rebuilt. Nothing removed; membership/admin separate, demo
+  auto-sync default OFF, real always auto, hubs/cart/10-per-page
+  kept. `app.js?v=102`, `styles.css?v=77`, sw v103.
