@@ -1164,4 +1164,68 @@ test('reorder plan does not mutate inputs', () => {
 
 
 
+test('named hold: keeps customer/discount/coupon/quotation, duplicate name blocked', () => {
+  const cart=[{productId:'P1',nameBn:'চাল',nameEn:'Rice',price:100,qty:2,unit:'pcs'},
+              {productId:'P2',nameBn:'তেল',nameEn:'Oil',price:50,qty:1,unit:'pcs'}];
+  const r=L.makeHold({name:'রহিম ভাই',note:'টাকা আনতে গেছেন',cart,customerId:'C01',
+    customerName:'রহিম উদ্দিন',customerPhone:'01711000001',discount:10,
+    couponCode:'welcome10',quotation:false,total:200,heldBy:'Owner (owner)',
+    branchId:'MIRPUR-01',deviceId:'DEV-1'},[],3,'2026-12-26T01:00:00.000Z');
+  assert.ok(r.ok); assert.strictEqual(r.hold.id,'HOLD-MIRPUR-01-0003');
+  assert.strictEqual(r.hold.couponCode,'WELCOME10');
+  assert.strictEqual(r.hold.total,200); assert.strictEqual(r.hold.lineCount,2);
+  assert.strictEqual(r.hold.itemCount,3);
+  cart[0].qty=99; assert.strictEqual(r.hold.cart[0].qty,2); // deep copy
+  const dup=L.makeHold({name:' রহিম ভাই ',cart:r.hold.cart},[r.hold],4);
+  assert.ok(!dup.ok && /already exists/.test(dup.errors.join(' ')));
+  assert.ok(!L.makeHold({name:'x',cart:[]},[],1).ok);
+  const auto=L.makeHold({cart:r.hold.cart,customerName:'ফাতেমা বেগম'},[],5);
+  assert.strictEqual(auto.hold.name,'ফাতেমা বেগম'); // defaults to customer
+});
+test('hold age/summary/search: stale >4h, expired >24h, oldest first', () => {
+  const now=Date.parse('2026-12-26T12:00:00.000Z');
+  const holds=[
+    {id:'HOLD-MAIN-0002',name:'New',total:100,heldAt:'2026-12-26T11:30:00.000Z',cart:[]},
+    {id:'HOLD-MAIN-0001',name:'রহিম',customerPhone:'01711000001',total:250,heldAt:'2026-12-25T10:00:00.000Z',cart:[]},
+    {id:'HOLD-MAIN-0003',name:'Stale',total:50,heldAt:'2026-12-26T06:00:00.000Z',cart:[]}];
+  assert.strictEqual(L.holdAge(holds[0],now).status,'fresh');
+  assert.strictEqual(L.holdAge(holds[2],now).status,'stale');
+  assert.strictEqual(L.holdAge(holds[1],now).status,'expired');
+  assert.strictEqual(L.holdAge({},now).status,'unknown');
+  const s=L.holdSummary(holds,now);
+  assert.deepStrictEqual([s.count,s.value,s.stale,s.expired],[3,400,1,1]);
+  assert.strictEqual(L.searchHolds(holds,'')[0].name,'রহিম'); // oldest first
+  assert.strictEqual(L.searchHolds(holds,'01711').length,1);
+  assert.strictEqual(L.searchHolds(holds,'hold-main-0003')[0].name,'Stale');
+});
+test('hold merge + recall check: same price merges, drift/stock flagged', () => {
+  const current=[{productId:'P1',price:100,qty:1,unit:'pcs'}];
+  const merged=L.mergeCartLines(current,[
+    {productId:'P1',price:100,qty:2,unit:'pcs'},
+    {productId:'P1',price:90,qty:1,unit:'pcs'},   // override price stays separate
+    {productId:'P2',price:50,qty:0.5,unit:'kg'}]);
+  assert.strictEqual(merged.length,3);
+  assert.strictEqual(merged[0].qty,3); assert.strictEqual(current[0].qty,1);
+  const hold={quotation:false,cart:[
+    {productId:'P1',nameBn:'চাল',price:100,qty:5,unit:'pcs'},
+    {productId:'P9',nameBn:'নেই',price:10,qty:1,unit:'pcs'}]};
+  const chk=L.holdRecallCheck(hold,[{id:'P1',nameBn:'চাল',price:110,stock:3,unit:'pcs'}]);
+  assert.ok(!chk.ok); assert.strictEqual(chk.warnings.length,3); // stock, price, missing
+  const q=L.holdRecallCheck({quotation:true,cart:hold.cart.slice(0,1)},
+    [{id:'P1',nameBn:'চাল',price:100,stock:3,unit:'pcs'}]);
+  assert.ok(q.ok); // quotation holds ignore stock
+});
+test('legacy hold migration + backup carries holds/holdSeq', () => {
+  const m=L.migrateHold({cart:[{productId:'P1',price:100,qty:2}],discount:10},0,'MAIN');
+  assert.strictEqual(m.id,'HOLD-MAIN-0001'); assert.strictEqual(m.name,'Hold #1');
+  assert.strictEqual(m.total,180); assert.strictEqual(m.heldAt,'');
+  const state={products:[{id:'P1',price:100}],customers:[{id:'C1'}],
+    users:L.defaultUsers('1234'),settings:{branchId:'MAIN'},holds:[m],holdSeq:7};
+  const b=L.makeBackup(state);
+  assert.strictEqual(b.counts.holds,1);
+  const restored=L.restoreBackup(b);
+  assert.ok(restored.ok); assert.strictEqual(restored.state.holdSeq,7);
+  assert.strictEqual(restored.state.holds[0].name,'Hold #1');
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
