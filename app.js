@@ -12598,7 +12598,15 @@ document.addEventListener('DOMContentLoaded',function(){
        card (showScreen re-locks and would wipe it); the 30s wipe
        timer re-arms, so hygiene is unchanged. */
     var lm0=$('login-modal'),keepPin=(lm0&&lm0.classList.contains('open')&&$('login-pin'))?$('login-pin').value:'';
-    state.lang=state.lang==='bn'?'en':'bn';save();applyLang();refreshLoginShopStatus();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+    var keepVerified=(lm0&&lm0.classList.contains('open'))?membershipVerified:null;
+    var keepStatus=keepVerified?lastLoginShopStatus:null;
+    var keepUser=(keepVerified&&$('login-user'))?$('login-user').value:'';
+    state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+    if(keepVerified&&$('login-modal').classList.contains('open')){
+      membershipVerified=keepVerified;fillLoginStaffOptions(keepVerified.staff);
+      if(keepUser&&$('login-user'))$('login-user').value=keepUser;
+      updateLoginIdentity();
+      if(keepStatus)setLoginShopStatus(keepStatus.text,keepStatus.ok);}
     if(keepPin&&$('login-pin')&&!$('login-pin').disabled){
       $('login-pin').value=keepPin;updatePinDots();armLoginPinClear();}
     if(repJump)document.querySelectorAll('.rep-chip').forEach(function(c){
