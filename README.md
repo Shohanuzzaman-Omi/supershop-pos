@@ -231,7 +231,10 @@ conflict, rollup, legacy v1 payload).
 - Tests: 224 Node (3 new) + 6 Apps Script + jsdom E2E 30 checks
   (sidebar toggle/persist/tooltips, hold details + recall, EN labels,
   reports panels, all 8 screens, no JS errors). `app.js?v=54`,
-  `styles.css?v=33`.
+  `styles.css?v=34` (53b short-window tightening:
+  live check at 1536×743 found checkout below the fold and cart lines
+  squeezed to zero; fixed sections now compact under 900px height so
+  lines keep ≥64px and Hold/Checkout stay visible).
 
 ### 2026-12-26 (52) — All-over POS / quotation redesign (workspace till)
 

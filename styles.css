@@ -985,3 +985,45 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .rep-group .table-wrap{max-height:65dvh}
   .rep-group .btn{min-height:48px}
 }
+
+/* Run 53b: short desktop windows (live-found at 1536x743 — checkout below
+   fold, cart lines squeezed to zero). Tighten fixed cart sections so the
+   lines area always keeps real height and Hold/Checkout stay visible. */
+@media (min-width:901px){
+  .pos-layout{min-height:0}
+  .pos-sec{min-height:0}
+  .pos-sec-items{flex:1 1 64px}
+  #cart-lines{min-height:64px}
+  @media (max-height:900px){
+    .main:has(#screen-pos.active){padding:10px 14px}
+    #screen-pos.active{height:calc(100dvh - 20px)}
+    .pos-workspace{padding:10px}
+    .pos-topbar{padding:8px 12px;margin-bottom:8px}
+    .pos-top-icon{width:40px;height:40px;flex-basis:40px;font-size:21px}
+    .pos-mode-btn{min-height:42px;padding:6px 16px}
+    .pos-top-pills .pos-pill:not(.pos-pill-cart):not(.pos-pill-btn){display:none}
+    .pos-cart-title{padding:8px 14px;font-size:16px}
+    .pos-sec{padding:6px 13px 7px}
+    .pos-sec-customer .pos-sec-head,
+    .pos-sec-charges .pos-sec-head{display:none}
+    #pos-customer,#quick-add-customer{min-height:42px}
+    .pos-sec-items .pos-sec-head{margin-bottom:4px}
+    .discount-row label{font-size:11.5px}
+    .discount-row input,.coupon-row input,.coupon-row .btn{min-height:40px}
+    .pos-quote-check{min-height:40px;margin-top:5px}
+    .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:5px 8px;align-items:stretch;margin-top:6px}
+    .totals>div{padding:1px 0;font-size:12.5px}
+    .totals-strip{grid-column:1/-1;margin-bottom:0}
+    .strip-cell{padding:4px 8px}
+    .strip-cell b{font-size:14.5px}
+    .totals .grand{grid-column:1/-1;padding:7px 12px;margin-top:0;font-size:20px}
+    .pos-actions .btn{min-height:49px}
+    .pos-hold-summary{min-height:37px}
+    summary.pos-sec-head{min-height:37px}
+  }
+  @media (max-height:760px){
+    .totals-strip{grid-template-columns:repeat(4,1fr)}
+    .pos-sec-returns{padding-top:0;padding-bottom:0}
+  }
+}
