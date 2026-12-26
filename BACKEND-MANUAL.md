@@ -1861,3 +1861,26 @@ Read-only: no money/stock/sync change, audit entry on print/CSV.
 app.js?v=80, styles.css?v=66. Real Sheet sync re-smoked read-only this
 run (ping v2, sales rows, TEST-02 pull, wrong-token rejected); endpoint
 + tokens stay private, never in this repo.
+
+## Run 79 (2026-12-26) — auto-sync + offline retry (demo toggle, default OFF)
+
+`settings.autoSync` (seed + normalize: only literal `true` persists, so
+fresh/existing demo state defaults OFF; the user switches it ON manually
+in Settings → Multi-branch sync outbox. The real/paid build will always
+auto-sync with no toggle) and `settings.lastSyncAt`. Pure, exported:
+`autoSyncDecision({enabled,online,outboxLength,hasUrl,inFlight,now,
+nextRetryAt})` → `{sync,reason: off|in-flight|no-url|empty|offline|
+backoff|ready}`, `autoSyncRetryMs(attempt)` = 5s/10s/20s/40s/60s cap,
+`autoSyncStatus(...)` → `{code,labelBn,labelEn}` for off/syncing/no-url/
+offline/retry/pending/synced. Engine: `emitEvent` → `queueAutoSync()`
+(1.5s debounce, no-op while OFF); `online` event and Online-mode toggle
+retry immediately (backoff cleared); 60s periodic check; startup attempt
+only if the user had left it ON. `syncNow({auto})` shares the manual path
+(200-event batches, ack/dead-letter rules unchanged) with an in-flight
+guard (no double-send), silent toasts in auto mode, `lastSyncAt` on ack,
+next-batch continuation, and backoff retry scheduling on network failure
+or Sheet rejection (first failure audit-logged only, no audit spam).
+Manual Sync Now / Pull unchanged. Clear status: ON/OFF pill + BN/EN
+status line in Settings and `Auto-sync ON/OFF` in the net chip.
+app.js?v=83, styles.css?v=67. No endpoint/token in repo; sync contract
+with Apps Script unchanged (no Code.gs change this run).

@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=66">
+<link rel="stylesheet" href="styles.css?v=67">
 </head>
 <body>
 <div class="layout">
@@ -1017,6 +1017,9 @@
         <div class="panel">
           <h3>Multi-branch sync outbox</h3>
           <p id="queue-status"></p>
+          <label class="switch-row auto-sync-row"><input type="checkbox" id="auto-sync-toggle"> <span data-bn="অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)" data-en="Auto-sync (OFF in the demo — switch it on manually)">অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)</span> <strong id="auto-sync-state" class="auto-sync-state is-off">OFF</strong></label>
+          <p id="auto-sync-status" class="auto-sync-status" role="status"></p>
+          <p class="muted"><span data-bn="চালু থাকলে বিক্রি/যেকোনো ইভেন্টের পর, ইন্টারনেট ফিরলে এবং ব্যর্থ হলে কিছুক্ষণ পর নিজে আবার চেষ্টা করে Sheet-এ পাঠাবে। বন্ধ থাকলে শুধু নিচের “সিঙ্ক করুন” বোতামে যাবে। বিলিং কখনো আটকায় না — ইভেন্ট Sheet নিশ্চিত না করা পর্যন্ত আউটবক্সেই থাকে।" data-en="When ON, it sends to the Sheet by itself after every sale/event, when internet returns, and retries with backoff after a failure. When OFF, only the Sync Now button below sends. Billing never blocks — events stay in the outbox until the Sheet acks them.">চালু থাকলে বিক্রি/যেকোনো ইভেন্টের পর, ইন্টারনেট ফিরলে এবং ব্যর্থ হলে কিছুক্ষণ পর নিজে আবার চেষ্টা করে Sheet-এ পাঠাবে। বন্ধ থাকলে শুধু নিচের “সিঙ্ক করুন” বোতামে যাবে। বিলিং কখনো আটকায় না — ইভেন্ট Sheet নিশ্চিত না করা পর্যন্ত আউটবক্সেই থাকে।</span></p>
           <button id="sync-btn" class="btn btn-primary" data-i18n="sync">সিঙ্ক করুন</button>
           <button id="pull-btn" class="btn btn-ghost" type="button">HQ থেকে Catalog Pull করুন</button>
           <p id="pull-status" class="muted"></p>
@@ -1140,6 +1143,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=82"></script>
+<script src="app.js?v=83"></script>
 </body>
 </html>

@@ -1908,3 +1908,15 @@ body.login-locked .layout,body.login-locked .bottom-nav{
 .pr-days{display:flex;flex-wrap:wrap;gap:6px}
 .pr-day{border:1px solid var(--border,#ddd);border-radius:8px;padding:4px 8px}
 @media (max-width:760px){.pr-grid{grid-template-columns:1fr}}
+
+/* Run 79 auto-sync toggle + clear status */
+.auto-sync-row{font-weight:700;font-size:1.02rem;padding:10px 12px;border:1px solid var(--border,#d8dee6);border-radius:12px;margin:10px 0 6px;cursor:pointer}
+.auto-sync-row input{width:22px;height:22px;flex:0 0 auto}
+.auto-sync-state{margin-left:auto;padding:2px 12px;border-radius:999px;font-size:.85rem;letter-spacing:.04em}
+.auto-sync-state.is-off{background:#e5e7eb;color:#374151}
+.auto-sync-state.is-on{background:#16a34a;color:#fff}
+.auto-sync-status{margin:6px 0;padding:9px 12px;border-radius:10px;background:#f3f4f6;color:#1f2937;line-height:1.45}
+.auto-sync-status.auto-sync-synced,.auto-sync-status.auto-sync-pending{background:#dcfce7}
+.auto-sync-status.auto-sync-offline,.auto-sync-status.auto-sync-retry{background:#fef3c7}
+.auto-sync-status.auto-sync-no-url{background:#fee2e2}
+@media (max-width:640px){.auto-sync-row{flex-wrap:wrap}.auto-sync-state{margin-left:0}}

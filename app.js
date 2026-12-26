@@ -245,6 +245,52 @@ function nextBackoffMs(attempt){
   var n=Math.max(0,Number(attempt)||0);
   return Math.min(60000,1000*Math.pow(2,n)); // 1s,2s,4s,... capped 60s
 }
+/* Auto-sync (run 79): DEMO default OFF — the user switches it ON manually
+   in Settings; the real (paid) build will always auto-sync with no toggle.
+   Decision + status are pure so the rules are unit-tested; billing never
+   blocks on sync, events stay in the outbox until the Sheet acks them. */
+function autoSyncRetryMs(attempt){
+  var n=Math.max(0,Number(attempt)||0);
+  return Math.min(60000,5000*Math.pow(2,n)); // 5s,10s,20s,40s,60s cap
+}
+function autoSyncDecision(o){
+  o=o||{};
+  if(!o.enabled)return {sync:false,reason:'off'};
+  if(o.inFlight)return {sync:false,reason:'in-flight'};
+  if(!o.hasUrl)return {sync:false,reason:'no-url'};
+  if(!(Number(o.outboxLength)>0))return {sync:false,reason:'empty'};
+  if(!o.online)return {sync:false,reason:'offline'};
+  var wait=Number(o.nextRetryAt||0)-Number(o.now||0);
+  if(wait>0)return {sync:false,reason:'backoff',retryInMs:wait};
+  return {sync:true,reason:'ready'};
+}
+function autoSyncStatus(o){
+  o=o||{};
+  var n=Math.max(0,Number(o.outboxLength)||0);
+  var last=o.lastSyncAt?String(o.lastSyncAt):'';
+  var retrySec=Math.ceil(Math.max(0,Number(o.retryInMs)||0)/1000);
+  if(!o.enabled)return {code:'off',
+    labelBn:'🔘 অটো সিঙ্ক বন্ধ (OFF) — ডেমোতে নিজে চালু করতে হয়। বন্ধ থাকলে শুধু “সিঙ্ক করুন” বোতামে পাঠাবে। বাকি '+n+'টি ইভেন্ট।',
+    labelEn:'🔘 Auto-sync OFF — in the demo you switch it on manually. While OFF, only the “Sync Now” button sends. '+n+' event(s) waiting.'};
+  if(o.inFlight)return {code:'syncing',
+    labelBn:'🔄 অটো সিঙ্ক চালু (ON) — এখন পাঠানো হচ্ছে… বাকি '+n+'টি।',
+    labelEn:'🔄 Auto-sync ON — sending now… '+n+' event(s) in outbox.'};
+  if(!o.hasUrl)return {code:'no-url',
+    labelBn:'🔴 অটো সিঙ্ক চালু (ON) কিন্তু সিঙ্কের ঠিকানা (URL) বসানো নেই — উপরে URL বসালেই নিজে পাঠাবে। বাকি '+n+'টি।',
+    labelEn:'🔴 Auto-sync ON but no sync URL is set — add the URL above and it will send by itself. '+n+' waiting.'};
+  if(n>0&&!o.online)return {code:'offline',
+    labelBn:'🟠 অটো সিঙ্ক চালু (ON) — অফলাইন, '+n+'টি জমা আছে; ইন্টারনেট এলেই নিজে পাঠাবে। বিলিং চলবে স্বাভাবিকভাবে।',
+    labelEn:'🟠 Auto-sync ON — offline, '+n+' event(s) queued; sends by itself when internet returns. Billing continues normally.'};
+  if(n>0&&retrySec>0)return {code:'retry',
+    labelBn:'🟠 অটো সিঙ্ক চালু (ON) — পাঠানো যায়নি, '+retrySec+' সেকেন্ড পরে আবার নিজে চেষ্টা করবে। বাকি '+n+'টি।',
+    labelEn:'🟠 Auto-sync ON — send failed, retrying by itself in '+retrySec+'s. '+n+' event(s) waiting.'};
+  if(n>0)return {code:'pending',
+    labelBn:'🟢 অটো সিঙ্ক চালু (ON) — '+n+'টি পাঠানোর অপেক্ষায়, একটু পরেই নিজে পাঠাবে।',
+    labelEn:'🟢 Auto-sync ON — '+n+' event(s) waiting, sending by itself shortly.'};
+  return {code:'synced',
+    labelBn:'🟢 অটো সিঙ্ক চালু (ON) — সব পাঠানো হয়েছে, বাকি ০টি।'+(last?' শেষ সিঙ্ক: '+last:''),
+    labelEn:'🟢 Auto-sync ON — everything sent, 0 waiting.'+(last?' Last sync: '+last:'')};
+}
 function replayEvents(events){
   // Derive branch stock / customer baki / transfer state from the event log.
   // Idempotent: the same eventId replayed twice applies once. Stock is a sum
@@ -5588,6 +5634,7 @@ var TR_PAIRS=[
 ["Note (optional)","নোট (ঐচ্ছিক)","Note (optional)"],
 ["Note (গরমিল/override/re-close-এ বাধ্যতামূলক)","নোট (গরমিল/ওভাররাইড/আবার বন্ধ করায় বাধ্যতামূলক)","Note (required for mismatch/override/re-close)"],
 ["Note / কে করেছেন","নোট / কে করেছেন","Note / Who did it"],
+["OFF","OFF","OFF"],
 ["Online mode","অনলাইন মোড","Online mode"],
 ["Open shift","শিফট খুলুন","Open shift"],
 ["Opening float ৳","শুরুর ভাংতি ৳","Opening float ৳"],
@@ -6714,7 +6761,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -6842,7 +6889,7 @@ function seed(){
     ],
     coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
     fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
   };
@@ -6904,6 +6951,8 @@ state.settings=state.settings||{};
 if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
 if(!state.settings.expenseBudgets||typeof state.settings.expenseBudgets!=='object')state.settings.expenseBudgets={rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000};
+state.settings.autoSync=state.settings.autoSync===true; // demo default OFF; only a manual ON persists
+if(typeof state.settings.lastSyncAt!=='string')state.settings.lastSyncAt='';
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
 if(state.settings.loyaltyEarnPer100==null)state.settings.loyaltyEarnPer100=1;if(state.settings.loyaltyPointValue==null)state.settings.loyaltyPointValue=1;if(state.settings.loyaltyMinRedeem==null)state.settings.loyaltyMinRedeem=50;if(state.settings.loyaltyMaxPct==null)state.settings.loyaltyMaxPct=20;
 if(typeof state.settings.logo!=='string'||!validateLogoDataUrl(state.settings.logo).ok)state.settings.logo='';
@@ -6963,6 +7012,7 @@ function emitEvent(type,entityId,payload,baseVersion){
   var ev=makeEvent({branchId:state.settings.branchId,deviceId:state.settings.deviceId,
     deviceSeq:state.deviceSeq,type:type,entityId:entityId,baseVersion:baseVersion,payload:payload});
   state.outbox=enqueueEvent(state.outbox,ev);
+  if(typeof queueAutoSync==='function')queueAutoSync(); // no-op while OFF
   return ev;
 }
 var labelQueue=[];var cart=[],activeCat='সব',posPage=1,posPageKey='',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales',appliedCouponCode='';
@@ -7107,12 +7157,14 @@ function applyLang(){
 }
 function renderStatus(){
   var on=isOnline();
-  $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.outbox.length+' '+t('queued');
+  $('net-chip').textContent=(on?'● '+t('online'):'● '+t('offline'))+' · '+state.outbox.length+' '+t('queued')+
+    ' · '+LB('অটো সিঙ্ক ','Auto-sync ')+(state.settings.autoSync===true?'ON':'OFF');
   $('net-chip').className='chip '+(on?'chip-on':'chip-off');
   $('offline-toggle').checked=state.onlineOverride!==false;
   var pp=$('pos-online-pill');
   if(pp){pp.textContent=on?LB('● অনলাইন','● Online'):LB('● অফলাইন — পরে সিঙ্ক হবে','● Offline — will sync later');
     pp.className='pos-pill '+(on?'pos-pill-on':'pos-pill-off');}
+  if(typeof renderAutoSyncStatus==='function')renderAutoSyncStatus();
   applyBranding();
 }
 /* Shop logo: pendingLogo/logoDirty hold an unsaved upload or removal from
@@ -10731,6 +10783,7 @@ function renderSettings(){
     bs.textContent=bh2.status==='never'?'⚠️ এখনো backup নেওয়া হয়নি — আজই একটা export করে নিরাপদ জায়গায় রাখুন।':
       (bh2.labelBn+' · Last backup: '+state.settings.lastBackupAt+' ('+bh2.ageHours+' ঘণ্টা আগে) · branch '+state.settings.branchId+
        (bh2.due?' — দিন শেষে export করে Google Drive/pen-drive-এ রাখুন।':''));}
+  renderAutoSyncStatus();
   renderCashMovements();
   renderInbound();
   var ps=$('pull-status'); if(ps)ps.textContent=state.settings.lastPullAt?('Last catalog pull: '+state.settings.lastPullAt):'এখনো catalog pull হয়নি।';
@@ -10740,23 +10793,74 @@ function renderSettings(){
   renderPlan();
   renderStatus();
 }
-var syncAttempt=0;
-function syncNow(){
-  if(!isOnline()){toast('Offline — outbox kept ('+state.outbox.length+' events)');return;}
-  if(!state.outbox.length){toast('Outbox empty — nothing to sync');return;}
+var syncAttempt=0,syncInFlight=false,autoSyncTimer=null,autoSyncDebounce=null,autoSyncNextRetryAt=0;
+function autoSyncOn(){return state.settings.autoSync===true;}
+function renderAutoSyncStatus(){
+  var tg=$('auto-sync-toggle'),st=$('auto-sync-state'),el=$('auto-sync-status');
+  if(tg)tg.checked=autoSyncOn();
+  if(st){st.textContent=autoSyncOn()?'ON':'OFF';
+    st.className='auto-sync-state '+(autoSyncOn()?'is-on':'is-off');}
+  if(!el)return;
+  var s=autoSyncStatus({enabled:autoSyncOn(),online:isOnline(),
+    outboxLength:state.outbox.length,hasUrl:!!(state.settings.sheetUrl||'').trim(),
+    inFlight:syncInFlight,lastSyncAt:state.settings.lastSyncAt||'',
+    retryInMs:Math.max(0,autoSyncNextRetryAt-Date.now())});
+  el.textContent=state.lang==='en'?s.labelEn:s.labelBn;
+  el.className='auto-sync-status auto-sync-'+s.code;
+}
+function scheduleAutoSyncRetry(){
+  if(!autoSyncOn())return;
+  var delay=autoSyncRetryMs(Math.max(0,syncAttempt-1)); // first retry 5s, then 10/20/40/60
+  autoSyncNextRetryAt=Date.now()+delay;
+  clearTimeout(autoSyncTimer);
+  autoSyncTimer=setTimeout(function(){autoSyncNextRetryAt=0;attemptAutoSync('retry');},delay);
+  renderAutoSyncStatus();
+}
+function attemptAutoSync(reason){
+  var d=autoSyncDecision({enabled:autoSyncOn(),online:isOnline(),
+    outboxLength:state.outbox.length,hasUrl:!!(state.settings.sheetUrl||'').trim(),
+    inFlight:syncInFlight,now:Date.now(),nextRetryAt:autoSyncNextRetryAt});
+  renderAutoSyncStatus();
+  if(d.sync)syncNow({auto:true,reason:reason||''});
+  return d;
+}
+function queueAutoSync(){
+  renderAutoSyncStatus();
+  if(!autoSyncOn())return; // demo default OFF: manual Sync Now only
+  clearTimeout(autoSyncDebounce);
+  autoSyncDebounce=setTimeout(function(){attemptAutoSync('event');},1500);
+}
+function syncNow(opts){
+  opts=opts||{}; var auto=!!opts.auto;
+  if(syncInFlight){if(!auto)toast(LB('সিঙ্ক চলছে — একটু অপেক্ষা করুন','Sync already running — please wait'));return;}
+  if(!isOnline()){if(!auto)toast('Offline — outbox kept ('+state.outbox.length+' events)');
+    renderAutoSyncStatus();return;}
+  if(!state.outbox.length){if(!auto)toast('Outbox empty — nothing to sync');
+    renderAutoSyncStatus();return;}
   var url=(state.settings.sheetUrl||'').trim();
-  if(!url){toast('Set the Google Sheet sync URL first — events stay safely in the outbox until acked');return;}
+  if(!url){if(!auto)toast('Set the Google Sheet sync URL first — events stay safely in the outbox until acked');
+    renderAutoSyncStatus();return;}
   var batch=state.outbox.slice(0,200);
   // Legacy sales array included so an old (v1) Apps Script deployment still
   // mirrors sales; the v2 script ignores it when events are present.
   var legacySales=batch.filter(function(e){return e.type==='SALE_CREATED';})
     .map(function(e){return e.payload;});
+  syncInFlight=true; renderAutoSyncStatus();
   fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},
     body:JSON.stringify({type:'events',branchId:state.settings.branchId,
-      token:state.settings.branchToken||'',events:batch,sales:legacySales})})
+      token: state.settings.branchToken||'',events:batch,sales:legacySales})})
     .then(function(r){return r.text();})
     .then(function(text){
+      syncInFlight=false;
       var resp=null; try{resp=JSON.parse(text);}catch(e){}
+      if(resp&&resp.ok===false){
+        syncAttempt++;
+        if(syncAttempt===1)audit('sync_rejected',(resp.error||'unknown')+' · outbox kept '+state.outbox.length);
+        save(); renderAutoSyncStatus(); renderStatus();
+        if(!auto)toast('Sheet rejected sync: '+(resp.error||'unknown')+' — outbox kept'+
+          (autoSyncOn()?' · auto-retry in '+Math.round(autoSyncRetryMs(syncAttempt-1)/1000)+'s':''));
+        scheduleAutoSyncRetry(); return;
+      }
       var acks=[];
       if(resp&&Array.isArray(resp.acks))acks=resp.acks;
       else if(resp&&(resp.inserted||resp.skippedDuplicates)){
@@ -10767,23 +10871,29 @@ function syncNow(){
           if(e.type==='SALE_CREATED'&&done[e.payload.uuid])
             acks.push({eventId:e.eventId,status:'inserted'});});
       }
-      if(resp&&resp.ok===false){toast('Sheet rejected sync: '+(resp.error||'unknown')+' — outbox kept');return;}
       var res=applyAcks(state.outbox,acks);
       state.outbox=res.queue;
       state.deadLetter=res.deadLetter.concat(state.deadLetter).slice(0,100);
-      syncAttempt=0;
-      audit('sync_acked',res.cleared.length+' cleared, '+res.deadLetter.length+' conflicts, '+state.outbox.length+' remaining');
+      syncAttempt=0; autoSyncNextRetryAt=0;
+      state.settings.lastSyncAt=new Date().toISOString();
+      audit('sync_acked',res.cleared.length+' cleared, '+res.deadLetter.length+' conflicts, '+state.outbox.length+' remaining'+(auto?' (auto)':''));
       save();renderSettings();renderStatus();
-      toast('Synced: '+res.cleared.length+' event(s) acked'+
+      if(!auto)toast('Synced: '+res.cleared.length+' event(s) acked'+
         (res.deadLetter.length?' · '+res.deadLetter.length+' conflict(s) — see Settings':'')+
         (state.outbox.length?' · '+state.outbox.length+' still queued':''));
+      if(state.outbox.length&&autoSyncOn())
+        setTimeout(function(){attemptAutoSync('continue');},500); // next 200-batch / un-acked
     })
     .catch(function(){
+      syncInFlight=false;
       syncAttempt++;
-      toast('Sheet sync failed — outbox kept, retry in '+Math.round(nextBackoffMs(syncAttempt)/1000)+'s');
+      if(syncAttempt===1)audit('sync_failed','network · outbox kept '+state.outbox.length);
+      save(); renderAutoSyncStatus(); renderStatus();
+      if(!auto)toast('Sheet sync failed — outbox kept'+
+        (autoSyncOn()?', auto-retry in '+Math.round(autoSyncRetryMs(syncAttempt-1)/1000)+'s':', press Sync Now to retry'));
+      scheduleAutoSyncRetry();
     });
 }
-
 
 function pullNow(){
   if(!isOnline()){toast('Offline — catalog pull needs internet; local prices unchanged');return;}
@@ -10875,8 +10985,26 @@ document.addEventListener('DOMContentLoaded',function(){
   $('lang-toggle').onclick=toggleLang;
   if($('login-lang'))$('login-lang').onclick=toggleLang;
   $('offline-toggle').onchange=function(e){state.onlineOverride=e.target.checked;save();renderStatus();
-    toast(isOnline()?'Online':'Offline mode — sales will queue with UUID');};
-  window.addEventListener('online',renderStatus);window.addEventListener('offline',renderStatus);
+    toast(isOnline()?'Online':'Offline mode — sales will queue with UUID');
+    if(isOnline()){autoSyncNextRetryAt=0;attemptAutoSync('online-mode');}};
+  window.addEventListener('online',function(){renderStatus();
+    autoSyncNextRetryAt=0;clearTimeout(autoSyncTimer);attemptAutoSync('online');});
+  window.addEventListener('offline',function(){renderStatus();renderAutoSyncStatus();});
+  /* Auto-sync toggle: visible in Settings, DEMO default OFF — only the
+     user turning it ON enables it (persisted). Real build: always auto. */
+  if($('auto-sync-toggle'))$('auto-sync-toggle').onchange=function(e){
+    state.settings.autoSync=e.target.checked===true;
+    audit(state.settings.autoSync?'auto_sync_on':'auto_sync_off','manual toggle in Settings');
+    save();renderStatus();
+    if(state.settings.autoSync){syncAttempt=0;autoSyncNextRetryAt=0;
+      toast(LB('🟢 অটো সিঙ্ক চালু — এখন থেকে নিজে পাঠাবে','🟢 Auto-sync ON — it will send by itself now'));
+      attemptAutoSync('toggle-on');}
+    else{clearTimeout(autoSyncTimer);clearTimeout(autoSyncDebounce);autoSyncNextRetryAt=0;
+      toast(LB('🔘 অটো সিঙ্ক বন্ধ — শুধু “সিঙ্ক করুন” বোতামে পাঠাবে','🔘 Auto-sync OFF — only the Sync Now button sends'));}
+    renderAutoSyncStatus();};
+  renderAutoSyncStatus();
+  setInterval(function(){attemptAutoSync('periodic');},60000);
+  if(autoSyncOn())setTimeout(function(){attemptAutoSync('startup');},2000);
   $('pos-search').addEventListener('input',renderPOS);
   $('pos-search').addEventListener('keydown',function(e){
     if(e.key!=='Enter')return;

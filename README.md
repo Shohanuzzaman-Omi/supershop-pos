@@ -204,6 +204,19 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (79) — Auto-sync + offline retry (demo toggle, default OFF)
+- **🔄 Auto-sync switch in Settings → Multi-branch sync outbox, OFF by
+  default in the demo — switch it ON manually.** While OFF, only the
+  Sync Now button sends (unchanged). When ON: sends by itself after
+  every sale/event (1.5s debounce), the moment internet returns, and
+  retries with backoff (5s/10s/20s/40s/60s) after a failure; events
+  stay in the outbox until the Sheet acks them, no duplicates, billing
+  never blocks. Clear BN/EN status (ON/OFF pill, waiting count,
+  offline/retry countdown, last sync) in Settings and the net chip.
+  The real/paid build will always auto-sync with no toggle.
+- Hubs, short login + shop logo, cart not sticky, 10 products/page,
+  cashier 12h, manager/owner every login unchanged; nothing removed.
+
 ### 2026-12-26 (75) — Reports hub for new users
 - **📊 Reports reorganised like the Inventory hub:** five big task
   buttons (Money & accounts, Profit, Sales analysis, Expenses &
