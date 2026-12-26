@@ -1778,3 +1778,7 @@ Pure `pinClearDue(lastTypedMs,nowMs,timeoutMs)` + `PIN_CLEAR_MS=30000` exported.
 ## Run 66c UI contract
 
 ≤760px-height extra compaction (crest 36px, tighter badges/identity/inputs/notices/trust/demo) so the full card fits 743px windows. `toggleLang` preserves a typed PIN across the re-lock in `showScreen` and re-arms the 30s wipe. CSS/UX only (app.js?v=70, styles.css?v=56).
+
+## Run 67 UI contract
+
+PIN field blocks `paste`/`copy`/`cut` (preventDefault + `loginPinBlockNotice`, BN/EN status pill via walker-exempt `#login-pin-status`, cleared on next typing/language re-render keeps it until typing); `pagehide` wipes a typed PIN like `visibilitychange`/`blur`/30s timer. `updatePinDots` also toggles `#login-pin.is-ready` (gold field at ≥4 digits, length only). CSS-only guilloche watermark + identity corner brackets, no extra card height. No schema/sync/DataLayer/auth change (app.js?v=71, styles.css?v=57).

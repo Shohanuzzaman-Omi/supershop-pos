@@ -6928,21 +6928,24 @@ function updatePinDots(){
      enough to submit; before that it counts down the digits still
      needed. Length only — the digits themselves are never shown. */
   dots.classList.toggle('is-ready',n>=4);
+  if(pin)pin.classList.toggle('is-ready',n>=4);
   var st=$('login-pin-status');
-  if(st){st.classList.toggle('is-ready',n>=4);
-    st.classList.toggle('is-cleared',n===0&&loginPinClearedNotice);
-    st.textContent=n>=4?LB('✓ PIN প্রস্তুত','✓ PIN ready')
+  if(st){st.classList.toggle('is-ready',n>=4&&!loginPinBlockNotice);
+    st.classList.toggle('is-blocked',!!loginPinBlockNotice);
+    st.classList.toggle('is-cleared',n===0&&loginPinClearedNotice&&!loginPinBlockNotice);
+    st.textContent=loginPinBlockNotice?LB('⛔ PIN কপি/পেস্ট বন্ধ — নিজে টাইপ করুন','⛔ PIN copy/paste blocked — type it yourself')
+      :n>=4?LB('✓ PIN প্রস্তুত','✓ PIN ready')
       :n>0?LB('আরও '+bnDigits(4-n)+'টি সংখ্যা',(4-n)+' more digit'+((4-n)===1?'':'s'))
       :loginPinClearedNotice?LB('⏳ PIN মুছে গেছে — আবার দিন','⏳ PIN cleared — enter again')
       :LB('৪–৬ সংখ্যার PIN','4–6 digit PIN');}
   var btn=$('login-btn'); if(btn)btn.classList.toggle('is-ready',n>=4);
   updateLoginGate();
 }
-var loginPinClearTimer=null,loginPinClearedNotice=false;
+var loginPinClearTimer=null,loginPinClearedNotice=false,loginPinBlockNotice=false;
 function cancelLoginPinClear(){
   if(loginPinClearTimer){clearTimeout(loginPinClearTimer);loginPinClearTimer=null;}}
 function armLoginPinClear(){
-  cancelLoginPinClear();loginPinClearedNotice=false;
+  cancelLoginPinClear();loginPinClearedNotice=false;loginPinBlockNotice=false;
   var pin=$('login-pin'); if(!pin||!pin.value)return;
   var typedAt=Date.now();
   loginPinClearTimer=setTimeout(function(){
@@ -7026,7 +7029,7 @@ function lockApp(reasonBn,reasonEn){
   if(sel)sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
     return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
   var pin=$('login-pin'); if(pin)pin.value='';
-  cancelLoginPinClear();loginPinClearedNotice=false;
+  cancelLoginPinClear();loginPinClearedNotice=false;loginPinBlockNotice=false;
   lastLockReason=reasonBn?{bn:reasonBn,en:reasonEn||reasonBn}:null;
   var err=$('login-error'); if(err)err.textContent=lastLockReason?LB(lastLockReason.bn,lastLockReason.en):'';
   var modal=$('login-modal'); if(modal)modal.classList.add('open');
@@ -11008,7 +11011,18 @@ document.addEventListener('DOMContentLoaded',function(){
     var cleaned=this.value.replace(/[^0-9]/g,'').slice(0,6);
     if(cleaned!==this.value)this.value=cleaned;
     var d=$('login-pin-dots'); if(d)d.classList.remove('is-error');
+    loginPinBlockNotice=false;
     $('login-pin').removeAttribute('aria-invalid');updatePinDots();armLoginPinClear();});
+  /* Hardening: PIN is typed by hand only — copy/cut/paste into the PIN
+     field are blocked with a BN/EN notice, so a clipboard PIN (or one
+     copied out) never works on the shared till. Typing clears it. */
+  ['paste','copy','cut'].forEach(function(ev){
+    $('login-pin').addEventListener(ev,function(e){
+      e.preventDefault();loginPinBlockNotice=true;updatePinDots();});});
+  /* Same wipe on pagehide (back/forward-cache, tab close) as on hide. */
+  window.addEventListener('pagehide',function(){
+    var m=$('login-modal'),p=$('login-pin');
+    if(m&&m.classList.contains('open')&&p&&p.value)clearLoginPin();});
   /* Focus stays inside the secure card while locked: Tab cycles the
      card controls only, Escape never dismisses the login. */
   $('login-modal').addEventListener('keydown',function(e){
