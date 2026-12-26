@@ -619,6 +619,31 @@ function idleAutoLockDue(role,lastActiveMs,nowMs){
   if(role==='cashier')return false;
   return sessionExpired(lastActiveMs,nowMs,MANAGER_IDLE_MIN);
 }
+/* Run70: POS product pagination — at most 10 products on screen at a
+   time, numbered pages below the grid (Google-style 1 2 3 4 …), so
+   the cart/cash column and the page flow normally with no sticky
+   panel and no small-area scrolling. Pure. */
+var POS_PAGE_SIZE=10;
+function paginateList(list,page,perPage){
+  var per=Math.max(1,Math.floor(Number(perPage)||POS_PAGE_SIZE));
+  var total=Array.isArray(list)?list.length:0;
+  var pages=Math.max(1,Math.ceil(total/per));
+  var cur=Math.min(pages,Math.max(1,Math.floor(Number(page)||1)));
+  var start=(cur-1)*per;
+  return {items:(list||[]).slice(start,start+per),page:cur,pages:pages,
+    perPage:per,total:total,from:total?start+1:0,to:Math.min(total,start+per)};
+}
+function pageWindow(page,pages){
+  var cur=Math.min(Math.max(1,Math.floor(Number(page)||1)),Math.max(1,pages||1));
+  var last=Math.max(1,Math.floor(Number(pages)||1));
+  if(last<=7){var all=[];for(var i=1;i<=last;i++)all.push(i);return all;}
+  var keep={};[1,2,cur-1,cur,cur+1,last-1,last].forEach(function(n){
+    if(n>=1&&n<=last)keep[n]=1;});
+  var out=[],prev=0;
+  Object.keys(keep).map(Number).sort(function(a,b){return a-b;}).forEach(function(n){
+    if(prev&&n-prev>1)out.push('…');out.push(n);prev=n;});
+  return out;
+}
 
 
 /* Backup / restore + data-layer boundary. The frontend talks only to the
@@ -5782,7 +5807,7 @@ var TR_PAIRS=[
 ["শেষ ৯০ দিন","শেষ ৯০ দিন","Last 90 days"],
 ["সব segment","সব সেগমেন্ট","All segments"],
 ["সব কাস্টমার","সব কাস্টমার","All customers"],
-["সব পণ্য","সব পণ্য","All products"],
+["সব পণ্য","সব পণ্য","All products"],["Product pages","পণ্যের পেজ","Product pages"],
 ["সবচেয়ে বেশি খরচ","সবচেয়ে বেশি খরচ","Highest expense"],
 ["সবচেয়ে বেশি বার","সবচেয়ে বেশি বার","Most frequent"],
 ["সম্পদের নাম *","সম্পদের নাম *","Asset name *"],
@@ -6563,7 +6588,8 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   buildFinancialRatios:buildFinancialRatios,
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
-  productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString};
+  productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -6754,7 +6780,7 @@ function emitEvent(type,entityId,payload,baseVersion){
   state.outbox=enqueueEvent(state.outbox,ev);
   return ev;
 }
-var labelQueue=[];var cart=[],activeCat='সব',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales',appliedCouponCode='';
+var labelQueue=[];var cart=[],activeCat='সব',posPage=1,posPageKey='',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,histTab='sales',appliedCouponCode='';
 var I18N={
  bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
@@ -7240,7 +7266,12 @@ function renderPOS(){
   if(pd)pd.textContent='📅 '+new Date().toLocaleDateString(state.lang==='bn'?'bn-BD':'en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   var pc=$('pos-product-count');
   if(pc)pc.textContent=list.length+LB('টি পণ্য',' products');
-  $('product-grid').innerHTML=list.map(function(p){
+  /* Run70: category/search change restarts at page 1; at most
+     POS_PAGE_SIZE (10) products show, numbered pages below. */
+  var pageKey=activeCat+'|'+q;
+  if(pageKey!==posPageKey){posPageKey=pageKey;posPage=1;}
+  var pg=paginateList(list,posPage,POS_PAGE_SIZE);posPage=pg.page;
+  $('product-grid').innerHTML=pg.items.map(function(p){
     var initial=esc(((state.lang==='bn'?p.nameBn:p.nameEn)||p.nameEn||p.nameBn||'?').trim().charAt(0).toUpperCase());
     var out=!(Number(p.stock)>0),low=!out&&Number(p.stock)<=(Number(p.lowAt)||0);
     var stockPill=out?'<span class="tile-stock tile-stock-out">'+LB('স্টক শেষ','Out of stock')+'</span>'
@@ -7256,6 +7287,29 @@ function renderPOS(){
       '<span class="tile-meta">'+(p.barcode?'▦ '+esc(p.barcode):'')+(p.vatRate?(p.barcode?' · ':'')+'VAT '+p.vatRate+'%':'')+'</span></span></button>';
   }).join('')||'<div class="cart-empty"><span class="cart-empty-icon" aria-hidden="true">🔍</span><strong>'+LB('কোনো পণ্য পাওয়া যায়নি','No products found')+'</strong><span>'+LB('নাম বা বারকোড বদলে আবার খুঁজুন।','Try another name or barcode.')+'</span></div>';
   document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){addToCart(b.dataset.add,1);};});
+  var pager=$('pos-pager');
+  if(pager){
+    if(pg.pages<=1){pager.innerHTML=pg.total?'<span class="pos-pager-info">'+
+      LB(bnDigits(pg.from)+'–'+bnDigits(pg.to)+' / '+bnDigits(pg.total)+'টি পণ্য',
+         pg.from+'–'+pg.to+' of '+pg.total+' products')+'</span>':'';}
+    else{
+      var nums=pageWindow(pg.page,pg.pages).map(function(n){
+        if(n==='…')return '<span class="pos-page-ellipsis" aria-hidden="true">…</span>';
+        return '<button type="button" class="pos-page-btn'+(n===pg.page?' active':'')+
+          '" data-pos-page="'+n+'"'+(n===pg.page?' aria-current="page"':'')+
+          ' aria-label="'+LB(bnDigits(n)+' নম্বর পেজ','Page '+n)+'">'+bnDigits(n)+'</button>';
+      }).join('');
+      pager.innerHTML='<button type="button" class="pos-page-btn pos-page-nav" data-pos-page="'+(pg.page-1)+'"'+
+        (pg.page<=1?' disabled':'')+'>'+LB('‹ আগের','‹ Prev')+'</button>'+nums+
+        '<button type="button" class="pos-page-btn pos-page-nav" data-pos-page="'+(pg.page+1)+'"'+
+        (pg.page>=pg.pages?' disabled':'')+'>'+LB('পরের ›','Next ›')+'</button>'+
+        '<span class="pos-pager-info">'+LB(bnDigits(pg.from)+'–'+bnDigits(pg.to)+' / '+bnDigits(pg.total)+'টি পণ্য',
+          pg.from+'–'+pg.to+' of '+pg.total+' products')+'</span>';
+      pager.querySelectorAll('[data-pos-page]').forEach(function(b){
+        b.onclick=function(){posPage=Number(b.dataset.posPage)||1;renderPOS();
+          var g=$('product-grid');if(g&&g.scrollIntoView)g.scrollIntoView({block:'start'});};});
+    }
+  }
   var custSel=$('pos-customer');
   var cur=custSel.value;
   custSel.innerHTML=state.customers.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+(c.phone?' · '+esc(c.phone):'')+'</option>';}).join('');

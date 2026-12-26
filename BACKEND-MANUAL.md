@@ -1790,3 +1790,7 @@ PIN field blocks `paste`/`copy`/`cut` (preventDefault + `loginPinBlockNotice`, B
 ## Run 69 session hardening
 
 Stored cashier record adds `fp=sessionFp(user)=pinHash(user.pinHash,'sess|'+salt)` (hash-of-hash; never PIN/hash/salt). `validateCashierSession` requires exact fp match, so owner PIN reset (new salt+hash) revokes stored sessions and pre-run69 records without fp are rejected once. `storage` listener on `supershop_pos_cashier_session_v1`: if a signed-in cashier tab sees the record removed/replaced/invalid, it audits `auto_lock` and locks with BN/EN notice (lock-only sync; sign-in elsewhere never unlocks). `applyRoleUI` appends session-until to user/mobile chips for cashiers; `applyLang` re-runs it. No schema/sync/DataLayer change (app.js?v=73, styles.css?v=57).
+
+## Run 70 POS flow + pagination
+
+Pure `paginateList(list,page,perPage)` / `pageWindow(page,pages)` / `POS_PAGE_SIZE=10` (exported, unit-tested): page clamps into range, window is Google-style with `…` gaps. `renderPOS` slices the category+search-filtered list to 10, resets to page 1 when category/search key changes, renders `#pos-pager` (Prev/numbers/Next + range, BN digits via `bnDigits`). CSS Run-70 block (last in styles.css) overrides all earlier fixed-height/sticky/internal-scroll POS rules: `.pos-cart` static, `#cart-lines`/`#product-grid`/charges/hold/returns natural height, page scrolls normally desktop + mobile. No schema/sync/DataLayer/auth change (app.js?v=74, styles.css?v=58).
