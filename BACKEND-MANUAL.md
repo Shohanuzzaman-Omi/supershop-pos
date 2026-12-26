@@ -1205,3 +1205,30 @@ COGS stable after price changes — keep it on the server too.
   candidate; recording stays in every tier.
 - UI/UX increment: 44px inputs/buttons, `.field-hint` helper
   panel, table row hover, right-aligned purchase amounts.
+
+## Cash denomination contract (2026-12-26 mega, run 38)
+
+- Pure `BD_DENOMINATIONS=[1000,500,200,100,50,20,10,5,2,1]`,
+  `denominationCount(counts)` accepts a `{denom: count}` map
+  or `[{denom,count}]` rows → `{ok, errors, rows[{denom,
+  count, amount}], total, pieces, hasAny}`; negative,
+  fractional, >99999 or unknown denominations are errors,
+  blank counts are ignored. `denominationText(rows)` →
+  `৳1000×1=1000; ৳100×2=200` (CSV/audit/history display).
+- `makeDayEndClosing(data, input.denominations)`: when notes
+  are given and `countedCash` is blank, counted cash is
+  derived from the note total; when both are given they must
+  agree within ৳0.01 or closing is refused with both figures.
+  Record gains `denominations[]` + `denominationPieces`
+  (empty/0 for plain-total closings — legacy records and
+  backup/restore need no migration). `DAY_CLOSED` payload,
+  audit `day_closed` and `dayClosingsCsv` (appended
+  `Denominations`, `Pieces` columns) carry the breakdown.
+- Server migration: `day_closings.denominations` JSONB +
+  `denomination_pieces` int; server re-sums rows and rejects
+  a counted total that disagrees, same rule as the client.
+  Membership: denomination proof is a core closing feature,
+  every tier.
+- UI/UX increment: collapsible denomination card grid,
+  48px tabular right-aligned inputs, live subtotals/total,
+  2-col mobile — panel stays uncluttered when closed.

@@ -189,6 +189,39 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (38) — Cash denomination count at day-end (mega upgrade)
+
+- **💵 নোট অনুযায়ী গণনা (Reports → Day-End Closing)**:
+  collapsible note-by-note drawer count for Bangladeshi
+  denominations ৳1000/500/200/100/50/20/10/5/2/1 — each
+  cell shows its subtotal live, the grand total + piece
+  count auto-fills **Counted cash**, and the breakdown is
+  stored on the CLS record (`denominations[]`,
+  `denominationPieces`), shown in past-closings history,
+  written to the audit log and the day-closing CSV. A
+  typed total that disagrees with the note count is
+  refused with both figures shown — a single invented
+  number can no longer pass as a counted drawer.
+  Optional: closing with a plain counted total still works
+  exactly as before (legacy records unchanged).
+- Pure `denominationCount` / `denominationText` /
+  `BD_DENOMINATIONS`; `makeDayEndClosing` derives counted
+  cash from notes when blank and validates mismatch,
+  negative/fractional/unknown denominations. Frontend
+  structure/DataLayer unchanged — a server re-sums the
+  stored rows (`day_closings.denominations` JSONB).
+- UI/UX increment: denomination card grid (5-col desktop,
+  2-col mobile), 48px right-aligned tabular inputs with
+  `inputmode=numeric`, per-note subtotals, large total
+  bar, clear button, collapsible so the panel stays
+  uncluttered.
+- Manuals: USER-MANUAL-BN.md §৩৭, BACKEND-MANUAL.md
+  denomination contract. `app.js?v=40`, `styles.css?v=20`.
+  Tests: 185 Node + 6 Apps Script + headless DOM E2E
+  (13 checks: login → Reports → note count auto-fills
+  counted ৳1,260 → subtotal/variance → clear, screens)
+  + mobile/desktop CSS audit.
+
 ### 2026-12-26 (37) — Input VAT on purchases + net VAT payable (mega upgrade)
 
 - **🧾 Input VAT (Purchase)**: unit cost is entered

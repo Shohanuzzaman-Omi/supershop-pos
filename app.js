@@ -2900,10 +2900,17 @@ function makeDayEndClosing(data,input){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||isNaN(Date.parse(date)))
     errors.push('Closing date is required (YYYY-MM-DD)');
   else if(date>today)errors.push('ভবিষ্যতের তারিখ বন্ধ করা যাবে না / Cannot close a future date');
+  var denom=denominationCount(input.denominations);
+  if(!denom.ok)errors=errors.concat(denom.errors);
   var countedRaw=input.countedCash;
   var counted=(countedRaw===''||countedRaw==null)?NaN:Number(countedRaw);
+  if(denom.hasAny&&isNaN(counted))counted=denom.total;
   if(isNaN(counted)||counted<0)
     errors.push('ড্রয়ার গুনে নগদ টাকার পরিমাণ বসান / Count the drawer and enter counted cash');
+  else if(denom.hasAny&&Math.abs(round2(counted)-denom.total)>0.01)
+    errors.push('নোটের হিসাব ('+denominationText(denom.rows)+' = ৳'+denom.total+
+      ') আর গোনা নগদ (৳'+round2(counted)+') মিলছে না — আবার গুনুন / '+
+      'Denomination total does not match counted cash');
   var check=errors.length?null:dayEndChecklist(data,date,now);
   var note=String(input.note||'').trim();
   var already=check?(data.dayClosings||[]).filter(function(c){return c.date===date;}):[];
@@ -2928,6 +2935,7 @@ function makeDayEndClosing(data,input){
       input.branchId||(data.settings&&data.settings.branchId)),
     closedAt:new Date(now).toISOString(),closedBy:String(input.by||''),
     summary:check.summary,countedCash:round2(counted),
+    denominations:denom.rows,denominationPieces:denom.pieces,
     expectedCash:check.summary.drawer.expected,variance:variance,
     checklist:check.items.map(function(i){return {id:i.id,level:i.level,
       labelBn:i.labelBn,detail:i.detail,count:i.count,amount:i.amount};}),
@@ -2939,19 +2947,53 @@ function makeDayEndClosing(data,input){
     shiftWasOpen:!!(data.shift&&data.shift.open),status:'closed'};
   return {ok:true,errors:[],record:record,requiresPin:requiresPin,
     checklist:check,variance:variance};}
+/* Cash denomination count (নোট গণনা): counting the drawer note by
+   note is how a real shop proves the counted figure — a single typed
+   total can be invented, a denomination breakdown can be re-counted
+   by the owner. Bangladeshi notes/coins 1000..1. Pure: the closing
+   record stores the rows, a server re-sums them the same way. */
+var BD_DENOMINATIONS=[1000,500,200,100,50,20,10,5,2,1];
+function denominationCount(counts){
+  var errors=[],rows=[],total=0,pieces=0,hasAny=false;
+  if(counts==null)return {ok:true,errors:errors,rows:rows,total:0,pieces:0,hasAny:false};
+  var map={};
+  if(Array.isArray(counts))counts.forEach(function(r){
+    if(r)map[String(r.denom)]=r.count;});
+  else if(typeof counts==='object')map=counts;
+  else return {ok:false,errors:['নোটের হিসাব ঠিক নয় / Invalid denomination count'],
+    rows:[],total:0,pieces:0,hasAny:false};
+  Object.keys(map).forEach(function(k){
+    if(BD_DENOMINATIONS.indexOf(Number(k))<0)
+      errors.push('অজানা নোট ৳'+k+' / Unknown denomination '+k);});
+  BD_DENOMINATIONS.forEach(function(d){
+    var raw=map[String(d)];
+    if(raw===''||raw==null)return;
+    var n=Number(raw);
+    if(isNaN(n)||n<0||Math.floor(n)!==n||n>99999){
+      errors.push('৳'+d+' নোটের সংখ্যা ঠিক বসান (পূর্ণ সংখ্যা) / Enter a whole count for ৳'+d);
+      return;}
+    if(n>0){hasAny=true;pieces+=n;total=round2(total+d*n);
+      rows.push({denom:d,count:n,amount:round2(d*n)});}});
+  return {ok:errors.length===0,errors:errors,rows:rows,total:round2(total),
+    pieces:pieces,hasAny:hasAny};}
+function denominationText(rows){
+  return (rows||[]).filter(function(r){return r&&Number(r.count)>0;})
+    .map(function(r){return '৳'+r.denom+'×'+r.count+'='+round2(r.denom*r.count);})
+    .join('; ');}
 function dayClosingsCsv(records){
   function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
   var rows=[['Closing ID','Date','Branch','Closed at','Closed by','Invoices',
     'Sales','Refunds','Baki given','Baki collected','Expenses','Money in',
     'Money out','Net','Expected cash','Counted cash','Variance',
-    'Overridden blockers','Supersedes','Note']];
+    'Overridden blockers','Supersedes','Note','Denominations','Pieces']];
   (records||[]).forEach(function(r){var s=r.summary||{};
     rows.push([r.id,r.date,r.branchId,r.closedAt,r.closedBy,s.invoices||0,
       round2(s.salesTotal),round2(s.refunds),round2(s.bakiGiven),
       round2(s.bakiCollected),round2(s.expenses),round2(s.moneyIn),
       round2(s.moneyOut),round2(s.net),round2(r.expectedCash),
       round2(r.countedCash),round2(r.variance),
-      (r.overriddenBlockers||[]).join(' | '),r.supersedes||'',r.note||'']);});
+      (r.overriddenBlockers||[]).join(' | '),r.supersedes||'',r.note||'',
+      denominationText(r.denominations),r.denominationPieces||0]);});
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
@@ -3701,7 +3743,8 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   cashierPerformance:cashierPerformance,cashierCsv:cashierCsv,
   closingNumber:closingNumber,drawerForDate:drawerForDate,dayEndSummary:dayEndSummary,
   dayEndChecklist:dayEndChecklist,makeDayEndClosing:makeDayEndClosing,
-  dayClosingsCsv:dayClosingsCsv,
+  dayClosingsCsv:dayClosingsCsv,BD_DENOMINATIONS:BD_DENOMINATIONS,
+  denominationCount:denominationCount,denominationText:denominationText,
   CUSTOMER_SEGMENTS:CUSTOMER_SEGMENTS,customerSegment:customerSegment,
   customerInsights:customerInsights,customerHistory:customerHistory,
   customerInsightsCsv:customerInsightsCsv,
@@ -5793,6 +5836,24 @@ function lockStatusHtml(){
     '</table></div><p><button class="mini-btn" type="button" id="lock-csv">⬇ Override CSV</button></p>';
   return html;
 }
+function collectDenominations(){
+  var out={};
+  document.querySelectorAll('.denom-count').forEach(function(el){
+    if(el.value!=='')out[el.getAttribute('data-denom')]=el.value;});
+  return out;}
+function updateDenomTotal(){
+  var r=denominationCount(collectDenominations());
+  document.querySelectorAll('.denom-count').forEach(function(el){
+    var d=Number(el.getAttribute('data-denom')),n=Number(el.value)||0;
+    var sub=el.parentNode.querySelector('.denom-sub');
+    if(sub)sub.textContent=n>0?'= '+money(d*n):'';});
+  var box=$('denom-total');
+  if(box)box.innerHTML=r.hasAny?
+    'নোট মোট <b>'+money(r.total)+'</b> · '+r.pieces+'টি নোট/কয়েন'+
+    (r.ok?'':' · 🔴 '+esc(r.errors[0]))
+    :'নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।';
+  if(r.hasAny&&r.ok&&$('dayend-counted'))$('dayend-counted').value=r.total;
+  renderDayEnd();}
 function renderDayEnd(){
   var box=$('dayend-body'); if(!box)return;
   var dateEl=$('dayend-date'),today=new Date().toISOString().slice(0,10);
@@ -5826,7 +5887,7 @@ function renderDayEnd(){
       state.dayClosings.slice(0,10).map(function(r){return '<tr><td>'+esc(r.id)+
         (r.supersedes?'<br><small>supersedes '+esc(r.supersedes)+'</small>':'')+'</td><td>'+esc(r.date)+
         '</td><td>'+money(r.summary?r.summary.salesTotal:0)+'</td><td>'+money(r.expectedCash)+
-        '</td><td>'+money(r.countedCash)+'</td><td>'+(r.variance>0?'+':'')+money(r.variance)+
+        '</td><td>'+money(r.countedCash)+((r.denominations||[]).length?'<br><small>'+esc(denominationText(r.denominations))+'</small>':'')+'</td><td>'+(r.variance>0?'+':'')+money(r.variance)+
         '</td><td>'+esc(r.closedBy||'—')+'<br><small>'+esc(String(r.closedAt||'').slice(0,16).replace('T',' '))+
         '</small></td><td>'+esc(r.note||'—')+
         ((r.overriddenBlockers||[]).length?'<br><small>override: '+esc(r.overriddenBlockers.join(', '))+'</small>':'')+
@@ -5843,6 +5904,7 @@ function closeDayFromUi(){
     note:$('dayend-note')?$('dayend-note').value:'',
     acknowledgeWarnings:!!($('dayend-ack')&&$('dayend-ack').checked),
     overrideBlockers:!!($('dayend-override')&&$('dayend-override').checked),
+    denominations:collectDenominations(),
     branchId:state.settings.branchId,seq:(state.closingSeq||0)+1,nowMs:Date.now(),
     by:currentUser?currentUser.name+' ('+currentUser.role+')':''};
   var r=makeDayEndClosing(state,input);
@@ -5856,6 +5918,7 @@ function closeDayFromUi(){
   audit('day_closed',r.record.id+' '+r.record.date+' sales '+money(r.record.summary.salesTotal)+
     ' expected '+money(r.record.expectedCash)+' counted '+money(r.record.countedCash)+
     ' variance '+money(r.record.variance)+
+    ((r.record.denominations||[]).length?' notes '+denominationText(r.record.denominations):'')+
     (r.record.overriddenBlockers.length?' override '+r.record.overriddenBlockers.join(','):''));
   save();renderReports();renderSettings();
   toast('🌙 দিন বন্ধ হয়েছে: '+r.record.id+' — এখন Settings থেকে backup export করে রাখুন');
@@ -6318,6 +6381,11 @@ document.addEventListener('DOMContentLoaded',function(){
     save();toast('👥 Cashier performance CSV download হয়েছে');};
   if($('dayend-date'))$('dayend-date').addEventListener('change',renderDayEnd);
   if($('dayend-counted'))$('dayend-counted').addEventListener('input',renderDayEnd);
+  document.querySelectorAll('.denom-count').forEach(function(el){
+    el.addEventListener('input',updateDenomTotal);});
+  if($('denom-clear'))$('denom-clear').onclick=function(){
+    document.querySelectorAll('.denom-count').forEach(function(el){el.value='';});
+    updateDenomTotal();};
   if($('dayend-close'))$('dayend-close').onclick=closeDayFromUi;
   if($('dayend-csv'))$('dayend-csv').onclick=function(){
     downloadTextFile('day-closings.csv',dayClosingsCsv(state.dayClosings));

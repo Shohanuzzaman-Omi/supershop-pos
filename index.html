@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
 <div class="layout">
@@ -508,6 +508,11 @@
           <button id="dayend-close" class="btn btn-primary" type="button">🌙 দিন বন্ধ করুন / Close day</button>
           <button id="dayend-csv" class="btn btn-ghost" type="button">⬇ Day-closing CSV</button>
         </div>
+        <details class="denom-box">
+          <summary>💵 নোট অনুযায়ী গুনুন / Count by denomination <small>(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, record-এ থেকে যাবে)</small></summary>
+          <div class="denom-grid"><label class="denom-cell"><span>৳1000</span><input class="denom-count" data-denom="1000" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1000 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳500</span><input class="denom-count" data-denom="500" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳500 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳200</span><input class="denom-count" data-denom="200" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳200 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳100</span><input class="denom-count" data-denom="100" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳100 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳50</span><input class="denom-count" data-denom="50" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳50 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳20</span><input class="denom-count" data-denom="20" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳20 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳10</span><input class="denom-count" data-denom="10" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳10 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳5</span><input class="denom-count" data-denom="5" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳5 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳2</span><input class="denom-count" data-denom="2" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳2 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳1</span><input class="denom-count" data-denom="1" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1 নোটের সংখ্যা"><small class="denom-sub"></small></label></div>
+          <div class="denom-foot"><span id="denom-total">নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।</span><button id="denom-clear" class="mini-btn" type="button">মুছুন / Clear</button></div>
+        </details>
         <div id="dayend-body"></div>
       </div>
       <div id="report-body"></div>
@@ -715,6 +720,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>
