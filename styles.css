@@ -1027,3 +1027,40 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
     .pos-sec-returns{padding-top:0;padding-bottom:0}
   }
 }
+
+/* Run 53c: guarantee cart-lines height (live 1536x743 still zero-height).
+   Lines section gets a hard minimum; charges is the only shrinkable
+   section (scrolls internally only if a window is too short), so
+   lines + totals + Hold/Checkout can never be clipped. Hold and
+   Returns summaries share one row. POS page itself never scrolls. */
+@media (min-width:901px){
+  .layout:has(#screen-pos.active){height:100dvh;overflow:hidden}
+  .main:has(#screen-pos.active){overflow:hidden}
+  .pos-sec-items{flex:1 1 140px;min-height:140px}
+  #cart-lines{min-height:96px}
+  .pos-sec-charges{flex:0 1 auto;min-height:0;overflow-y:auto;
+    overscroll-behavior:contain;scrollbar-width:thin}
+  /* quotation checkbox duplicates the top segmented switch on desktop */
+  .pos-quote-check{display:none}
+  .pos-sec-charges{display:block}
+  .coupon-row{flex-wrap:nowrap;align-items:stretch}
+  .coupon-row label{flex:1 1 auto;min-width:0}
+  .pos-sec-actions .pos-hold-details,
+  .pos-sec-actions .pos-sec-returns{display:inline-block;vertical-align:top;
+    width:calc(50% - 5px)}
+  .pos-sec-actions .pos-sec-returns{margin-left:6px;padding:0;border-left:0;background:transparent}
+  .pos-sec-actions .pos-hold-details[open],
+  .pos-sec-actions .pos-sec-returns[open]{display:block;width:auto;margin-left:0}
+  .pos-hold-summary,.pos-sec-actions summary.pos-sec-head{font-size:13px}
+  @media (max-height:900px){
+    .pos-topbar{flex-wrap:nowrap}
+    .pos-top-main h1{font-size:20px;white-space:nowrap}
+    .coupon-row label{font-size:0}
+    .coupon-row input{font-size:15px}
+    .coupon-row .btn{padding:8px 12px;white-space:nowrap}
+    .discount-row label{line-height:1.25}
+  }
+}
+@media (max-width:900px){
+  .pos-sec-actions .pos-sec-returns{margin-top:8px}
+}

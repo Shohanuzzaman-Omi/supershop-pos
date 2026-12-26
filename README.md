@@ -231,7 +231,9 @@ conflict, rollup, legacy v1 payload).
 - Tests: 224 Node (3 new) + 6 Apps Script + jsdom E2E 30 checks
   (sidebar toggle/persist/tooltips, hold details + recall, EN labels,
   reports panels, all 8 screens, no JS errors). `app.js?v=54`,
-  `styles.css?v=34` (53b short-window tightening:
+  `styles.css?v=35` (53c: cart-lines hard
+  minimum 140px section / 96px lines, charges shrinkable, hold+returns
+  share one row, POS page never scrolls — live 743px re-check pending) (53b short-window tightening:
   live check at 1536×743 found checkout below the fold and cart lines
   squeezed to zero; fixed sections now compact under 900px height so
   lines keep ≥64px and Hold/Checkout stay visible).
