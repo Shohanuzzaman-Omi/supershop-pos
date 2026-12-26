@@ -1702,4 +1702,109 @@ test('cashier: CSV escapes names and carries signals', () => {
 });
 
 
+
+// Day-end closing
+function dayEndFixture(extra){
+  return Object.assign({
+    settings:{branchId:'MAIN',lastBackupAt:'2026-12-26T01:00:00.000Z'},
+    shift:{open:true,float:500,openedAt:'2026-12-26T02:00:00.000Z'},
+    sales:[{invoice:'INV-1',date:'2026-12-26',total:1000,vat:0,discount:0,profit:200,
+      payments:[{method:'cash',amount:700},{method:'bkash',amount:300,txnId:'T1'}],items:[]}],
+    returns:[{id:'RET-1',invoice:'INV-0',date:'2026-12-26',refundTotal:100,method:'cash',items:[]}],
+    customers:[{id:'C1',name:'Rahim',balance:2000,limit:5000,
+      ledger:[{date:'2026-11-01',type:'baki',amount:2200},
+              {date:'2026-12-26',type:'payment',amount:200,method:'cash'}]}],
+    products:[{id:'P1',nameBn:'Chal',stock:50,lowAt:5,cost:60,
+      batches:[{id:'B1',qty:50,expiry:'2027-06-01',cost:60}]}],
+    expenses:[{id:'EXP-1',date:'2026-12-26',amount:150,method:'cash',head:'transport'}],
+    recurringExpenses:[],purchaseOrders:[],suppliers:[{id:'S1',name:'Sup',due:1000}],
+    giftCards:[{id:'G1',balance:300,voided:false,issuedDate:'2026-12-20',method:'cash',amount:500}],
+    holds:[],outbox:[],deadLetter:[],cashMovements:[],purchases:[],
+    supplierPayments:[],purchaseReturns:[],dayClosings:[]
+  },extra||{});}
+const DAY_NOW=Date.parse('2026-12-26T16:00:00.000Z');
+test('day-end: summary + drawer expected reconciles', () => {
+  const sum=L.dayEndSummary(dayEndFixture(),'2026-12-26');
+  assert.strictEqual(sum.invoices,1); assert.strictEqual(sum.salesTotal,1000);
+  assert.strictEqual(sum.refunds,100); assert.strictEqual(sum.bakiCollected,200);
+  // float 500 + cash 700 - refund 100 + baki cash 200 - cash expense 150
+  assert.strictEqual(sum.drawer.expected,1150);
+  assert.strictEqual(L.closingNumber('main branch',7),'CLS-MAINBRANCH-000007');
+});
+test('day-end: checklist warns shift/old baki, ready when no blockers', () => {
+  const c=L.dayEndChecklist(dayEndFixture(),'2026-12-26',DAY_NOW);
+  assert.strictEqual(c.ready,true); assert.strictEqual(c.blockers.length,0);
+  const ids=c.warnings.map(w=>w.id);
+  assert.ok(ids.includes('shift')); assert.ok(ids.includes('baki'));
+  assert.strictEqual(c.items.find(i=>i.id==='gift-liability').amount,300);
+});
+test('day-end: expired batch + dead-letter + stale hold are blockers', () => {
+  const d=dayEndFixture({deadLetter:[{id:'E1'}],
+    products:[{id:'P1',stock:5,lowAt:1,cost:60,
+      batches:[{id:'B1',qty:5,expiry:'2026-12-20',cost:60}]}],
+    holds:[{id:'H1',total:400,heldAt:'2026-12-24T00:00:00.000Z',cart:[]}]});
+  const c=L.dayEndChecklist(d,'2026-12-26',DAY_NOW);
+  assert.strictEqual(c.ready,false);
+  assert.deepStrictEqual(c.blockers.map(b=>b.id).sort(),['expiry','holds','sync']);
+  const blocked=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1150,
+    acknowledgeWarnings:true,nowMs:DAY_NOW,seq:1});
+  assert.strictEqual(blocked.ok,false);
+  const noNote=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1150,
+    acknowledgeWarnings:true,overrideBlockers:true,nowMs:DAY_NOW,seq:1});
+  assert.strictEqual(noNote.ok,false); // override needs a note
+  const over=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1150,
+    acknowledgeWarnings:true,overrideBlockers:true,note:'write-off kalke',
+    nowMs:DAY_NOW,seq:1,by:'Owner (owner)'});
+  assert.strictEqual(over.ok,true); assert.strictEqual(over.requiresPin,true);
+  assert.deepStrictEqual(over.record.overriddenBlockers.sort(),['expiry','holds','sync']);
+});
+test('day-end: closing validates counted cash, future date, warning ack, variance', () => {
+  const d=dayEndFixture();
+  assert.strictEqual(L.makeDayEndClosing(d,{date:'2026-12-27',countedCash:1,
+    acknowledgeWarnings:true,nowMs:DAY_NOW}).ok,false);
+  assert.strictEqual(L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:'',
+    acknowledgeWarnings:true,nowMs:DAY_NOW}).ok,false);
+  assert.strictEqual(L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1150,
+    nowMs:DAY_NOW}).ok,false); // warnings not acknowledged
+  const short=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:400,
+    acknowledgeWarnings:true,nowMs:DAY_NOW,seq:2});
+  assert.strictEqual(short.ok,false); // variance -750 needs note
+  const ok=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1100,
+    acknowledgeWarnings:true,nowMs:DAY_NOW,seq:2,by:'Manager (manager)'});
+  assert.strictEqual(ok.ok,true); assert.strictEqual(ok.variance,-50);
+  assert.strictEqual(ok.requiresPin,false);
+  assert.strictEqual(ok.record.id,'CLS-MAIN-000002');
+  assert.strictEqual(ok.record.shiftWasOpen,true);
+  assert.strictEqual(ok.record.summary.salesTotal,1000);
+});
+test('day-end: re-close supersedes and needs PIN + note; CSV escapes', () => {
+  const first=L.makeDayEndClosing(dayEndFixture(),{date:'2026-12-26',
+    countedCash:1150,acknowledgeWarnings:true,nowMs:DAY_NOW,seq:1}).record;
+  const d=dayEndFixture({dayClosings:[first]});
+  assert.strictEqual(L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1150,
+    acknowledgeWarnings:true,nowMs:DAY_NOW,seq:2}).ok,false);
+  const re=L.makeDayEndClosing(d,{date:'2026-12-26',countedCash:1150,
+    acknowledgeWarnings:true,note:'late sale, "quoted"',nowMs:DAY_NOW,seq:2});
+  assert.strictEqual(re.ok,true); assert.strictEqual(re.requiresPin,true);
+  assert.strictEqual(re.record.supersedes,first.id);
+  const csv=L.dayClosingsCsv([re.record]);
+  assert.ok(csv.includes('"CLS-MAIN-000002"'));
+  assert.ok(csv.includes('""quoted""'));
+  assert.strictEqual(L.dayClosingsCsv(null).split('\n').length,1);
+});
+test('day-end: backup carries dayClosings/closingSeq', () => {
+  const rec=L.makeDayEndClosing(dayEndFixture(),{date:'2026-12-26',
+    countedCash:1150,acknowledgeWarnings:true,nowMs:DAY_NOW,seq:1}).record;
+  const state={products:[{id:'P1',price:10}],customers:[{id:'C1'}],
+    users:[{id:'U1',role:'owner',pinHash:'x'}],settings:{branchId:'MAIN'},
+    dayClosings:[rec],closingSeq:1};
+  const bk=L.makeBackup(state);
+  assert.strictEqual(bk.counts.dayClosings,1);
+  const restored=L.restoreBackup(bk);
+  assert.strictEqual(restored.ok,true);
+  assert.strictEqual(restored.state.dayClosings[0].id,rec.id);
+  assert.strictEqual(restored.state.closingSeq,1);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
