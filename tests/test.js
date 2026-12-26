@@ -2514,4 +2514,51 @@ test('accounts: txn guards — insufficient, same-account, dup ref, fee, void, r
   assert.ok(L.accountTxnsCsv([tr.txn],[a,b]).includes('TRX1'));
 });
 
+test('assets: straight-line book value, caps at salvage, guards', () => {
+  const a=L.makeFixedAsset({name:'Fridge',category:'fridge',cost:85000,salvage:5000,
+    lifeMonths:80,purchaseDate:'2026-01-15',serial:'FR1'},[],1,'MAIN').asset;
+  assert.strictEqual(a.id,'AST-MAIN-0001');
+  assert.strictEqual(L.assetMonthlyDepreciation(a),1000);
+  assert.deepStrictEqual([L.assetBookValue(a,'2026-01').accumulated,
+    L.assetBookValue(a,'2026-01').bookValue],[0,85000]); // purchase month
+  assert.strictEqual(L.assetBookValue(a,'2026-07').bookValue,79000); // 6 months
+  const end=L.assetBookValue(a,'2040-01');
+  assert.deepStrictEqual([end.bookValue,end.fullyDepreciated],[5000,true]);
+  assert.strictEqual(L.makeFixedAsset({name:'X',category:'fridge',cost:100,salvage:100,
+    lifeMonths:12,purchaseDate:'2026-01-01'},[],2,'MAIN').ok,false); // salvage>=cost
+  assert.strictEqual(L.makeFixedAsset({name:'Y',category:'fridge',cost:100,salvage:0,
+    lifeMonths:12,purchaseDate:'2026-01-01',serial:'fr1'},[a],2,'MAIN').ok,false); // dup serial
+  assert.strictEqual(L.makeFixedAsset({name:'Y',category:'nope',cost:100,salvage:0,
+    lifeMonths:12,purchaseDate:'2026-01-01'},[],2,'MAIN').ok,false);
+});
+test('assets: depreciation plan idempotent, non-cash in day-book, P&L carries it', () => {
+  const a=L.makeFixedAsset({name:'POS PC',category:'pos',cost:65000,salvage:5000,
+    lifeMonths:60,purchaseDate:'2026-01-10'},[],1,'MAIN').asset;
+  const plan=L.depreciationPlan([a],'2026-02',[]);
+  assert.deepStrictEqual([plan.length,plan[0].amount,plan[0].key],
+    [1,1000,'DEP-AST-MAIN-0001-2026-02']);
+  assert.strictEqual(L.depreciationPlan([a],'2026-01',[]).length,0); // purchase month
+  const exp=L.makeExpense({head:'depreciation',payee:a.name,amount:plan[0].amount,
+    method:'depreciation',date:'2026-02-28',recurringId:plan[0].key},'MAIN',1,'2026-02-28',[]);
+  assert.strictEqual(exp.ok,true);
+  const again=L.depreciationPlan([a],'2026-02',[exp.expense]);
+  assert.strictEqual(again[0].alreadyPosted,true); // never twice
+  const book=L.buildDayBook({expenses:[exp.expense]},'2026-02-01','2026-02-28');
+  assert.strictEqual(book.totals.moneyOut,0); // non-cash: drawer untouched
+  const pl=L.buildProfitLoss({sales:[],expenses:[exp.expense]},'2026-02-01','2026-02-28');
+  assert.strictEqual(pl.expenses,1000); // P&L carries depreciation
+});
+test('assets: disposal gain/loss, summary, csv', () => {
+  const a=L.makeFixedAsset({name:'Shelf',category:'shelf',cost:12000,salvage:0,
+    lifeMonths:12,purchaseDate:'2026-01-05'},[],1,'MAIN').asset;
+  const d=L.disposeAsset(a,{date:'2026-07-01',proceeds:7000,note:'sold'});
+  assert.strictEqual(d.ok,true);
+  assert.deepStrictEqual([d.asset.bookValueAtDisposal,d.asset.gainLoss],[6000,1000]);
+  assert.strictEqual(L.disposeAsset(d.asset,{date:'2026-08-01',proceeds:1}).ok,false);
+  assert.strictEqual(L.disposeAsset(a,{date:'2025-12-01',proceeds:1}).ok,false);
+  const sum=L.summarizeAssets([a,d.asset],'2026-07');
+  assert.deepStrictEqual([sum.count,sum.disposed,sum.totalBookValue],[1,1,6000]);
+  assert.ok(L.fixedAssetsCsv([d.asset],'2026-07').includes('Book Value'));
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
