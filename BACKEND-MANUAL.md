@@ -1532,3 +1532,31 @@ COGS stable after price changes — keep it on the server too.
 - Server path: same aggregation over order/return lines per
   branch/company; frontend unchanged. Membership: core
   reporting, every tier.
+
+## Language toggle, POS layout & expense sections contract (2026-12-26)
+
+- **i18n architecture:** `TR_PAIRS` (pure, exported) rows are
+  `[originalMixed, pureBangla, pureEnglish]`; `translateString(s,
+  lang)` exact-matches trimmed text both ways. The UI walker
+  (`translateDom` + MutationObserver) translates every rendered
+  text node and `placeholder`/`title`/`aria-label` attribute, so
+  static HTML and dynamically rendered panels switch together.
+  Elements with `data-bn`/`data-en` translate themselves; new
+  render code must use `LB(bn,en)` or add a `TR_PAIRS` row — new
+  features ship fully bilingual. Proper nouns, product/shop
+  names, ৳ and IDs are exempt. Automated scan test asserts every
+  static HTML string has a pair, no Bangla script in English
+  values, no non-allowlisted English words in Bangla values.
+  Remaining work: composed dynamic strings in older panels
+  (prompts/toasts/reports) are being converted to `LB()` panel by
+  panel; dashboard, POS/cart and expenses are converted.
+- **POS layout:** desktop grid `380px 1fr`, cart `order:1` (left),
+  product grid `order:2` (right), cart sticky; ≤900px single
+  column, grid first, cart after, checkout row sticky above the
+  bottom nav. Structure/ids unchanged (server-ready DataLayer).
+- **Expense page:** colour+icon section identity — green add,
+  blue month summary cards, purple budget-by-head, amber recurring
+  due + add form (collapsible), grey recent list + budget form
+  (collapsible). All ids/forms/handlers preserved; rendered
+  sections come from `renderExpenses` with `LB()` strings and
+  `expenseHeadLabelLang(head,lang)`.

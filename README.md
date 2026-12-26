@@ -204,6 +204,31 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (49) — Full language toggle, POS layout swap, expense page organised
+
+- **🌐 Language toggle (priority fix):** Bangla mode = whole site
+  Bangla, English mode = whole site English. `TR_PAIRS` dictionary
+  (1,146 rows) covers every static HTML string plus rendered dynamic panels (menus, labels,
+  buttons, placeholders, help text) with pure Bangla + pure
+  English; a DOM walker + MutationObserver translates rendered
+  text/attributes live, `data-bn`/`data-en` and `LB(bn,en)` cover
+  new/dynamic UI. Dashboard, POS/cart and expense panels converted
+  to `LB()` composed strings. Automated scan test: static coverage
+  + no Bangla in English values + no stray English in Bangla
+  values. Rendered-scan (jsdom, all 8 screens): English-mode non-product
+  Bangla leftovers 438 → 103 unique, Bangla-mode English-only
+  87 → 27 (mostly proper nouns/codes); remaining composed
+  strings continue panel by panel in following runs.
+- **🛒 POS layout swap (priority fix):** desktop cart LEFT (380px,
+  sticky), product grid RIGHT; mobile grid first, cart below,
+  checkout row sticky above bottom nav. No ids/structure change.
+- **🧾 Expense page organised (priority fix):** colour+icon
+  sections — green add expense, blue month summary cards, purple
+  budget by head, amber recurring bills due, grey recent list;
+  recurring-add and budget-set forms collapsible with plain
+  purpose text in both languages. No feature removed.
+- Tests: 212 Node + 6 Apps Script; app.js?v=49, styles.css?v=29.
+
 ### 2026-12-26 (48) — Product & category profitability (mega upgrade)
 
 - **🏷️ পণ্য ও ক্যাটাগরি লাভ / Product & Category Profitability

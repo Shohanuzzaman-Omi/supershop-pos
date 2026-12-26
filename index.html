@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=28">
+<link rel="stylesheet" href="styles.css?v=29">
 </head>
 <body>
 <div class="layout">
@@ -479,7 +479,12 @@
         <button id="pp-csv" class="btn btn-ghost" type="button">🏷️ Product Profitability CSV</button>
       </div>
             <div class="panel"><h3>🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল</h3>
-        <p class="muted">প্রতিটা খরচ voucher হিসেবে লিখুন (EXP- নম্বর)। নগদ খরচ ড্রয়ারের হিসাব থেকে কমবে, সব খরচ হিসাব খাতায় যাবে। একই টাকা পেটি ক্যাশেও লিখবেন না। ৳5,000-এর বেশি হলে manager PIN লাগবে।</p>
+        <p class="muted" data-bn="নিচে প্রতিটা কাজ আলাদা রঙের ঘরে: সবুজ ঘরে নতুন খরচ লিখুন, নীল ঘরে এই মাসের সারাংশ, বেগুনি ঘরে খাত অনুযায়ী বাজেট, হলুদ ঘরে প্রতি মাসের বিল, ধূসর ঘরে আগের খরচের তালিকা।" data-en="Each job has its own colour box below: write a new expense in the green box, see this month's summary in blue, budget by head in purple, monthly bills in amber, and past expenses in grey.">নিচে প্রতিটা কাজ আলাদা রঙের ঘরে: সবুজ ঘরে নতুন খরচ লিখুন, নীল ঘরে এই মাসের সারাংশ, বেগুনি ঘরে খাত অনুযায়ী বাজেট, হলুদ ঘরে প্রতি মাসের বিল, ধূসর ঘরে আগের খরচের তালিকা।</p>
+        <section class="exp-sec exp-add" aria-label="Add expense">
+          <div class="exp-head"><span class="exp-ico">✏️</span><div>
+            <h4 data-bn="নতুন খরচ লিখুন" data-en="Add a new expense">নতুন খরচ লিখুন</h4>
+            <p data-bn="ভাড়া, বেতন, বিল — প্রতিটা খরচ একটা ভাউচার (EXP- নম্বর) হিসেবে লিখুন। নগদ খরচ ড্রয়ার থেকে কমবে; একই টাকা পেটি ক্যাশেও লিখবেন না। ৳৫,০০০-এর বেশি হলে ম্যানেজার PIN লাগবে।" data-en="Rent, salary, bills — record each expense as a voucher (EXP- number). Cash expenses reduce the drawer; do not write the same money in petty cash too. Over ৳5,000 needs a manager PIN.">ভাড়া, বেতন, বিল — প্রতিটা খরচ একটা ভাউচার (EXP- নম্বর) হিসেবে লিখুন। নগদ খরচ ড্রয়ার থেকে কমবে; একই টাকা পেটি ক্যাশেও লিখবেন না। ৳৫,০০০-এর বেশি হলে ম্যানেজার PIN লাগবে।</p>
+          </div></div>
         <form id="expense-form" class="form-grid">
           <label>খাত / Head <select id="exp-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
           <label>কাকে দেওয়া হলো / Payee <input id="exp-payee" placeholder="যেমন: দোকান মালিক"></label>
@@ -491,7 +496,13 @@
           <input id="exp-recurring-id" type="hidden">
           <button class="btn btn-primary" type="submit">🧾 খরচ লিখুন / Save expense</button>
         </form>
+        </section>
         <div id="expense-body"></div>
+        <details class="exp-sec exp-recurring">
+          <summary><div class="exp-head"><span class="exp-ico">🔁</span><div>
+            <h4 data-bn="প্রতি মাসের বিল যোগ করুন" data-en="Add a monthly recurring bill">প্রতি মাসের বিল যোগ করুন</h4>
+            <p data-bn="ভাড়া বা বেতনের মতো প্রতি মাসে একই খরচ একবার বসান — প্রতি মাসে তারিখ এলেই উপরের হলুদ তালিকায় মনে করিয়ে দেবে, এক চাপে খরচ লেখা যাবে।" data-en="Set rent or salary once — every month it appears in the amber due list above and can be recorded in one tap.">ভাড়া বা বেতনের মতো প্রতি মাসে একই খরচ একবার বসান — প্রতি মাসে তারিখ এলেই উপরের হলুদ তালিকায় মনে করিয়ে দেবে, এক চাপে খরচ লেখা যাবে।</p>
+          </div></div></summary>
         <form id="recurring-expense-form" class="form-grid">
           <label>প্রতি মাসে / Recurring head <select id="rec-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
           <label>কাকে / Payee <input id="rec-payee" placeholder="যেমন: স্টাফ বেতন"></label>
@@ -499,11 +510,18 @@
           <label>মাসের কত তারিখে / Due day (1-28) <input id="rec-due-day" type="number" min="1" max="28"></label>
           <button class="btn btn-ghost" type="submit">🔁 Recurring যোগ করুন</button>
         </form>
+        </details>
+        <details class="exp-sec exp-budget">
+          <summary><div class="exp-head"><span class="exp-ico">🎯</span><div>
+            <h4 data-bn="খাত অনুযায়ী মাসিক বাজেট বসান" data-en="Set a monthly budget by head">খাত অনুযায়ী মাসিক বাজেট বসান</h4>
+            <p data-bn="কোন খাতে মাসে সর্বোচ্চ কত খরচ করবেন তা বসান — উপরের বেগুনি তালিকায় বাজেটের কতটা ব্যবহৃত হলো আর কত বাকি, তা দেখাবে।" data-en="Set the most you want to spend per head each month — the purple list above shows how much is used and how much remains.">কোন খাতে মাসে সর্বোচ্চ কত খরচ করবেন তা বসান — উপরের বেগুনি তালিকায় বাজেটের কতটা ব্যবহৃত হলো আর কত বাকি, তা দেখাবে।</p>
+          </div></div></summary>
         <form id="expense-budget-form" class="form-grid">
           <label>মাসিক বাজেট — খাত <select id="bud-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
           <label>বাজেট ৳/মাস <input id="bud-amount" type="number" min="0" step="1"></label>
           <button class="btn btn-ghost" type="submit">বাজেট বসান / Set budget</button>
         </form>
+        </details>
       </div>
                   <div class="panel"><h3>🌙 দিন শেষের হিসাব বন্ধ / Day-End Closing</h3>
         <p class="muted">দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের checklist দেখুন (🔴 blocker ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, blocker override বা একই তারিখ আবার বন্ধ হলে note + manager PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে backup export করতে ভুলবেন না।</p>
@@ -832,6 +850,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=48"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>

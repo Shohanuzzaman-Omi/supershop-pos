@@ -1630,6 +1630,7 @@ var EXPENSE_HEADS={
   depreciation:{bn:'অবচয় (depreciation)',en:'Depreciation'},
   other:{bn:'অন্যান্য',en:'Other'}};
 function expenseHeadLabel(head){var h=EXPENSE_HEADS[head];return h?h.bn+' / '+h.en:String(head||'other');}
+function expenseHeadLabelLang(head,lang){var h=EXPENSE_HEADS[head];return h?(lang==='en'?h.en:h.bn):String(head||'other');}
 function expenseNumber(branchId,seq){
   return 'EXP-'+sanitizeBranchId(branchId)+'-'+String(Math.max(1,Math.floor(Number(seq)||1))).padStart(4,'0');}
 function validDateStr(d){return /^\d{4}-\d{2}-\d{2}$/.test(String(d||''))&&!isNaN(Date.parse(d));}
@@ -5092,12 +5093,1206 @@ function productProfitabilityCsv(rep){
     rows.push(['Warning',w,'','','','','','','','','','','','']);});
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
+
+/* ---- Language toggle: full-site Bangla <-> English ----
+   TR_PAIRS rows are [originalMixed, pureBangla, pureEnglish]. The DOM
+   walker in the UI section translates every rendered text node and
+   placeholder/title/aria-label by exact match, so static HTML and
+   dynamically rendered panels both switch. New UI text should either
+   use data-bn/data-en attributes or LB(bn,en) in render code, or add a
+   TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
+var TR_PAIRS=[
+["(10%, min ৳500, max ৳200),","(10%, সর্বনিম্ন ৳500, সর্বোচ্চ ৳200),","(10%, min ৳500, max ৳200),"],
+["(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, record-এ থেকে যাবে)","(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, রেকর্ডে থেকে যাবে)","(Optional — the total will be entered as the cash you counted yourself, and will stay in the record)"],
+["(৳50, min ৳1,000, প্রতি কাস্টমার ১ বার)।","(৳50, সর্বনিম্ন ৳1,000, প্রতি কাস্টমার ১ বার)।","(৳50, min ৳1,000, once per customer)."],
+["); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture:","); কোনো ইভেন্ট তখনই শেষ হবে যখন Sheet সেটি গ্রহণ নিশ্চিত করবে, UUID দিয়ে ডুপ্লিকেট উপেক্ষা করা হয়, এবং দ্বন্দ্বগুলো HQ পর্যালোচনার জন্য নিচের ডেড-লেটারে যাবে — বিলিং কখনো আটকায় না। কাঠামো:","); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture:"],
+["+ Staff যোগ করুন","+ স্টাফ যোগ করুন","+ Add staff"],
+["+ কুপন তৈরি করুন","+ কুপন তৈরি করুন","+ Create coupon"],
+["+ নতুন কাস্টমার","+ নতুন কাস্টমার","+ New customer"],
+["+ নতুন কাস্টমার যোগ করুন","+ নতুন কাস্টমার যোগ করুন","+ Add new customer"],
+["+ লাইন যোগ করুন","+ লাইন যোগ করুন","+ Add line"],
+[", আর stock/supplier due কখনোই বদলাবে না। মেলা পণ্যের preferred supplier হিসেবে বেছে নেওয়া supplier বসবে এবং প্রতিটি বদল price history-তে (PRC) record হবে।",", আর স্টক/সাপ্লায়ারের বাকি কখনোই বদলাবে না। মেলা পণ্যের পছন্দের সাপ্লায়ার হিসেবে বেছে নেওয়া সাপ্লায়ার বসবে এবং প্রতিটি বদল দামের ইতিহাসে (PRC) রেকর্ড হবে।",", and stock/supplier due will never change. The supplier chosen as the preferred supplier for matched products will be set, and every change will be recorded in the price history (PRC)."],
+[", ড্রয়ার/ব্যাংক ব্যালান্সে প্রভাব পড়বে না, একই মাস দুইবার বসবে না। সম্পদ বিক্রি/বাদ দিলে লাভ-ক্ষতি register-এ থাকবে; বিক্রির নগদ পেলে পেটি ক্যাশ/অ্যাকাউন্টে আলাদা লিখুন।",", ড্রয়ার/ব্যাংক ব্যালান্সে প্রভাব পড়বে না, একই মাস দুইবার বসবে না। সম্পদ বিক্রি/বাদ দিলে লাভ-ক্ষতি রেজিস্টারে থাকবে; বিক্রির নগদ পেলে পেটি ক্যাশ/অ্যাকাউন্টে আলাদা লিখুন।",", it will not affect the drawer/bank balance, and the same month will not be entered twice. If an asset is sold/removed, the profit/loss will stay in the register; if you receive cash from the sale, record it separately in petty cash/account."],
+[", নাহলে দুইবার হবে। বাতিলে manager PIN + কারণ লাগবে, অগ্রিম ফেরত যাবে।",", নাহলে দুইবার হবে। বাতিলে ম্যানেজার PIN + কারণ লাগবে, অগ্রিম ফেরত যাবে।",", otherwise it will happen twice. Cancellation will need a manager PIN + reason, and the advance will be returned."],
+["-কে ফোন/WhatsApp-এ ডাকুন। নাম ছাড়া (walk-in) বিক্রি আলাদা লাইনে থাকে, কারো নামে যোগ হয় না।","-কে ফোন/WhatsApp-এ ডাকুন। নাম ছাড়া (ওয়াক-ইন) বিক্রি আলাদা লাইনে থাকে, কারো নামে যোগ হয় না।","- call them by phone/WhatsApp. Sales without a name (walk-in) stay on a separate line and are not added to anyone's name."],
+["-কে যত্নে রাখুন,","-কে যত্নে রাখুন,","- keep it safe,"],
+["0 = no cap","0 = কোনো সীমা নেই","0 = no cap"],
+["0 = unlimited","0 = সীমাহীন","0 = unlimited"],
+["01XXXXXXXXX","01XXXXXXXXX","01XXXXXXXXX"],
+["38 × 25 mm roll","38 × 25 mm রোল","38 × 25 mm roll"],
+["50 × 25 mm roll","50 × 25 mm রোল","50 × 25 mm roll"],
+["60 × 40 mm roll","60 × 40 mm রোল","60 × 40 mm roll"],
+["; কাস্টমার কেনাকাটায় code বললে বাকি থেকে কাটবে, আংশিক ব্যবহারেও বাকি থাকবে। নগদ ফেরত দেওয়া হয় না। ফেরতের সময় POS return-এ “স্টোর ক্রেডিট” বেছে নিলেও কার্ড তৈরি হয়।","; কাস্টমার কেনাকাটায় কোড বললে বাকি থেকে কাটবে, আংশিক ব্যবহারেও বাকি থাকবে। নগদ ফেরত দেওয়া হয় না। ফেরতের সময় POS রিটার্নে “স্টোর ক্রেডিট” বেছে নিলেও কার্ড তৈরি হয়।","; if the customer gives the code while shopping, it will be deducted from the balance, and the remainder will stay even after partial use. No cash refund is given. A card is also created if you choose “Store credit” in POS return at the time of a return."],
+["A4 sheet 3 × 7 (63.5 × 38.1 mm)","A4 শিট 3 × 7 (63.5 × 38.1 mm)","A4 sheet 3 × 7 (63.5 × 38.1 mm)"],
+["ABC filter","এবিসি ফিল্টার","ABC filter"],
+["ARCHITECTURE.md","ARCHITECTURE.md","ARCHITECTURE.md"],
+["Active","সক্রিয়","Active"],
+["Add movement","মুভমেন্ট যোগ করুন","Add movement"],
+["Address","ঠিকানা","Address"],
+["Adjust","সমন্বয় করুন","Adjust"],
+["All","সব","All"],
+["Amount ৳","পরিমাণ ৳","Amount ৳"],
+["Amount ৳ *","পরিমাণ ৳ *","Amount ৳ *"],
+["Any method","যেকোনো পদ্ধতি","Any method"],
+["Apply","প্রয়োগ করুন","Apply"],
+["Apply না করা পর্যন্ত কোনো দাম বদলাবে না","প্রয়োগ না করা পর্যন্ত কোনো দাম বদলাবে না","No price will change until you apply it"],
+["BIN","BIN","BIN"],
+["Backup & Restore / ব্যাকআপ","ব্যাকআপ ও রিস্টোর","Backup & Restore"],
+["Baki","বাকি","Due"],
+["Baki (credit) ৳","বাকি (ক্রেডিট) ৳","Due (credit) ৳"],
+["Baki balance","বাকির ব্যালান্স","Due balance"],
+["Bank","ব্যাংক","Bank"],
+["Bank refund","ব্যাংকে ফেরত","Bank refund"],
+["Barcode","বারকোড","Barcode"],
+["Barcode তৈরি করুন","বারকোড তৈরি করুন","Create barcode"],
+["Batch","ব্যাচ","Batch"],
+["Batch expiry","ব্যাচের মেয়াদ শেষ","Batch expiry"],
+["Branch ID (শাখা)","শাখা ID","Branch ID"],
+["Branch Transfer — শাখায় পাঠানো / শাখা থেকে গ্রহণ","শাখা স্থানান্তর — শাখায় পাঠানো / শাখা থেকে গ্রহণ","Branch Transfer — send to branch / receive from branch"],
+["Branch name","শাখার নাম","Branch name"],
+["Branch sync token","শাখা সিঙ্ক টোকেন","Branch sync token"],
+["Bulk apply করুন (PIN লাগবে)","একসঙ্গে প্রয়োগ করুন (PIN লাগবে)","Bulk apply (PIN required)"],
+["Bulk category","একসঙ্গে ক্যাটাগরি","Bulk category"],
+["Bulk বদল % (+ বাড়বে / − কমবে)","একসঙ্গে বদল % (+ বাড়বে / − কমবে)","Bulk change % (+ increase / − decrease)"],
+["CSV download","CSV ডাউনলোড","CSV download"],
+["CSV এক্সপোর্ট","CSV এক্সপোর্ট","CSV export"],
+["CSV ফাইল / File","CSV ফাইল","CSV file"],
+["Cancel","বাতিল","Cancel"],
+["Cancelled","বাতিল হয়েছে","Cancelled"],
+["Card","কার্ড","Card"],
+["Card Txn / Approval *","কার্ড লেনদেন / অনুমোদন *","Card Txn / Approval *"],
+["Card ৳","কার্ড ৳","Card ৳"],
+["Cash","নগদ","Cash"],
+["Cash refund","নগদ ফেরত","Cash refund"],
+["Cash ৳","নগদ ৳","Cash ৳"],
+["Cash-out over ৳1,000 needs manager PIN. Movements are audit-logged and counted in the expected drawer cash.","৳1,000-এর বেশি নগদ তোলায় ম্যানেজার PIN লাগবে। মুভমেন্টগুলো অডিট লগে থাকে এবং প্রত্যাশিত ড্রয়ার নগদে গোনা হয়।","Cash-out over ৳1,000 needs manager PIN. Movements are audit-logged and counted in the expected drawer cash."],
+["Cashier","ক্যাশিয়ার","Cashier"],
+["Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock, ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।","ক্যাশিয়ার শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; ম্যানেজার সব স্ক্রিন (স্টাফ বাদে); মালিক সবকিছু, স্টাফ PIN রিসেট/নিষ্ক্রিয় করাসহ। PIN হ্যাশ হয়ে সেভ হয়, ৫ বার ভুল PIN-এ ৫ মিনিট লক, ১৫ মিনিট নিষ্ক্রিয় থাকলে অটো-লক। ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111 (আসল দোকানে বদলে নিন)।","Cashier will only see POS, sales/quotations and customers/due; Manager all screens (except staff); Owner everything, including staff PIN reset/deactivate. PIN is saved hashed, 5 wrong PINs lock for 5 minutes, 15 minutes idle triggers auto-lock. Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (change it in a real shop)."],
+["Category","ক্যাটাগরি","Category"],
+["Clear filters","ফিল্টার মুছুন","Clear filters"],
+["Close shift (variance)","শিফট বন্ধ করুন (পার্থক্য)","Close shift (variance)"],
+["Code *","কোড *","Code *"],
+["Code বসালে balance দেখাবে","কোড বসালে ব্যালান্স দেখাবে","Entering the code will show the balance"],
+["Confirm sale","বিক্রি নিশ্চিত করুন","Confirm sale"],
+["Cost","ক্রয়মূল্য","Cost"],
+["Cost / Wholesale","ক্রয়মূল্য / পাইকারি","Cost / Wholesale"],
+["Cost ৳","ক্রয়মূল্য ৳","Cost ৳"],
+["Counted cash at close ৳","বন্ধের সময় গোনা নগদ ৳","Counted cash at close ৳"],
+["Critical (৬০+ দিন / সীমা ছাড়ানো)","গুরুতর (৬০+ দিন / সীমা ছাড়ানো)","Critical (60+ days / over the limit)"],
+["Customer","কাস্টমার","Customer"],
+["Damaged — নষ্ট/ভাঙা","ক্ষতিগ্রস্ত — নষ্ট/ভাঙা","Damaged — spoiled/broken"],
+["Date","তারিখ","Date"],
+["Default VAT %","ডিফল্ট VAT %","Default VAT %"],
+["Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111। ৫ বার ভুল হলে ৫ মিনিট lock; ১৫ মিনিট idle হলে auto-lock।","ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111। ৫ বার ভুল হলে ৫ মিনিট লক; ১৫ মিনিট নিষ্ক্রিয় থাকলে অটো-লক।","Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111. 5 wrong attempts lock for 5 minutes; 15 minutes idle triggers auto-lock."],
+["Device","ডিভাইস","Device"],
+["Due (৮–৩০ দিন)","বাকি (৮–৩০ দিন)","Due (8–30 days)"],
+["Due / Credit","বাকি / ক্রেডিট","Due / Credit"],
+["Due থেকে কাটুন","বাকি থেকে কাটুন","Deduct from due"],
+["Due থেকে কাটুন / Debit note (credit জমতে পারে)","বাকি থেকে কাটুন / ডেবিট নোট (ক্রেডিট জমতে পারে)","Deduct from due / Debit note (credit may accumulate)"],
+["EN","EN","EN"],
+["End date","শেষের তারিখ","End date"],
+["Enforcement preview চালু (server এলে আসল gating; এখন শুধু সতর্কতা)","এনফোর্সমেন্ট প্রিভিউ চালু (সার্ভার এলে আসল গেটিং; এখন শুধু সতর্কতা)","Enforcement preview on (real gating when the server arrives; for now only a warning)"],
+["English","ইংরেজি","English"],
+["Events_<BRANCH>","Events_<BRANCH>","Events_<BRANCH>"],
+["Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition (","প্রতিটি বিক্রি, ফেরত, কেনাকাটা ও নগদ মুভমেন্ট এই শাখার আউটবক্সে শুধু-যোগ-হওয়া ইভেন্ট হয় (অনলাইন বা অফলাইন)। সিঙ্ক ইভেন্টগুলো এই শাখার নিজের Sheet পার্টিশনে পাঠায় (","Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition ("],
+["Expected date","প্রত্যাশিত তারিখ","Expected date"],
+["Expired — মেয়াদ শেষ","মেয়াদোত্তীর্ণ — মেয়াদ শেষ","Expired — expiry over"],
+["Expiry","মেয়াদ শেষ","Expiry"],
+["Expiry ≤30d","মেয়াদ শেষ ≤30 দিন","Expiry ≤30d"],
+["Export = পুরো দোকানের data (পণ্য, কাস্টমার/বাকি, বিক্রি, কোটেশন, staff) একটা JSON file-এ, checksum সহ — file নষ্ট/বদল হলে restore আটকে যাবে। Branch sync token ও plain PIN file-এ যায় না। Restore করলে current data বদলে backup-এর data বসবে, তাই আগে export করে নিন। দুটোতেই manager/owner PIN লাগবে। সপ্তাহে অন্তত একবার backup নিয়ে Google Drive/pen-drive-এ রাখুন।","এক্সপোর্ট = পুরো দোকানের ডেটা (পণ্য, কাস্টমার/বাকি, বিক্রি, কোটেশন, স্টাফ) একটা JSON ফাইলে, চেকসামসহ — ফাইল নষ্ট/বদল হলে রিস্টোর আটকে যাবে। শাখা সিঙ্ক টোকেন ও খোলা PIN ফাইলে যায় না। রিস্টোর করলে বর্তমান ডেটা বদলে ব্যাকআপের ডেটা বসবে, তাই আগে এক্সপোর্ট করে নিন। দুটোতেই ম্যানেজার/মালিক PIN লাগবে। সপ্তাহে অন্তত একবার ব্যাকআপ নিয়ে Google ড্রাইভ/পেন-ড্রাইভে রাখুন।","Export = all the shop's data (products, customers/due, sales, quotations, staff) in one JSON file, with a checksum — if the file is corrupted/changed, restore will be blocked. The branch sync token and plain PIN do not go into the file. Restoring will replace the current data with the backup data, so export first. Both need a manager/owner PIN. Take a backup at least once a week and keep it in Google Drive/a pen drive."],
+["FLAT50","FLAT50","FLAT50"],
+["Filter","ফিল্টার","Filter"],
+["Flat ৳","নির্দিষ্ট ৳","Flat ৳"],
+["From","থেকে","From"],
+["GC-MAIN-000001-XXXX","GC-MAIN-000001-XXXX","GC-MAIN-000001-XXXX"],
+["Google Sheet = optional sync/mirror.","Google Sheet = ঐচ্ছিক সিঙ্ক/মিরর।","Google Sheet = optional sync/mirror."],
+["Google Sheet sync URL (Apps Script Web App — multi-branch event log, see SETUP-SHEET.md)","Google Sheet সিঙ্কের ঠিকানা (অ্যাপস স্ক্রিপ্ট ওয়েব অ্যাপ — বহু শাখার ইভেন্ট লগ, SETUP-SHEET.md দেখুন)","Google Sheet sync URL (Apps Script Web App — multi-branch event log, see SETUP-SHEET.md)"],
+["HQ থেকে Catalog Pull করুন","হেড অফিস থেকে ক্যাটালগ টেনে আনুন","Pull Catalog from HQ"],
+["ID","ID","ID"],
+["ID / তারিখ","ID / তারিখ","ID / Date"],
+["In — change top-up / owner cash","জমা — ভাংতি পূরণ / মালিকের নগদ","In — change top-up / owner cash"],
+["Input VAT","ইনপুট VAT","Input VAT"],
+["Invoice খুঁজুন","ইনভয়েস খুঁজুন","Search invoice"],
+["Label qty","লেবেলের পরিমাণ","Label qty"],
+["Label size","লেবেলের আকার","Label size"],
+["Last 7 days sales (৳)","গত ৭ দিনের বিক্রি (৳)","Last 7 days sales (৳)"],
+["Lead days","আসতে লাগা দিন","Lead days"],
+["Lead days (supplier আসতে দিন)","আসতে লাগা দিন (সাপ্লায়ার আসতে কত দিন)","Lead days (days for supplier to arrive)"],
+["Ledger (recent)","খতিয়ান (সাম্প্রতিক)","Ledger (recent)"],
+["Limit","সীমা","Limit"],
+["Local demo system of record.","স্থানীয় ডেমো রেকর্ড ব্যবস্থা।","Local demo system of record."],
+["Login / ঢুকুন","ঢুকুন","Login"],
+["Lost/stolen — হারানো/চুরি","হারানো/চুরি","Lost/stolen"],
+["Low at","কমের সীমা","Low at"],
+["Low at / Reorder point ভিত্তি","কমের সীমা / আবার অর্ডারের পয়েন্টের ভিত্তি","Low at / Reorder point basis"],
+["Low stock","কম স্টক","Low stock"],
+["Loyalty max redeem % of bill","বিলের সর্বোচ্চ লয়্যালটি ভাঙানোর %","Loyalty max redeem % of bill"],
+["Loyalty min redeem pts","সর্বনিম্ন লয়্যালটি ভাঙানোর পয়েন্ট","Loyalty min redeem pts"],
+["Loyalty point value ৳","লয়্যালটি পয়েন্টের মূল্য ৳","Loyalty point value ৳"],
+["Manager","ম্যানেজার","Manager"],
+["Max discount cap ৳","সর্বোচ্চ ডিসকাউন্টের সীমা ৳","Max discount cap ৳"],
+["Method","পদ্ধতি","Method"],
+["Minimum bill ৳","সর্বনিম্ন বিল ৳","Minimum bill ৳"],
+["Multi-branch sync outbox","বহু শাখার সিঙ্ক আউটবক্স","Multi-branch sync outbox"],
+["Nagad","Nagad","Nagad"],
+["Nagad Txn ID *","Nagad লেনদেন ID *","Nagad Txn ID *"],
+["Nagad refund","Nagad ফেরত","Nagad refund"],
+["Nagad ৳","Nagad ৳","Nagad ৳"],
+["Name (English)","নাম (ইংরেজি)","Name (English)"],
+["Named customer only","শুধু নামসহ কাস্টমার","Named customer only"],
+["Nearest batch (FEFO)","সবচেয়ে কাছের ব্যাচ (FEFO)","Nearest batch (FEFO)"],
+["New purchase — updates stock + batch, supplier due","নতুন কেনাকাটা — স্টক + ব্যাচ হালনাগাদ হয়, সাপ্লায়ারের বাকি","New purchase — updates stock + batch, supplier due"],
+["No lines yet — product বেছে + লাইন যোগ করুন চাপুন।","এখনো কোনো লাইন নেই — পণ্য বেছে + লাইন যোগ করুন চাপুন।","No lines yet — choose a product and press + Add line."],
+["No purchase","কেনাকাটা নেই","No purchase"],
+["Note","নোট","Note"],
+["Note (optional)","নোট (ঐচ্ছিক)","Note (optional)"],
+["Note (গরমিল/override/re-close-এ বাধ্যতামূলক)","নোট (গরমিল/ওভাররাইড/আবার বন্ধ করায় বাধ্যতামূলক)","Note (required for mismatch/override/re-close)"],
+["Note / কে করেছেন","নোট / কে করেছেন","Note / Who did it"],
+["Online mode","অনলাইন মোড","Online mode"],
+["Open shift","শিফট খুলুন","Open shift"],
+["Opening float ৳","শুরুর ভাংতি ৳","Opening float ৳"],
+["Original invoice নম্বর","আসল ইনভয়েস নম্বর","Original invoice number"],
+["Out — খরচ / bank deposit","বাইরে — খরচ / ব্যাংকে জমা","Out — expense / bank deposit"],
+["Overdue (৩১–৬০ দিন)","মেয়াদ পেরিয়েছে (৩১–৬০ দিন)","Overdue (31–60 days)"],
+["Owner","মালিক","Owner"],
+["PIN","PIN","PIN"],
+["PIN (4–6 digits)","PIN (4–6 সংখ্যা)","PIN (4–6 digits)"],
+["PNG / JPG / WebP / GIF — ছবি নিজে ছোট (সর্বোচ্চ 512px) হয়ে save হবে। Save settings চাপলেই logo header, mobile header ও 80mm/A4 memo-receipt-এ বসবে; Remove করে Save করলে সব জায়গা থেকে উঠে যাবে, শুধু দোকানের নাম থাকবে।","PNG / JPG / WebP / GIF — ছবি নিজে ছোট (সর্বোচ্চ 512px) হয়ে সেভ হবে। সেটিংস সেভ চাপলেই লোগো হেডার, মোবাইল হেডার ও 80mm/A4 মেমো-রসিদে বসবে; সরিয়ে সেভ করলে সব জায়গা থেকে উঠে যাবে, শুধু দোকানের নাম থাকবে।","PNG / JPG / WebP / GIF — the image will automatically be shrunk (maximum 512px) and saved. As soon as you press Save settings, the logo will appear in the header, mobile header and 80mm/A4 memo-receipt; if you remove it and Save, it will be removed from everywhere and only the shop name will remain."],
+["PO তৈরি করুন","পিও তৈরি করুন","Create PO"],
+["POS","POS","POS"],
+["POS / বিক্রি","POS / বিক্রি","POS / Sales"],
+["POS/কম্পিউটার","POS/কম্পিউটার","POS/Computer"],
+["Pack size","প্যাকের আকার","Pack size"],
+["Pack size (একবারে কত করে)","প্যাকের আকার (একবারে কত করে)","Pack size (how many at a time)"],
+["Paid now ৳","এখন পরিশোধ ৳","Paid now ৳"],
+["Paid via","পরিশোধের মাধ্যম","Paid via"],
+["Past due","মেয়াদ পেরিয়েছে","Past due"],
+["Payment","পেমেন্ট","Payment"],
+["Per-customer limit","প্রতি-কাস্টমারের সীমা","Per-customer limit"],
+["Percent %","শতকরা %","Percent %"],
+["Percent বা flat টাকার কুপন — minimum bill, সর্বোচ্চ ছাড়ের cap, মেয়াদ, মোট ও প্রতি-কাস্টমার ব্যবহারের limit সহ। POS-এ কোড বসালেই ছাড় cart total-এ দেখাবে; ব্যবহার শুধু সম্পূর্ণ sale-এ গুনবে, quotation-এ নয়। Demo:","শতকরা বা নির্দিষ্ট টাকার কুপন — সর্বনিম্ন বিল, সর্বোচ্চ ছাড়ের সীমা, মেয়াদ, মোট ও প্রতি-কাস্টমার ব্যবহারের সীমাসহ। POS-এ কোড বসালেই ছাড় কার্টের মোটে দেখাবে; ব্যবহার শুধু সম্পূর্ণ বিক্রিতে গুনবে, কোটেশনে নয়। ডেমো:","A percent or flat-amount coupon — with a minimum bill, maximum discount cap, expiry, and total and per-customer usage limits. As soon as you enter the code in POS, the discount will show in the cart total; usage will count only on a completed sale, not on a quotation. Demo:"],
+["Petty cash / খুচরা খরচ (drawer in–out)","খুচরা খরচ (ড্রয়ারে জমা–খরচ)","Petty cash (drawer in–out)"],
+["Phone","ফোন","Phone"],
+["Preview","আগাম দেখুন","Preview"],
+["Price","দাম","Price"],
+["Price ৳ *","দাম ৳ *","Price ৳ *"],
+["Product","পণ্য","Product"],
+["Purchases","কেনাকাটা","Purchases"],
+["Qty","পরিমাণ","Qty"],
+["Qty *","পরিমাণ *","Qty *"],
+["Qty * (কেজি হলে ২.৫)","পরিমাণ * (কেজি হলে ২.৫)","Qty * (2.5 if in kg)"],
+["Queue খালি করুন","কিউ খালি করুন","Clear queue"],
+["Queue-তে যোগ করুন","কিউতে যোগ করুন","Add to queue"],
+["Quotation List","কোটেশনের তালিকা","Quotation List"],
+["Reason *","কারণ *","Reason *"],
+["Regular","নিয়মিত","Regular"],
+["Remove logo / লোগো সরান","লোগো সরান","Remove logo"],
+["Renew তারিখ","নবায়নের তারিখ","Renew date"],
+["Reorder point","আবার অর্ডারের পয়েন্ট","Reorder point"],
+["Reset demo data","ডেমো তথ্য রিসেট করুন","Reset demo data"],
+["Role","ভূমিকা","Role"],
+["Round করুন","রাউন্ড করুন","Round"],
+["Round নয় (পয়সা পর্যন্ত)","রাউন্ড নয় (পয়সা পর্যন্ত)","No rounding (to the paisa)"],
+["Sales List","বিক্রির তালিকা","Sales List"],
+["Save customer","কাস্টমার সেভ করুন","Save customer"],
+["Save purchase","কেনাকাটা সেভ করুন","Save purchase"],
+["Save settings","সেটিংস সেভ করুন","Save settings"],
+["Search invoice / customer / phone / item / txn","ইনভয়েস / কাস্টমার / ফোন / পণ্য / লেনদেন খুঁজুন","Search invoice / customer / phone / item / txn"],
+["Segment","সেগমেন্ট","Segment"],
+["Serial নম্বর","সিরিয়াল নম্বর","Serial number"],
+["Settlement","নিষ্পত্তি","Settlement"],
+["Shop name (EN)","দোকানের নাম (ইংরেজি)","Shop name (EN)"],
+["Shop name (বাংলা)","দোকানের নাম (বাংলা)","Shop name (Bangla)"],
+["Slip / Txn ref","স্লিপ / লেনদেনের রেফারেন্স","Slip / Txn ref"],
+["Split payment —","ভাগ করে পেমেন্ট —","Split payment —"],
+["Staff","কর্মী","Staff"],
+["Staff / কর্মী — login & roles (RBAC)","কর্মী — লগইন ও ভূমিকা (RBAC)","Staff — login & roles (RBAC)"],
+["Staff name","কর্মীর নাম","Staff name"],
+["Start date","শুরুর তারিখ","Start date"],
+["Statement","স্টেটমেন্ট","Statement"],
+["Statement / Receive payment","স্টেটমেন্ট / পেমেন্ট গ্রহণ","Statement / Receive payment"],
+["Statement তারিখ","স্টেটমেন্টের তারিখ","Statement date"],
+["Statement ব্যালান্স ৳","স্টেটমেন্ট ব্যালান্স ৳","Statement balance ৳"],
+["Statement মেলান — অ্যাকাউন্ট","স্টেটমেন্ট মেলান — অ্যাকাউন্ট","Reconcile statement — account"],
+["Status","অবস্থা","Status"],
+["Stock","স্টক","Stock"],
+["Stock count — গুনে মেলান","স্টক গণনা — গুনে মেলান","Stock count — count and reconcile"],
+["Stock qty (একক অনুযায়ী)","স্টকের পরিমাণ (একক অনুযায়ী)","Stock qty (by unit)"],
+["Super Shop POS","সুপার শপ POS","Super Shop POS"],
+["Super Shop POS ·","সুপার শপ POS ·","Super Shop POS ·"],
+["Super Shop POS — আল-মদিনা সুপার শপ","সুপার শপ POS — আল-মদিনা সুপার শপ","Super Shop POS — Al-Madina Super Shop"],
+["Supplier","সাপ্লায়ার","Supplier"],
+["Supplier (reorder)","সাপ্লায়ার (আবার অর্ডার)","Supplier (reorder)"],
+["Supplier due","সাপ্লায়ারের বাকি","Supplier due"],
+["Supplier due ৳ (auto)","সাপ্লায়ারের বাকি ৳ (স্বয়ংক্রিয়)","Supplier due ৳ (auto)"],
+["Supplier invoice / challan নম্বর (ঐচ্ছিক)","সাপ্লায়ারের ইনভয়েস / চালান নম্বর (ঐচ্ছিক)","Supplier invoice / challan number (optional)"],
+["Target","লক্ষ্য","Target"],
+["Target stock (par)","লক্ষ্য স্টক (নির্ধারিত মাত্রা)","Target stock (par)"],
+["Target stock / Par level","লক্ষ্য স্টক / নির্ধারিত মাত্রা","Target stock / Par level"],
+["To","পর্যন্ত","To"],
+["Total","মোট","Total"],
+["Total usage limit","মোট ব্যবহারের সীমা","Total usage limit"],
+["Total ৳ (auto)","মোট ৳ (স্বয়ংক্রিয়)","Total ৳ (auto)"],
+["Transaction ID","লেনদেন ID","Transaction ID"],
+["Transfer ID","স্থানান্তর ID","Transfer ID"],
+["Trial","ট্রায়াল","Trial"],
+["Txn ID (bKash/Nagad/Bank refund)","লেনদেন ID (bKash/Nagad/ব্যাংক ফেরত)","Txn ID (bKash/Nagad/Bank refund)"],
+["Txn ID (bKash/Nagad/Bank/Card)","লেনদেন ID (bKash/Nagad/ব্যাংক/কার্ড)","Txn ID (bKash/Nagad/Bank/Card)"],
+["Txn ID (bKash/Nagad/bank/card)","লেনদেন ID (bKash/Nagad/ব্যাংক/কার্ড)","Txn ID (bKash/Nagad/bank/card)"],
+["Txn ID (bKash/Nagad/card)","লেনদেন ID (bKash/Nagad/কার্ড)","Txn ID (bKash/Nagad/card)"],
+["Txn ID (নগদ ছাড়া)","লেনদেন ID (নগদ ছাড়া)","Txn ID (excluding cash)"],
+["Type","ধরন","Type"],
+["Unit cost ৳ (খালি = পণ্যের cost)","একক খরচ ৳ (খালি = পণ্যের খরচ)","Unit cost ৳ (empty = product cost)"],
+["Unit cost ৳ *","একক খরচ ৳ *","Unit cost ৳ *"],
+["Upload shop logo","দোকানের লোগো আপলোড করুন","Upload shop logo"],
+["VAT","VAT","VAT"],
+["VAT %","VAT %","VAT %"],
+["Value *","মান *","Value *"],
+["Void, discount >10%, baki over limit, return — manager/owner role লাগবে; cashier হলে supervisor PIN চাইবে।","বাতিল, ডিসকাউন্ট >10%, সীমার বেশি বাকি, ফেরত — ম্যানেজার/মালিকের ভূমিকা লাগবে; ক্যাশিয়ার হলে সুপারভাইজারের PIN চাইবে।","Void, discount >10%, baki over limit, return — manager/owner role required; if cashier, supervisor PIN will be asked."],
+["WELCOME10","WELCOME10","WELCOME10"],
+["Walk-in","সরাসরি আসা গ্রাহক","Walk-in"],
+["Wholesale ৳","পাইকারি ৳","Wholesale ৳"],
+["Write-off — বাদ দিন (মেয়াদ শেষ/নষ্ট/হারানো)","হিসাব থেকে বাদ — বাদ দিন (মেয়াদ শেষ/নষ্ট/হারানো)","Write-off — remove (expired/damaged/lost)"],
+["approval code","অনুমোদনের কোড","approval code"],
+["bKash","bKash","bKash"],
+["bKash Txn ID *","bKash লেনদেন ID *","bKash Txn ID *"],
+["bKash refund","bKash ফেরত","bKash refund"],
+["bKash ৳","bKash ৳","bKash ৳"],
+["bKash/Nagad/Bank txn","bKash/Nagad/ব্যাংক লেনদেন","bKash/Nagad/Bank txn"],
+["barcode,name,cost,price,wholesale,packSize","barcode,name,cost,price,wholesale,packSize","barcode,name,cost,price,wholesale,packSize"],
+["8801001000011,Miniket Rice,450,495,470,12","8801001000011,Miniket Rice,450,495,470,12","8801001000011,Miniket Rice,450,495,470,12"],
+["credit","ক্রেডিট","credit"],
+["e.g. 100","যেমন: 100","e.g. 100"],
+["e.g. 1000","যেমন: 1000","e.g. 1000"],
+["e.g. 15","যেমন: 15","e.g. 15"],
+["e.g. 200","যেমন: 200","e.g. 200"],
+["e.g. 3","যেমন: 3","e.g. 3"],
+["e.g. 42","যেমন: 42","e.g. 42"],
+["e.g. 5 বা -10","যেমন: 5 বা -10","e.g. 5 or -10"],
+["e.g. 5000","যেমন: 5000","e.g. 5000"],
+["e.g. BKX123456","যেমন: BKX123456","e.g. BKX123456"],
+["e.g. EID15","যেমন: EID15","e.g. EID15"],
+["e.g. INV-12345678","যেমন: INV-12345678","e.g. INV-12345678"],
+["e.g. MIRPUR-01","যেমন: MIRPUR-01","e.g. MIRPUR-01"],
+["e.g. Mirpur 10 Branch","যেমন: মিরপুর 10 শাখা","e.g. Mirpur 10 Branch"],
+["e.g. NGD123456","যেমন: NGD123456","e.g. NGD123456"],
+["e.g. Rahim, QTN, চাল, bkash…","যেমন: রহিম, QTN, চাল, bKash…","e.g. Rahim, QTN, rice, bkash…"],
+["e.g. WELCOME10","যেমন: WELCOME10","e.g. WELCOME10"],
+["e.g. rickshaw fare, bank deposit","যেমন: রিকশা ভাড়া, ব্যাংকে জমা","e.g. rickshaw fare, bank deposit"],
+["e.g. supplier invoice অনুযায়ী","যেমন: সাপ্লায়ারের ইনভয়েস অনুযায়ী","e.g. as per supplier invoice"],
+["e.g. আব্দুল হক","যেমন: আব্দুল হক","e.g. Abdul Haq"],
+["e.g. ঈদ উপহার","যেমন: ঈদ উপহার","e.g. Eid gift"],
+["e.g. ফ্রিজ নষ্ট, দুধ ফেলে দেওয়া হয়েছে","যেমন: ফ্রিজ নষ্ট, দুধ ফেলে দেওয়া হয়েছে","e.g. fridge broke down, milk was thrown away"],
+["e.g. বাসা ১২, রোড ৩, মিরপুর","যেমন: বাসা ১২, রোড ৩, মিরপুর","e.g. House 12, Road 3, Mirpur"],
+["e.g. সাকিব হাসান","যেমন: সাকিব হাসান","e.g. Sakib Hasan"],
+["from HQ (Apps Script BRANCH_TOKENS)","প্রধান কার্যালয় থেকে (Apps Script BRANCH_TOKENS)","from HQ (Apps Script BRANCH_TOKENS)"],
+["https://script.google.com/macros/s/…/exec","https://script.google.com/macros/s/…/exec","https://script.google.com/macros/s/…/exec"],
+["only. Verify current NBR EFD/VAT requirements before legal/commercial use.","শুধু। আইনি/বাণিজ্যিক ব্যবহারের আগে বর্তমান NBR EFD/VAT শর্ত যাচাই করুন।","only. Verify current NBR EFD/VAT requirements before legal/commercial use."],
+["post-dated চেক","পরবর্তী তারিখের চেক","post-dated cheque"],
+["statement ব্যালান্স","স্টেটমেন্ট ব্যালান্স","statement balance"],
+["style","স্টাইল","style"],
+["। এখানে যোগ করলে কেনা দাম আয়ু (মাস) জুড়ে","। এখানে যোগ করলে কেনা দাম আয়ু (মাস) জুড়ে",". If added here, the purchase price over its lifespan (months)"],
+["অগ্রিম","অগ্রিম","Advance"],
+["অগ্রিম কাটা ৳","অগ্রিম কাটা ৳","Advance deduction ৳"],
+["অগ্রিম ৳ / Advance *","অগ্রিম ৳ *","Advance ৳ *"],
+["অথবা CSV এখানে paste করুন / Paste CSV","অথবা CSV এখানে পেস্ট করুন","Or paste CSV here"],
+["অনুপস্থিতি (দিন)","অনুপস্থিতি (দিন)","Absence (days)"],
+["অন্য branch ID (যেমন MIRPUR-02) *","অন্য শাখার ID (যেমন MIRPUR-02) *","Other branch ID (e.g. MIRPUR-02) *"],
+["অন্যান্য","অন্যান্য","Other"],
+["অন্যান্য / Other","অন্যান্য","Other"],
+["অন্যান্য কাটা ৳","অন্যান্য কাটা ৳","Other deduction ৳"],
+["অন্যান্য খরচে বাধ্যতামূলক","অন্যান্য খরচে বাধ্যতামূলক","Mandatory for other expenses"],
+["অবচয় বসান","অবচয় বসান","Apply depreciation"],
+["অবচয়ের মাস / Month","অবচয়ের মাস","Depreciation month"],
+["অবস্থা","অবস্থা","Status"],
+["অর্ডার সাজেশন","অর্ডার সাজেশন","Order suggestions"],
+["অ্যাকাউন্ট থাকলে বিক্রির টাকা কোনটায় গেল app অনুমান করবে না — তখন auto যোগ বন্ধ থাকবে, জমা/তোলা হাতে লিখতে হবে। মাস শেষে","অ্যাকাউন্ট থাকলে বিক্রির টাকা কোনটায় গেল অ্যাপ অনুমান করবে না — তখন স্বয়ংক্রিয় যোগ বন্ধ থাকবে, জমা/তোলা হাতে লিখতে হবে। মাস শেষে","If there is an account, the app will not guess which one the sales money went into — then automatic addition will stay off, and deposits/withdrawals will have to be entered manually. At month end"],
+["অ্যাকাউন্ট নম্বর (শেষ ৪ দেখাবে)","অ্যাকাউন্ট নম্বর (শেষ ৪ দেখাবে)","Account number (last 4 will be shown)"],
+["অ্যাকাউন্ট যোগ করুন আজকের ব্যালান্স দিয়ে। এরপর ওই মাধ্যমে","অ্যাকাউন্ট যোগ করুন আজকের ব্যালান্স দিয়ে। এরপর ওই মাধ্যমে","Add the account with today's balance. After that, through that medium"],
+["অ্যাকাউন্টের নাম *","অ্যাকাউন্টের নাম *","Account name *"],
+["আগে → পরে","আগে → পরে","Before → After"],
+["আগের কাস্টমারই select করুন","আগের কাস্টমারই বেছে নিন","Select the previous customer"],
+["আগের বাকি থাকলে manager PIN লাগবে। একই মোবাইলে দুই কাস্টমার হবে না।","আগের বাকি থাকলে ম্যানেজার PIN লাগবে। একই মোবাইলে দুই কাস্টমার হবে না।","If there is a previous due, a manager PIN will be required. Two customers cannot share the same mobile number."],
+["আগের বাকি ৳ / Opening baki","আগের বাকি ৳","Opening due ৳"],
+["আজকের ব্যালান্স","আজকের ব্যালান্স","Today's balance"],
+["আনুমানিক খরচ","আনুমানিক খরচ","Estimated expense"],
+["আয়ু (মাস) *","আয়ু (মাস) *","Lifespan (months) *"],
+["আল-মদিনা সুপার শপ","আল-মদিনা সুপার শপ","Al-Madina Super Shop"],
+["আলাদা করে recurring salary খরচও লিখবেন না","আলাদা করে পুনরাবৃত্ত বেতনের খরচও লিখবেন না","Do not also enter the recurring salary expense separately"],
+["ইউটিলিটি / Utilities","ইউটিলিটি","Utilities"],
+["ইনভেন্টরি","ইনভেন্টরি","Inventory"],
+["ইন্টারনেট/মোবাইল","ইন্টারনেট/মোবাইল","Internet/Mobile"],
+["ইস্যুর তারিখ / Issue date","ইস্যুর তারিখ","Issue date"],
+["উপহার, অগ্রিম টাকা বা ফেরতের বদলে কার্ড দিন — টাকা আজ এলেও এটা","উপহার, অগ্রিম টাকা বা ফেরতের বদলে কার্ড দিন — টাকা আজ এলেও এটা","Give a card in exchange for a gift, advance money or a return — even if the money comes today, this is"],
+["এক মাসের খরচ নয়","এক মাসের খরচ নয়","Not one month's expense"],
+["একক / Unit","একক","Unit"],
+["এখানে লিখুন — তারিখের ৭ দিন আগে থেকে সতর্কতা, মেয়াদ পেরোলে লাল। ক্লিয়ার/বাউন্স/বাতিলে manager PIN লাগবে, বাউন্সে কারণ বাধ্যতামূলক।","এখানে লিখুন — তারিখের ৭ দিন আগে থেকে সতর্কতা, মেয়াদ পেরোলে লাল। ক্লিয়ার/বাউন্স/বাতিলে ম্যানেজার PIN লাগবে, বাউন্সে কারণ বাধ্যতামূলক।","Enter here — a warning from 7 days before the date, red after the deadline passes. A manager PIN will be required to clear/bounce/cancel, and a reason is mandatory for a bounce."],
+["এটা শুধু tracking register — ক্লিয়ার হলে বাকি আদায় / supplier payment আলাদা করে লিখতে হবে, নাহলে হিসাব দুইবার হবে।","এটা শুধু ট্র্যাকিং রেজিস্টার — ক্লিয়ার হলে বাকি আদায় / সাপ্লায়ার পেমেন্ট আলাদা করে লিখতে হবে, নাহলে হিসাব দুইবার হবে।","This is only a tracking register — when it clears, the due collection / supplier payment must be entered separately, otherwise it will be counted twice."],
+["এন্টারপ্রাইজ / Enterprise — ৳2,500","এন্টারপ্রাইজ — ৳2,500","Enterprise — ৳2,500"],
+["এন্টারপ্রাইজ ৳2,500/মাস","এন্টারপ্রাইজ ৳2,500/মাস","Enterprise ৳2,500/month"],
+["এসি/ফ্যান","এসি/ফ্যান","AC/Fan"],
+["ঐচ্ছিক","ঐচ্ছিক","Optional"],
+["ওভারটাইম ঘণ্টা","ওভারটাইম ঘণ্টা","Overtime hours"],
+["ওভারটাইম দর ৳/ঘণ্টা","ওভারটাইম দর ৳/ঘণ্টা","Overtime rate ৳/hour"],
+["কম স্টক","কম স্টক","Low stock"],
+["কর্মী / Employee *","কর্মী *","Employee *"],
+["কর্মীকে","কর্মীকে","To the employee"],
+["কর্মীর নাম","কর্মীর নাম","Employee name"],
+["কাকে / Payee","কাকে","Payee"],
+["কাকে দেওয়া হলো / Payee","কাকে দেওয়া হলো","Payee"],
+["কাজ / Mode","কাজ","Mode"],
+["কাজ / Type","কাজ","Type"],
+["কার / Party *","কার *","Party *"],
+["কার জন্য / Recipient","কার জন্য","Recipient"],
+["কারণ","কারণ","Reason"],
+["কারণ / Reason","কারণ","Reason"],
+["কারণ / Reason *","কারণ *","Reason *"],
+["কারণ / কে","কারণ / কে","Reason / Who"],
+["কারণ লিখুন","কারণ লিখুন","Enter the reason"],
+["কার্ট","কার্ট","Cart"],
+["কার্ট যেমন আছে তেমনই থাকবে — save করলেই এই কাস্টমার POS-এ select হয়ে যাবে।","কার্ট যেমন আছে তেমনই থাকবে — সেভ করলেই এই কাস্টমার POS-এ বেছে নেওয়া হয়ে যাবে।","The cart will stay as it is — as soon as you save, this customer will be selected in the POS."],
+["কার্ড সেটেলমেন্ট / Card","কার্ড সেটেলমেন্ট","Card settlement"],
+["কাস্টমার","কাস্টমার","Customer"],
+["কাস্টমার / বাকি","কাস্টমার / বাকি","Customer / Due"],
+["কাস্টমার দিলেন ৳ (tendered)","কাস্টমার দিলেন ৳","Customer gave ৳ (tendered)"],
+["কাস্টমার বা সাপ্লায়ারের নাম","কাস্টমার বা সাপ্লায়ারের নাম","Customer or supplier name"],
+["কে দোকানটা চালিয়ে রাখছেন, কে হারিয়ে যাচ্ছেন — তারিখের মধ্যে প্রতিটি নাম-করা কাস্টমারের কেনাকাটা, ফেরত বাদে আসল খরচ, গড় বিল, শেষ কবে এসেছেন, প্রিয় পণ্য।","কে দোকানটা চালিয়ে রাখছেন, কে হারিয়ে যাচ্ছেন — তারিখের মধ্যে প্রতিটি নাম-করা কাস্টমারের কেনাকাটা, ফেরত বাদে আসল খরচ, গড় বিল, শেষ কবে এসেছেন, প্রিয় পণ্য।","Who is keeping the shop running, who is disappearing — within the dates, each named customer's purchases, actual spending excluding returns, average bill, when they last came, favourite product."],
+["কেজি / kg (খোলা ওজন)","কেজি (খোলা ওজন)","kg (loose weight)"],
+["কেন অগ্রিম","কেন অগ্রিম","Why advance"],
+["কেনা দাম ৳ *","কেনা দাম ৳ *","Purchase price ৳ *"],
+["কেনার তারিখ","কেনার তারিখ","Purchase date"],
+["কোটেশন (স্টক কমবে না)","কোটেশন (স্টক কমবে না)","Quotation (stock will not decrease)"],
+["কোথা থেকে / From","কোথা থেকে","From"],
+["কোথায় / To","কোথায়","To"],
+["কোথায় আছে / Location","কোথায় আছে","Location"],
+["কোন বাকি/বিলের বিপরীতে","কোন বাকি/বিলের বিপরীতে","Against which due/bill"],
+["ক্রয়","ক্রয়","Purchase"],
+["ক্রয়ে VAT হার % / Input VAT","ক্রয়ে VAT হার %","Input VAT rate %"],
+["ক্রেতা / Buyer","ক্রেতা","Buyer"],
+["খাত / Head","খাত","Head"],
+["খুঁজুন / Search","খুঁজুন","Search"],
+["খেয়াল:","খেয়াল:","Note:"],
+["খোলা/নিজের প্যাকেট করা পণ্যে label লাগান — POS-এ scan করলেই পণ্য উঠবে। Barcode না থাকলে তৈরি করে নিন, একই barcode দুই পণ্যে চলবে না।","খোলা/নিজের প্যাকেট করা পণ্যে লেবেল লাগান — POS-এ স্ক্যান করলেই পণ্য উঠবে। বারকোড না থাকলে তৈরি করে নিন, একই বারকোড দুই পণ্যে চলবে না।","Put a label on loose/self-packed products — scanning in the POS will bring up the product. If there is no barcode, create one; the same barcode cannot be used for two products."],
+["গত দিনের আসল বিক্রি (return বাদে) থেকে প্রতিদিন কত বিক্রি হয়, স্টক কত দিন চলবে, আর কত অর্ডার করা উচিত — pack size অনুযায়ী গোল করে, খোলা PO-তে আসছে এমন পরিমাণ বাদ দিয়ে হিসাব হয়। পরিমাণ বদলে supplier অনুযায়ী এক চাপে PO তৈরি করুন; স্টক ও supplier due বদলাবে শুধু গ্রহণের সময়।","গত দিনের আসল বিক্রি (ফেরত বাদে) থেকে প্রতিদিন কত বিক্রি হয়, স্টক কত দিন চলবে, আর কত অর্ডার করা উচিত — প্যাকের আকার অনুযায়ী গোল করে, খোলা পিও-তে আসছে এমন পরিমাণ বাদ দিয়ে হিসাব হয়। পরিমাণ বদলে সাপ্লায়ার অনুযায়ী এক চাপে পিও তৈরি করুন; স্টক ও সাপ্লায়ারের বাকি বদলাবে শুধু গ্রহণের সময়।","From past days' actual sales (excluding returns), how much sells each day, how many days the stock will last, and how much should be ordered — calculated by rounding to pack size and excluding quantities already coming in open POs. Change the quantity and create a PO by supplier with one tap; stock and supplier due will change only at the time of receipt."],
+["গুনে পাওয়া পরিমাণ / Counted qty","গুনে পাওয়া পরিমাণ","Counted quantity"],
+["গুনে বসান","গুনে বসান","Count and enter"],
+["গ্রহণ করুন (Transfer In)","গ্রহণ করুন (ট্রান্সফার ইন)","Receive (Transfer In)"],
+["গ্রহণের সময়: পাঠানো branch-এর Transfer ID (TRF-…)","গ্রহণের সময়: পাঠানো শাখার ট্রান্সফার ID (TRF-…)","At receipt: the sending branch's Transfer ID (TRF-…)"],
+["চাপলে ওই কাস্টমারের সব invoice ও ফেরত দেখাবে।","চাপলে ওই কাস্টমারের সব ইনভয়েস ও ফেরত দেখাবে।","Tapping will show all invoices and returns for that customer."],
+["চাপলে প্রতিটি লাইন দেখাবে (কোন পণ্য মিলেছে, পুরনো → নতুন cost, কত % বদল, margin সতর্কতা) —","চাপলে প্রতিটি লাইন দেখাবে (কোন পণ্য মিলেছে, পুরনো → নতুন খরচ, কত % বদল, মার্জিন সতর্কতা) —","Tapping will show each line (which product matched, old → new cost, how much % changed, margin warning) —"],
+["চাপুন — আগের বাকি, প্রতিটা বাকি/পরিশোধ, মোট বাকি স্বাক্ষরের জায়গাসহ A4-তে ছাপা হবে। CSV-ও নেওয়া যাবে।","চাপুন — আগের বাকি, প্রতিটা বাকি/পরিশোধ, মোট বাকি স্বাক্ষরের জায়গাসহ A4-তে ছাপা হবে। CSV-ও নেওয়া যাবে।","Tap — the opening due, each due/payment, and total due will be printed on A4 with a place for signature. A CSV can also be taken."],
+["চাপুন — এটা","চাপুন — এটা","Tap — this"],
+["চেক নম্বর / Cheque No *","চেক নম্বর *","Cheque No *"],
+["চেকআউট / পেমেন্ট","চেকআউট / পেমেন্ট","Checkout / Payment"],
+["চেকের তারিখ / Cheque date","চেকের তারিখ","Cheque date"],
+["জমা slip / txn নম্বর","জমা স্লিপ / লেনদেন নম্বর","Deposit slip / transaction number"],
+["জমা — ড্রয়ার → অ্যাকাউন্ট","জমা — ড্রয়ার → অ্যাকাউন্ট","Deposit — drawer → account"],
+["জেনারেটর/IPS","জেনারেটর/IPS","Generator/IPS"],
+["টি / pcs (packed)","টি (প্যাকেট করা)","pcs (packed)"],
+["ঠিকানা / Address","ঠিকানা","Address"],
+["ডজন / dozen","ডজন","dozen"],
+["ডিসকাউন্ট %","ডিসকাউন্ট %","Discount %"],
+["ডিসকাউন্ট ৳","ডিসকাউন্ট ৳","Discount ৳"],
+["ড্যাশবোর্ড","ড্যাশবোর্ড","Dashboard"],
+["ড্রয়ার গুনে নগদ ৳ / Counted cash","ড্রয়ার গুনে নগদ ৳","Counted cash in drawer ৳"],
+["ড্রয়ার থেকে জমা","ড্রয়ার থেকে জমা","Deposit from drawer"],
+["ড্রয়ারে যোগ হবে — পেটি ক্যাশে আলাদা লিখবেন না। একই ধরনের","ড্রয়ারে যোগ হবে — পেটি ক্যাশে আলাদা লিখবেন না। একই ধরনের","It will be added to the drawer — do not enter it separately in petty cash. Of the same type"],
+["তাক/আসবাব","তাক/আসবাব","Shelf/furniture"],
+["তারিখ","তারিখ","Date"],
+["তারিখ / Date","তারিখ","Date"],
+["তারিখ বেছে (খালি রাখলে শুরু থেকে আজ পর্যন্ত) কাস্টমারের পাশে","তারিখ বেছে (খালি রাখলে শুরু থেকে আজ পর্যন্ত) কাস্টমারের পাশে","Choosing a date (if left empty, from the beginning until today) beside the customer"],
+["তুললে","তুললে","when withdrawn"],
+["তোলা — অ্যাকাউন্ট → ড্রয়ার","তোলা — অ্যাকাউন্ট → ড্রয়ার","Withdrawal — Account → Drawer"],
+["থেকে / From","থেকে","From"],
+["দাম আগে → পরে","দাম আগে → পরে","Price before → after"],
+["দাম ছাপান","দাম ছাপান","Print price"],
+["দাম, cost বা wholesale বদলালে কারণসহ record থাকবে — কে, কবে, কত থেকে কত, margin কত হলো। Cost-এর নিচে দাম বা ১০%+ বড় বদলে manager PIN লাগবে। Bulk % বদলের আগে preview দেখুন, apply না করা পর্যন্ত কিছু বদলাবে না।","দাম, খরচের দাম বা পাইকারি দাম বদলালে কারণসহ রেকর্ড থাকবে — কে, কবে, কত থেকে কত, মার্জিন কত হলো। খরচের দামের নিচে দাম বা ১০%+ বড় বদলে ম্যানেজার PIN লাগবে। একসঙ্গে % বদলের আগে প্রিভিউ দেখুন, প্রয়োগ না করা পর্যন্ত কিছু বদলাবে না।","If the price, cost or wholesale price changes, a record with the reason will be kept — who, when, from how much to how much, and what the margin became. A price below cost or a big change of 10%+ will need a manager PIN. Before a bulk % change, check the preview; nothing will change until you apply it."],
+["দিক / Branch","দিক","Branch"],
+["দিক / Direction","দিক","Direction"],
+["দিলে এখানে লিখুন (নগদ হলে ড্রয়ার থেকে নিজে কমবে), মাস শেষে","দিলে এখানে লিখুন (নগদ হলে ড্রয়ার থেকে নিজে কমবে), মাস শেষে","If you give it, write it here (if cash, it will automatically be deducted from the drawer), at month-end"],
+["দিলে ড্রয়ার থেকে নিজে কমবে,","দিলে ড্রয়ার থেকে নিজে কমবে,","If given, it will automatically be deducted from the drawer,"],
+["দুটি","দুটি","two"],
+["দেওয়ার সময় মূল বেতন + ওভারটাইম + বোনাস থেকে অনুপস্থিতি (মূল/৩০ × দিন), অগ্রিম ও অন্যান্য কাটা বাদ দিয়ে net নিজে হিসাব হবে। একই কর্মীর একই মাসের বেতন দুইবার দেওয়া যাবে না। বেতন দিলে salary খরচের voucher নিজে তৈরি হবে —","দেওয়ার সময় মূল বেতন + ওভারটাইম + বোনাস থেকে অনুপস্থিতি (মূল/৩০ × দিন), অগ্রিম ও অন্যান্য কাটা বাদ দিয়ে নিট নিজে হিসাব হবে। একই কর্মীর একই মাসের বেতন দুইবার দেওয়া যাবে না। বেতন দিলে বেতন খরচের ভাউচার নিজে তৈরি হবে —","When paying, the net will be calculated automatically after deducting absence (basic/30 × days), advances and other deductions from basic salary + overtime + bonus. The same employee's salary for the same month cannot be paid twice. When salary is paid, a salary expense voucher will be created automatically —"],
+["দেয় মোট ৳","দেয় মোট ৳","Total payable ৳"],
+["দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের checklist দেখুন (🔴 blocker ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, blocker override বা একই তারিখ আবার বন্ধ হলে note + manager PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে backup export করতে ভুলবেন না।","দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের চেকলিস্ট দেখুন (🔴 বাধা ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, বাধা পেরিয়ে যাওয়া বা একই তারিখ আবার বন্ধ হলে নোট + ম্যানেজার PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে ব্যাকআপ এক্সপোর্ট করতে ভুলবেন না।","Before closing the shop: count the drawer, check the checklist below (🔴 fix blockers, 🟠 review warnings and tick them), then close the day. If the discrepancy is more than ৳500, a blocker is overridden, or the same date is closed again, a note + manager PIN will be needed. When the day is closed, any open shift will also close — don't forget to export a backup at the end."],
+["দোকান ভাড়া / Rent","দোকান ভাড়া","Rent"],
+["দোকানের","দোকানের","of the shop"],
+["দোকানের নাম ছাপান","দোকানের নাম ছাপান","Print shop name"],
+["দোকানের লোগো / Shop logo","দোকানের লোগো","Shop logo"],
+["ধরন / Category","ধরন","Category"],
+["ধরন / Type","ধরন","Type"],
+["নগদ / Cash","নগদ","Cash"],
+["নগদ খরচ নয়","নগদ খরচ নয়","Not a cash expense"],
+["নতুন cost ৳ / New cost","নতুন খরচের দাম ৳","New cost ৳"],
+["নতুন wholesale ৳","নতুন পাইকারি দাম ৳","New wholesale ৳"],
+["নতুন কাস্টমার / Quick-add customer","নতুন কাস্টমার","Quick-add customer"],
+["নতুন দাম ৳ / New price","নতুন দাম ৳","New price ৳"],
+["নতুন বাকি (০–৭ দিন)","নতুন বাকি (০–৭ দিন)","New dues (0–7 days)"],
+["নম্বর নেই","নম্বর নেই","No number"],
+["নষ্ট, মেয়াদ শেষ, ভুল বা খারাপ মানের মাল ফেরত দিলে stock কমবে (FEFO batch থেকে)।","নষ্ট, মেয়াদ শেষ, ভুল বা খারাপ মানের মাল ফেরত দিলে স্টক কমবে (আগে মেয়াদ শেষ হওয়া ব্যাচ থেকে)।","Returning damaged, expired, wrong or poor-quality goods will reduce stock (from the FEFO batch)."],
+["নাম (বাংলা) *","নাম (বাংলা) *","Name (Bangla) *"],
+["নাম / Name *","নাম *","Name *"],
+["নাম / ফোন / HOLD নম্বর","নাম / ফোন / হোল্ড নম্বর","Name / Phone / HOLD number"],
+["নাম / বারকোড খুঁজুন… (Enter = বারকোড)","নাম / বারকোড খুঁজুন… (এন্টার = বারকোড)","Search name / barcode… (Enter = barcode)"],
+["নাম / মোবাইল","নাম / মোবাইল","Name / Mobile"],
+["নিকটতম ৳1","নিকটতম ৳1","Nearest ৳1"],
+["নিকটতম ৳10","নিকটতম ৳10","Nearest ৳10"],
+["নিকটতম ৳5","নিকটতম ৳5","Nearest ৳5"],
+["নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে (শুরুর তারিখ থেকে)।","নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে (শুরুর তারিখ থেকে)।","It will automatically be added to or deducted from the balance (from the start date)."],
+["নিজের নাম বেছে PIN দিন। Role অনুযায়ী screen খুলবে — cashier শুধু বিক্রির screen পাবেন, reports/settings নয়।","নিজের নাম বেছে PIN দিন। ভূমিকা অনুযায়ী পর্দা খুলবে — ক্যাশিয়ার শুধু বিক্রির পর্দা পাবেন, রিপোর্ট/সেটিংস নয়।","Choose your name and enter your PIN. Screens will open according to role — a cashier will only get the sales screen, not reports/settings."],
+["নোট / Note","নোট","Note"],
+["নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।","নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।","Entering the count by denomination will automatically put the total into counted cash."],
+["পণ্য","পণ্য","Product"],
+["পণ্য যোগ করুন","পণ্য যোগ করুন","Add product"],
+["পরিবর্তন","পরিবর্তন","Change"],
+["পরিবহন / Transport","পরিবহন","Transport"],
+["পরিমাণ ৳","পরিমাণ ৳","Amount ৳"],
+["পরিমাণ ৳ *","পরিমাণ ৳ *","Amount ৳ *"],
+["পরিমাণ ৳ / Amount","পরিমাণ ৳","Amount ৳"],
+["পরিমাণ ৳ / Amount *","পরিমাণ ৳ *","Amount ৳ *"],
+["পরিশোধ করুন","পরিশোধ করুন","Pay"],
+["পরিশোধের তারিখ","পরিশোধের তারিখ","Payment date"],
+["পর্যন্ত / To","পর্যন্ত","To"],
+["পর্যন্ত / to","পর্যন্ত","to"],
+["পাঠান (Transfer Out)","পাঠান (বাইরে স্থানান্তর)","Send (Transfer Out)"],
+["পুরনো পণ্যে supplier বসানো না থাকলে Reorder Plan থেকে PO তৈরি হবে না। এখানে পণ্য বেছে supplier, target stock, lead days আর pack size বসিয়ে সেভ করুন।","পুরনো পণ্যে সাপ্লায়ার বসানো না থাকলে রিঅর্ডার পরিকল্পনা থেকে ক্রয় আদেশ তৈরি হবে না। এখানে পণ্য বেছে সাপ্লায়ার, লক্ষ্য স্টক, সরবরাহ পেতে লাগা দিন আর প্যাকের আকার বসিয়ে সেভ করুন।","If a supplier is not set on an old product, a PO cannot be created from the Reorder Plan. Here, choose the product and set the supplier, target stock, lead days and pack size, then save."],
+["প্যাকেট / packet","প্যাকেট","packet"],
+["প্রতি মাসে / Recurring head","প্রতি মাসে","Recurring head"],
+["প্রতিটা খরচ voucher হিসেবে লিখুন (EXP- নম্বর)। নগদ খরচ ড্রয়ারের হিসাব থেকে কমবে, সব খরচ হিসাব খাতায় যাবে। একই টাকা পেটি ক্যাশেও লিখবেন না। ৳5,000-এর বেশি হলে manager PIN লাগবে।","প্রতিটা খরচ ভাউচার হিসেবে লিখুন (EXP- নম্বর)। নগদ খরচ ড্রয়ারের হিসাব থেকে কমবে, সব খরচ হিসাব খাতায় যাবে। একই টাকা পেটি ক্যাশেও লিখবেন না। ৳5,000-এর বেশি হলে ম্যানেজার PIN লাগবে।","Record every expense as a voucher (EXP- number). Cash expenses will be deducted from the drawer account, and all expenses will go to the ledger. Do not also record the same money in petty cash. If it is over ৳5,000, a manager PIN will be needed."],
+["প্রস্তাবিত প্যাকেজ (চূড়ান্ত দাম মালিক ঠিক করবেন):","প্রস্তাবিত প্যাকেজ (চূড়ান্ত দাম মালিক ঠিক করবেন):","Suggested packages (the owner will decide the final price):"],
+["প্রো / Pro — ৳1,200","প্রো — ৳1,200","Pro — ৳1,200"],
+["প্রো ৳1,200/মাস","প্রো ৳1,200/মাস","Pro ৳1,200/month"],
+["প্ল্যান / Plan","প্ল্যান","Plan"],
+["প্ল্যান save করুন (PIN লাগবে)","প্ল্যান সেভ করুন (PIN লাগবে)","Save the plan (PIN required)"],
+["ফি/চার্জ ৳","ফি/চার্জ ৳","Fee/charge ৳"],
+["ফেরত / Return","ফেরত","Return"],
+["ফ্রিজ, তাক, POS কম্পিউটার, জেনারেটর — বড় কেনাকাটা","ফ্রিজ, তাক, POS কম্পিউটার, জেনারেটর — বড় কেনাকাটা","Fridge, shelves, POS computer, generator — big purchases"],
+["ফ্রিজ/ফ্রিজার","ফ্রিজ/ফ্রিজার","Fridge/freezer"],
+["বক্স / box","বক্স","box"],
+["বড় গড় বিল","বড় গড় বিল","Large average bill"],
+["বসিয়ে মিলিয়ে দেখুন, গরমিল থাকলে লাল-হলুদ চিপে দেখাবে।","বসিয়ে মিলিয়ে দেখুন, গরমিল থাকলে লাল-হলুদ চিপে দেখাবে।","Set it and check the match; if there is a discrepancy, it will show in a red-yellow chip."],
+["বাংলা","বাংলা","Bangla"],
+["বাকি","বাকি","Due"],
+["বাকি লিমিট ৳ / Baki limit","বাকি লিমিট ৳","Baki limit ৳"],
+["বাকি → Card","বাকি → কার্ড","Due → Card"],
+["বাকি → Cash","বাকি → নগদ","Due → Cash"],
+["বাকি → Nagad","বাকি → Nagad","Due → Nagad"],
+["বাকি → bKash","বাকি → bKash","Due → bKash"],
+["বাকি → বাকি খাতা","বাকি → বাকি খাতা","Due → Due ledger"],
+["বাকির বিপরীতে কাস্টমারের দেওয়া বা সাপ্লায়ারকে দেওয়া","বাকির বিপরীতে কাস্টমারের দেওয়া বা সাপ্লায়ারকে দেওয়া","Given by a customer or paid to a supplier against dues"],
+["বাজেট বসান / Set budget","বাজেট বসান","Set budget"],
+["বাজেট ৳/মাস","বাজেট ৳/মাস","Budget ৳/month"],
+["বাদ দেওয়ার পরিমাণ / Write-off qty","বাদ দেওয়ার পরিমাণ","Write-off qty"],
+["বাৎসরিক / Yearly (২ মাস ফ্রি)","বাৎসরিক (২ মাস ফ্রি)","Yearly (2 months free)"],
+["বিক্রি / কোটেশন","বিক্রি / কোটেশন","Sale / Quotation"],
+["বিক্রি দেখুন গত","বিক্রি দেখুন গত","View sales for the last"],
+["বিক্রি নয়, দোকানের দায়","বিক্রি নয়, দোকানের দায়","Not a sale, a liability of the shop"],
+["বিক্রি, বাকি আদায়, খরচ, supplier payment","বিক্রি, বাকি আদায়, খরচ, সাপ্লায়ার পেমেন্ট","Sales, due collection, expenses, supplier payment"],
+["বিক্রি/কোটেশন","বিক্রি/কোটেশন","Sale/Quotation"],
+["বিক্রির গতি","বিক্রির গতি","Sales pace"],
+["বিলিং / Billing","বিলিং","Billing"],
+["বেছে নিলে আগে supplier due কমবে, বাকি টাকা supplier","বেছে নিলে আগে সাপ্লায়ারের পাওনা কমবে, বাকি টাকা সাপ্লায়ার","If selected, the supplier due will decrease first, the remaining money supplier"],
+["বেতন","বেতন","Salary"],
+["বেতন / Salary","বেতন","Salary"],
+["বেশি পাওয়া পণ্যের মেয়াদ / Expiry (count over)","বেশি পাওয়া পণ্যের মেয়াদ","Expiry (count over)"],
+["বেসিক / Basic — ৳500","বেসিক — ৳500","Basic — ৳500"],
+["বেসিক ৳500/মাস","বেসিক ৳500/মাস","Basic ৳500/month"],
+["বোনাস ৳","বোনাস ৳","Bonus ৳"],
+["ব্যাংক / Bank","ব্যাংক","Bank"],
+["ব্যাংক / Bank *","ব্যাংক *","Bank *"],
+["ব্যাংক / bKash / Nagad / কার্ড","ব্যাংক / bKash / Nagad / কার্ড","Bank / bKash / Nagad / Card"],
+["ব্যাংক/MFS statement অনুযায়ী","ব্যাংক/MFS বিবরণী অনুযায়ী","As per bank/MFS statement"],
+["ভাষা","ভাষা","Language"],
+["মাধ্যম / Method","মাধ্যম","Method"],
+["মার্কেটিং / Marketing","মার্কেটিং","Marketing"],
+["মাস / Month *","মাস *","Month *"],
+["মাসিক / Monthly","মাসিক","Monthly"],
+["মাসিক অবচয়","মাসিক অবচয়","Monthly depreciation"],
+["মাসিক বাজেট — খাত","মাসিক বাজেট — খাত","Monthly budget — category"],
+["মাসের কত তারিখে / Due day (1-28)","মাসের কত তারিখে (1-28)","Due day (1-28)"],
+["মিটার / metre","মিটার","metre"],
+["মুছুন / Clear","মুছুন","Clear"],
+["মুনাফা/সুদ জমা","মুনাফা/সুদ জমা","Profit/interest credited"],
+["মূল বেতন ৳ / Basic *","মূল বেতন ৳ *","Basic salary ৳ *"],
+["মূল্য (cost)","মূল্য (ক্রয়মূল্য)","Value (cost)"],
+["মেয়াদ / Expiry","মেয়াদ","Expiry"],
+["মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO batch থেকে মিলবে, ক্ষতি টাকায় (cost দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। Manager/Owner ছাড়া হবে না, প্রতিটা audit-এ থাকবে।","মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO ব্যাচ থেকে মিলবে, ক্ষতি টাকায় (ক্রয়মূল্যের দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। ম্যানেজার/মালিক ছাড়া হবে না, প্রতিটা অডিটে থাকবে।","Write off expired / damaged / lost products with a reason, or count them and enter the actual quantity — the difference will be calculated automatically and matched from the FEFO batch, and the loss in money (at cost price) will show in reports and the day-book. Only a manager/owner can do this, and every one will be in the audit."],
+["মেয়াদ শেষের পথে","মেয়াদ শেষের পথে","Nearing expiry"],
+["মেরামত / Repair","মেরামত","Repair"],
+["মোবাইল / Mobile *","মোবাইল *","Mobile *"],
+["মোবাইল / Phone","মোবাইল","Phone"],
+["যানবাহন","যানবাহন","Vehicle"],
+["যিনি টাকা দিলেন","যিনি টাকা দিলেন","The person who paid"],
+["যিনি ব্যবহার করবেন","যিনি ব্যবহার করবেন","The person who will use it"],
+["যেকোনো একটা বদলালেই বাকি দুটো নিজে মিলে যাবে। Cart line-এও দাম × পরিমাণ = মোট — তিনটাই edit করা যায়।","যেকোনো একটা বদলালেই বাকি দুটো নিজে মিলে যাবে। কার্ট লাইনেও দাম × পরিমাণ = মোট — তিনটাই এডিট করা যায়।","Changing any one will automatically adjust the other two. In cart lines too, price × quantity = total — all three can be edited."],
+["যেমন ফ্রিজ 96, কম্পিউটার 60","যেমন ফ্রিজ 96, কম্পিউটার 60","Example: fridge 96, computer 60"],
+["যেমন ১৫","যেমন ১৫","Example: 15"],
+["যেমন: 1234567","যেমন: 1234567","Example: 1234567"],
+["যেমন: Dutch-Bangla Bank","যেমন: Dutch-Bangla Bank","Example: Dutch-Bangla Bank"],
+["যেমন: Dutch-Bangla চলতি / দোকানের bKash","যেমন: Dutch-Bangla চলতি / দোকানের bKash","Example: Dutch-Bangla current account / shop bKash"],
+["যেমন: টাকা আনতে গেছেন","যেমন: টাকা আনতে গেছেন","Example: gone to collect money"],
+["যেমন: ডিসপ্লে ফ্রিজ / POS কম্পিউটার","যেমন: ডিসপ্লে ফ্রিজ / POS কম্পিউটার","Example: display fridge / POS computer"],
+["যেমন: দোকান মালিক","যেমন: দোকান মালিক","Example: shop owner"],
+["যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার","যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার","Example: Rahim bhai, counter 2, phone order"],
+["যেমন: স্টাফ বেতন","যেমন: স্টাফ বেতন","Example: staff salary"],
+["রিপোর্ট","রিপোর্ট","Report"],
+["লাইসেন্স/কর/ফি","লাইসেন্স/কর/ফি","Licence/tax/fees"],
+["লিটার / litre (খোলা)","লিটার (খোলা)","litre (loose)"],
+["শিফট","শিফট","Shift"],
+["শুধু A","শুধু A","Only A"],
+["শুধু B","শুধু B","Only B"],
+["শুধু C","শুধু C","Only C"],
+["শুরুর তারিখ","শুরুর তারিখ","Start date"],
+["শুরুর ব্যালান্স ৳ *","শুরুর ব্যালান্স ৳ *","Opening balance ৳ *"],
+["শেষ মূল্য (salvage) ৳","শেষ মূল্য (অবশিষ্ট মূল্য) ৳","End value (salvage) ৳"],
+["শেষ ১৮০ দিন","শেষ ১৮০ দিন","Last 180 days"],
+["শেষ ৩০ দিন","শেষ ৩০ দিন","Last 30 days"],
+["শেষ ৬০ দিন","শেষ ৬০ দিন","Last 60 days"],
+["শেষ ৯০ দিন","শেষ ৯০ দিন","Last 90 days"],
+["সব segment","সব সেগমেন্ট","All segments"],
+["সব কাস্টমার","সব কাস্টমার","All customers"],
+["সব পণ্য","সব পণ্য","All products"],
+["সবচেয়ে বেশি খরচ","সবচেয়ে বেশি খরচ","Highest expense"],
+["সবচেয়ে বেশি বার","সবচেয়ে বেশি বার","Most frequent"],
+["সম্পদের নাম *","সম্পদের নাম *","Asset name *"],
+["সরান","সরান","Remove"],
+["সাজান / Sort","সাজান","Sort"],
+["সাপ্লায়ার নতুন cost-এর তালিকা পাঠালে CSV ফাইল তুলুন বা লেখা paste করুন। Column:","সাপ্লায়ার নতুন ক্রয়মূল্যের তালিকা পাঠালে CSV ফাইল তুলুন বা লেখা পেস্ট করুন। কলাম:","When a supplier sends a new cost list, upload a CSV file or paste the text. Columns:"],
+["সাম্প্রতিক এসেছেন","সাম্প্রতিক এসেছেন","Came recently"],
+["সিঙ্ক করুন","সিঙ্ক করুন","Sync"],
+["সেটিংস","সেটিংস","Settings"],
+["সেভ করুন / Apply adjustment","সেভ করুন","Apply adjustment"],
+["সেভ করুন / Save reorder settings","সেভ করুন","Save reorder settings"],
+["স্টক","স্টক","Stock"],
+["স্টক রাখতে চাই","স্টক রাখতে চাই","I want to keep stock"],
+["স্ট্যাটাস / Status","স্ট্যাটাস","Status"],
+["স্থানান্তর — অ্যাকাউন্ট → অ্যাকাউন্ট","স্থানান্তর — অ্যাকাউন্ট → অ্যাকাউন্ট","Transfer — account → account"],
+["হিসাব খাতা — থেকে / Day-book from","হিসাব খাতা — থেকে","Day-book from"],
+["হিসেবে জমবে — পরের ক্রয়ে due বাড়ার আগে credit থেকে কাটবে। নগদ/bKash/Nagad/bank refund নিলে টাকা ফেরত আসবে (bKash/Nagad/bank-এ Txn ID বাধ্যতামূলক)। ৳5,000-এর বেশি হলে manager PIN লাগবে।","হিসেবে জমবে — পরের ক্রয়ে বকেয়া বাড়ার আগে ক্রেডিট থেকে কাটবে। নগদ/bKash/Nagad/ব্যাংকে রিফান্ড নিলে টাকা ফেরত আসবে (bKash/Nagad/ব্যাংকে লেনদেন ID বাধ্যতামূলক)। ৳5,000-এর বেশি হলে ম্যানেজার PIN লাগবে।","will be kept as credit — on the next purchase it will be deducted from credit before the due increases. If refunded in cash/bKash/Nagad/bank, the money will be returned (Txn ID is mandatory for bKash/Nagad/bank). If over ৳5,000, a manager PIN will be required."],
+["হিসেবে লাভ-ক্ষতিতে যাবে, বই মূল্য নিজে কমবে। মাস শেষে","হিসেবে লাভ-ক্ষতিতে যাবে, বই মূল্য নিজে কমবে। মাস শেষে","will be recorded in profit and loss, and the book value will reduce automatically. At the end of the month"],
+["হোল্ড","হোল্ড","Hold"],
+["১২ মাস","১২ মাস","12 months"],
+["১৪ দিন","১৪ দিন","14 days"],
+["১৪ দিনের","১৪ দিনের","14-day"],
+["২৪ মাস","২৪ মাস","24 months"],
+["৩০ দিন","৩০ দিন","30 days"],
+["৩০ দিনের","৩০ দিনের","30-day"],
+["৬ মাস","৬ মাস","6 months"],
+["৬০ দিন","৬০ দিন","60 days"],
+["৭ দিন","৭ দিন","7 days"],
+["৭ দিনের","৭ দিনের","7-day"],
+["৳1","৳1","৳1"],
+["৳1 নোটের সংখ্যা","৳1 নোটের সংখ্যা","Number of ৳1 notes"],
+["৳10","৳10","৳10"],
+["৳10 নোটের সংখ্যা","৳10 নোটের সংখ্যা","Number of ৳10 notes"],
+["৳100","৳100","৳100"],
+["৳100 নোটের সংখ্যা","৳100 নোটের সংখ্যা","Number of ৳100 notes"],
+["৳1000","৳1000","৳1000"],
+["৳1000 নোটের সংখ্যা","৳1000 নোটের সংখ্যা","Number of ৳1000 notes"],
+["৳2","৳2","৳2"],
+["৳2 নোটের সংখ্যা","৳2 নোটের সংখ্যা","Number of ৳2 notes"],
+["৳20","৳20","৳20"],
+["৳20 নোটের সংখ্যা","৳20 নোটের সংখ্যা","Number of ৳20 notes"],
+["৳200","৳200","৳200"],
+["৳200 নোটের সংখ্যা","৳200 নোটের সংখ্যা","Number of ৳200 notes"],
+["৳5","৳5","৳5"],
+["৳5 নোটের সংখ্যা","৳5 নোটের সংখ্যা","Number of ৳5 notes"],
+["৳50","৳50","৳50"],
+["৳50 নোটের সংখ্যা","৳50 নোটের সংখ্যা","Number of ৳50 notes"],
+["৳500","৳500","৳500"],
+["৳500 নোটের সংখ্যা","৳500 নোটের সংখ্যা","Number of ৳500 notes"],
+["— cost বাধ্যতামূলক, বাকিগুলো ঐচ্ছিক।","— খরচ বাধ্যতামূলক, বাকিগুলো ঐচ্ছিক।","— cost is required, the rest are optional."],
+["— বছরে নিলে ২ মাস ফ্রি (১০ মাসের দাম)। এখন এটা demo/preview: enforcement বন্ধ থাকলে কোনো ফিচার আটকাবে না; server/database এলে এই একই প্ল্যান-তথ্য দিয়ে login, bKash/Nagad পেমেন্ট ও আসল gating চালু হবে, frontend বদলাতে হবে না।","— বছরে নিলে ২ মাস ফ্রি (১০ মাসের দাম)। এখন এটা ডেমো/প্রিভিউ: প্রয়োগ বন্ধ থাকলে কোনো ফিচার আটকাবে না; সার্ভার/ডেটাবেস এলে এই একই প্ল্যান-তথ্য দিয়ে লগইন, bKash/Nagad পেমেন্ট ও আসল গেটিং চালু হবে, ফ্রন্টএন্ড বদলাতে হবে না।","— 2 months free on yearly billing (price of 10 months). For now this is a demo/preview: while enforcement is off, no feature will be blocked; when the server/database arrives, login, bKash/Nagad payment and real gating will be enabled using this same plan data, with no need to change the frontend."],
+["↩️ Supplier return / Debit note — সাপ্লায়ারকে মাল ফেরত","↩️ সাপ্লায়ার ফেরত / ডেবিট নোট — সাপ্লায়ারকে মাল ফেরত","↩️ Supplier return / Debit note — return goods to the supplier"],
+["↩️ ফেরত সেভ করুন","↩️ ফেরত সেভ করুন","↩️ Save return"],
+["⏰ বাকি বয়স ও Reminder / Baki Aging","⏰ বাকি বয়স ও স্মরণ / বাকির বয়স","⏰ Credit Age & Reminder / Credit Aging"],
+["⏸ Hold নাম / Name","⏸ হোল্ডের নাম / নাম","⏸ Hold name / Name"],
+["● Online","● অনলাইন","● Online"],
+["⚖️ Balance Sheet CSV","⚖️ ব্যালান্স শিট CSV","⚖️ Balance Sheet CSV"],
+["⚠ EFD / Mushak compliance: the A4 print is Mushak 6.3-","⚠ EFD / Mushak মানা: এ৪ ছাপাটি Mushak ৬.৩-","⚠ EFD / Mushak compliance: the A4 print is Mushak 6.3-"],
+["⚠️ At-risk","⚠️ ঝুঁকিতে","⚠️ At-risk"],
+["⚠️ At-risk (৩+ বার কিনে ৬০+ দিন আসেননি)/💤 Dormant (৯০+ দিন)","⚠️ ঝুঁকিতে (৩+ বার কিনে ৬০+ দিন আসেননি)/💤 নিষ্ক্রিয় (৯০+ দিন)","⚠️ At-risk (bought 3+ times but not visited in 60+ days)/💤 Dormant (90+ days)"],
+["✅ Apply করুন","✅ প্রয়োগ করুন","✅ Apply"],
+["✅ মিলিয়ে দেখুন / Reconcile","✅ মিলিয়ে দেখুন","✅ Reconcile"],
+["⬆ Backup restore…","⬆ ব্যাকআপ ফেরত আনুন…","⬆ Backup restore…"],
+["⬆ দিয়েছি (সাপ্লায়ার)","⬆ দিয়েছি (সাপ্লায়ার)","⬆ Paid out (supplier)"],
+["⬇ ABC / Dead-stock CSV","⬇ এবিসি / মৃত-স্টক CSV","⬇ ABC / Dead-stock CSV"],
+["⬇ Account CSV","⬇ অ্যাকাউন্ট CSV","⬇ Account CSV"],
+["⬇ Advance CSV","⬇ অগ্রিম CSV","⬇ Advance CSV"],
+["⬇ Asset CSV","⬇ সম্পদ CSV","⬇ Asset CSV"],
+["⬇ Backup export (JSON)","⬇ ব্যাকআপ এক্সপোর্ট (JSON)","⬇ Backup export (JSON)"],
+["⬇ Branch CSV","⬇ শাখা CSV","⬇ Branch CSV"],
+["⬇ Cashier CSV","⬇ ক্যাশিয়ার CSV","⬇ Cashier CSV"],
+["⬇ Cheque CSV","⬇ চেক CSV","⬇ Cheque CSV"],
+["⬇ Day-closing CSV","⬇ দিন-বন্ধ CSV","⬇ Day-closing CSV"],
+["⬇ Debit note CSV","⬇ ডেবিট নোট CSV","⬇ Debit note CSV"],
+["⬇ Heatmap CSV","⬇ হিটম্যাপ CSV","⬇ Heatmap CSV"],
+["⬇ Payroll CSV","⬇ বেতন CSV","⬇ Payroll CSV"],
+["⬇ Plan CSV","⬇ প্ল্যান CSV","⬇ Plan CSV"],
+["⬇ Price history CSV","⬇ দামের ইতিহাস CSV","⬇ Price history CSV"],
+["⬇ Profit & Loss CSV","⬇ লাভ ও ক্ষতি CSV","⬇ Profit & Loss CSV"],
+["⬇ Template CSV","⬇ টেমপ্লেট CSV","⬇ Template CSV"],
+["⬇ Top Customers CSV","⬇ সেরা কাস্টমার CSV","⬇ Top Customers CSV"],
+["⬇ Txn CSV","⬇ লেনদেন CSV","⬇ Txn CSV"],
+["⬇ গিফট কার্ড CSV","⬇ গিফট কার্ড CSV","⬇ Gift card CSV"],
+["⬇ পেয়েছি (কাস্টমার)","⬇ পেয়েছি (কাস্টমার)","⬇ Received (customer)"],
+["⬇ বাকি Aging CSV","⬇ বাকির বয়স CSV","⬇ Credit Aging CSV"],
+["⭐ Loyal","⭐ অনুগত","⭐ Loyal"],
+["⭐ Loyalty earn (pts / ৳100)","⭐ লয়্যালটি আয় (পয়েন্ট / ৳১০০)","⭐ Loyalty earn (pts / ৳100)"],
+["⭐ Loyalty points redeem","⭐ লয়্যালটি পয়েন্ট খরচ","⭐ Loyalty points redeem"],
+["🆕 New","🆕 নতুন","🆕 New"],
+["🌙 দিন বন্ধ করুন / Close day","🌙 দিন বন্ধ করুন","🌙 Close day"],
+["🌙 দিন শেষের হিসাব বন্ধ / Day-End Closing","🌙 দিন শেষের হিসাব বন্ধ","🌙 Day-End Closing"],
+["🎁 কার্ড ইস্যু করুন","🎁 কার্ড ইস্যু করুন","🎁 Issue card"],
+["🎁 গিফট কার্ড Code","🎁 গিফট কার্ড কোড","🎁 Gift card code"],
+["🎁 গিফট কার্ড ও স্টোর ক্রেডিট / Gift Cards","🎁 গিফট কার্ড ও স্টোর ক্রেডিট","🎁 Gift Cards & Store Credit"],
+["🎁 গিফট কার্ড থেকে ৳","🎁 গিফট কার্ড থেকে ৳","🎁 From gift card ৳"],
+["🎟 Coupons / প্রমোশন কুপন","🎟 প্রমোশন কুপন","🎟 Coupons"],
+["🎟 কুপন কোড / Coupon","🎟 কুপন কোড","🎟 Coupon code"],
+["🏆 Champion","🏆 চ্যাম্পিয়ন","🏆 Champion"],
+["🏆 Champion/⭐ Loyal","🏆 চ্যাম্পিয়ন/⭐ অনুগত","🏆 Champion/⭐ Loyal"],
+["🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস / Top Customers & Purchase History","🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস","🏆 Top Customers & Purchase History"],
+["🏦 অ্যাকাউন্ট যোগ করুন","🏦 অ্যাকাউন্ট যোগ করুন","🏦 Add account"],
+["🏦 চেক রেজিস্টার / Cheque Register (PDC)","🏦 চেক রেজিস্টার (PDC)","🏦 Cheque Register (PDC)"],
+["🏦 চেক লিখুন / Save cheque","🏦 চেক লিখুন","🏦 Save cheque"],
+["🏦 ব্যাংক ও মোবাইল ব্যাংকিং / Bank & MFS Accounts","🏦 ব্যাংক ও মোবাইল ব্যাংকিং","🏦 Bank & MFS Accounts"],
+["🏦 লিখুন / Save","🏦 লিখুন","🏦 Save"],
+["🏪 শাখা তুলনা — থেকে / Branch from","🏪 শাখা তুলনা — থেকে","🏪 Branch comparison — from"],
+["🏷 Barcode Label Print — বারকোড লেবেল ছাপান","🏷 বারকোড লেবেল ছাপান","🏷 Barcode Label Print"],
+["🏷️ Product Profitability CSV","🏷️ পণ্যের লাভজনকতা CSV","🏷️ Product Profitability CSV"],
+["🏷️ Supplier price list import — সাপ্লায়ারের নতুন দামের তালিকা (CSV)","🏷️ সাপ্লায়ারের নতুন দামের তালিকা ইমপোর্ট (CSV)","🏷️ Supplier price list import (CSV)"],
+["🐢 শুধু Slow","🐢 শুধু ধীর","🐢 Slow only"],
+["👁 Preview দেখুন","👁 প্রিভিউ দেখুন","👁 View preview"],
+["👥 ক্যাশিয়ার রিপোর্ট — থেকে / Staff from","👥 ক্যাশিয়ার রিপোর্ট — থেকে","👥 Cashier report — from"],
+["👥 বেতন ও অগ্রিম / Payroll & Staff Advance","👥 বেতন ও অগ্রিম","👥 Payroll & Staff Advance"],
+["👥 বেতন দিন / Pay salary","👥 বেতন দিন","👥 Pay salary"],
+["💎 মেম্বারশিপ প্ল্যান / Membership plan","💎 মেম্বারশিপ প্ল্যান","💎 Membership plan"],
+["💤 Dormant","💤 নিষ্ক্রিয়","💤 Dormant"],
+["💧 Cash Flow CSV","💧 নগদ প্রবাহ CSV","💧 Cash Flow CSV"],
+["💲 দাম বদল ও ইতিহাস — Price Control","💲 দাম বদল ও ইতিহাস — দাম নিয়ন্ত্রণ","💲 Price changes and history — Price Control"],
+["💲 দাম বদল সেভ করুন","💲 দাম বদল সেভ করুন","💲 Save price change"],
+["💵 নোট অনুযায়ী গুনুন / Count by denomination","💵 নোট অনুযায়ী গুনুন","💵 Count by denomination"],
+["💸 Supplier payment — সাপ্লায়ারের বাকি পরিশোধ","💸 সাপ্লায়ারের বাকি পরিশোধ","💸 Supplier payment — pay supplier dues"],
+["💸 অগ্রিম লিখুন / Save advance","💸 অগ্রিম লিখুন","💸 Save advance"],
+["📊 ABC সময় / Window","📊 এবিসি সময়","📊 ABC Window"],
+["📒 Day-book CSV","📒 দিনের খাতা CSV","📒 Day-book CSV"],
+["📚 Mushak 6.1/6.2 Register CSV","📚 Mushak ৬.১/৬.২ রেজিস্টার CSV","📚 Mushak 6.1/6.2 Register CSV"],
+["📦 Purchase Order (PO) — অর্ডার আগে, স্টক আসবে গ্রহণের সময়","📦 ক্রয় অর্ডার (PO) — অর্ডার আগে, স্টক আসবে গ্রহণের সময়","📦 Purchase Order (PO) — order first, stock arrives on receipt"],
+["🔁 Recurring যোগ করুন","🔁 পুনরাবৃত্তি যোগ করুন","🔁 Add recurring"],
+["🔁 Reorder Plan — বিক্রির গতি দেখে অর্ডার সাজেশন","🔁 পুনঃঅর্ডার প্ল্যান — বিক্রির গতি দেখে অর্ডার সাজেশন","🔁 Reorder Plan — order suggestions based on sales pace"],
+["🔁 Reorder Settings — পণ্যের supplier ও অর্ডার সেটিং","🔁 পুনঃঅর্ডার সেটিংস — পণ্যের সাপ্লায়ার ও অর্ডার সেটিং","🔁 Reorder Settings — product supplier and order settings"],
+["🔎 Held cart খুঁজুন","🔎 ধরে রাখা কার্ট খুঁজুন","🔎 Search held carts"],
+["🔒 Lock","🔒 লক","🔒 Lock"],
+["🔒 Lock / লক করুন","🔒 লক করুন","🔒 Lock"],
+["🔒 Staff Login / কর্মী লগইন","🔒 কর্মী লগইন","🔒 Staff Login"],
+["🔥 বিক্রির ভিড় — থেকে / Heatmap from","🔥 বিক্রির ভিড় — থেকে","🔥 Sales heatmap — from"],
+["🔴 Blocker override (manager PIN লাগবে)","🔴 বাধা অতিক্রম (ম্যানেজারের PIN লাগবে)","🔴 Blocker override (manager PIN required)"],
+["🕘 History","🕘 ইতিহাস","🕘 History"],
+["🖨 Label Print","🖨 লেবেল ছাপান","🖨 Label Print"],
+["🗄️ এই মাসের অবচয় বসান / Post depreciation","🗄️ এই মাসের অবচয় বসান","🗄️ Post depreciation"],
+["🗄️ সম্পদ ও অবচয় / Fixed Assets & Depreciation","🗄️ সম্পদ ও অবচয়","🗄️ Fixed Assets & Depreciation"],
+["🗄️ সম্পদ যোগ করুন","🗄️ সম্পদ যোগ করুন","🗄️ Add asset"],
+["🟠 সতর্কতাগুলো দেখেছি / Warnings seen","🟠 সতর্কতাগুলো দেখেছি","🟠 Warnings seen"],
+["🧊 শুধু Dead","🧊 শুধু মৃত","🧊 Dead only"],
+["🧮 Stock Count & Write-off — স্টক গণনা ও বাদ দেওয়া","🧮 স্টক গণনা ও বাদ দেওয়া","🧮 Stock Count & Write-off"],
+["🧮 লাভ-ক্ষতি — থেকে / P&L from","🧮 লাভ-ক্ষতি — থেকে","🧮 Profit & loss — from"],
+["🧾 Statement","🧾 বিবরণী","🧾 Statement"],
+["🧾 Statement: তারিখ বেছে (খালি = শুরু থেকে আজ) সাপ্লায়ারের পাশে চাপুন — ক্রয় বাকি, পরিশোধ আর মোট পাওনা A4-তে ছাপা হবে, CSV-ও হবে।","🧾 বিবরণী: তারিখ বেছে (খালি = শুরু থেকে আজ) সাপ্লায়ারের পাশে চাপুন — ক্রয় বাকি, পরিশোধ আর মোট পাওনা এ৪-তে ছাপা হবে, CSV-ও হবে।","🧾 Statement: choose a date (blank = from the start to today) and tap beside a supplier — purchase dues, payments and total receivable will print on A4, and a CSV will be made too."],
+["🧾 খরচ লিখুন / Save expense","🧾 খরচ লিখুন","🧾 Save expense"],
+["🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল","🧾 খরচের খাত — ভাড়া, বেতন, বিল","🧾 Expenses — rent, salary, bills"],
+["🧾 বাকি বিবরণী / Customer Statement","🧾 বাকি বিবরণী","🧾 Customer Statement"],
+["🩺 Financial Ratios CSV","🩺 আর্থিক অনুপাত CSV","🩺 Financial Ratios CSV"],
+["Cart empty — tap a product or scan barcode.","কার্ট খালি — পণ্যে চাপ দিন বা বারকোড স্ক্যান করুন।","Cart empty — tap a product or scan a barcode."],
+["No products found","কোনো পণ্য পাওয়া যায়নি","No products found"],
+["সব","সব","All"],
+["Settings saved","সেটিংস সংরক্ষিত হয়েছে","Settings saved"],
+["Wrong PIN — action cancelled","ভুল PIN — কাজ বাতিল হয়েছে","Wrong PIN — action cancelled"]
+,
+["Add expense","খরচ যোগ করুন","Add expense"]
+,
+["FEFO first","FEFO আগে","FEFO first"],
+["🏷 Label","🏷 লেবেল","🏷 Label"],
+["unit cost","একক খরচ","unit cost"],
+["No supplier payments yet.","এখনো সাপ্লায়ারকে কোনো পেমেন্ট দেওয়া হয়নি।","No supplier payments yet."],
+["All statuses","সব অবস্থা","All statuses"],
+["Paid","পরিশোধিত","Paid"],
+["Partial — baki due","আংশিক — বাকি আছে","Partial — baki due"],
+["Full baki","পুরো বাকি","Full baki"],
+["Invoices","ইনভয়েস","Invoices"],
+["matching filters","ফিল্টারে মিলেছে","matching filters"],
+["Received / Baki due","পেয়েছি / বাকি","Received / Baki due"],
+["Invoice","ইনভয়েস","Invoice"],
+["Items","পণ্য","Items"],
+["Paid / Baki","পরিশোধ / বাকি","Paid / Baki"],
+["Actions","কাজ","Actions"],
+["No sales match — make one from the POS screen first.","কোনো বিক্রি মেলেনি — আগে POS পর্দা থেকে বিক্রি করুন।","No sales match — make one from the POS screen first."],
+["cash","নগদ","cash"],
+["Void (PIN)","বাতিল (PIN)","Void (PIN)"],
+["💬 WhatsApp reminder","💬 WhatsApp মনে করানো","💬 WhatsApp reminder"],
+["📋 SMS copy","📋 SMS কপি","📋 SMS copy"],
+["Receive","গ্রহণ করুন","Receive"],
+["Backup","ব্যাকআপ","Backup"],
+["Gift cards issued (liability)","দেওয়া গিফট কার্ড (দায়)","Gift cards issued (liability)"],
+["Gross margin","মোট লাভের হার","Gross margin"],
+["Net margin","নিট লাভের হার","Net margin"],
+["Expense ratio","খরচের অনুপাত","Expense ratio"],
+["Current ratio","চলতি অনুপাত","Current ratio"],
+["Quick ratio","দ্রুত অনুপাত","Quick ratio"],
+["Cash ratio","নগদ অনুপাত","Cash ratio"],
+["Debt ratio","ঋণের অনুপাত","Debt ratio"],
+["Receivable (baki) days","বাকি আদায়ের দিন","Receivable (baki) days"],
+["Payable days","দেনা শোধের দিন","Payable days"],
+["Cash conversion cycle","নগদ রূপান্তর চক্র","Cash conversion cycle"],
+["Operating cash margin","পরিচালন নগদ হার","Operating cash margin"],
+["Cash conversion of profit","লাভের নগদ রূপান্তর","Cash conversion of profit"],
+["Class","শ্রেণি","Class"],
+["Share","অংশ","Share"],
+["🧊 Dead","🧊 মৃত স্টক","🧊 Dead"],
+["Sales by payment","পেমেন্ট অনুযায়ী বিক্রি","Sales by payment"],
+["No sales yet — make a sale in POS.","এখনো বিক্রি নেই — POS থেকে বিক্রি করুন।","No sales yet — make a sale in POS."],
+["Sales by category","ক্যাটাগরি অনুযায়ী বিক্রি","Sales by category"],
+["Profit (demo estimate)","লাভ (ডেমো আনুমানিক)","Profit (demo estimate)"],
+["Baki ageing","বাকির বয়স","Baki ageing"],
+["Balance","ব্যালান্স","Balance"],
+["Age","বয়স","Age"],
+["Bucket","ভাগ","Bucket"],
+["Code","কোড","Code"],
+["Offer","অফার","Offer"],
+["Min bill","সর্বনিম্ন বিল","Min bill"],
+["Used","ব্যবহৃত","Used"],
+["Given","দেওয়া হয়েছে","Given"],
+["Audit log","অডিট লগ","Audit log"],
+["Reset PIN","PIN রিসেট","Reset PIN"],
+["Deactivate","নিষ্ক্রিয় করুন","Deactivate"],
+["owner","মালিক","owner"],
+["manager","ম্যানেজার","manager"],
+["cashier","ক্যাশিয়ার","cashier"],
+["Closed","বন্ধ","Closed"],
+["Expected cash in drawer now:","এখন ড্রয়ারে প্রত্যাশিত নগদ:","Expected cash in drawer now:"],
+["No sync conflicts.","কোনো সিঙ্ক দ্বন্দ্ব নেই।","No sync conflicts."],
+["Owner / মালিক · owner","মালিক · মালিক","Owner · owner"],
+["Supplier বাছুন","সাপ্লায়ার বাছুন","Select supplier"],
+["Supplier (reorder-এর জন্য)","সাপ্লায়ার (আবার অর্ডারের জন্য)","Supplier (for reorder)"],
+["VATসহ","VATসহ","incl. VAT"],
+["0/দিন","০/দিন","0/day"],
+["🟠 কম / Low","🟠 কম","🟠 Low"],
+["⚪ বিক্রি নেই / Dead","⚪ বিক্রি নেই","⚪ Dead"],
+["🟢 ঠিক আছে / OK","🟢 ঠিক আছে","🟢 OK"]
+,
+["চাল ও ডাল","চাল ও ডাল","Rice & Lentils"],
+["তেল ও মসলা","তেল ও মসলা","Oil & Spices"],
+["দুধ ও ডিম","দুধ ও ডিম","Milk & Eggs"],
+["স্ন্যাকস","স্ন্যাকস","Snacks"],
+["পানীয়","পানীয়","Beverages"],
+["পরিষ্কার","পরিষ্কার","Cleaning"],
+["ব্যক্তিগত যত্ন","ব্যক্তিগত যত্ন","Personal Care"],
+["হিমায়িত","হিমায়িত","Frozen"],
+["Supplier (reorder-এর জন্য)","সরবরাহকারী (আবার অর্ডারের জন্য)","Supplier (for reorder)"],
+["ঢাকা হোলসেল ট্রেডার্স","ঢাকা হোলসেল ট্রেডার্স","Dhaka Wholesale Traders"],
+["মিরপুর ডিস্ট্রিবিউশন","মিরপুর ডিস্ট্রিবিউশন","Mirpur Distribution"],
+["Supplier বাছুন","সরবরাহকারী বাছুন","Select supplier"],
+["Reason বেছে দিন / Reason *","কারণ বেছে দিন / কারণ *","Choose a reason / Reason *"],
+["Supplierের দাম বদলেছে / Supplier cost changed","সরবরাহকারীর দাম বদলেছে","Supplier cost changed"],
+["বাজারদর বদলেছে / Market price changed","বাজারদর বদলেছে","Market price changed"],
+["অফার / প্রমোশন / Promotion","অফার / প্রমোশন","Promotion"],
+["Stock ছাড় (clearance) / Clearance","মজুদ ছাড় (ছাড়ে বিক্রি)","Clearance"],
+["ভুল দাম ঠিক করা / Price correction","ভুল দাম ঠিক করা","Price correction"],
+["এখন: দাম","এখন: দাম","Now: price"],
+["/টি · cost ৳420.00 · wholesale ৳470.00 · margin","/টি · খরচ ৳420.00 · পাইকারি ৳470.00 · লাভের হার","/pc · cost ৳420.00 · wholesale ৳470.00 · margin"],
+["সব category / All","সব শ্রেণি","All categories"],
+["Bulk: category বেছে % বসালে preview দেখাবে — apply না করা to কোনো দাম বদলাবে না।","একসঙ্গে: শ্রেণি বেছে % বসালে আগাম ফল দেখাবে — প্রয়োগ না করা পর্যন্ত কোনো দাম বদলাবে না।","Bulk: choose a category and enter % to see a preview — no price will change until you apply."],
+["এখনো কোনো দাম বদলের record নেই — দাম বদলালে Reasonসহ এখানে ইতিহাস থাকবে।","এখনো কোনো দাম বদলের নথি নেই — দাম বদলালে কারণসহ এখানে ইতিহাস থাকবে।","No price-change records yet — when a price changes, its history with the reason will appear here."],
+["সিস্টেমে Stock: 48 pcs · cost ৳420.00/টি · Stockের মূল্য ৳20,160.00 · বাদ দিলে FEFO (আগের Expiryের batch) From কমবে","সিস্টেমে মজুদ: 48 pcs · খরচ ৳420.00/টি · মজুদের মূল্য ৳20,160.00 · বাদ দিলে FEFO (আগের মেয়াদ শেষের ব্যাচ) থেকে কমবে","Stock in system: 48 pcs · cost ৳420.00/pc · stock value ৳20,160.00 · if removed, it will be deducted from FEFO (earliest-expiry batch)"],
+["এই মাসে: write-off 0 pcs · ক্ষতি ৳0.00 (write-off ৳0.00 + গণনায় কম ৳0.00) · গণনায় বেশি ৳0.00 · মিলেছে 0 pcs গণনা · মোট 0 pcs adjustment","এই মাসে: বাতিল 0 pcs · ক্ষতি ৳0.00 (বাতিল ৳0.00 + গণনায় কম ৳0.00) · গণনায় বেশি ৳0.00 · মিলেছে 0 pcs গণনা · মোট 0 pcs সমন্বয়","This month: write-off 0 pcs · loss ৳0.00 (write-off ৳0.00 + count shortage ৳0.00) · count surplus ৳0.00 · matched 0 pcs counted · total 0 pcs adjustment"],
+["এখনো কোনো stock count / write-off হয়নি","এখনো কোনো মজুদ গণনা / বাতিল হয়নি","No stock count / write-off yet"],
+["Queue খালি — উপরে Product বেছে “Queue-তে যোগ করুন”, অথবা সরাসরি Print চাপলে বেছে নেওয়া Productের label ছাপা হবে।","সারি খালি — উপরে পণ্য বেছে “সারিতে যোগ করুন”, অথবা সরাসরি ছাপুন চাপলে বেছে নেওয়া পণ্যের লেবেল ছাপা হবে।","Queue empty — select a product above and choose “Add to queue”, or press Print directly to print the selected product's label."],
+["আপনার branch: MAIN · পথে আছে (in transit): 0 pcs transfer","আপনার শাখা: MAIN · পথে আছে: 0 pcs স্থানান্তর","Your branch: MAIN · in transit: 0 pcs transfer"],
+["এখনো কোনো branch transfer হয়নি","এখনো কোনো শাখা স্থানান্তর হয়নি","No branch transfer yet"],
+["ঢাকা হোলসেল ট্রেডার্স (due ৳24,500.00)","ঢাকা হোলসেল ট্রেডার্স (বাকি ৳24,500.00)","Dhaka Wholesale Traders (due ৳24,500.00)"],
+["মিরপুর ডিস্ট্রিবিউশন (due ৳8,200.00)","মিরপুর ডিস্ট্রিবিউশন (বাকি ৳8,200.00)","Mirpur Distribution (due ৳8,200.00)"],
+["VATসহ","VATসহ","Including VAT"],
+["ধরুন (Supplierকে যা দেবেন)। Qty ও দাম বসালে input VAT এখানে দেখাবে। Supplierের invoice/challan নম্বর দিলে প্রমাণ হিসেবে থাকবে।","ধরুন (সরবরাহকারীকে যা দেবেন)। পরিমাণ ও দাম বসালে আগত VAT এখানে দেখাবে। সরবরাহকারীর চালান নম্বর দিলে প্রমাণ হিসেবে থাকবে।","Assume (what you will pay the supplier). Enter quantity and price and input VAT will show here. If you give the supplier's invoice/challan number, it will remain as proof."],
+["Productে অর্ডার দরকার · Estimated expense","পণ্যে অর্ডার দরকার · আনুমানিক খরচ","Products need ordering · Estimated expense"],
+["· 2 supplier · 0 জরুরি/শেষ · 23 dead/বেশি Stock","· 2 সরবরাহকারী · 0 জরুরি/শেষ · 23 মৃত/বেশি মজুদ","· 2 suppliers · 0 urgent/out · 23 dead/excess stock"],
+["· 2 Product · আনুমানিক ৳9,822.00","· 2 পণ্য · আনুমানিক ৳9,822.00","· 2 products · estimated ৳9,822.00"],
+["এই supplier-এর PO তৈরি করুন","এই সরবরাহকারীর PO তৈরি করুন","Create PO for this supplier"],
+["· 3 Product · আনুমানিক ৳2,490.00","· 3 পণ্য · আনুমানিক ৳2,490.00","· 3 products · estimated ৳2,490.00"],
+["🟠 কম / Low","🟠 কম","🟠 Low"],
+["0/দিন","0/দিন","0/day"],
+["⚪ বিক্রি নেই / Dead","⚪ বিক্রি নেই","⚪ No sales / Dead"],
+["🟢 ঠিক আছে / OK","🟢 ঠিক আছে","🟢 OK"],
+["ক্ষতিগ্রস্ত / ভাঙা / Damaged","ক্ষতিগ্রস্ত / ভাঙা","Damaged"],
+["ভুল Product এসেছে / Wrong item","ভুল পণ্য এসেছে","Wrong item"],
+["কম ডেলিভারি / Short delivery","কম ডেলিভারি","Short delivery"],
+["মান খারাপ / Poor quality","মান খারাপ","Poor quality"],
+["এখনো কোনো supplier return নেই — নষ্ট/Expiry/ভুল মাল Return দিলে এখানে debit note হবে।","এখনো কোনো সরবরাহকারী ফেরত নেই — নষ্ট/মেয়াদ শেষ/ভুল মাল ফেরত দিলে এখানে ডেবিট নোট হবে।","No supplier returns yet — returning damaged/expired/wrong goods will create a debit note here."],
+["Supplier বাছুন / Select supplier","সরবরাহকারী বাছুন","Select supplier"],
+["এখনো Purchase নেই — উপরে supplier ও Product বেছে প্রথম Purchase Save reorder settings।","এখনো কেনাকাটা নেই — উপরে সরবরাহকারী ও পণ্য বেছে প্রথম কেনাকাটা সংরক্ষণ করুন, আবার অর্ডারের সেটিংস ঠিক করুন।","No purchases yet — select a supplier and product above, save the first purchase and set reorder settings."],
+["মোট Due ৳5,430.00","মোট বাকি ৳5,430.00","Total due ৳5,430.00"],
+["· 3 জন Customer","· 3 জন ক্রেতা","· 3 customers"],
+["০–7 days: ৳2,230.00","০–7 দিন: ৳2,230.00","0–7 days: ৳2,230.00"],
+["৮–30 days: ৳3,200.00","৮–30 দিন: ৳3,200.00","8–30 days: ৳3,200.00"],
+["৩১–60 days: ৳0.00","৩১–60 দিন: ৳0.00","31–60 days: ৳0.00"],
+["৬১–৯০ দিন: ৳0.00","৬১–৯০ দিন: ৳0.00","61–90 days: ৳0.00"],
+["৯০+ দিন: ৳0.00","৯০+ দিন: ৳0.00","90+ days: ৳0.00"],
+["Date জানা নেই: ৳0.00","তারিখ জানা নেই: ৳0.00","Date unknown: ৳0.00"],
+["WhatsApp বাটন শুধু বার্তা সাজিয়ে WhatsApp খোলে — পাঠানো আপনার হাতে। SMS লেখা copy হয়। ৩ দিনের মধ্যে আবার reminder দিলে সতর্কবার্তা দেখাবে।","WhatsApp বাটন শুধু বার্তা সাজিয়ে WhatsApp খোলে — পাঠানো আপনার হাতে। খুদে বার্তার লেখা নকল হয়। ৩ দিনের মধ্যে আবার মনে করালে সতর্কবার্তা দেখাবে।","The WhatsApp button only prepares the message and opens WhatsApp — sending is up to you. The SMS text is copied. Reminding again within 3 days will show a warning."],
+["এই সময়ে মোট","এই সময়ে মোট","Total in this period"],
+["(0 invoice, Return বাদে) · নাম-করা Customer ৳0.00 (0/4 জন কিনেছেন) · walk-in ৳0.00","(0 চালান, ফেরত বাদে) · নাম-করা ক্রেতা ৳0.00 (0/4 জন কিনেছেন) · সরাসরি আসা ক্রেতা ৳0.00","(0 invoices, excluding returns) · named customers ৳0.00 (0/4 bought) · walk-in ৳0.00"],
+["খরচ (Return বাদে)","খরচ (ফেরত বাদে)","Expense (excluding returns)"],
+["শেষ Purchases","শেষ কেনাকাটা","Last purchases"],
+["প্রিয় Product","প্রিয় পণ্য","Favourite product"],
+["রহিম উদ্দিন","রহিম উদ্দিন","Rahim Uddin"],
+["0 দিন","0 দিন","0 days"],
+["0% · গড় ৳0.00","0% · গড় ৳0.00","0% · average ৳0.00"],
+["0% Dueতে","0% বাকিতে","0% on due"],
+["এখন Due ৳1,450.00","এখন বাকি ৳1,450.00","Due now ৳1,450.00"],
+["ফাতেমা বেগম","ফাতেমা বেগম","Fatema Begum"],
+["এখন Due ৳3,200.00","এখন বাকি ৳3,200.00","Due now ৳3,200.00"],
+["করিম শেখ","করিম শেখ","Karim Sheikh"],
+["নুসরাত জাহান","নুসরাত জাহান","Nusrat Jahan"],
+["এখন Due ৳780.00","এখন বাকি ৳780.00","Due now ৳780.00"],
+["চালু Cardে মোট দায়","চালু কার্ডে মোট দায়","Total liability on active cards"],
+["(1 pcs Card) · মোট ইস্যু ৳1,000.00 · ব্যবহৃত ৳350.00","(1 pcs কার্ড) · মোট ইস্যু ৳1,000.00 · ব্যবহৃত ৳350.00","(1 pcs card) · total issued ৳1,000.00 · used ৳350.00"],
+["Demo card — checkout-এ code বসিয়ে test করুন","ডেমো কার্ড — বিলের সময় কোড বসিয়ে পরীক্ষা করুন","Demo card — enter the code at checkout to test"],
+["🟡 আংশিক Due","🟡 আংশিক বাকি","🟡 Partial due"],
+["🖨 ছাপুন","🖨 ছাপুন","🖨 Print"],
+["সবচেয়ে পুরোনো Due 6 দিনের","সবচেয়ে পুরোনো বাকি 6 দিনের","Oldest due is 6 days old"],
+["এখনো কোনো পরিশোধ নেই","এখনো কোনো পরিশোধ নেই","No payments yet"],
+["বার্তা দেখুন","বার্তা দেখুন","View message"],
+["আসসালামু আলাইকুম রহিম উদ্দিন, Al-Madina Super Shop From মনে করিয়ে দিচ্ছি — আপনার বর্তমান Due ৳1,450.00। সবচেয়ে পুরোনো Dueটি 6 দিনের (2026-12-20)। সুবিধামতো সময়ে দোকানে এসে অথবা bKash/Nagad-এ পরিশোধ করলে কৃতজ্ঞ থাকব। হিসাব নিয়ে কোনো প্রশ্ন বা ভুল মনে হলে জানাবেন, বিবরণী দেখিয়ে দেব। ধন্যবাদ।","আসসালামু আলাইকুম রহিম উদ্দিন, Al-Madina Super Shop থেকে মনে করিয়ে দিচ্ছি — আপনার বর্তমান বাকি ৳1,450.00। সবচেয়ে পুরোনো বাকিটি 6 দিনের (2026-12-20)। সুবিধামতো সময়ে দোকানে এসে অথবা bKash/Nagad-এ পরিশোধ করলে কৃতজ্ঞ থাকব। হিসাব নিয়ে কোনো প্রশ্ন বা ভুল মনে হলে জানাবেন, বিবরণী দেখিয়ে দেব। ধন্যবাদ।","Assalamu alaikum Rahim Uddin, a reminder from Al-Madina Super Shop — your current due is ৳1,450.00. The oldest due is 6 days old (2026-12-20). I would be grateful if you could pay at a convenient time at the shop or via bKash/Nagad. If you have any question about the account or think there is a mistake, please let me know and I will show the details. Thank you."],
+["সবচেয়ে পুরোনো Due 12 দিনের","সবচেয়ে পুরোনো বাকি 12 দিনের","Oldest due is 12 days old"],
+["আসসালামু আলাইকুম ফাতেমা বেগম, Al-Madina Super Shop From মনে করিয়ে দিচ্ছি — আপনার বর্তমান Due ৳3,200.00। সবচেয়ে পুরোনো Dueটি 12 দিনের (2026-12-14)। সুবিধামতো সময়ে দোকানে এসে অথবা bKash/Nagad-এ পরিশোধ করলে কৃতজ্ঞ থাকব। হিসাব নিয়ে কোনো প্রশ্ন বা ভুল মনে হলে জানাবেন, বিবরণী দেখিয়ে দেব। ধন্যবাদ।","আসসালামু আলাইকুম ফাতেমা বেগম, Al-Madina Super Shop থেকে মনে করিয়ে দিচ্ছি — আপনার বর্তমান বাকি ৳3,200.00। সবচেয়ে পুরোনো বাকিটি 12 দিনের (2026-12-14)। সুবিধামতো সময়ে দোকানে এসে অথবা bKash/Nagad-এ পরিশোধ করলে কৃতজ্ঞ থাকব। হিসাব নিয়ে কোনো প্রশ্ন বা ভুল মনে হলে জানাবেন, বিবরণী দেখিয়ে দেব। ধন্যবাদ।","Assalamu alaikum Fatema Begum, a reminder from Al-Madina Super Shop — your current due is ৳3,200.00. The oldest due is 12 days old (2026-12-14). I would be grateful if you could pay at a convenient time at the shop or via bKash/Nagad. If you have any question about the account or think there is a mistake, please let me know and I will show the details. Thank you."],
+["সবচেয়ে পুরোনো Due 3 দিনের","সবচেয়ে পুরোনো বাকি 3 দিনের","Oldest due is 3 days old"],
+["আসসালামু আলাইকুম নুসরাত জাহান, Al-Madina Super Shop From মনে করিয়ে দিচ্ছি — আপনার বর্তমান Due ৳780.00। সবচেয়ে পুরোনো Dueটি 3 দিনের (2026-12-23)। সুবিধামতো সময়ে দোকানে এসে অথবা bKash/Nagad-এ পরিশোধ করলে কৃতজ্ঞ থাকব। হিসাব নিয়ে কোনো প্রশ্ন বা ভুল মনে হলে জানাবেন, বিবরণী দেখিয়ে দেব। ধন্যবাদ।","আসসালামু আলাইকুম নুসরাত জাহান, Al-Madina Super Shop থেকে মনে করিয়ে দিচ্ছি — আপনার বর্তমান বাকি ৳780.00। সবচেয়ে পুরোনো বাকিটি 3 দিনের (2026-12-23)। সুবিধামতো সময়ে দোকানে এসে অথবা bKash/Nagad-এ পরিশোধ করলে কৃতজ্ঞ থাকব। হিসাব নিয়ে কোনো প্রশ্ন বা ভুল মনে হলে জানাবেন, বিবরণী দেখিয়ে দেব। ধন্যবাদ।","Assalamu alaikum Nusrat Jahan, a reminder from Al-Madina Super Shop — your current due is ৳780.00. The oldest due is 3 days old (2026-12-23). I would be grateful if you could pay at a convenient time at the shop or via bKash/Nagad. If you have any question about the account or think there is a mistake, please let me know and I will show the details. Thank you."],
+["Shop rent · দোকান Owner / Shop owner","দোকান ভাড়া · দোকান মালিক","Shop rent · Shop owner"],
+["Salary · স্টাফ Salary / Staff salary","বেতন · কর্মী বেতন","Salary · Staff salary"],
+["Utilities · বিদ্যুৎ বিল / Electricity","সেবা বিল · বিদ্যুৎ বিল","Utilities · Electricity"],
+["আজকের হিসাব (2026-12-26): বিক্রি","আজকের হিসাব (2026-12-26): বিক্রি","Today's accounts (2026-12-26): sales"],
+["(0 invoice · লাভ est. ৳0.00) · Return −৳0.00 · Due দেওয়া ৳0.00 · Due আদায় ৳0.00 · খরচ −৳0.00 · টাকা ঢুকেছে ৳0.00 · বেরিয়েছে ৳0.00 ·","(0 চালান · লাভ আনুমানিক ৳0.00) · ফেরত −৳0.00 · বাকি দেওয়া ৳0.00 · বাকি আদায় ৳0.00 · খরচ −৳0.00 · টাকা ঢুকেছে ৳0.00 · বেরিয়েছে ৳0.00 ·","(0 invoices · estimated profit ৳0.00) · returns −৳0.00 · due given ৳0.00 · due collected ৳0.00 · expense −৳0.00 · money in ৳0.00 · money out ৳0.00 ·"],
+["নিট ৳0.00","নিট ৳0.00","Net ৳0.00"],
+["ড্রয়ারে থাকার কথা","ড্রয়ারে থাকার কথা","Expected in drawer"],
+["(float ৳0.00 + নগদ বিক্রি ৳0.00 − Cash refund ৳0.00 + Due Cash ৳0.00 + পেটি ৳0.00/−৳0.00 − নগদ খরচ ৳0.00 + gift Cash ৳0.00)","(শুরুর নগদ ৳0.00 + নগদ বিক্রি ৳0.00 − নগদ ফেরত ৳0.00 + বাকির নগদ ৳0.00 + খুচরা নগদ ৳0.00/−৳0.00 − নগদ খরচ ৳0.00 + উপহার কার্ডের নগদ ৳0.00)","(float ৳0.00 + cash sales ৳0.00 − cash refunds ৳0.00 + due cash ৳0.00 + petty ৳0.00/−৳0.00 − cash expenses ৳0.00 + gift cash ৳0.00)"],
+["— ড্রয়ার গুনে উপরে Qty বসান","— ড্রয়ার গুনে উপরে পরিমাণ বসান","— count the drawer and enter the quantity above"],
+["বন্ধ Dateের তালা / Period lock:","বন্ধ তারিখের তালা:","Period lock:"],
+["এখনো কোনো দিন বন্ধ হয়নি — প্রথম দিন বন্ধ করলেই তালা চালু হবে।","এখনো কোনো দিন বন্ধ হয়নি — প্রথম দিন বন্ধ করলেই তালা চালু হবে।","No day has been closed yet — the lock will activate when the first day is closed."],
+["পরীক্ষা / Check","পরীক্ষা","Check"],
+["To ঠিক করবেন","যা ঠিক করবেন","To fix"],
+["Shift বন্ধ আছে","পালা বন্ধ আছে","Shift is closed"],
+["ঝুলন্ত Cart / Held carts","ঝুলন্ত ঝুড়ি","Held carts"],
+["কোনো ঝুলন্ত Cart নেই","কোনো ঝুলন্ত ঝুড়ি নেই","No held carts"],
+["6 pcs batch 7-day মধ্যে Expiry হবে","6 pcs ব্যাচ 7 দিনের মধ্যে মেয়াদ শেষ হবে","6 pcs batches will expire within 7 days"],
+["Sync / অফলাইন কিউ","মিলকরণ / অফলাইন সারি","Sync / offline queue"],
+["সব sync হয়ে গেছে","সব মিলিয়ে দেওয়া হয়েছে","Everything is synced"],
+["কখনো backup নেওয়া হয়নি — দিন বন্ধের পর Settings From backup export করুন","কখনো সংরক্ষণ নেওয়া হয়নি — দিন বন্ধের পর সেটিংস থেকে সংরক্ষণ রপ্তানি করুন","Never backed up — after closing the day, export a backup from Settings"],
+["2 pcs Product low-stock Limitর নিচে — কালকের অর্ডার ভাবুন","2 pcs পণ্য কম-মজুদ সীমার নিচে — কালকের অর্ডার ভাবুন","2 pcs products below the low-stock limit — think about tomorrow's order"],
+["পুরনো Due / Old baki","পুরনো বাকি","Old dues"],
+["মোট Due ৳5430 (3 জন)","মোট বাকি ৳5430 (3 জন)","Total due ৳5430 (3 people)"],
+["Monthly খরচ / Recurring bills","মাসিক খরচ / নিয়মিত বিল","Monthly expenses / Recurring bills"],
+["Rent / Shop rent ৳15000 (2026-12-01), Salary / Salary ৳18000 (2026-12-05), Utilities (বিদ্যুৎ/পানি/গ্যাস) / Utilities ৳3500 (2026-12-10)","ভাড়া / দোকান ভাড়া ৳15000 (2026-12-01), বেতন / বেতন ৳18000 (2026-12-05), সেবা বিল (বিদ্যুৎ/পানি/গ্যাস) / সেবা বিল ৳3500 (2026-12-10)","Rent / Shop rent ৳15000 (2026-12-01), Salary / Salary ৳18000 (2026-12-05), Utilities (electricity/water/gas) / Utilities ৳3500 (2026-12-10)"],
+["0 pcs PO খোলা/আংশিক · মোট supplier due ৳32700","0 pcs PO খোলা/আংশিক · মোট সরবরাহকারী বাকি ৳32700","0 pcs PO open/partial · total supplier due ৳32700"],
+["গিফট Card দায় / Gift liability","উপহার কার্ডের দায়","Gift liability"],
+["অব্যবহৃত gift card balance ৳650 (ভবিষ্যতে Product দিতে হবে)","অব্যবহৃত উপহার কার্ডের জমা ৳650 (ভবিষ্যতে পণ্য দিতে হবে)","Unused gift card balance ৳650 (products must be given in future)"],
+["এখনো কোনো দিন বন্ধ করা হয়নি — আজ রাতে প্রথমটা করুন, প্রতিদিনের অভ্যাস হলে টাকার গরমিল লুকাতে পারবে না।","এখনো কোনো দিন বন্ধ করা হয়নি — আজ রাতে প্রথমটা করুন, প্রতিদিনের অভ্যাস হলে টাকার গরমিল লুকাতে পারবে না।","No day has been closed yet — do the first one tonight; as a daily habit it will leave no room to hide cash discrepancies."],
+["⬇ পাবো (pending) ৳0.00 · 0 pcs","⬇ পাবো (অপেক্ষমাণ) ৳0.00 · 0 pcs","⬇ Receivable (pending) ৳0.00 · 0 pcs"],
+["⬆ দেবো (pending) ৳0.00 · 0 pcs","⬆ দেবো (অপেক্ষমাণ) ৳0.00 · 0 pcs","⬆ Payable (pending) ৳0.00 · 0 pcs"],
+["🏦 এখনো কোনো চেক লেখা হয়নি — Customerের কাছ From Dueর বিপরীতে বা Supplierকে দেওয়া post-dated চেক উপরে লিখুন, Date এলেই এখানে সতর্কতা দেখাবে।","🏦 এখনো কোনো চেক লেখা হয়নি — ক্রেতার কাছ থেকে বাকির বিপরীতে বা সরবরাহকারীকে দেওয়া পরের তারিখের চেক উপরে লিখুন, তারিখ এলেই এখানে সতর্কতা দেখাবে।","🏦 No cheques written yet — record above post-dated cheques received from customers against dues or given to suppliers, and a warning will show here when the date arrives."],
+["👥 2026-12 Salary 0 জন · net ৳0.00","👥 2026-12 বেতন 0 জন · নিট ৳0.00","👥 2026-12 salary 0 people · net ৳0.00"],
+["মোট (gross) ৳0.00","মোট (সর্বমোট) ৳0.00","Total (gross) ৳0.00"],
+["👥 এখনো Salary বা Advance লেখা হয়নি — To the employee Advance দিলে উপরে লিখুন, মাস শেষে Salary দেওয়ার সময় Advance কেটে net হিসাব নিজে হবে, payslip-ও ছাপা যাবে।","👥 এখনো বেতন বা অগ্রিম লেখা হয়নি — কর্মীকে অগ্রিম দিলে উপরে লিখুন, মাস শেষে বেতন দেওয়ার সময় অগ্রিম কেটে নিট হিসাব নিজে হবে, বেতন-রশিদও ছাপা যাবে।","👥 No salary or advance recorded yet — if you give an employee an advance, record it above; at month-end when paying salary the advance will be deducted and the net calculated automatically, and a payslip can be printed."],
+["— বাছুন / Choose —","— বাছুন —","— Choose —"],
+["🏦 মোট ব্যালান্স ৳0.00 · 0 pcs অ্যাকাউন্ট","🏦 মোট জমা ৳0.00 · 0 pcs অ্যাকাউন্ট","🏦 Total balance ৳0.00 · 0 pcs accounts"],
+["🏦 এখনো কোনো Bank/bKash/Nagad অ্যাকাউন্ট যোগ হয়নি — উপরে of the shop আসল অ্যাকাউন্ট যোগ করুন (Today's balance শুরুর ব্যালান্স হিসেবে)। তারপর ওই Methodে বিক্রি/খরচের টাকা নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে, ড্রয়ার From Bankে জমা দিলেও হিসাব মিলবে।","🏦 এখনো কোনো ব্যাংক/bKash/Nagad অ্যাকাউন্ট যোগ হয়নি — উপরে দোকানের আসল অ্যাকাউন্ট যোগ করুন (আজকের জমা শুরুর জমা হিসেবে)। তারপর ওই মাধ্যমে বিক্রি/খরচের টাকা নিজে নিজে জমায় যোগ-বিয়োগ হবে, ড্রয়ার থেকে ব্যাংকে জমা দিলেও হিসাব মিলবে।","🏦 No Bank/bKash/Nagad account added yet — add the shop's real account above (today's balance as the opening balance). Then sales/expense money through that method will add to or subtract from the balance automatically, and depositing from the drawer to the bank will also reconcile."],
+["🗄️ বই মূল্য ৳2,22,749.98 · 3 pcs সম্পদ","🗄️ বই মূল্য ৳2,22,749.98 · 3 pcs সম্পদ","🗄️ Book value ৳2,22,749.98 · 3 pcs assets"],
+["কেনা দাম ৳2,70,000.00","কেনা দাম ৳2,70,000.00","Purchase price ৳2,70,000.00"],
+["জমা অবচয় ৳47,250.02","জমা অবচয় ৳47,250.02","Accumulated depreciation ৳47,250.02"],
+["⏳ 2026-12 Apply depreciationো Due: ৳2,750.00 (3 pcs)","⏳ 2026-12 অবচয় প্রয়োগের বাকি: ৳2,750.00 (3 pcs)","⏳ 2026-12 depreciation due to apply: ৳2,750.00 (3 pcs)"],
+["সম্পদ","সম্পদ","Asset"],
+["কেনা দাম","কেনা দাম","Purchase price"],
+["জমা অবচয়","জমা অবচয়","Accumulated depreciation"],
+["বই মূল্য","বই মূল্য","Book value"],
+["ডিসপ্লে ফ্রিজ (demo)","ডিসপ্লে ফ্রিজ (ডেমো)","Display fridge (demo)"],
+["AST-MAIN-0001 · কেনা 2025-07-04 · of the shop সামনে · S/N FR-DEMO-01","AST-MAIN-0001 · কেনা 2025-07-04 · দোকানের সামনে · S/N FR-DEMO-01","AST-MAIN-0001 · bought 2025-07-04 · front of the shop · S/N FR-DEMO-01"],
+["চলছে · 17/96 মাস","চলছে · 17/96 মাস","Running · 17/96 months"],
+["বিক্রি/বাদ","বিক্রি/বাদ","Sell/remove"],
+["তাক ও গন্ডোলা সেট (demo)","তাক ও গন্ডোলা সেট (ডেমো)","Shelf and gondola set (demo)"],
+["AST-MAIN-0002 · কেনা 2025-01-05 · পুরো দোকান","AST-MAIN-0002 · কেনা 2025-01-05 · পুরো দোকান","AST-MAIN-0002 · bought 2025-01-05 · whole shop"],
+["চলছে · 23/120 মাস","চলছে · 23/120 মাস","Running · 23/120 months"],
+["POS কম্পিউটার + প্রিন্টার (demo)","POS কম্পিউটার + প্রিন্টার (ডেমো)","POS computer + printer (demo)"],
+["AST-MAIN-0003 · কেনা 2025-12-26 · ক্যাশ কাউন্টার · S/N POS-DEMO-01","AST-MAIN-0003 · কেনা 2025-12-26 · নগদ কাউন্টার · S/N POS-DEMO-01","AST-MAIN-0003 · bought 2025-12-26 · cash counter · S/N POS-DEMO-01"],
+["চলছে · 12/60 মাস","চলছে · 12/60 মাস","Running · 12/60 months"],
+["🧮 লাভ-ক্ষতি হিসাব / Profit & Loss — 2026-12-01 → 2026-12-26","🧮 লাভ-ক্ষতি হিসাব — 2026-12-01 → 2026-12-26","🧮 Profit & Loss — 2026-12-01 → 2026-12-26"],
+["VAT বাদ দিয়ে আসল আয় From হিসাব — VAT সরকারের টাকা, of the shop আয় নয়। Purchase, Supplier পরিশোধ, পেটি ক্যাশ আর Due আদায় লাভের হিসাবে ঢোকে না (ওগুলো হিসাব খাতায় আছে), তাই একই টাকা দুইবার ধরা হয় না।","VAT বাদ দিয়ে আসল আয় থেকে হিসাব — VAT সরকারের টাকা, দোকানের আয় নয়। কেনাকাটা, সরবরাহকারী পরিশোধ, খুচরা নগদ আর বাকি আদায় লাভের হিসাবে ঢোকে না (ওগুলো হিসাব খাতায় আছে), তাই একই টাকা দুইবার ধরা হয় না।","Calculated from real income excluding VAT — VAT is the government's money, not the shop's income. Purchases, supplier payments, petty cash and due collection do not enter the profit calculation (they are in the day-book), so the same money is not counted twice."],
+["নিট বিক্রি (VATসহ)","নিট বিক্রি (VATসহ)","Net sales (including VAT)"],
+["0 invoice · Return −৳0.00 আগের সময়ের তুলনায়","0 চালান · ফেরত −৳0.00 আগের সময়ের তুলনায়","0 invoices · returns −৳0.00 compared with the previous period"],
+["মোট লাভ / Gross profit","মোট লাভ","Gross profit"],
+["নিট লাভ / Net profit","নিট লাভ","Net profit"],
+["— · খরচ −৳0.00","— · খরচ −৳0.00","— · expense −৳0.00"],
+["দিনে গড় নিট বিক্রি","দিনে গড় নিট বিক্রি","Average net sales per day"],
+["Break-even: margin ধনাত্মক হলে দেখাবে","সম-বিন্দু: লাভের হার ধনাত্মক হলে দেখাবে","Break-even: will show if margin is positive"],
+["এই সময়ে বিক্রি বা খরচ নেই — বিক্রি হলেই লাভ-ক্ষতির হিসাব এখানে আসবে। Date বদলে আগের সময় দেখুন।","এই সময়ে বিক্রি বা খরচ নেই — বিক্রি হলেই লাভ-ক্ষতির হিসাব এখানে আসবে। তারিখ বদলে আগের সময় দেখুন।","No sales or expenses in this period — once there are sales, the profit-and-loss account will appear here. Change the date to see an earlier period."],
+["📚 মূসক রেজিস্টার / Mushak-style VAT Registers — 2026-12-01 → 2026-12-26","📚 মূসক রেজিস্টার — 2026-12-01 → 2026-12-26","📚 Mushak-style VAT Registers — 2026-12-01 → 2026-12-26"],
+["লাভ-ক্ষতির একই Dateের হিসাব:","লাভ-ক্ষতির একই তারিখের হিসাব:","Same dates as profit & loss:"],
+["৬.১ Purchase রেজিস্টার","৬.১ কেনাকাটা রেজিস্টার","6.1 Purchase register"],
+["(Supplier চালানসহ, Return debit note ঋণাত্মক) আর","(সরবরাহকারী চালানসহ, ফেরত ডেবিট নোট ঋণাত্মক) আর","(including supplier invoices, return debit notes negative) and"],
+["৬.২ বিPurchase রেজিস্টার","৬.২ বিক্রি রেজিস্টার","6.2 Sales register"],
+["(invoice অনুযায়ী, Return credit note ঋণাত্মক)। দুই রেজিস্টারের VAT বিয়োগফলই উপরের দেয় VAT — হিসাবরক্ষককে CSV দিলে তিনি মিলিয়ে নিতে পারবেন। এটা","(চালান অনুযায়ী, ফেরত ক্রেডিট নোট ঋণাত্মক)। দুই রেজিস্টারের VAT বিয়োগফলই উপরের দেয় VAT — হিসাবরক্ষককে CSV দিলে তিনি মিলিয়ে নিতে পারবেন। এটা","(by invoice, return credit notes negative). The difference between the two registers' VAT is the VAT payable above — give the accountant the CSV and they can reconcile it. This is"],
+["আনুমানিক working register","আনুমানিক কার্যকরী রেজিস্টার","an estimated working register"],
+[", অফিসিয়াল NBR মূসক রেজিস্টার/৯.১ রিটার্ন নয়।",", অফিসিয়াল NBR মূসক রেজিস্টার/৯.১ রিটার্ন নয়।",", not an official NBR Mushak register/9.1 return."],
+["৬.১ Purchase VAT (credit):","৬.১ কেনাকাটা VAT (ক্রেডিট):","6.1 Purchase VAT (credit):"],
+["· 0 লাইন","· 0 লাইন","· 0 lines"],
+["৬.২ বিPurchase VAT:","৬.২ বিক্রি VAT:","6.2 Sales VAT:"],
+["দেয় VAT (আনুমানিক):","দেয় VAT (আনুমানিক):","VAT payable (estimated):"],
+["মূসক ৬.১-ধাঁচের Purchase রেজিস্টার / Purchase register","মূসক ৬.১-ধাঁচের কেনাকাটা রেজিস্টার","Mushak 6.1-style purchase register"],
+["এই সময়ে Purchase নেই — Purchaseের সময় VAT হার ও Supplier চালান নম্বর বসালে রেজিস্টার নিজে তৈরি হবে।","এই সময়ে কেনাকাটা নেই — কেনাকাটার সময় VAT হার ও সরবরাহকারী চালান নম্বর বসালে রেজিস্টার নিজে তৈরি হবে।","No purchases in this period — enter the VAT rate and supplier invoice number at purchase time and the register will be created automatically."],
+["মূসক ৬.২-ধাঁচের বিPurchase রেজিস্টার / Sales register","মূসক ৬.২-ধাঁচের বিক্রি রেজিস্টার","Mushak 6.2-style sales register"],
+["এই সময়ে বিক্রি নেই — বিক্রি হলেই invoice অনুযায়ী রেজিস্টার তৈরি হবে।","এই সময়ে বিক্রি নেই — বিক্রি হলেই চালান অনুযায়ী রেজিস্টার তৈরি হবে।","No sales in this period — once there are sales, the register will be created by invoice."],
+["⚖️ ব্যালান্স শিট / Balance Sheet — of the shop মোট সম্পদ, দায় ও Ownerানা (আজ 2026-12-26)","⚖️ ব্যালান্স শিট — দোকানের মোট সম্পদ, দায় ও মালিকানা (আজ 2026-12-26)","⚖️ Balance Sheet — the shop's total assets, liabilities and ownership (today 2026-12-26)"],
+["এখন এই মুহূর্তে of the shop ছবি:","এখন এই মুহূর্তে দোকানের ছবি:","A picture of the shop at this moment:"],
+["সম্পদ = দায় + Ownerানা","সম্পদ = দায় + মালিকানা","Assets = liabilities + ownership"],
+["। মজুদ","। মজুদ",". Inventory"],
+["cost দরে","খরচ দরে","at cost price"],
+["(বিCost নিচে memo), অপেক্ষমাণ চেক ও VAT আনুমানিক মোটে ধরা হয়নি — নইলে একই টাকা দুইবার হতো। Ownerানা = সম্পদ − দায় (মূলধন ও জমা লাভ মিলিয়ে অবশিষ্ট)। Bank ঋণ নিতে বা অংশীদার বোঝাতে এই ছবিই প্রথমে লাগে।","(বিক্রয়মূল্য নিচে স্মারক), অপেক্ষমাণ চেক ও VAT আনুমানিক মোটে ধরা হয়নি — নইলে একই টাকা দুইবার হতো। মালিকানা = সম্পদ − দায় (মূলধন ও জমা লাভ মিলিয়ে অবশিষ্ট)। ব্যাংক ঋণ নিতে বা অংশীদার বোঝাতে এই ছবিই প্রথমে লাগে।","(selling price in memo below), pending cheques and estimated VAT are not included in the total — otherwise the same money would be counted twice. Ownership = assets − liabilities (the remainder of capital plus accumulated profit). This picture is needed first for a bank loan or to explain to a partner."],
+["মোট সম্পদ / Assets","মোট সম্পদ","Total assets"],
+["চলতি সম্পদ ৳2,00,940.00","চলতি সম্পদ ৳2,00,940.00","Current assets ৳2,00,940.00"],
+["মোট দায় / Liabilities","মোট দায়","Total liabilities"],
+["সম্পদের 7.96%","সম্পদের 7.96%","7.96% of assets"],
+["Ownerানা / Net worth","মালিকানা","Net worth"],
+["সম্পদের 92.04% নিজের","সম্পদের 92.04% নিজের","92.04% of assets is own"],
+["কার্যকরী মূলধন / Working capital","কার্যকরী মূলধন","Working capital"],
+["Current ratio 5.96 : 1 ✅ সুস্থ","চলতি অনুপাত 5.96 : 1 ✅ সুস্থ","Current ratio 5.96 : 1 ✅ healthy"],
+["মজুদ 46%","মজুদ 46%","Inventory 46%"],
+["Due পাওনা 1%","বাকি পাওনা 1%","Due receivable 1%"],
+["সম্পদ 53%","সম্পদ 53%","Assets 53%"],
+["সম্পদ / Assets","সম্পদ","Assets"],
+["টাকা","টাকা","Amount"],
+["ভাগ","ভাগ","Share"],
+["মজুদ Product (cost দরে)","মজুদ পণ্য (খরচ দরে)","Inventory products (at cost)"],
+["29 Productে Stock আছে","29 পণ্যে মজুদ আছে","29 products in stock"],
+["Customer Due পাওনা","ক্রেতা বাকি পাওনা","Customer due receivable"],
+["0 অ্যাকাউন্ট","0 অ্যাকাউন্ট","0 accounts"],
+["ড্রয়ারে নগদ (আজকের expected)","ড্রয়ারে নগদ (আজকের প্রত্যাশিত)","Cash in drawer (today's expected)"],
+["float + আজকের নগদ চলাচল","শুরুর নগদ + আজকের নগদ চলাচল","float + today's cash movement"],
+["Supplierের কাছে জমা (credit)","সরবরাহকারীর কাছে জমা (ক্রেডিট)","Deposit with supplier (credit)"],
+["Staffর Advance পাওনা","কর্মীর অগ্রিম পাওনা","Staff advance receivable"],
+["সম্পদ (অবচয় বাদে book value)","সম্পদ (অবচয় বাদে বই মূল্য)","Assets (book value after depreciation)"],
+["3 সম্পদ","3 সম্পদ","3 assets"],
+["মোট সম্পদ","মোট সম্পদ","Total assets"],
+["দায় ও Ownerানা / Liabilities & equity","দায় ও মালিকানা","Liabilities & equity"],
+["Supplier Due দেয়","সরবরাহকারী বাকি দেয়","Supplier due payable"],
+["গিফট Card / স্টোর credit দায়","উপহার কার্ড / দোকান ক্রেডিট দায়","Gift cards / store credit liability"],
+["1 Card চালু","1 কার্ড চালু","1 card active"],
+["লয়ালটি পয়েন্ট দায়","আনুগত্য পয়েন্ট দায়","Loyalty points liability"],
+["Customerের Advance জমা","ক্রেতার অগ্রিম জমা","Customer advance deposits"],
+["Bank/MFS ঋণাত্মক ব্যালান্স (overdraft)","ব্যাংক/মোবাইল আর্থিক সেবা ঋণাত্মক জমা (অতিরিক্ত তোলা)","Bank/MFS negative balance (overdraft)"],
+["মোট দায়","মোট দায়","Total liabilities"],
+["Ownerানা (অবশিষ্ট)","মালিকানা (অবশিষ্ট)","Ownership (remainder)"],
+["মূলধন + জমা লাভ","মূলধন + জমা লাভ","Capital + accumulated profit"],
+["দায় + Ownerানা ✅ মিলেছে","দায় + মালিকানা ✅ মিলেছে","Liabilities + ownership ✅ matched"],
+["Memo (মোটে ধরা হয়নি): মজুদ বিCostে ৳2,37,195.00 (সম্ভাব্য মার্জিন ৳41,685.00) · অপেক্ষমাণ চেক পাওনা ৳0.00 / দেয় ৳0.00 (Due/Supplier দায়ে আগেই আছে) · খোলা PO অঙ্গীকার ৳0.00 · VAT দেয় আনুমানিক (সর্বমোট) ৳0.00 (NBR-এ পরিশোধ লেখার ব্যবস্থা এলে দায়ে ঢুকবে)","স্মারক (মোটে ধরা হয়নি): মজুদ বিক্রয়মূল্যে ৳2,37,195.00 (সম্ভাব্য লাভের অংশ ৳41,685.00) · অপেক্ষমাণ চেক পাওনা ৳0.00 / দেয় ৳0.00 (বাকি/সরবরাহকারী দায়ে আগেই আছে) · খোলা PO অঙ্গীকার ৳0.00 · VAT দেয় আনুমানিক (সর্বমোট) ৳0.00 (NBR-এ পরিশোধ লেখার ব্যবস্থা এলে দায়ে ঢুকবে)","Memo (not included in total): inventory at selling price ৳2,37,195.00 (possible margin ৳41,685.00) · pending cheques receivable ৳0.00 / payable ৳0.00 (already in due/supplier liabilities) · open PO commitment ৳0.00 · estimated VAT payable (total) ৳0.00 (will enter liabilities when recording payment to NBR is available)"],
+["⚠️ কোনো Bank/bKash/Nagad অ্যাকাউন্ট যোগ করা নেই — ডিজিটাল টাকা ও আগের দিনের নগদ এই ছবিতে নেই, সম্পদ কম দেখাবে। Reports → Bank & MFS From অ্যাকাউন্ট যোগ করুন।","⚠️ কোনো ব্যাংক/bKash/Nagad অ্যাকাউন্ট যোগ করা নেই — ডিজিটাল টাকা ও আগের দিনের নগদ এই ছবিতে নেই, সম্পদ কম দেখাবে। প্রতিবেদন → ব্যাংক ও মোবাইল আর্থিক সেবা থেকে অ্যাকাউন্ট যোগ করুন।","⚠️ No Bank/bKash/Nagad account added — digital money and previous days' cash are not in this picture, so assets will look lower. Add an account from Reports → Bank & MFS."],
+["💧 নগদ প্রবাহ / Cash Flow — 2026-12-01 → 2026-12-26","💧 নগদ প্রবাহ — 2026-12-01 → 2026-12-26","💧 Cash Flow — 2026-12-01 → 2026-12-26"],
+["লাভ আর নগদ এক নয়: এই প্যানেলে","লাভ আর নগদ এক নয়: এই প্যানেলে","Profit and cash are not the same: in this panel"],
+["আসলে টাকা From এলো, To গেল","আসলে টাকা কোথা থেকে এলো, কোথায় গেল","where money actually came from and went"],
+["(লাভ-ক্ষতির একই Date)। Due দেওয়া, Supplier Due, অবচয় — non-cash, এখানে নেই। ড্রয়ার↔Bank জমা/তোলা অভ্যন্তরীণ Removeো, নিটে ধরা হয়নি (শুধু ফি)।","(লাভ-ক্ষতির একই তারিখ)। বাকি দেওয়া, সরবরাহকারী বাকি, অবচয় — নগদ নয়, এখানে নেই। ড্রয়ার↔ব্যাংক জমা/তোলা অভ্যন্তরীণ সরানো, নিটে ধরা হয়নি (শুধু ফি)।","(same dates as profit & loss). Due given, supplier due, depreciation — non-cash, not here. Drawer↔bank deposits/withdrawals are internal moves, not counted in net (only fees)."],
+["পরিচালন নিট / Operating","পরিচালন নিট","Operating net"],
+["বিক্রি+আদায় − Purchase/খরচ/Return","বিক্রি+আদায় − কেনাকাটা/খরচ/ফেরত","Sales+collection − purchases/expenses/returns"],
+["মোট নগদ Change / Net change","মোট নগদ পরিবর্তন","Net cash change"],
+["ঢুকেছে ৳1,000.00 · বেরিয়েছে ৳0.00","ঢুকেছে ৳1,000.00 · বেরিয়েছে ৳0.00","In ৳1,000.00 · out ৳0.00"],
+["দিনে গড় নিট","দিনে গড় নিট","Average net per day"],
+["1 দিন ধনাত্মক · 0 দিন ঋণাত্মক","1 দিন ধনাত্মক · 0 দিন ঋণাত্মক","1 day positive · 0 days negative"],
+["সেরা / খারাপ দিন","সেরা / খারাপ দিন","Best / worst day"],
+["2026-12-06 · খারাপ 2026-12-06 ৳1,000.00","2026-12-06 · খারাপ 2026-12-06 ৳1,000.00","2026-12-06 · worst 2026-12-06 ৳1,000.00"],
+["ঢুকেছে ৳1,000.00","ঢুকেছে ৳1,000.00","In ৳1,000.00"],
+["বেরিয়েছে ৳0.00","বেরিয়েছে ৳0.00","Out ৳0.00"],
+["খাত / Item","খাত","Item"],
+["গিফট Card বিক্রি (দায়)","উপহার কার্ড বিক্রি (দায়)","Gift card sales (liability)"],
+["পরিচালন নিট / Operating net","পরিচালন নিট","Operating net"],
+["শেষ 1 লেনদেনের দিনের নিট (সবুজ ধনাত্মক, লাল ঋণাত্মক) — বারে চাপ/hover করলে Date ও জমা নিট দেখাবে।","শেষ 1 লেনদেনের দিনের নিট (সবুজ ধনাত্মক, লাল ঋণাত্মক) — বারে চাপ/উপরে ধরলে তারিখ ও জমা নিট দেখাবে।","Net of the last 1 transaction day (green positive, red negative) — press/hover a bar to see the date and cumulative net."],
+["Memo (নিটে ধরা হয়নি): Due দেওয়া ৳0.00 · Supplier Due বেড়েছে ৳0.00 · ড্রয়ার↔অ্যাকাউন্ট অভ্যন্তরীণ ৳0.00","স্মারক (নিটে ধরা হয়নি): বাকি দেওয়া ৳0.00 · সরবরাহকারী বাকি বেড়েছে ৳0.00 · ড্রয়ার↔অ্যাকাউন্ট অভ্যন্তরীণ ৳0.00","Memo (not counted in net): due given ৳0.00 · supplier due increased ৳0.00 · drawer↔account internal ৳0.00"],
+["🩺 আর্থিক স্বাস্থ্য / Financial Ratios — লাভ, তারল্য, দায় ও নগদ চক্র এক নজরে","🩺 আর্থিক স্বাস্থ্য — লাভ, তারল্য, দায় ও নগদ চক্র এক নজরে","🩺 Financial Ratios — profitability, liquidity, leverage and cash cycle at a glance"],
+["উপরের তিন হিসাব (লাভ-ক্ষতি, ব্যালান্স শিট, নগদ প্রবাহ) মিলিয়ে অনুপাত — একই Dateের সময়, ব্যালান্স আজকের। মানদণ্ডগুলো সুপার শপের সাধারণ নিয়ম (rule of thumb), চূড়ান্ত রায় নয়: 🔴 দেখলে ওই খাতটা আগে খুলে দেখুন।","উপরের তিন হিসাব (লাভ-ক্ষতি, ব্যালান্স শিট, নগদ প্রবাহ) মিলিয়ে অনুপাত — একই তারিখের সময়, ব্যালান্স আজকের। মানদণ্ডগুলো সুপার শপের সাধারণ নিয়ম, চূড়ান্ত রায় নয়: 🔴 দেখলে ওই খাতটা আগে খুলে দেখুন।","Ratios combining the three accounts above (profit & loss, balance sheet, cash flow) — same date period, balance as of today. The benchmarks are general super-shop rules of thumb, not a final verdict: if you see 🔴, open that item first."],
+["স্বাস্থ্য স্কোর / Health score","স্বাস্থ্য স্কোর","Health score"],
+["মোটামুটি · ✅ 2 · ⚠️ 1 · 🔴 2 · — 9","মোটামুটি · ✅ 2 · ⚠️ 1 · 🔴 2 · — 9","Fair · ✅ 2 · ⚠️ 1 · 🔴 2 · — 9"],
+["নগদ চক্র / Cash cycle","নগদ চক্র","Cash cycle"],
+["মজুদ + Due − Supplier দিন","মজুদ + বাকি − সরবরাহকারী দিন","Inventory + due − supplier days"],
+["চলতি / দ্রুত অনুপাত","চলতি / দ্রুত অনুপাত","Current / quick ratio"],
+["দায় মেটানোর ক্ষমতা","দায় মেটানোর ক্ষমতা","Ability to meet liabilities"],
+["নিট লাভের হার / নগদ হার","নিট লাভের হার / নগদ হার","Net profit rate / cash rate"],
+["কাগজের লাভ বনাম আসল নগদ","কাগজের লাভ বনাম আসল নগদ","Paper profit versus real cash"],
+["লাভ / Profitability","লাভ","Profitability"],
+["অনুপাত / Ratio","অনুপাত","Ratio"],
+["মান","মান","Value"],
+["মানদণ্ড ও করণীয়","মানদণ্ড ও করণীয়","Benchmark and action"],
+["মোট লাভের হার","মোট লাভের হার","Gross profit rate"],
+["— তথ্য নেই","— তথ্য নেই","— no data"],
+["≥18% সুস্থ — কম হলে দাম/cost/ছাড়ের হিসাব দেখুন।","≥18% সুস্থ — কম হলে দাম/খরচ/ছাড়ের হিসাব দেখুন।","≥18% healthy — if lower, check price/cost/discount calculations."],
+["নিট লাভের হার","নিট লাভের হার","Net profit rate"],
+["≥5% সুস্থ — ঋণাত্মক মানে খরচ লাভ খেয়ে ফেলছে।","≥5% সুস্থ — ঋণাত্মক মানে খরচ লাভ খেয়ে ফেলছে।","≥5% healthy — negative means expenses are eating the profit."],
+["খরচের হার","খরচের হার","Expense rate"],
+["≤10% সুস্থ — বেশি হলে বড় খরচের খাত আগে দেখুন।","≤10% সুস্থ — বেশি হলে বড় খরচের খাত আগে দেখুন।","≤10% healthy — if higher, look at the biggest expense items first."],
+["সম্পদে লাভ (এই সময়ে)","সম্পদে লাভ (এই সময়ে)","Return on assets (this period)"],
+["⚠️ নজর দিন","⚠️ নজর দিন","⚠️ Watch"],
+["≥3% (সময় অনুযায়ী) — সময় যত লম্বা, অঙ্ক তত বড় — একই মাপের সময় মেলান।","≥3% (সময় অনুযায়ী) — সময় যত লম্বা, অঙ্ক তত বড় — একই মাপের সময় মেলান।","≥3% (by period) — the longer the period, the bigger the figure — compare equal-length periods."],
+["তারল্য / Liquidity","তারল্য","Liquidity"],
+["চলতি অনুপাত","চলতি অনুপাত","Current ratio"],
+["✅ সুস্থ","✅ সুস্থ","✅ Healthy"],
+["≥1.5 : 1 সুস্থ — 1-এর নিচে চলতি দায় চলতি সম্পদের বেশি।","≥1.5 : 1 সুস্থ — 1-এর নিচে চলতি দায় চলতি সম্পদের বেশি।","≥1.5 : 1 healthy — below 1, current liabilities exceed current assets."],
+["দ্রুত অনুপাত (মজুদ বাদে)","দ্রুত অনুপাত (মজুদ বাদে)","Quick ratio (excluding inventory)"],
+["🔴 ঝুঁকি","🔴 ঝুঁকি","🔴 Risk"],
+["≥1 : 1 সুস্থ — মজুদ বিক্রি না করেই দায় মেটানো যায় কিনা।","≥1 : 1 সুস্থ — মজুদ বিক্রি না করেই দায় মেটানো যায় কিনা।","≥1 : 1 healthy — whether liabilities can be met without selling inventory."],
+["নগদ অনুপাত","নগদ অনুপাত","Cash ratio"],
+["≥0.3 : 1 সুস্থ — Bank+ড্রয়ারের টাকা দায়ের কত অংশ এখনই মেটাতে পারে।","≥0.3 : 1 সুস্থ — ব্যাংক+ড্রয়ারের টাকা দায়ের কত অংশ এখনই মেটাতে পারে।","≥0.3 : 1 healthy — how much of liabilities bank+drawer money can meet right now."],
+["দায় / Leverage","দায়","Leverage"],
+["দায়ের হার","দায়ের হার","Liability rate"],
+["≤50% সুস্থ — বেশি মানে দোকান অন্যের টাকায় চলছে।","≤50% সুস্থ — বেশি মানে দোকান অন্যের টাকায় চলছে।","≤50% healthy — higher means the shop runs on others' money."],
+["মজুদ দিন","মজুদ দিন","Inventory days"],
+["≤45 দিন সুস্থ — বেশি দিন মানে তাকে টাকা আটকে আছে — ABC/dead-stock দেখুন।","≤45 দিন সুস্থ — বেশি দিন মানে তাকে টাকা আটকে আছে — ABC/মৃত-মজুদ দেখুন।","≤45 days healthy — more days means money stuck on shelves — check ABC/dead stock."],
+["Due আদায়ের দিন","বাকি আদায়ের দিন","Due collection days"],
+["≤15 দিন সুস্থ — বেশি হলে Due আদায়ে জোর দিন, নতুন Dueতে সাবধান।","≤15 দিন সুস্থ — বেশি হলে বাকি আদায়ে জোর দিন, নতুন বাকিতে সাবধান।","≤15 days healthy — if higher, push due collection and be careful with new dues."],
+["Supplier পরিশোধের দিন","সরবরাহকারী পরিশোধের দিন","Supplier payment days"],
+["≤60 দিন নিরাপদ — খুব বেশি দিন Supplier সম্পর্ক ও সরবরাহে ঝুঁকি।","≤60 দিন নিরাপদ — খুব বেশি দিন সরবরাহকারী সম্পর্ক ও সরবরাহে ঝুঁকি।","≤60 days safe — too many days risks supplier relationships and supply."],
+["নগদ চক্র (মজুদ+Due−Supplier)","নগদ চক্র (মজুদ+বাকি−সরবরাহকারী)","Cash cycle (inventory+due−supplier)"],
+["≤30 দিন সুস্থ — যত কম, নিজের টাকা তত কম দিন আটকে থাকে।","≤30 দিন সুস্থ — যত কম, নিজের টাকা তত কম দিন আটকে থাকে।","≤30 days healthy — the less, the fewer days your own money stays stuck."],
+["নগদ মান / Cash quality","নগদ মান","Cash quality"],
+["পরিচালন নগদ হার","পরিচালন নগদ হার","Operating cash rate"],
+["≥5% সুস্থ — বিক্রির কত অংশ আসলে নগদ হয়ে থাকল।","≥5% সুস্থ — বিক্রির কত অংশ আসলে নগদ হয়ে থাকল।","≥5% healthy — how much of sales actually remained as cash."],
+["লাভ From নগদ রূপান্তর","লাভ থেকে নগদ রূপান্তর","Profit-to-cash conversion"],
+["≥0.8x সুস্থ — কম মানে লাভ কাগজে, টাকা Due/মজুদে আটকে।","≥0.8x সুস্থ — কম মানে লাভ কাগজে, টাকা বাকি/মজুদে আটকে।","≥0.8x healthy — lower means profit on paper, money stuck in dues/inventory."],
+["🏷️ Product ও Category লাভ / Product & Category Profitability — কোন Product আসলে লাভ দেয়","🏷️ পণ্য ও শ্রেণি লাভ — কোন পণ্য আসলে লাভ দেয়","🏷️ Product & Category Profitability — which products actually make profit"],
+["লাভ-ক্ষতির একই Dateের সময়। আয় VAT বাদে, ছাড় ও কুপন প্রতিটি লাইনে ভাগ করা; Return বাদ, restock হলে cost-ও Return — মোট লাভ P&L-এর মোট লাভের সঙ্গে মিলবে। 🔴 লোকসান আর ⚠️ 10%-এর নিচে margin আগে দেখুন।","লাভ-ক্ষতির একই তারিখের সময়। আয় VAT বাদে, ছাড় ও কুপন প্রতিটি লাইনে ভাগ করা; ফেরত বাদ, আবার মজুদে ফিরলে খরচও ফেরত — মোট লাভ লাভ-ক্ষতির মোট লাভের সঙ্গে মিলবে। 🔴 লোকসান আর ⚠️ 10%-এর নিচে লাভের হার আগে দেখুন।","Same date period as profit & loss. Income excludes VAT, discounts and coupons are split across each line; returns excluded, and if restocked the cost also returns — gross profit will match the P&L gross profit. Look first at 🔴 losses and ⚠️ margins below 10%."],
+["margin — · আয় (VAT বাদে) ৳0.00","লাভের হার — · আয় (VAT বাদে) ৳0.00","margin — · income (excluding VAT) ৳0.00"],
+["সেরা Product / Top product","সেরা পণ্য","Top product"],
+["এই সময়ে বিক্রি নেই","এই সময়ে বিক্রি নেই","No sales in this period"],
+["সেরা Category / Top category","সেরা শ্রেণি","Top category"],
+["লোকসানি / পাতলা margin","লোকসানি / পাতলা লাভের হার","Loss-making / thin margin"],
+["0 Productের মধ্যে · ✅ সুস্থ 0","0 পণ্যের মধ্যে · ✅ সুস্থ 0","Out of 0 products · ✅ healthy 0"],
+["🏷️ এই সময়ে বিক্রি নেই — Date বদলালে Product অনুযায়ী লাভের ছবি আসবে।","🏷️ এই সময়ে বিক্রি নেই — তারিখ বদলালে পণ্য অনুযায়ী লাভের ছবি আসবে।","🏷️ No sales in this period — change the date and the product-wise profit picture will appear."],
+["⚠️ এই সময়ে বিক্রি নেই — Date বদলে দেখুন।","⚠️ এই সময়ে বিক্রি নেই — তারিখ বদলে দেখুন।","⚠️ No sales in this period — change the date and check."],
+["🔥 বিক্রির ভিড় / Sales Heatmap — কোন দিন, কোন ঘণ্টায় বিক্রি বেশি (2026-11-29 → 2026-12-26)","🔥 বিক্রির ভিড় — কোন দিন, কোন ঘণ্টায় বিক্রি বেশি (2026-11-29 → 2026-12-26)","🔥 Sales Heatmap — which days and hours sell most (2026-11-29 → 2026-12-26)"],
+["ঘর যত গাঢ়, ওই দিন-ঘণ্টায় নিট বিক্রি (Return বাদে) তত বেশি — সংখ্যাও লেখা আছে, রঙই একমাত্র ইঙ্গিত নয়। ভিড়ের আগে স্টাফ ও Stock তৈরি রাখুন, ফাঁকা সময়ে ডেলিভারি/গোছগাছ সারুন। কোটেশন ধরা হয় না; সময় লেখা নেই এমন পুরনো বিক্রি কোনো ঘণ্টায় অনুমান করে বসানো হয় না।","ঘর যত গাঢ়, ওই দিন-ঘণ্টায় নিট বিক্রি (ফেরত বাদে) তত বেশি — সংখ্যাও লেখা আছে, রঙই একমাত্র ইঙ্গিত নয়। ভিড়ের আগে কর্মী ও মজুদ তৈরি রাখুন, ফাঁকা সময়ে ডেলিভারি/গোছগাছ সারুন। কোটেশন ধরা হয় না; সময় লেখা নেই এমন পুরনো বিক্রি কোনো ঘণ্টায় অনুমান করে বসানো হয় না।","The darker the cell, the higher the net sales (excluding returns) in that day-hour — numbers are also written, colour is not the only signal. Keep staff and stock ready before rushes, and do deliveries/tidying in quiet times. Quotations are not counted; old sales without a recorded time are not guessed into any hour."],
+["এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই দিন-ঘণ্টা অনুযায়ী ভিড়ের ছবি এখানে দেখা যাবে। Date বাড়িয়ে (যেমন শেষ ২৮ দিন) দেখুন।","এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই দিন-ঘণ্টা অনুযায়ী ভিড়ের ছবি এখানে দেখা যাবে। তারিখ বাড়িয়ে (যেমন শেষ ২৮ দিন) দেখুন।","No sales in this period — once there are sales, the day-hour rush picture will show here. Extend the date (for example the last 28 days) and check."],
+["🏪 শাখা তুলনা / Branch Comparison — কোন শাখা কেমন চলছে (2026-11-27 → 2026-12-26)","🏪 শাখা তুলনা — কোন শাখা কেমন চলছে (2026-11-27 → 2026-12-26)","🏪 Branch Comparison — how each branch is doing (2026-11-27 → 2026-12-26)"],
+["সব শাখা মিলে নিট বিক্রি","সব শাখা মিলে নিট বিক্রি","Net sales across all branches"],
+["(0 invoice · 1 শাখা · গড় বিল ৳0.00) · আগের একই-দৈর্ঘ্যের সময় (2026-10-28 → 2026-11-26) নিট ৳0.00","(0 চালান · 1 শাখা · গড় বিল ৳0.00) · আগের একই-দৈর্ঘ্যের সময় (2026-10-28 → 2026-11-26) নিট ৳0.00","(0 invoices · 1 branch · average bill ৳0.00) · previous same-length period (2026-10-28 → 2026-11-26) net ৳0.00"],
+["এই browser-এ থাকা / sync হওয়া record Fromই হিসাব — অন্য শাখার বিক্রি এখানে sync না হলে দেখাবে না। Branch লেখা নেই এমন পুরনো record বর্তমান শাখায়, চেনা না গেলে UNKNOWN-এ যাবে — কোনো শাখায় চুপচাপ মেশানো হয় না। কোটেশন বিক্রিতে ধরা হয় না।","এই ব্রাউজারে থাকা / মিলিয়ে দেওয়া নথি থেকেই হিসাব — অন্য শাখার বিক্রি এখানে মিলিয়ে না দিলে দেখাবে না। শাখা লেখা নেই এমন পুরনো নথি বর্তমান শাখায়, চেনা না গেলে অজানা-তে যাবে — কোনো শাখায় চুপচাপ মেশানো হয় না। কোটেশন বিক্রিতে ধরা হয় না।","Calculated only from records in this browser / synced here — another branch's sales will not show unless synced here. Old records without a branch go to the current branch, or to UNKNOWN if unrecognisable — never silently mixed into a branch. Quotations are not counted as sales."],
+["এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই শাখা অনুযায়ী তুলনা দেখা যাবে। অন্য শাখা যোগ হলে তার record sync হলেই এখানে আসবে।","এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই শাখা অনুযায়ী তুলনা দেখা যাবে। অন্য শাখা যোগ হলে তার নথি মিলিয়ে দিলেই এখানে আসবে।","No sales in this period — once there are sales, branch-wise comparison will show. When another branch is added, its records will appear here once synced."],
+["📊 ABC / Dead-stock — কোন Product টাকা আনে, কোনটা তাকে আটকে আছে (শেষ 90 দিন)","📊 ABC / মৃত-মজুদ — কোন পণ্য টাকা আনে, কোনটা তাকে আটকে আছে (শেষ 90 দিন)","📊 ABC / Dead-stock — which products bring money, which are stuck on shelves (last 90 days)"],
+["A = মোট বিক্রির প্রথম ~৮০% আনে এমন Product (কখনো stock-out নয়) · B = পরের ~১৫% · C = Due সব। Dead = Stock আছে কিন্তু 60+ দিন বিক্রি নেই — ওই টাকা তাকে আটকে আছে। Slow = বর্তমান গতিতে ৯০+ দিনের Stock।","A = মোট বিক্রির প্রথম ~৮০% আনে এমন পণ্য (কখনো মজুদ-শেষ নয়) · B = পরের ~১৫% · C = বাকি সব। মৃত = মজুদ আছে কিন্তু 60+ দিন বিক্রি নেই — ওই টাকা তাকে আটকে আছে। ধীর = বর্তমান গতিতে ৯০+ দিনের মজুদ।","A = products bringing the first ~80% of total sales (never out of stock) · B = next ~15% · C = all the rest. Dead = in stock but no sales for 60+ days — that money is stuck on shelves. Slow = 90+ days of stock at the current rate."],
+["🧊 Dead: 29 Product · ৳1,95,510.00 আটকে (Stockের 100%)","🧊 মৃত: 29 পণ্য · ৳1,95,510.00 আটকে (মজুদের 100%)","🧊 Dead: 29 products · ৳1,95,510.00 stuck (100% of stock)"],
+["এই সময়ে বিক্রি নেই — বিক্রি হলেই A/B/C ভাগ দেখা যাবে। Stock থাকা Product ততদিন Dead হিসেবে দেখাবে।","এই সময়ে বিক্রি নেই — বিক্রি হলেই A/B/C ভাগ দেখা যাবে। মজুদ থাকা পণ্য ততদিন মৃত হিসেবে দেখাবে।","No sales in this period — once there are sales, the A/B/C split will show. Products in stock will show as Dead until then."],
+["বিক্রি (90d)","বিক্রি (90দিন)","Sales (90d)"],
+["Net বিক্রি","নিট বিক্রি","Net sales"],
+["লাভ (est.)","লাভ (আনুমানিক)","Profit (est.)"],
+["আটকে থাকা টাকা","আটকে থাকা টাকা","Stuck money"],
+["শেষ বিক্রি","শেষ বিক্রি","Last sale"],
+["করণীয়","করণীয়","Action"],
+["কখনো নয়","কখনো নয়","Never"],
+["🏷 Discount/bundle করে ছাড়ুন","🏷 ছাড়/একত্রে দিয়ে ছাড়ুন","🏷 Clear with discount/bundle"],
+["📒 হিসাব খাতা / Accounts Day-Book — 2026-12-26 → 2026-12-26","📒 হিসাব খাতা — 2026-12-26 → 2026-12-26","📒 Accounts Day-Book — 2026-12-26 → 2026-12-26"],
+["বিক্রি","বিক্রি","Sales"],
+["(0 invoice · VAT ৳0.00 · discount ৳0.00 · profit est. ৳0.00) · টাকা ঢুকেছে","(0 চালান · VAT ৳0.00 · ছাড় ৳0.00 · লাভ আনুমানিক ৳0.00) · টাকা ঢুকেছে","(0 invoices · VAT ৳0.00 · discount ৳0.00 · estimated profit ৳0.00) · money in"],
+["· টাকা বেরিয়েছে","· টাকা বেরিয়েছে","· money out"],
+["Due দেওয়া ৳0.00 · Due আদায় ৳0.00 · Return ৳0.00 · Purchase ৳0.00 (পরিশোধ ৳0.00 · Supplier Due +৳0.00) · Supplier পরিশোধ ৳0.00 · পেটি ক্যাশ +৳0.00 / −৳0.00","বাকি দেওয়া ৳0.00 · বাকি আদায় ৳0.00 · ফেরত ৳0.00 · কেনাকাটা ৳0.00 (পরিশোধ ৳0.00 · সরবরাহকারী বাকি +৳0.00) · সরবরাহকারী পরিশোধ ৳0.00 · খুচরা নগদ +৳0.00 / −৳0.00","Due given ৳0.00 · due collected ৳0.00 · returns ৳0.00 · purchases ৳0.00 (paid ৳0.00 · supplier due +৳0.00) · supplier payments ৳0.00 · petty cash +৳0.00 / −৳0.00"],
+["এই সময়ে কোনো টাকার লেনদেন নেই।","এই সময়ে কোনো টাকার লেনদেন নেই।","No money transactions in this period."],
+["👥 Cashier / Staff Performance — কে কত বেচলেন, To নজর দেবেন (2026-11-27 → 2026-12-26)","👥 ক্যাশিয়ার / কর্মী পারফরম্যান্স — কে কত বেচলেন, কোথায় নজর দেবেন (2026-11-27 → 2026-12-26)","👥 Cashier / Staff Performance — who sold how much, where to watch (2026-11-27 → 2026-12-26)"],
+["মোট বিক্রি","মোট বিক্রি","Total sales"],
+["(0 invoice · গড় বিল ৳0.00) · Return −৳0.00 · নিট","(0 চালান · গড় বিল ৳0.00) · ফেরত −৳0.00 · নিট","(0 invoices · average bill ৳0.00) · returns −৳0.00 · net"],
+["· Due দেওয়া ৳0.00 · Cash ৳0.00 · ডিজিটাল ৳0.00","· বাকি দেওয়া ৳0.00 · নগদ ৳0.00 · ডিজিটাল ৳0.00","· due given ৳0.00 · cash ৳0.00 · digital ৳0.00"],
+["⚠️ Signal মানে প্রমাণ নয় — শুধু To আগে দেখবেন তার ইঙ্গিত (কমপক্ষে ৫টি invoice হলে তবেই signal আসে)। পুরনো Returnে কে process করেছেন লেখা না থাকলে মূল বিBuyerর নামে ধরা হয়েছে।","⚠️ সংকেত মানে প্রমাণ নয় — শুধু কোথায় আগে দেখবেন তার ইঙ্গিত (কমপক্ষে ৫টি চালান হলে তবেই সংকেত আসে)। পুরনো ফেরতে কে প্রক্রিয়া করেছেন লেখা না থাকলে মূল বিক্রেতার নামে ধরা হয়েছে।","⚠️ A signal is not proof — only a hint of where to look first (signals appear only with at least 5 invoices). If an old return does not record who processed it, it is counted under the original seller."],
+["এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই Staff অনুযায়ী হিসাব দেখা যাবে।","এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই কর্মী অনুযায়ী হিসাব দেখা যাবে।","No sales in this period — once there are sales, staff-wise accounts will show."],
+["No returns yet — POS screen From invoice নম্বর দিয়ে Return নিন।","এখনো ফেরত নেই — POS পর্দা থেকে চালান নম্বর দিয়ে ফেরত নিন।","No returns yet — take a return from the POS screen using the invoice number."],
+["রহিম উদ্দিন 120 pts, ফাতেমা বেগম 260 pts","রহিম উদ্দিন 120 পয়েন্ট, ফাতেমা বেগম 260 পয়েন্ট","Rahim Uddin 120 pts, Fatema Begum 260 pts"],
+["🎟 Coupons / কুপন","🎟 কুপন","🎟 Coupons"],
+["ঢাকা হোলসেল ট্রেডার্স ৳24,500.00 · মিরপুর ডিস্ট্রিবিউশন ৳8,200.00 · Fresh Foods BD ৳0.00","ঢাকা হোলসেল ট্রেডার্স ৳24,500.00 · মিরপুর ডিস্ট্রিবিউশন ৳8,200.00 · Fresh Foods BD ৳0.00","Dhaka Wholesale Traders ৳24,500.00 · Mirpur Distribution ৳8,200.00 · Fresh Foods BD ৳0.00"],
+["🧮 Stock count & write-off / Stock ক্ষতি","🧮 মজুদ গণনা ও বাতিল / মজুদ ক্ষতি","🧮 Stock count & write-off / Stock loss"],
+["এই মাসে ক্ষতি","এই মাসে ক্ষতি","Loss this month"],
+["(write-off ৳0.00 · গণনায় কম ৳0.00) · গণনায় বেশি ৳0.00 · মিলেছে 0 pcs গণনা · সর্বমোট ক্ষতি ৳0.00 (0 pcs adjustment)","(বাতিল ৳0.00 · গণনায় কম ৳0.00) · গণনায় বেশি ৳0.00 · মিলেছে 0 pcs গণনা · সর্বমোট ক্ষতি ৳0.00 (0 pcs সমন্বয়)","(write-off ৳0.00 · count shortage ৳0.00) · count surplus ৳0.00 · matched 0 pcs counted · total loss ৳0.00 (0 pcs adjustment)"],
+["এখনো কোনো write-off/count হয়নি — Inventory From করুন।","এখনো কোনো বাতিল/গণনা হয়নি — মজুদ থেকে করুন।","No write-off/count yet — do it from Inventory."],
+["কোনো লোগো নেই — header ও memo/receipt-এ শুধু of the shop নাম দেখায়।","কোনো লোগো নেই — শিরোনাম ও স্মারক/রশিদে শুধু দোকানের নাম দেখায়।","No logo — only the shop name shows in the header and memo/receipt."],
+["Owner / Owner (আপনি)","মালিক (আপনি)","Owner (you)"],
+["শর্ত","শর্ত","Terms"],
+["বন্ধ করুন","বন্ধ করুন","Close"],
+["বর্তমান Plan:","বর্তমান পরিকল্পনা:","Current plan:"],
+["এন্টারপ্রাইজ (Enterprise) · trial · প্রস্তাবিত দাম ৳2,500/মাস · ব্যবহার অনুযায়ী সাজেস্টেড:","এন্টারপ্রাইজ · পরীক্ষামূলক · প্রস্তাবিত দাম ৳2,500/মাস · ব্যবহার অনুযায়ী প্রস্তাবিত:","Enterprise · trial · proposed price ৳2,500/month · suggested by usage:"],
+["বেসিক","বেসিক","Basic"],
+["Renew: 2027-01-25 (30 দিন Due)","নবায়ন: 2027-01-25 (30 দিন বাকি)","Renew: 2027-01-25 (30 days due)"],
+["ব্যবহার / Usage","ব্যবহার","Usage"],
+["ব্যবহৃত","ব্যবহৃত","Used"],
+["Limitহীন","সীমাহীন","Unlimited"],
+["স্টাফ / Staff","কর্মী","Staff"],
+["শাখা / Branches","শাখা","Branches"],
+["এই মাসের ইনভয়েস / Invoices this month","এই মাসের চালান","Invoices this month"],
+["ফিচার ম্যাট্রিক্স / Feature matrix","ফিচার তালিকা","Feature matrix"],
+["ফিচার","ফিচার","Feature"],
+["কোন Plan From","কোন পরিকল্পনা থেকে","From which plan"],
+["বর্তমান Planে","বর্তমান পরিকল্পনায়","In current plan"],
+["POS Billing ও Barcode / POS billing & barcode","POS বিল ও বারকোড","POS billing & barcode"],
+["✅ আছে","✅ আছে","✅ Included"],
+["Inventory ও Batch/Expiry / Inventory & batch/expiry","মজুদ ও ব্যাচ/মেয়াদ শেষ","Inventory & batch/expiry"],
+["Due খাতা / Baki khata (credit)","বাকি খাতা (ধার)","Due ledger (credit)"],
+["কোটেশন / Quotation","কোটেশন","Quotation"],
+["বেসিক Report ও ডে-বুক / Reports & day-book","বেসিক প্রতিবেদন ও দিন-খাতা","Basic reports & day-book"],
+["লয়্যালটি ও কুপন / Loyalty & coupons","আনুগত্য ও কুপন","Loyalty & coupons"],
+["প্রো","প্রো","Pro"],
+["গিফট Card / স্টোর credit / Gift cards / store credit","উপহার কার্ড / দোকান ক্রেডিট","Gift cards / store credit"],
+["দাম নিয়ন্ত্রণ ও ইতিহাস / Price control & history","দাম নিয়ন্ত্রণ ও ইতিহাস","Price control & history"],
+["দিন-শেষ ক্লোজিং (Z) / Day-end closing","দিন-শেষ বন্ধ (Z)","Day-end closing (Z)"],
+["স্টাফ PIN ও রোল / Staff PIN & roles","কর্মী PIN ও ভূমিকা","Staff PIN & roles"],
+["ABC / ডেড-Stock বিশ্লেষণ / ABC / dead-stock","ABC / মৃত-মজুদ বিশ্লেষণ","ABC / dead-stock analysis"],
+["Supplier প্রাইস-লিস্ট ইমপোর্ট / Supplier price-list import","সরবরাহকারী দাম-তালিকা আমদানি","Supplier price-list import"],
+["মাল্টি-ব্রাঞ্চ সিঙ্ক ও ট্রান্সফার / Multi-branch sync & transfer","একাধিক-শাখা মিলকরণ ও স্থানান্তর","Multi-branch sync & transfer"],
+["এন্টারপ্রাইজ","এন্টারপ্রাইজ","Enterprise"],
+["বন্ধ Dateের তালা / Period lock","বন্ধ তারিখের তালা","Period lock"],
+["Cashier পারফরম্যান্স / Cashier performance","ক্যাশিয়ার পারফরম্যান্স","Cashier performance"],
+["টপ Customer ও হিস্ট্রি / Top customers & history","শীর্ষ ক্রেতা ও ইতিহাস","Top customers & history"],
+["⚠️ এখনো backup নেওয়া হয়নি — আজই একটা export করে নিরাপদ জায়গায় রাখুন।","⚠️ এখনো সংরক্ষণ নেওয়া হয়নি — আজই একটা রপ্তানি করে নিরাপদ জায়গায় রাখুন।","⚠️ No backup taken yet — export one today and keep it somewhere safe."],
+["No petty-cash movements yet — rickshaw fare, bank deposit, change top-up এখানে লিখুন।","এখনো খুচরা নগদ চলাচল নেই — রিকশা ভাড়া, ব্যাংক জমা, খুচরা টাকা পূরণ এখানে লিখুন।","No petty-cash movements yet — record rickshaw fare, bank deposit and change top-up here."],
+["এখনো catalog pull হয়নি।","এখনো তালিকা টানা হয়নি।","Catalog not pulled yet."],
+["কোনো আসন্ন transfer অপেক্ষায় নেই। Pull catalog চাপলে HQ From আসন্ন transfer দেখাবে।","কোনো আসন্ন স্থানান্তর অপেক্ষায় নেই। তালিকা টানুন চাপলে প্রধান কার্যালয় থেকে আসন্ন স্থানান্তর দেখাবে।","No incoming transfer waiting. Press Pull catalog to show incoming transfers from HQ."],
+["স্বাগতম, Owner / Owner (owner)","স্বাগতম, মালিক (মালিক)","Welcome, Owner (owner)"]
+];
+var TR_MAP={bn:{},en:{}};
+TR_PAIRS.forEach(function(r){TR_MAP.bn[r[0]]=r[1];if(TR_MAP.bn[r[2]]===undefined)TR_MAP.bn[r[2]]=r[1];
+  TR_MAP.en[r[0]]=r[2];if(TR_MAP.en[r[1]]===undefined)TR_MAP.en[r[1]]=r[2];});
+/* generic words whose contextual translations collide */
+[['সেভ করুন','Save'],['কাজ','Action'],['ধরন','Type'],['দিক','Direction'],['পর্যন্ত','To'],['কর্মীর নাম','Staff name']]
+ .forEach(function(p){TR_MAP.en[p[0]]=p[1];TR_MAP.bn[p[1]]=p[0];});
+var TR_PHRASE={bn:null,en:null};
+function trPhraseRe(lang){
+  if(TR_PHRASE[lang])return TR_PHRASE[lang];
+  var seen={},parts=[],targets={};
+  TR_PAIRS.forEach(function(r){var f=lang==='en'?r[1]:r[2],t=lang==='en'?r[2]:r[1];
+    (targets[f]=targets[f]||{})[t]=1;});
+  TR_PAIRS.forEach(function(r){
+    var from=lang==='en'?r[1]:r[2];
+    if(from&&from.length>=6&&!seen[from]&&Object.keys(targets[from]).length===1&&!/^[\d\s.,:%+\-\/()]+$/.test(from)){seen[from]=1;parts.push(from);}});
+  parts.sort(function(a,b){return b.length-a.length;});
+  var esc=function(x){return x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');};
+  TR_PHRASE[lang]=new RegExp(parts.map(esc).join('|'),'g');
+  return TR_PHRASE[lang];
+}
+var TR_UNITS=[['টি','pcs'],['কেজি','kg'],['লিটার','litre'],['গ্রাম','g'],['মিলি','ml'],['ডজন','dozen'],['প্যাকেট','packet'],['বক্স','box'],['মিটার','metre']];
+function translateString(str,lang){
+  if(str==null)return str;
+  var s=String(str),trim=s.trim();
+  if(!trim)return s;
+  var hit=(TR_MAP[lang]||{})[trim];
+  if(hit!==undefined)return s.replace(trim,hit);
+  /* composed dynamic strings: swap known UI phrases + units */
+  var out=s.replace(trPhraseRe(lang),function(m){return (TR_MAP[lang]||{})[m]||m;});
+  TR_UNITS.forEach(function(u){
+    if(lang==='en')out=out.replace(new RegExp('(\\d)\\s*'+u[0]+'(?![\\u0980-\\u09FF])','g'),'$1 '+u[1]);
+    else out=out.replace(new RegExp('(\\d)\\s*'+u[1]+'\\b','g'),'$1 '+u[0]);});
+  return out;
+}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -5156,7 +6351,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   buildFinancialRatios:buildFinancialRatios,
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
-  productProfitabilityCsv:productProfitabilityCsv};
+  productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -5356,7 +6551,7 @@ function $(id){return document.getElementById(id);}
 function isOnline(){return state.onlineOverride!==false && navigator.onLine;}
 function daysTo(dateStr){return Math.ceil((new Date(dateStr)-new Date(new Date().toISOString().slice(0,10)))/86400000);}
 function productById(id){return state.products.find(function(p){return p.id===id;});}
-function toast(msg){var el=$('toast');el.textContent=msg;el.classList.add('show');setTimeout(function(){el.classList.remove('show');},3200);}
+function toast(msg){var el=$('toast');el.textContent=translateString(msg,state.lang);el.classList.add('show');setTimeout(function(){el.classList.remove('show');},3200);}
 function requirePin(reason){
   // A logged-in manager/owner is already authorised; a cashier needs a
   // supervisor (manager/owner) PIN typed in — standard POS override.
@@ -5403,11 +6598,46 @@ function showScreen(name){
   if(name==='reports')renderReports();
   if(name==='settings'){logoDirty=false;pendingLogo='';renderSettings();}
 }
+
+/* LB(bn,en): pick the current language in render code (new UI text). */
+function LB(bn,en){return state.lang==='en'?en:bn;}
+var trObserver=null,trBusy=false;
+function translateDom(root){
+  if(!root||trBusy)return; trBusy=true;
+  try{
+    var lang=state.lang;
+    root.querySelectorAll('[data-bn][data-en]').forEach(function(el){
+      var v=lang==='en'?el.getAttribute('data-en'):el.getAttribute('data-bn');
+      if(v!=null&&el.textContent!==v)el.textContent=v;});
+    var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
+      var p=n.parentNode; if(!p)return NodeFilter.FILTER_REJECT;
+      var tag=p.nodeName;
+      if(tag==='SCRIPT'||tag==='STYLE'||tag==='TEXTAREA')return NodeFilter.FILTER_REJECT;
+      if(p.closest&&p.closest('[data-bn][data-en]'))return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;}});
+    var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
+    nodes.forEach(function(n){var v=translateString(n.nodeValue,lang); if(v!==n.nodeValue)n.nodeValue=v;});
+    root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(function(el){
+      ['placeholder','title','aria-label'].forEach(function(a){
+        if(el.hasAttribute(a)){var v=translateString(el.getAttribute(a),lang);
+          if(v!==el.getAttribute(a))el.setAttribute(a,v);}});});
+  }finally{trBusy=false;}
+}
+function startLangObserver(){
+  if(trObserver||typeof MutationObserver==='undefined')return;
+  var queued=false;
+  trObserver=new MutationObserver(function(){
+    if(trBusy||queued)return; queued=true;
+    requestAnimationFrame(function(){queued=false;translateDom(document.body);});});
+  trObserver.observe(document.body,{childList:true,subtree:true,characterData:true});
+}
+
 function applyLang(){
   document.documentElement.lang=state.lang==='bn'?'bn':'en';
   document.querySelectorAll('[data-i18n]').forEach(function(el){el.textContent=t(el.dataset.i18n);});
   var s=$('pos-search'); if(s)s.placeholder=t('search');
   $('lang-toggle').textContent=state.lang==='bn'?'EN':'বাংলা';
+  translateDom(document.body);startLangObserver();
   renderStatus();
 }
 function renderStatus(){
@@ -5517,27 +6747,27 @@ function renderDashboard(){
   var exp=[];state.products.forEach(function(p){p.batches.forEach(function(b){if(b.qty>0&&daysTo(b.expiry)<=7)exp.push({p:p,b:b});});});
   var bakiTotal=state.customers.reduce(function(a,c){return a+c.balance;},0);
   $('dash-cards').innerHTML=
-    card(t('todaySales'),money(salesTotal),todays.length+' invoices')+
-    card(t('stockValue'),money(stockVal),state.products.length+' products')+
+    card(t('todaySales'),money(salesTotal),todays.length+LB('টি ইনভয়েস',' invoices'))+
+    card(t('stockValue'),money(stockVal),state.products.length+LB('টি পণ্য',' products'))+
     card(t('lowStock'),low.length,low.slice(0,3).map(function(p){return esc(p.nameBn);}).join(', '))+
-    card(t('expiring'),exp.length,'≤ 7 days')+
-    card(t('baki')+' receivable',money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+' customers')+
-    (function(){var bs=bakiAgingSummary(state.customers,today);return card('⏰ বাকি overdue (30+ দিন)',money(round2(bs.buckets.d31_60+bs.buckets.d61_90+bs.buckets.d90p)),(bs.overdue+bs.critical)+' customers · Customers screen-এ reminder');})()+
+    card(t('expiring'),exp.length,LB('≤ ৭ দিনে','≤ 7 days'))+
+    card(LB('বাকি পাওনা','Baki receivable'),money(bakiTotal),state.customers.filter(function(c){return c.balance>0;}).length+LB(' জন কাস্টমার',' customers'))+
+    (function(){var bs=bakiAgingSummary(state.customers,today);return card(LB('⏰ বাকি মেয়াদোত্তীর্ণ (৩০+ দিন)','⏰ Baki overdue (30+ days)'),money(round2(bs.buckets.d31_60+bs.buckets.d61_90+bs.buckets.d90p)),(bs.overdue+bs.critical)+LB(' জন কাস্টমার · কাস্টমার পর্দায় মনে করান',' customers · remind from Customers screen'));})()+
     (function(){var ab=abcAnalysis(state.products,state.sales,state.returns,{windowDays:90,today:today});
-      return card('🧊 Dead stock (60+ দিন বিক্রি নেই)',money(ab.deadCapital),
-        ab.deadCount+' পণ্য · স্টকের '+ab.deadShareOfStockPct+'% টাকা আটকে · Reports-এ ABC');})()+
-    (function(){var gs=giftSummary(state.giftCards,today);return card('🎁 গিফট কার্ড দায় / Gift liability',money(gs.outstanding),(gs.active+gs.partial)+' কার্ড চালু'+(gs.expiring30?' · ⚠️ '+gs.expiring30+'টি ৩০ দিনে শেষ ('+money(gs.expiring30Amount)+')':'')+' · Customers screen');})()+
+      return card(LB('🧊 মৃত স্টক (৬০+ দিন বিক্রি নেই)','🧊 Dead stock (no sale in 60+ days)'),money(ab.deadCapital),
+        ab.deadCount+LB('টি পণ্য · স্টকের ',' products · ')+ab.deadShareOfStockPct+LB('% টাকা আটকে · রিপোর্টে ABC','% of stock money stuck · ABC in Reports'));})()+
+    (function(){var gs=giftSummary(state.giftCards,today);return card(LB('🎁 গিফট কার্ড দায়','🎁 Gift card liability'),money(gs.outstanding),(gs.active+gs.partial)+LB('টি কার্ড চালু',' cards active')+(gs.expiring30?' · ⚠️ '+gs.expiring30+LB('টি ৩০ দিনে শেষ (',' expire in 30 days (')+money(gs.expiring30Amount)+')':'') +LB(' · কাস্টমার পর্দায়',' · Customers screen'));})()+
     (function(){var bh=backupHealth(state.settings.lastBackupAt,Date.now());
-      return card('💾 Backup / ডেটা সুরক্ষা',bh.labelBn,
-        bh.status==='never'?'Settings → Backup export আজই করুন':
-        ('শেষ backup '+bh.ageHours+' ঘণ্টা আগে'+(bh.due?' · Settings থেকে export করুন':' · ঠিক আছে')));})()+
+      return card(LB('💾 ব্যাকআপ / ডেটা সুরক্ষা','💾 Backup / data safety'),state.lang==='en'?(bh.labelEn||bh.labelBn):bh.labelBn,
+        bh.status==='never'?LB('সেটিংস → আজই ব্যাকআপ এক্সপোর্ট করুন','Settings → export a backup today'):
+        (LB('শেষ ব্যাকআপ ','Last backup ')+bh.ageHours+LB(' ঘণ্টা আগে',' hours ago')+(bh.due?LB(' · সেটিংস থেকে এক্সপোর্ট করুন',' · export from Settings'):LB(' · ঠিক আছে',' · OK'))));})()+
     (function(){var ps=planSummary(state,today);
-      return card('💎 প্ল্যান / Plan',ps.def.labelBn+' · '+ps.plan.status,
-        (ps.expiryStatus==='expired'?'⚠️ renew তারিখ পেরিয়ে গেছে · ':ps.expiryStatus==='expiring'?'⚠️ '+ps.daysLeft+' দিনে renew · ':'')+
-        (ps.overLimits.length?'⚠️ limit ছাড়িয়েছে: '+ps.overLimits.map(function(x){return x.labelBn;}).join(', ')+' · ':'')+
-        'প্রস্তাবিত ৳'+ps.price+'/'+(ps.plan.billingCycle==='yearly'?'বছর':'মাস')+' · Settings-এ বিস্তারিত');})()+
-    card('Sync outbox ('+esc(state.settings.branchId)+')',state.outbox.length+' events',isOnline()?'Online':'Offline — will sync')+
-    (function(){var hs=holdSummary(state.holds,Date.now());return card('⏸ Held carts',hs.count+' · '+money(hs.value),(hs.expired?hs.expired+' expired (>1 day) · ':'')+(hs.stale?hs.stale+' stale (>4h)':'POS-এ recall করুন'));})();
+      return card(LB('💎 প্ল্যান','💎 Plan'),(state.lang==='en'?(ps.def.labelEn||ps.def.labelBn):ps.def.labelBn)+' · '+ps.plan.status,
+        (ps.expiryStatus==='expired'?LB('⚠️ নবায়নের তারিখ পেরিয়ে গেছে · ','⚠️ Renewal date passed · '):ps.expiryStatus==='expiring'?'⚠️ '+ps.daysLeft+LB(' দিনে নবায়ন · ',' days to renew · '):'')+
+        (ps.overLimits.length?LB('⚠️ সীমা ছাড়িয়েছে: ','⚠️ Over limit: ')+ps.overLimits.map(function(x){return state.lang==='en'?(x.labelEn||x.labelBn):x.labelBn;}).join(', ')+' · ':'')+
+        LB('প্রস্তাবিত ৳','Proposed ৳')+ps.price+'/'+(ps.plan.billingCycle==='yearly'?LB('বছর','year'):LB('মাস','month'))+LB(' · সেটিংসে বিস্তারিত',' · details in Settings'));})()+
+    card(LB('সিঙ্ক আউটবক্স (','Sync outbox (')+esc(state.settings.branchId)+')',state.outbox.length+LB('টি ইভেন্ট',' events'),isOnline()?LB('অনলাইন','Online'):LB('অফলাইন — পরে সিঙ্ক হবে','Offline — will sync'))+
+    (function(){var hs=holdSummary(state.holds,Date.now());return card(LB('⏸ হোল্ড করা কার্ট','⏸ Held carts'),hs.count+' · '+money(hs.value),(hs.expired?hs.expired+LB('টি মেয়াদোত্তীর্ণ (১ দিনের বেশি) · ',' expired (>1 day) · '):'')+(hs.stale?hs.stale+LB('টি পুরনো (৪ ঘণ্টার বেশি)',' stale (>4h)'):LB('POS থেকে রিকল করুন','Recall from POS')));})();
   // 7-day bar chart
   var days=[];for(var i=6;i>=0;i--){var dt=new Date();dt.setDate(dt.getDate()-i);var ds=dt.toISOString().slice(0,10);
     days.push({label:ds.slice(5),value:state.sales.filter(function(s){return s.date===ds;}).reduce(function(a,s){return a+s.total;},0)});}
@@ -5552,14 +6782,15 @@ function renderDashboard(){
 function card(label,value,sub){return '<div class="stat-card"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(sub||'')+'</small></div>';}
 
 /* POS */
-function categories(){var set=['সব'];state.products.forEach(function(p){if(set.indexOf(p.category)<0)set.push(p.category);});return set;}
+function categories(){var set=[LB('সব','All')];state.products.forEach(function(p){if(set.indexOf(p.category)<0)set.push(p.category);});return set;}
 function renderPOS(){
+  if(activeCat==='সব'||activeCat==='All')activeCat=LB('সব','All');
   $('cat-rail').innerHTML=categories().map(function(c){
     return '<button class="cat-btn'+(c===activeCat?' active':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>';}).join('');
   document.querySelectorAll('[data-cat]').forEach(function(b){b.onclick=function(){activeCat=b.dataset.cat;renderPOS();};});
   var q=($('pos-search').value||'').trim().toLowerCase();
   var list=state.products.filter(function(p){
-    if(activeCat!=='সব'&&p.category!==activeCat)return false;
+    if(activeCat!==LB('সব','All')&&activeCat!=='সব'&&activeCat!=='All'&&p.category!==activeCat)return false;
     if(!q)return true;
     return (p.nameBn+' '+p.nameEn+' '+p.barcode).toLowerCase().indexOf(q)>=0;
   });
@@ -5569,8 +6800,8 @@ function renderPOS(){
       '<span class="tile-img"><span class="tile-initial">'+initial+'</span>'+
       '<img src="'+esc(p.image)+'" alt="" loading="lazy" onerror="this.remove()"></span>'+
       '<span class="tile-name">'+esc(state.lang==='bn'?p.nameBn:p.nameEn)+'</span>'+
-      '<span class="tile-meta">'+money(p.price)+'/'+unitLabel(p.unit,state.lang)+' · stock '+fmtQty(p.stock,p.unit,state.lang)+(p.vatRate?' · VAT '+p.vatRate+'%':'')+'</span></button>';
-  }).join('')||'<p class="muted">No products found</p>';
+      '<span class="tile-meta">'+money(p.price)+'/'+unitLabel(p.unit,state.lang)+' · '+LB('স্টক ','stock ')+fmtQty(p.stock,p.unit,state.lang)+(p.vatRate?' · VAT '+p.vatRate+'%':'')+'</span></button>';
+  }).join('')||'<p class="muted">'+LB('কোনো পণ্য পাওয়া যায়নি','No products found')+'</p>';
   document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){addToCart(b.dataset.add,1);};});
   var custSel=$('pos-customer');
   var cur=custSel.value;
@@ -5582,7 +6813,7 @@ function addToCart(id,qty){
   var p=productById(id);if(!p)return;
   var line=cart.find(function(l){return l.productId===id;});
   var next=round3((line?line.qty:0)+qty);
-  if(!isQuotation&&next>p.stock){toast('Stock মাত্র '+fmtQty(p.stock,p.unit)+' — এর বেশি বিক্রি করা যাবে না ('+p.nameBn+')');return;}
+  if(!isQuotation&&next>p.stock){toast(LB('স্টক মাত্র ','Only ')+fmtQty(p.stock,p.unit,state.lang)+LB(' আছে — এর বেশি বিক্রি করা যাবে না (',' in stock — cannot sell more (')+(state.lang==='en'?p.nameEn:p.nameBn)+')');return;}
   if(line)line.qty=next;else cart.push({productId:id,nameBn:p.nameBn,nameEn:p.nameEn,price:p.price,cost:p.cost,vatRate:p.vatRate,unit:normalizeUnit(p.unit),qty:round3(qty)});
   renderCart();
 }
@@ -5600,22 +6831,22 @@ function cartTotals(){var base=calcTotals(cart,Number($('pos-discount').value)||
   return tot;}
 function renderCart(){
   var cust=state.customers.find(function(c){return c.id===$('pos-customer').value;})||state.customers[0];
-  $('baki-chip').textContent=cust?('Baki: '+money(cust.balance)+' / limit '+money(cust.limit)+' · ⭐ '+(cust.points||0)+' pts'):'';
+  $('baki-chip').textContent=cust?(LB('বাকি: ','Baki: ')+money(cust.balance)+LB(' / সীমা ',' / limit ')+money(cust.limit)+' · ⭐ '+(cust.points||0)+LB(' পয়েন্ট',' pts')):'';
   $('baki-chip').className='chip '+((cust&&cust.balance>=cust.limit&&cust.limit>0)?'chip-off':'chip-amber');
   $('cart-lines').innerHTML=cart.length?cart.map(function(l,i){
     return '<div class="cart-line"><div class="cart-line-head"><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong>'+
-    '<button class="void-btn" data-void="'+i+'" title="Void (PIN)">✕</button></div>'+
+    '<button class="void-btn" data-void="'+i+'" title="'+LB('বাতিল (PIN)','Void (PIN)')+'">✕</button></div>'+
     '<div class="line-fields">'+
-    '<label>দাম ৳<input type="number" step="any" min="0" data-line-price="'+i+'" value="'+l.price+'" aria-label="Unit price"></label>'+
+    '<label>'+LB('দাম ৳','Price ৳')+'<input type="number" step="any" min="0" data-line-price="'+i+'" value="'+l.price+'" aria-label="'+LB('একক দাম','Unit price')+'"></label>'+
     '<span class="line-x">×</span>'+
-    '<label>পরিমাণ ('+unitLabel(l.unit,state.lang)+')<input type="number" step="any" min="0" data-line-qty="'+i+'" value="'+l.qty+'" aria-label="Quantity"></label>'+
+    '<label>'+LB('পরিমাণ','Quantity')+' ('+unitLabel(l.unit,state.lang)+')<input type="number" step="any" min="0" data-line-qty="'+i+'" value="'+l.qty+'" aria-label="'+LB('পরিমাণ','Quantity')+'"></label>'+
     '<span class="line-x">=</span>'+
-    '<label>মোট ৳'+(isFractionalUnit(l.unit)?' (টাকা বসালে ওজন হবে)':'')+'<input type="number" step="any" min="0" data-line-total="'+i+'" value="'+round2(l.price*l.qty)+'" aria-label="Line total"></label>'+
+    '<label>'+LB('মোট ৳','Total ৳')+(isFractionalUnit(l.unit)?LB(' (টাকা বসালে ওজন হবে)',' (enter money to get weight)'):'')+'<input type="number" step="any" min="0" data-line-total="'+i+'" value="'+round2(l.price*l.qty)+'" aria-label="'+LB('লাইনের মোট','Line total')+'"></label>'+
     '<div class="qty-ctrl"><button data-dec="'+i+'">−</button><button data-inc="'+i+'">+</button></div>'+
     '</div>'+(quickWeights(l.unit).length?'<div class="qw-row">'+quickWeights(l.unit).map(function(w){
       return '<button class="mini-btn'+(l.qty===w.qty?' qw-on':'')+'" data-qw="'+i+':'+w.qty+'">'+w.label+'</button>';}).join('')+'</div>':'')+
     '</div>';
-  }).join(''):'<p class="muted">Cart empty — tap a product or scan barcode.</p>';
+  }).join(''):'<p class="muted">'+LB('কার্ট খালি — পণ্যে চাপ দিন বা বারকোড স্ক্যান করুন।','Cart empty — tap a product or scan a barcode.')+'</p>';
   [['qty','data-line-qty'],['price','data-line-price'],['total','data-line-total']].forEach(function(pair){
     document.querySelectorAll('['+pair[1]+']').forEach(function(inp){
       inp.addEventListener('change',function(){editCartLine(+inp.getAttribute(pair[1]),pair[0],inp.value);});
@@ -5626,7 +6857,7 @@ function renderCart(){
   document.querySelectorAll('[data-qw]').forEach(function(b){b.onclick=function(){
     var parts=b.dataset.qw.split(':'),l=cart[+parts[0]],p=l&&productById(l.productId),w=Number(parts[1]);
     if(!l)return;
-    if(!isQuotation&&p&&w>p.stock){toast('Stock মাত্র '+fmtQty(p.stock,p.unit)+' — এর বেশি বিক্রি করা যাবে না ('+l.nameBn+')');return;}
+    if(!isQuotation&&p&&w>p.stock){toast(LB('স্টক মাত্র ','Only ')+fmtQty(p.stock,p.unit,state.lang)+LB(' আছে — এর বেশি বিক্রি করা যাবে না (',' in stock — cannot sell more (')+(state.lang==='en'?l.nameEn:l.nameBn)+')');return;}
     l.qty=w;save();renderCart();};});
   document.querySelectorAll('[data-void]').forEach(function(b){b.onclick=function(){
     if(!requirePin('void cart line'))return;
@@ -5635,13 +6866,13 @@ function renderCart(){
   if(document.activeElement!==$('pos-discount-amt'))$('pos-discount-amt').value=tot.discount||'';
   if(document.activeElement!==$('pos-payable'))$('pos-payable').value=tot.total||'';
   var cs=$('coupon-status');
-  if(cs)cs.textContent=tot.couponCode?('🎟 '+tot.couponCode+' applied: −'+money(tot.couponDiscount))
+  if(cs)cs.textContent=tot.couponCode?('🎟 '+tot.couponCode+LB(' বসেছে: −',' applied: −')+money(tot.couponDiscount))
     :(tot.couponError?('🎟 '+tot.couponError):'');
   if(cs)cs.className=tot.couponError?'danger':'muted';
   $('cart-totals').innerHTML=
     '<div><span>'+t('subtotal')+'</span><b>'+money(tot.subtotal)+'</b></div>'+
     '<div><span>'+t('discount')+'</span><b>−'+money(tot.discount)+'</b></div>'+
-    (tot.couponDiscount?'<div><span>🎟 Coupon '+esc(tot.couponCode)+'</span><b>−'+money(tot.couponDiscount)+'</b></div>':'')+
+    (tot.couponDiscount?'<div><span>🎟 '+LB('কুপন','Coupon')+' '+esc(tot.couponCode)+'</span><b>−'+money(tot.couponDiscount)+'</b></div>':'')+
     '<div><span>'+t('vat')+'</span><b>'+money(tot.vat)+'</b></div>'+
     '<div class="grand"><span>'+t('total')+'</span><b>'+money(tot.total)+'</b></div>';
   renderHolds();
@@ -5671,14 +6902,14 @@ function clearCartState(){
   if(walk)$('pos-customer').value=walk.id;
 }
 function parkCart(){
-  if(!cart.length){toast('Cart is empty — hold করার কিছু নেই');return;}
+  if(!cart.length){toast(LB('কার্ট খালি — হোল্ড করার কিছু নেই','Cart is empty — nothing to hold'));return;}
   var nameEl=$('hold-name'),noteEl=$('hold-note');
   var r=snapshotHold(nameEl?nameEl.value:'',noteEl?noteEl.value:'');
   if(!r.ok){toast(r.errors.join('; '));return;}
   audit('hold_parked',r.hold.id+' "'+r.hold.name+'" '+money(r.hold.total)+' ('+r.hold.lineCount+' lines)');
   if(nameEl)nameEl.value='';if(noteEl)noteEl.value='';
   clearCartState();save();renderCart();
-  toast('⏸ Held: '+r.hold.name+' · '+money(r.hold.total));
+  toast(LB('⏸ হোল্ড হয়েছে: ','⏸ Held: ')+r.hold.name+' · '+money(r.hold.total));
 }
 function applyHold(h){
   cart=JSON.parse(JSON.stringify(h.cart||[]));
@@ -7188,29 +8419,40 @@ function renderExpenses(){
   var gross=state.sales.filter(function(x){return String(x.date||'').slice(0,7)===month;})
     .reduce(function(a,x){return a+(Number(x.profit)||0);},0);
   var due=recurringDue(state.recurringExpenses,state.expenses,month,today);
-  var dueHtml=due.length?'<table class="table dense"><tr><th>প্রতি মাসে / Recurring</th><th>Due</th><th>পরিমাণ</th><th>অবস্থা</th><th></th></tr>'+
-    due.map(function(d){var st=d.status==='paid'?'✅ দেওয়া হয়েছে ('+esc(d.paidExpenseId)+')':
-      d.status==='overdue'?'🔴 বাকি — তারিখ পেরিয়েছে':d.status==='due'?'🟠 আজই দিতে হবে':'⏳ আসছে';
-      return '<tr><td>'+esc(expenseHeadLabel(d.template.head))+' · '+esc(d.template.payee)+'</td><td>'+esc(d.dueDate)+'</td><td>'+money(d.template.amount)+'</td><td>'+st+'</td><td>'+
-      (d.status==='paid'?'':'<button class="mini-btn" type="button" data-exp-pay="'+esc(d.template.id)+'">এখন দিন</button>')+'</td></tr>';}).join('')+'</table>'
-    :'<p class="muted">কোনো recurring খরচ নেই — নিচে ভাড়া/বেতন যোগ করুন, প্রতি মাসে মনে করিয়ে দেবে।</p>';
-  var headRows=sum.byHead.length?'<table class="table dense"><tr><th>খাত / Head</th><th>এই মাসে</th><th>বাজেট</th><th>বাকি</th></tr>'+
-    sum.byHead.map(function(r){return '<tr><td>'+esc(r.label)+' ('+r.count+')</td><td><b>'+money(r.total)+'</b></td><td>'+
-      (r.budget?money(r.budget):'—')+'</td><td>'+(r.budget?(r.overBudget?'🔴 বাজেটের বেশি '+money(-r.remaining):money(r.remaining)+' ('+r.usedPct+'% ব্যবহৃত)'):'—')+'</td></tr>';}).join('')+'</table>'
-    :'<p class="muted">এই মাসে এখনো কোনো খরচ লেখা হয়নি।</p>';
+  function head(ico,title,purpose){return '<div class="exp-head"><span class="exp-ico">'+ico+'</span><div><h4>'+title+'</h4><p>'+purpose+'</p></div></div>';}
+  var dueHtml=due.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('প্রতি মাসের বিল','Monthly bill')+'</th><th>'+LB('তারিখ','Due date')+'</th><th>'+LB('পরিমাণ','Amount')+'</th><th>'+LB('অবস্থা','Status')+'</th><th></th></tr>'+
+    due.map(function(d){var st=d.status==='paid'?LB('✅ দেওয়া হয়েছে','✅ Paid')+' ('+esc(d.paidExpenseId)+')':
+      d.status==='overdue'?LB('🔴 বাকি — তারিখ পেরিয়েছে','🔴 Overdue — date passed'):d.status==='due'?LB('🟠 আজই দিতে হবে','🟠 Due today'):LB('⏳ আসছে','⏳ Upcoming');
+      return '<tr><td>'+esc(expenseHeadLabelLang(d.template.head,state.lang))+' · '+esc(d.template.payee)+'</td><td>'+esc(d.dueDate)+'</td><td>'+money(d.template.amount)+'</td><td>'+st+'</td><td>'+
+      (d.status==='paid'?'':'<button class="mini-btn" type="button" data-exp-pay="'+esc(d.template.id)+'">'+LB('এখন দিন','Pay now')+'</button>')+'</td></tr>';}).join('')+'</table></div>'
+    :'<p class="muted">'+LB('কোনো প্রতি মাসের বিল নেই — নিচের হলুদ ঘরে ভাড়া/বেতন যোগ করুন, প্রতি মাসে মনে করিয়ে দেবে।','No monthly bills yet — add rent or salary in the amber box below and it will remind you every month.')+'</p>';
+  var headRows=sum.byHead.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('খাত','Head')+'</th><th>'+LB('এই মাসে খরচ','Spent this month')+'</th><th>'+LB('বাজেট','Budget')+'</th><th>'+LB('বাকি','Remaining')+'</th></tr>'+
+    sum.byHead.map(function(r){return '<tr><td>'+esc(expenseHeadLabelLang(r.head,state.lang))+' ('+r.count+')</td><td><b>'+money(r.total)+'</b></td><td>'+
+      (r.budget?money(r.budget):'—')+'</td><td>'+(r.budget?(r.overBudget?LB('🔴 বাজেটের বেশি ','🔴 Over budget by ')+money(-r.remaining):money(r.remaining)+' ('+r.usedPct+'% '+LB('ব্যবহৃত','used')+')'):'—')+'</td></tr>';}).join('')+'</table></div>'
+    :'<p class="muted">'+LB('এই মাসে এখনো কোনো খরচ লেখা হয়নি।','No expenses recorded this month yet.')+'</p>';
   var list=(state.expenses||[]).slice(0,20);
-  var listHtml=list.length?'<div class="table-wrap"><table class="table dense"><tr><th>Voucher</th><th>তারিখ</th><th>খাত</th><th>কাকে</th><th>মাধ্যম</th><th>পরিমাণ</th><th></th></tr>'+
-    list.map(function(x,i){return '<tr'+(x.voided?' style="opacity:.55"':'')+'><td>'+esc(x.id)+'</td><td>'+esc(x.date)+'</td><td>'+esc(expenseHeadLabel(x.head))+(x.note?' · '+esc(x.note):'')+'</td><td>'+esc(x.payee)+'</td><td>'+esc(x.method)+(x.txnId?' · '+esc(x.txnId):'')+'</td><td>'+money(x.amount)+(x.voided?' (void: '+esc(x.voidReason)+')':'')+'</td><td>'+
-      (x.voided?'':'<button class="mini-btn" type="button" data-exp-void="'+i+'">Void</button>')+'</td></tr>';}).join('')+'</table></div>'
-    :'<p class="muted">কোনো খরচের voucher নেই — উপরে প্রথমটা লিখুন।</p>';
-  box.innerHTML='<p>এই মাসে মোট খরচ <b>'+money(sum.total)+'</b> ('+sum.count+'টি voucher'+
-    (sum.voidedCount?' · void '+sum.voidedCount+'টি '+money(sum.voidedTotal):'')+')'+
-    ' · এই মাসের gross profit (est.) '+money(gross)+' · খরচ বাদে <b>'+money(round2(gross-sum.total))+'</b></p>'+
-    headRows+'<h4>🔁 মাসিক খরচ / Recurring due — '+month+'</h4>'+dueHtml+
-    '<h4>সাম্প্রতিক voucher</h4>'+listHtml;
+  var listHtml=list.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('ভাউচার','Voucher')+'</th><th>'+LB('তারিখ','Date')+'</th><th>'+LB('খাত','Head')+'</th><th>'+LB('কাকে দেওয়া','Payee')+'</th><th>'+LB('মাধ্যম','Method')+'</th><th>'+LB('পরিমাণ','Amount')+'</th><th></th></tr>'+
+    list.map(function(x,i){return '<tr'+(x.voided?' style="opacity:.55"':'')+'><td>'+esc(x.id)+'</td><td>'+esc(x.date)+'</td><td>'+esc(expenseHeadLabelLang(x.head,state.lang))+(x.note?' · '+esc(x.note):'')+'</td><td>'+esc(x.payee)+'</td><td>'+esc(x.method)+(x.txnId?' · '+esc(x.txnId):'')+'</td><td>'+money(x.amount)+(x.voided?' ('+LB('বাতিল','void')+': '+esc(x.voidReason)+')':'')+'</td><td>'+
+      (x.voided?'':'<button class="mini-btn" type="button" data-exp-void="'+i+'">'+LB('বাতিল করুন','Void')+'</button>')+'</td></tr>';}).join('')+'</table></div>'
+    :'<p class="muted">'+LB('কোনো খরচের ভাউচার নেই — উপরের সবুজ ঘরে প্রথমটা লিখুন।','No expense vouchers yet — write the first one in the green box above.')+'</p>';
+  box.innerHTML=
+    '<section class="exp-sec exp-summary">'+head('📊',LB('এই মাসের সারাংশ','This month at a glance'),
+      LB('এই মাসে মোট কত খরচ হলো আর লাভ থেকে কত থাকল — এক নজরে।','Total spent this month and what remains after expenses — at a glance.'))+
+    '<div class="exp-cards">'+
+    '<div class="exp-card"><small>'+LB('এই মাসে মোট খরচ','Total expenses this month')+'</small><b>'+money(sum.total)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('ভাউচার সংখ্যা','Vouchers')+'</small><b>'+sum.count+(sum.voidedCount?' <small>('+LB('বাতিল','void')+' '+sum.voidedCount+' · '+money(sum.voidedTotal)+')</small>':'')+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('এই মাসের মোট লাভ (আনুমানিক)','Gross profit this month (est.)')+'</small><b>'+money(gross)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('খরচ বাদে থাকল','Left after expenses')+'</small><b>'+money(round2(gross-sum.total))+'</b></div>'+
+    '</div></section>'+
+    '<section class="exp-sec exp-budget">'+head('🎯',LB('খাত অনুযায়ী খরচ ও বাজেট','Spending and budget by head'),
+      LB('কোন খাতে কত গেল, বাজেটের কতটা ব্যবহৃত হলো আর কত বাকি। বাজেট বসাতে নিচের বেগুনি ঘর খুলুন।','How much went to each head, how much of the budget is used and how much remains. Open the purple box below to set budgets.'))+headRows+'</section>'+
+    '<section class="exp-sec exp-recurring">'+head('🔁',LB('প্রতি মাসের বিল — এই মাসে যা দিতে হবে','Monthly bills due this month')+' · '+month,
+      LB('ভাড়া/বেতনের মতো নিয়মিত বিলের অবস্থা: দেওয়া হয়েছে, আজ দিতে হবে, নাকি তারিখ পেরিয়েছে। "এখন দিন" চাপলে উপরের সবুজ ফর্মে বসে যাবে।','Status of regular bills like rent and salary: paid, due today, or overdue. Tap "Pay now" to fill the green form above.'))+dueHtml+'</section>'+
+    '<section class="exp-sec exp-list">'+head('🧾',LB('সাম্প্রতিক খরচের তালিকা','Recent expenses'),
+      LB('শেষ ২০টি খরচের ভাউচার। ভুল হলে "বাতিল করুন" — কারণ ও ম্যানেজার PIN লাগবে, রেকর্ড থেকে যাবে।','The last 20 expense vouchers. Use "Void" for mistakes — a reason and manager PIN are required, and the record stays.'))+listHtml+'</section>';
   box.querySelectorAll('[data-exp-void]').forEach(function(b){b.onclick=function(){
     var x=state.expenses[+b.dataset.expVoid]; if(!x)return;
-    var reason=window.prompt('Void-এর কারণ লিখুন — '+x.id+' '+money(x.amount));
+    var reason=window.prompt(LB('বাতিলের কারণ লিখুন','Write the void reason')+' — '+x.id+' '+money(x.amount));
     if(reason===null)return;
     var r=voidExpense(x,reason,new Date().toISOString());
     if(!r.ok){toast(r.errors.join('; '));return;}
@@ -7219,12 +8461,13 @@ function renderExpenses(){
     state.expenses[+b.dataset.expVoid]=r.expense;
     emitEvent('EXPENSE_VOIDED',x.id,{id:x.id,amount:x.amount,head:x.head,reason:r.expense.voidReason});
     audit('expense_void',x.id+' '+money(x.amount)+' — '+r.expense.voidReason);
-    save();renderReports();toast('Void হয়েছে: '+x.id+' — হিসাব থেকে বাদ, রেকর্ড থাকল');};});
+    save();renderReports();toast(LB('বাতিল হয়েছে: ','Voided: ')+x.id+LB(' — হিসাব থেকে বাদ, রেকর্ড থাকল',' — removed from totals, record kept'));};});
   box.querySelectorAll('[data-exp-pay]').forEach(function(b){b.onclick=function(){
     var t=(state.recurringExpenses||[]).find(function(x){return x.id===b.dataset.expPay;}); if(!t)return;
     $('exp-head').value=t.head;$('exp-payee').value=t.payee;$('exp-amount').value=t.amount;
     $('exp-recurring-id').value=t.id;$('exp-date').value=today;
-    toast('ফর্মে বসেছে — মাধ্যম বেছে Save করুন');$('exp-amount').focus();};});
+    toast(LB('সবুজ ফর্মে বসেছে — মাধ্যম বেছে "খরচ লিখুন" চাপুন','Filled into the green form — choose the method and tap "Save expense"'));$('exp-amount').focus();
+    var f=$('expense-form'); if(f&&f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'center'});};});
 }
 
 /* day-end closing */

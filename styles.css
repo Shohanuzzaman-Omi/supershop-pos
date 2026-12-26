@@ -57,7 +57,9 @@ label{display:block;margin:8px 0;font-weight:500}
 .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
 .mini-btn{background:#eef4ee;border:1px solid var(--line);border-radius:6px;padding:5px 10px;font-size:13px;font-weight:600}
 /* POS */
-.pos-layout{display:grid;grid-template-columns:1fr 360px;gap:16px;align-items:start}
+.pos-layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:16px;align-items:start}
+.pos-cart{order:1}
+.pos-left{order:2;min-width:0}
 .search{font-size:16px;padding:13px 14px;margin-bottom:12px}
 .cat-rail{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .cat-btn{background:#fff;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:600}
@@ -98,7 +100,9 @@ label{display:block;margin:8px 0;font-weight:500}
   .sidebar{display:none}
   .main{padding:16px 14px 92px}
   .pos-layout{grid-template-columns:1fr}
-  .pos-cart{position:static}
+  .pos-left{order:1}
+  .pos-cart{order:2;position:static}
+  .pos-cart .btn-row{position:sticky;bottom:64px;background:#fff;padding:8px 0;z-index:5}
   .grid-2{grid-template-columns:1fr}
   .product-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
   .pay-grid{grid-template-columns:1fr}
@@ -422,3 +426,26 @@ textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inheri
 .pp-bar .pp-neg{background:#c0392b}
 @media(max-width:900px){.pp-table .pp-cat{display:none}
   .pp-bar{width:36px}}
+
+/* Expense page sections: one colour + icon identity per job */
+.exp-sec{border:1px solid var(--line);border-left:6px solid var(--primary);border-radius:12px;padding:14px 16px;margin:14px 0;background:#fff}
+.exp-sec>summary{cursor:pointer;list-style:none}
+.exp-sec>summary::-webkit-details-marker{display:none}
+.exp-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.exp-ico{font-size:24px;line-height:1.2;flex:0 0 auto}
+.exp-head h4{margin:0 0 2px;font-size:17px}
+.exp-head p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.5}
+.exp-add{border-left-color:#0e7a3d;background:#f4fbf5}
+.exp-summary{border-left-color:#1d6fb8;background:#f2f8fd}
+.exp-budget{border-left-color:#7b3fb8;background:#faf5ff}
+.exp-recurring{border-left-color:#d98a00;background:#fff9ec}
+.exp-list{border-left-color:#52606d;background:#f7f9fa}
+.exp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:6px 0 2px}
+.exp-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.exp-card small{display:block;color:var(--muted);font-size:12.5px;margin-bottom:2px}
+.exp-card b{font-size:19px;font-variant-numeric:tabular-nums}
+.exp-sec .table td:nth-child(n+3),.exp-sec .table th:nth-child(n+3){font-variant-numeric:tabular-nums}
+details.exp-sec:not([open]) .exp-head{margin-bottom:0}
+details.exp-sec summary .exp-head::after{content:"▾";margin-left:auto;font-size:18px;color:var(--muted)}
+details.exp-sec[open] summary .exp-head::after{content:"▴"}
+@media (max-width:900px){.exp-sec{padding:12px}.exp-head h4{font-size:16px}.exp-cards{grid-template-columns:1fr 1fr}}
