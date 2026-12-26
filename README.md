@@ -204,6 +204,20 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (80) — View Stock search
+- **🔎 Inventory → স্টক দেখুন / View stock now has a big search box:**
+  type a Bangla/English name, barcode (Bangla digits work too),
+  category or product id — every word must match, exact barcode ranks
+  first and is highlighted. Category dropdown, sort (best match /
+  name / stock low↔high / expiry soonest / stock value), filter chips
+  All / Low stock / Expiry ≤30 days / **Out of stock** (new), clear
+  button, plain BN/EN summary line (showing X of Y, stock qty, value
+  at cost and at selling price, low/out counts) and a clear
+  no-result message. Read-only — no stock, money or sync change.
+- Hubs, short login + shop logo, cart not sticky, 10 products/page,
+  cashier 12h, manager/owner every login, auto-sync toggle visible
+  and OFF by default in the demo unchanged; nothing removed.
+
 ### 2026-12-26 (79) — Auto-sync + offline retry (demo toggle, default OFF)
 - **🔄 Auto-sync switch in Settings → Multi-branch sync outbox, OFF by
   default in the demo — switch it ON manually.** While OFF, only the

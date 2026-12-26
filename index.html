@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=67">
+<link rel="stylesheet" href="styles.css?v=68">
 </head>
 <body>
 <div class="layout">
@@ -413,11 +413,31 @@
           <tbody id="trf-table"></tbody></table></div>
       </div>
       <div class="panel inv-panel" id="inv-table-panel" data-invpanel-body="stock">
+        <h3><span data-bn="📦 স্টক দেখুন" data-en="📦 View stock">📦 স্টক দেখুন</span></h3>
+        <p class="muted"><span data-bn="নাম, বারকোড বা ক্যাটাগরি লিখলেই পণ্য আসবে। নিচের বোতামে কম স্টক / মেয়াদ / স্টক শেষ আলাদা করে দেখা যাবে।" data-en="Type a name, barcode or category and the product appears. Use the buttons below for low stock, expiry or out of stock.">নাম, বারকোড বা ক্যাটাগরি লিখলেই পণ্য আসবে। নিচের বোতামে কম স্টক / মেয়াদ / স্টক শেষ আলাদা করে দেখা যাবে।</span></p>
+        <div class="inv-stock-tools">
+          <label class="inv-stock-search-wrap"><span data-bn="🔎 পণ্য খুঁজুন" data-en="🔎 Search products">🔎 পণ্য খুঁজুন</span>
+            <input id="inv-stock-search" class="inv-stock-search" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
+          <button class="btn btn-ghost inv-stock-clear" id="inv-stock-clear" type="button" hidden><span data-bn="✕ মুছুন" data-en="✕ Clear">✕ মুছুন</span></button>
+          <label><span data-bn="ক্যাটাগরি" data-en="Category">ক্যাটাগরি</span>
+            <select id="inv-stock-category" class="inv-stock-select"></select></label>
+          <label><span data-bn="সাজান" data-en="Sort by">সাজান</span>
+            <select id="inv-stock-sort" class="inv-stock-select">
+              <option value="match" data-bn="মিল অনুযায়ী (বারকোড আগে)" data-en="Best match (barcode first)">মিল অনুযায়ী (বারকোড আগে)</option>
+              <option value="name" data-bn="নাম অনুযায়ী" data-en="Name">নাম অনুযায়ী</option>
+              <option value="stock-low" data-bn="স্টক কম থেকে বেশি" data-en="Stock: low to high">স্টক কম থেকে বেশি</option>
+              <option value="stock-high" data-bn="স্টক বেশি থেকে কম" data-en="Stock: high to low">স্টক বেশি থেকে কম</option>
+              <option value="expiry" data-bn="মেয়াদ আগে শেষ হবে" data-en="Expiry soonest first">মেয়াদ আগে শেষ হবে</option>
+              <option value="value" data-bn="স্টকের মূল্য বেশি আগে" data-en="Stock value: high first">স্টকের মূল্য বেশি আগে</option>
+            </select></label>
+        </div>
         <div class="btn-row inv-filter-row">
           <button class="btn btn-ghost" data-invfilter="all"><span data-bn="সব পণ্য" data-en="All products">সব পণ্য</span></button>
           <button class="btn btn-ghost" data-invfilter="low"><span data-bn="কম স্টক" data-en="Low stock">কম স্টক</span></button>
           <button class="btn btn-ghost" data-invfilter="expiry"><span data-bn="মেয়াদ ≤৩০ দিন" data-en="Expiry ≤30 days">মেয়াদ ≤৩০ দিন</span></button>
+          <button class="btn btn-ghost" data-invfilter="out"><span data-bn="স্টক শেষ" data-en="Out of stock">স্টক শেষ</span></button>
         </div>
+        <p id="inv-stock-summary" class="inv-stock-summary" role="status"></p>
         <div class="table-wrap"><table class="table dense">
         <thead><tr><th>Product</th><th>Category</th><th>Cost</th><th>Price</th><th>VAT</th><th>Stock</th><th>Nearest batch (FEFO)</th><th>Adjust</th></tr></thead>
         <tbody id="inv-table"></tbody></table></div>
@@ -1143,6 +1163,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=83"></script>
+<script src="app.js?v=84"></script>
 </body>
 </html>

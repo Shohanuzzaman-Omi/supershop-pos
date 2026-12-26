@@ -1884,3 +1884,26 @@ Manual Sync Now / Pull unchanged. Clear status: ON/OFF pill + BN/EN
 status line in Settings and `Auto-sync ON/OFF` in the net chip.
 app.js?v=83, styles.css?v=67. No endpoint/token in repo; sync contract
 with Apps Script unchanged (no Code.gs change this run).
+
+## Run 80 (2026-12-26) — View Stock search
+
+Inventory → View stock (`#inv-table-panel`) gains a search box
+(`#inv-stock-search`), clear button, category select
+(`#inv-stock-category`, built from live product categories), sort
+select (`#inv-stock-sort`: match|name|stock-low|stock-high|expiry|
+value) and a BN/EN summary line (`#inv-stock-summary`). Filter chips
+keep all/low/expiry and add `out` (stock ≤ 0); the active chip is
+highlighted (`is-active`, `aria-pressed`). Pure, exported:
+`stockSearchNorm(v)` (Bangla digits → ASCII, trim, lower-case),
+`searchStock(products,query,{filter,category,sort,today})` — every
+whitespace token must match nameBn/nameEn/barcode/category/id,
+exact barcode ranks first (then barcode prefix, then name prefix),
+filters all/low (`stock<=lowAt`)/out (`stock<=0`)/expiry (a batch
+with qty>0 expiring within 30 days of `today`), stable order
+otherwise; `stockSearchSummary(list)` → `{count,stockQty,costValue,
+retailValue,lowCount,outCount}` (out counted separately from low).
+Exact-barcode row gets `tr.inv-exact`; empty result renders one
+`inv-no-result` row. Read-only: no stock/money/sync/audit change,
+no new state. app.js?v=84, styles.css?v=68. Auto-sync toggle still
+visible and default OFF in the demo; hubs/login/cart-not-sticky/
+10-per-page/cashier-12h unchanged, nothing removed.
