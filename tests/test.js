@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=35'), 'cache bust');
+  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=36'), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3172,6 +3172,16 @@ test('pos run53c: lines hard minimum, charges shrink, no page scroll', () => {
   // returns inside actions, ids preserved, hold+returns share a row
   assert.ok(html.indexOf('pos-sec-actions') < html.indexOf('pos-sec-returns'));
   assert.ok(html.includes('id="return-invoice"') && html.includes('id="hold-list"'));
+});
+
+
+test('pos run53d: grid row bounded, hold/returns grid, compact lines', () => {
+  const fs = require('fs');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  assert.ok(css.includes('.pos-layout{grid-template-rows:minmax(0,1fr)}'));
+  assert.ok(css.includes('.pos-sec-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);'));
+  assert.ok(css.includes('.pos-sec-items{flex:1 1 210px;min-height:210px}'));
+  assert.ok(css.includes('#cart-lines{min-height:176px}'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
