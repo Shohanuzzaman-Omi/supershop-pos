@@ -12782,7 +12782,7 @@ function renderEcommerce(){
     ' · '+LB('Feed-এ শুধু বিক্রির দাম ও স্টক যায় — কেনা দাম কখনো নয়।',
       'The feed carries selling price and stock only — never cost price.')+'</p>';
   var box=$('ecom-preview'); if(!box)return;
-  if(!ecomPreview){box.innerHTML='';return;}
+  if(!ecomPreview){box.innerHTML='';var lb=$('ecom-load');if(lb)lb.disabled=true;return;}
   var r=ecomPreview;
   var html='';
   if(r.customer.name||r.customer.phone)
@@ -13896,7 +13896,7 @@ document.addEventListener('DOMContentLoaded',function(){
     setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
     toast('Backup downloaded — branch token/PIN file-এ নেই, নিরাপদে রাখুন');};
   if($('data-health-run'))$('data-health-run').onclick=function(){renderDataHealth();
-
+    toast(LB('🩺 ডেটা হেলথ চেক হয়ে গেছে','🩺 Data health check done'));};
   if($('ecom-feed-download'))$('ecom-feed-download').onclick=function(){
     downloadTextFile('ecommerce-feed-'+new Date().toISOString().slice(0,10)+'.json',
       JSON.stringify(ecommerceFeed(state,new Date().toISOString()),null,2));
@@ -13923,7 +13923,6 @@ document.addEventListener('DOMContentLoaded',function(){
       '🧺 Online order loaded into the POS cart — check out from the POS screen'));
     ecomPreview=null;var ta=$('ecom-order-json');if(ta)ta.value='';
     renderEcommerce();showScreen('pos');};
-    toast(LB('🩺 ডেটা হেলথ চেক হয়ে গেছে','🩺 Data health check done'));};
   if($('snapshot-now'))$('snapshot-now').onclick=function(){
     takeSnapshot(true,'manual').then(function(ok){
       toast(ok?LB('📸 আজকের ব্যাকআপ রাখা হয়েছে','📸 Today’s backup saved')
