@@ -1898,4 +1898,91 @@ test('supplier price list: unchanged rows skipped, pack/supplier-only change app
 });
 
 
+
+// --- customer insights / top customers + history ---
+const CI_CUST=[{id:'C1',name:'Rahim',phone:'01711000001',balance:500,limit:5000,points:120},
+  {id:'C2',name:'Karim',phone:'01711000002',balance:0,limit:2000,points:0},
+  {id:'C3',name:'Never Bought',phone:'',balance:0,limit:1000,points:0}];
+function ciSale(id,cust,date,total,items,payments){
+  return {invoice:id,customerId:cust,customerName:cust,date:date,total:total,
+    discount:0,profit:total*0.1,items:items||[],payments:payments||[{method:'cash',amount:total}]};}
+test('customer insights: named vs walk-in, net of returns, top products', () => {
+  const sales=[ciSale('I1','C1','2026-12-20',1000,
+      [{productId:'P1',nameBn:'চাল',nameEn:'Rice',qty:2,price:400},
+       {productId:'P2',nameBn:'তেল',nameEn:'Oil',qty:1,price:200}],
+      [{method:'cash',amount:600},{method:'baki',amount:400}]),
+    ciSale('I2','C1','2026-12-24',500,[{productId:'P1',nameBn:'চাল',nameEn:'Rice',qty:1,price:500}]),
+    ciSale('I3','','2026-12-24',300,[]),
+    ciSale('I4','C2','2026-12-01',200,[]),
+    Object.assign(ciSale('Q1','C1','2026-12-25',9999,[]),{quotation:true})];
+  const rets=[{invoice:'I1',customerId:'C1',date:'2026-12-21',refundTotal:200,method:'cash',items:[]}];
+  const r=L.customerInsights(CI_CUST,sales,rets,{from:'2026-12-01',to:'2026-12-26',today:'2026-12-26'});
+  const c1=r.rows.find(x=>x.customerId==='C1');
+  assert.strictEqual(c1.invoices,2); assert.strictEqual(c1.gross,1500);
+  assert.strictEqual(c1.netAfterReturns,1300); assert.strictEqual(c1.avgBasket,750);
+  assert.strictEqual(c1.payments.baki,400); assert.strictEqual(c1.currentDue,500);
+  assert.strictEqual(c1.topProducts[0].productId,'P1');
+  assert.strictEqual(c1.topProducts[0].qty,3); assert.strictEqual(c1.topProducts[0].revenue,1300);
+  assert.strictEqual(r.totals.walkInNet,300); assert.strictEqual(r.totals.namedNet,1500);
+  assert.strictEqual(r.totals.netAfterReturns,1800);
+  assert.strictEqual(r.rows[0].customerId,'C1'); // sorted by net
+  assert.strictEqual(r.rows.find(x=>x.customerId==='C3').segment,'no-purchase');
+});
+test('customer insights: segments champion/loyal/at-risk/dormant/new', () => {
+  const mk=(cust,n,last,total)=>Array.from({length:n},(_,i)=>
+    ciSale(cust+'-'+i,cust,last,total,[]));
+  const cust=[{id:'CH',name:'Champ'},{id:'LO',name:'Loyal'},{id:'AR',name:'Risk'},
+    {id:'DO',name:'Dormant'},{id:'NE',name:'New'}];
+  const sales=[...mk('CH',10,'2026-12-25',6000),...mk('LO',5,'2026-12-20',1000),
+    ...mk('AR',3,'2026-10-01',1000),...mk('DO',2,'2026-08-01',1000),
+    ...mk('NE',1,'2026-12-25',500)];
+  const r=L.customerInsights(cust,sales,[],{today:'2026-12-26'});
+  const seg=id=>r.allRows.find(x=>x.customerId===id).segment;
+  assert.strictEqual(seg('CH'),'champion'); assert.strictEqual(seg('LO'),'loyal');
+  assert.strictEqual(seg('AR'),'at-risk'); assert.strictEqual(seg('DO'),'dormant');
+  assert.strictEqual(seg('NE'),'new');
+  assert.strictEqual(L.customerInsights(cust,sales,[],{today:'2026-12-26',segment:'at-risk'}).rows.length,1);
+});
+test('customer insights: date range, sort, search, unknown customer bucket', () => {
+  const sales=[ciSale('A','C1','2026-11-01',5000,[]),ciSale('B','C2','2026-12-20',100,[]),
+    ciSale('C','GHOST','2026-12-20',700,[])];
+  const r=L.customerInsights(CI_CUST,sales,[],{from:'2026-12-01',to:'2026-12-26',today:'2026-12-26'});
+  assert.strictEqual(r.allRows.find(x=>x.customerId==='C1').invoices,0); // out of range
+  assert.strictEqual(r.totals.walkInNet,700); // ghost never credited to named
+  const byRecent=L.customerInsights(CI_CUST,sales,[],{today:'2026-12-26',sort:'recent'});
+  assert.strictEqual(byRecent.rows[0].lastDate,'2026-12-20');
+  const found=L.customerInsights(CI_CUST,sales,[],{today:'2026-12-26',query:'rahim'});
+  assert.strictEqual(found.rows.length,1); assert.strictEqual(found.rows[0].customerId,'C1');
+});
+test('customer history: timeline desc, returns negative, summary, limit', () => {
+  const sales=[ciSale('I1','C1','2026-12-20',1000,
+      [{productId:'P1',nameBn:'চাল',nameEn:'Rice',qty:2,price:500}]),
+    ciSale('I2','C1','2026-12-24',500,[]),ciSale('I3','C2','2026-12-24',900,[])];
+  const rets=[{invoice:'I1',customerId:'C1',date:'2026-12-21',refundTotal:200,
+    method:'cash',items:[{productId:'P1',nameBn:'চাল',qty:1}]}];
+  const h=L.customerHistory('C1',sales,rets,{});
+  assert.strictEqual(h.entries.length,3);
+  assert.strictEqual(h.entries[0].invoice,'I2');
+  assert.strictEqual(h.entries[1].type,'return'); assert.strictEqual(h.entries[1].total,-200);
+  assert.strictEqual(h.summary.invoices,2); assert.strictEqual(h.summary.netAfterReturns,1300);
+  assert.strictEqual(h.summary.avgBasket,750);
+  assert.strictEqual(L.customerHistory('C1',sales,rets,{limit:1}).entries.length,1);
+});
+test('customer insights CSV: header, quoting, segment + top products', () => {
+  const r=L.customerInsights([{id:'C9',name:'A, "B"',phone:'01',balance:0,limit:0,points:5}],
+    [ciSale('I1','C9','2026-12-25',1000,[{productId:'P1',nameBn:'চাল',qty:2,price:500}])],[],
+    {today:'2026-12-26'});
+  const csv=L.customerInsightsCsv(r);
+  assert.ok(csv.startsWith('"Customer ID","Name"'));
+  assert.ok(csv.includes('"A, ""B"""')); assert.ok(csv.includes('চাল x2'));
+});
+test('customer insights: empty inputs honest, no mutation', () => {
+  const before=JSON.stringify(CI_CUST);
+  const r=L.customerInsights(CI_CUST,[],[],{today:'2026-12-26'});
+  assert.strictEqual(r.totals.netAfterReturns,0); assert.strictEqual(r.totals.buyers,0);
+  assert.strictEqual(JSON.stringify(CI_CUST),before);
+  assert.strictEqual(L.customerHistory('C1',[],[],{}).entries.length,0);
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
