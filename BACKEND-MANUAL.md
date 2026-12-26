@@ -1715,3 +1715,7 @@ COGS stable after price changes — keep it on the server too.
   sync event or DataLayer change in this run.
 - Dashboard grouping is render-only (`dash-group-head` rows inside
   `#dash-cards`); quick actions reuse `data-nav` role gating.
+
+
+## Run 55 UI contract
+Login card carries #login-lang wired to the same toggleLang() as the sidebar #lang-toggle; applyLang() syncs both labels. No data/schema/sync change. Sidebar active/focus styling and mobile Reports chip scroll are CSS-only (styles.css?v=40, app.js?v=56).

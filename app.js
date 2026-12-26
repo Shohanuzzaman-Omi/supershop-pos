@@ -5666,6 +5666,7 @@ var TR_PAIRS=[
 ["ব্যাংক / bKash / Nagad / কার্ড","ব্যাংক / bKash / Nagad / কার্ড","Bank / bKash / Nagad / Card"],
 ["ব্যাংক/MFS statement অনুযায়ী","ব্যাংক/MFS বিবরণী অনুযায়ী","As per bank/MFS statement"],
 ["ভাষা","ভাষা","Language"],
+["Language / ভাষা","ভাষা","Language"],
 ["মাধ্যম / Method","মাধ্যম","Method"],
 ["মার্কেটিং / Marketing","মার্কেটিং","Marketing"],
 ["মাস / Month *","মাস *","Month *"],
@@ -6793,6 +6794,7 @@ function applyLang(){
   document.querySelectorAll('[data-i18n]').forEach(function(el){el.textContent=t(el.dataset.i18n);});
   var s=$('pos-search'); if(s)s.placeholder=t('search');
   $('lang-toggle').textContent=state.lang==='bn'?'EN':'বাংলা';
+  var ll=$('login-lang'); if(ll)ll.textContent=state.lang==='bn'?'EN':'বাংলা';
   translateDom(document.body);startLangObserver();
   renderStatus();
 }
@@ -10011,9 +10013,11 @@ function initSidebar(){
 document.addEventListener('DOMContentLoaded',function(){
   initSidebar();
   document.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
-  $('lang-toggle').onclick=function(){state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+  function toggleLang(){state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
     var layout=document.querySelector('.layout');
-    setSidebarCollapsed(!!(layout&&layout.classList.contains('sidebar-collapsed')));};
+    setSidebarCollapsed(!!(layout&&layout.classList.contains('sidebar-collapsed')));}
+  $('lang-toggle').onclick=toggleLang;
+  if($('login-lang'))$('login-lang').onclick=toggleLang;
   $('offline-toggle').onchange=function(e){state.onlineOverride=e.target.checked;save();renderStatus();
     toast(isOnline()?'Online':'Offline mode — sales will queue with UUID');};
   window.addEventListener('online',renderStatus);window.addEventListener('offline',renderStatus);

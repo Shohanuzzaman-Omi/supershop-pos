@@ -1426,3 +1426,5 @@ conflict, rollup, legacy v1 payload).
   erases un-synced events. Sync to the HQ Sheet regularly; export CSV too.
 - Product photos load from Unsplash; offline they fall back to initial tiles.
 - Prices/VAT rates in seed data are realistic examples, not live market data.
+
+- Run 55: premium sidebar gold active bar + focus rings, language toggle on the login card itself (works while locked, BN/EN), Reports jump chips scroll horizontally on phones. Nothing removed. app.js?v=56, styles.css?v=40.
