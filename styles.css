@@ -1700,6 +1700,7 @@ body.login-locked .layout,body.login-locked .bottom-nav{
 
 /* Run 73: easy Inventory hub + 5-step barcode label wizard.
    One task open at a time, big touch targets, normal page flow. */
+.inv-panel[hidden]{display:none!important}
 .visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .inv-intro{color:var(--muted);font-size:15px;margin:-6px 0 14px}
 .inv-hub{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:18px}
