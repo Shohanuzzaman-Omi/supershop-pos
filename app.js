@@ -7883,7 +7883,7 @@ function setLoginShield(on){
 function lockApp(reasonBn,reasonEn){
   currentUser=null;sessionIssuedAt=0;sessionExpiresAt=0;persistSession();applyRoleUI();
   var sel=$('login-user');
-  if(sel)sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
+  if(sel)sel.innerHTML=(membershipMode()==='real'?[]:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})).map(function(u){
     return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
   var pin=$('login-pin'); if(pin)pin.value='';
   membershipVerified=null;
