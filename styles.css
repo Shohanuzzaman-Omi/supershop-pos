@@ -2130,3 +2130,10 @@ tr.inv-exact td{background:#eaf5ec}
 .variant-btn{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;padding:12px 14px;border:1px solid var(--border,#d8e2da);border-radius:12px;background:var(--surface,#fff);color:inherit;cursor:pointer;font:inherit}
 .variant-btn span{opacity:.75;font-size:.9em}
 .variant-btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Run98 Bangla voice */
+.voice-mic-btn{flex:0 0 auto;min-height:58px;margin-bottom:14px;border:1px solid var(--line,#d7e3da);background:var(--card,#fff);border-radius:999px;padding:6px 12px;font:inherit;cursor:pointer}
+.voice-mic-btn.listening{background:#b91c1c;color:#fff;border-color:#b91c1c;animation:voice-pulse 1s ease-in-out infinite}
+@keyframes voice-pulse{50%{opacity:.65}}
+.pos-search-wrap{display:flex;gap:8px;align-items:center}
+.pos-search-wrap .search{flex:1 1 auto;min-width:0}

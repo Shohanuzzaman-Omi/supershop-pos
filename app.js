@@ -2102,6 +2102,60 @@ function findVariantByBarcode(products,code){
 }
 function productVariants(p){return (p&&Array.isArray(p.variants))?p.variants:[];}
 
+
+/* Run98 Bangla voice: pure announcement text + voice picking + spoken
+   search cleanup. Speech itself (speechSynthesis / SpeechRecognition)
+   stays in the browser layer; nothing is recorded or sent anywhere by
+   the POS — recognition is the browser's own service, same as typing. */
+function voiceMoneyText(amount,lang){
+  var n=round2(Math.abs(Number(amount)||0));
+  var whole=Math.floor(n),poisha=Math.round((n-whole)*100);
+  if(lang==='en')return whole+' taka'+(poisha?' '+poisha+' poisha':'');
+  return whole+' টাকা'+(poisha?' '+poisha+' পয়সা':'');
+}
+function voiceAnnouncement(kind,data,lang){
+  data=data||{}; var bn=lang!=='en';
+  var total=voiceMoneyText(data.total,lang);
+  if(kind==='cart'){
+    if(!(Number(data.total)>0))return bn?'কার্ট খালি।':'The cart is empty.';
+    return bn?('মোট '+total+'।'):('Total '+total+'.');
+  }
+  if(kind==='quotation')
+    return bn?('কোটেশন সেভ হয়েছে। মোট '+total+'।')
+             :('Quotation saved. Total '+total+'.');
+  var out=bn?('বিক্রি সম্পন্ন। মোট '+total+'।')
+            :('Sale complete. Total '+total+'.');
+  if(Number(data.change)>0)
+    out+=bn?(' ফেরত দিতে হবে '+voiceMoneyText(data.change,lang)+'।')
+           :(' Change to return '+voiceMoneyText(data.change,lang)+'.');
+  if(Number(data.due)>0)
+    out+=bn?(' বাকি থাকল '+voiceMoneyText(data.due,lang)+'।')
+           :(' Baki remaining '+voiceMoneyText(data.due,lang)+'.');
+  return out;
+}
+function pickVoice(voices,lang){
+  var list=(voices||[]).filter(Boolean); if(!list.length)return null;
+  var want=lang==='en'?['en-gb','en-us','en']:['bn-bd','bn-in','bn'];
+  for(var i=0;i<want.length;i++){
+    var hit=list.find(function(v){
+      return String(v.lang||'').toLowerCase().replace('_','-').indexOf(want[i])===0;});
+    if(hit)return hit;
+  }
+  return null; // no matching voice: caller still speaks with lang set
+}
+function normalizeVoiceQuery(text){
+  var q=String(text||'').trim();
+  q=q.replace(/[০-৯]/g,function(d){return String('০১২৩৪৫৬৭৮৯'.indexOf(d));});
+  q=q.replace(/[।.!?]+$/,'').trim();
+  return q.slice(0,80);
+}
+function voiceSearchDecision(o){
+  o=o||{};
+  if(o.listening)return {state:'listening',canStart:false};
+  if(o.supported)return {state:'ready',canStart:true};
+  return {state:'unsupported',canStart:false};
+}
+
 /* Run86 PWA: pure install decision. Already running standalone = installed;
    a captured beforeinstallprompt = one-tap install; otherwise the browser
    menu route (Add to Home screen) still works on most phones. */
@@ -2352,6 +2406,18 @@ var HELP_TOPICS=[
  tipBn:'যে রঙ শেষ, POS তালিকায় সেটা স্টক শেষ দেখাবে — অন্য রঙ থাকলেও ভুল করে বিক্রি হবে না।',
  tipEn:'A sold-out colour shows as out of stock in the picker — it cannot be sold by mistake while other colours remain.',
  kw:'saree variant colour color size cloth শাড়ি রঙ সাইজ ভ্যারিয়েন্ট'},
+{id:'voice',icon:'🔊',bn:'বাংলা ভয়েস (শুনে মোট জানা, বলে খোঁজা)',en:'Bangla voice (hear the total, search by speaking)',
+ purposeBn:'চেকআউট শেষে মোট, ফেরত আর বাকি বাংলায় শোনা যাবে; POS-এ 🎤 চাপ দিয়ে পণ্যের নাম বললেই খুঁজে দেবে — হাত ব্যস্ত থাকলে কাজে লাগে।',
+ purposeEn:'After checkout the total, change and baki are spoken in Bangla; tap 🎤 in POS and say a product name to search — handy when your hands are busy.',
+ steps:[
+ ['সেটিংস → 🔊 বাংলা ভয়েস ঘরে “চেকআউটে ভয়েসে বলুন” চালু করুন। 🔊 শুনে দেখুন চাপলে নমুনা শোনা যাবে — ফোনে বাংলা ভয়েস না থাকলে কাছাকাছি ভয়েসে বলবে।','Open Settings → 🔊 Bangla voice and switch on “Speak at checkout”. Tap 🔊 Hear a sample to test — if the phone has no Bangla voice it uses the closest one.'],
+ ['ভয়েস চালু থাকলে প্রতিটি বিক্রির পর মোট টাকা, ফেরত দিতে হবে কত আর বাকি কত — সব বলে দেবে। কোটেশন সেভ হলেও মোট বলবে।','With voice on, every sale speaks the total, the change to return and any baki left. Saving a quotation speaks its total too.'],
+ ['কার্টের মোট যেকোনো সময় শুনতে POS কার্টের পাশে 🔊 বোতাম চাপুন — ভয়েস বন্ধ থাকলেও এই বোতামে শোনা যাবে।','Tap the 🔊 button beside the POS cart any time to hear the cart total — it works even when checkout voice is off.'],
+ ['পণ্য খুঁজতে সার্চ বাক্সের পাশে 🎤 চাপ দিয়ে পণ্যের নাম বলুন (যেমন: “চাল”)। যা শুনবে তা সার্চ বাক্সে বসে পণ্য দেখাবে।','To find a product, tap 🎤 beside the search box and say its name (e.g. “চাল”). What it hears goes into the search box and the products show.'],
+ ['🎤 কাজ না করলে বুঝবেন এই ব্রাউজারে ভয়েস সার্চ নেই — তখন লিখে বা বারকোড স্ক্যান করে খুঁজুন, বাকি সব আগের মতোই চলবে।','If 🎤 does not work, this browser has no voice search — type or scan the barcode instead; everything else works as before.']],
+ tipBn:'ভয়েস শুধু এই ডিভাইসেই বাজে/শোনে — POS কোথাও রেকর্ড পাঠায় না। দোকানে শব্দ বেশি হলে 🎤-এর বদলে বারকোড স্ক্যানই দ্রুত।',
+ tipEn:'Voice plays and listens on this device only — the POS sends no recording anywhere. In a noisy shop, barcode scanning beats 🎤.',
+ kw:'voice bangla speak tts microphone search total change baki ভয়েস কণ্ঠ বলুন শুনুন মাইক'},
 {id:'alerts',icon:'🔔',bn:'সতর্কতা কেন্দ্র (কী কী খেয়াল করতে হবে)',en:'Alerts centre (what needs attention)',
  purposeBn:'স্টক শেষ, মেয়াদ শেষ, পুরোনো বাকি, সিঙ্ক বাকি, ব্যাকআপ — সব খেয়াল করার বিষয় এক জায়গায় লাল/কমলা/নীল ভাগে সাজানো থাকে, যাতে কিছু চোখ এড়িয়ে না যায়।',
  purposeEn:'Out of stock, expiry, old baki, pending sync, backup — everything needing attention in one place, grouped red/amber/blue so nothing slips past.',
@@ -6763,6 +6829,7 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+["Voice search","ভয়েস সার্চ","Voice search"],
 ["লাল | Red | 8901001 | 5 | 1350","লাল | লাল | 8901001 | 5 | 1350","Red | Red | 8901001 | 5 | 1350"],
 ["সাহায্য","সাহায্য","Help"],
 ["🔎 কী জানতে চান লিখুন… (যেমন: বাকি, বারকোড, রিপোর্ট)","🔎 কী জানতে চান লিখুন… (যেমন: বাকি, বারকোড, রিপোর্ট)","🔎 Type what you want to know… (e.g. baki, barcode, reports)"],
@@ -8071,7 +8138,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,pwaInstallDecision:pwaInstallDecision,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -8267,6 +8334,7 @@ if(!state.settings.branchId)state.settings.branchId='MAIN';
 if(!state.settings.branchName)state.settings.branchName='Main Branch';
 if(!state.settings.expenseBudgets||typeof state.settings.expenseBudgets!=='object')state.settings.expenseBudgets={rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000};
 state.settings.autoSync=state.settings.autoSync===true; // demo default OFF; only a manual ON persists
+state.settings.voiceAnnounce=state.settings.voiceAnnounce===true; // run98 voice default OFF
 if(state.settings.membershipMode!=='real')state.settings.membershipMode='demo';
 if(typeof state.settings.shopCode!=='string'||!state.settings.shopCode)state.settings.shopCode='DEMO';
 if(typeof state.settings.membershipApiUrl!=='string')state.settings.membershipApiUrl='';
@@ -8465,6 +8533,7 @@ function applyLang(){
   if($('setup-checklist'))renderSetupPanel();
   if($('data-health-list'))renderDataHealth();
   if($('ecom-summary'))renderEcommerce();
+  if($('voice-toggle'))renderVoicePanel();
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
@@ -9660,6 +9729,11 @@ function confirmCheckout(){
   lastSale=sale;cart=[];appliedCouponCode='';var ci2=$('coupon-code');if(ci2)ci2.value='';$('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
   $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
   toast((isQuotation?'Quotation ':'Sale ')+sale.invoice+' saved · '+money(sale.total)+(sale.change?' · Change '+money(sale.change):''));
+  if(state.settings.voiceAnnounce===true){
+    var bakiDue=(sale.payments||[]).filter(function(p){return p.method==='baki';})
+      .reduce(function(a,p){return a+(Number(p.amount)||0);},0);
+    speakAnnouncement(isQuotation?'quotation':'sale',
+      {total:sale.total,change:sale.change,due:bakiDue});}
   var waMemo=invoiceWhatsAppMemo(sale,state.settings);
   $('last-sale').innerHTML='<button class="mini-btn" id="print-thermal">Print 80mm Receipt</button> '+
     '<button class="mini-btn" id="print-thermal58">Print 58mm Receipt</button> '+
@@ -12896,6 +12970,74 @@ function renderEcommerce(){
   box.innerHTML=html;
   var load=$('ecom-load'); if(load)load.disabled=!r.ok;
 }
+
+/* Run98 Bangla voice (browser layer): speechSynthesis speaks totals,
+   SpeechRecognition fills the POS search. Both degrade to a plain
+   BN/EN message when the browser lacks them — billing never blocks. */
+function speakText(text){
+  try{
+    if(!('speechSynthesis' in window)||!window.SpeechSynthesisUtterance)return false;
+    window.speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(text);
+    u.lang=state.lang==='en'?'en-GB':'bn-BD'; u.rate=0.95;
+    var v=pickVoice(window.speechSynthesis.getVoices(),state.lang);
+    if(v)u.voice=v;
+    window.speechSynthesis.speak(u);
+    return true;
+  }catch(e){return false;}
+}
+function speakAnnouncement(kind,data){
+  return speakText(voiceAnnouncement(kind,data,state.lang));
+}
+var voiceListening=false;
+function renderVoicePanel(){
+  var tgl=$('voice-toggle'); if(!tgl)return;
+  tgl.checked=state.settings.voiceAnnounce===true;
+  var st=$('voice-state');
+  if(st){st.textContent=tgl.checked?'ON':'OFF';
+    st.className='auto-sync-state '+(tgl.checked?'is-on':'is-off');}
+  var sup=$('voice-support');
+  if(sup){
+    var hasTts=('speechSynthesis' in window);
+    var hasMic=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+    var bnVoice=hasTts?pickVoice(window.speechSynthesis.getVoices(),'bn'):null;
+    sup.textContent=LB(
+      'এই ডিভাইসে: '+(hasTts?(bnVoice?'বাংলা ভয়েস আছে ✓':'ভয়েস আছে (বাংলা ভয়েস নেই — কাছাকাছি ভয়েসে বলবে)'):'ভয়েস নেই ✗')+
+        ' · 🎤 বলে খোঁজা '+(hasMic?'আছে ✓':'নেই ✗ (লিখে/স্ক্যানে খুঁজুন)'),
+      'On this device: '+(hasTts?(bnVoice?'Bangla voice available ✓':'voice available (no Bangla voice — closest voice speaks)'):'no voice ✗')+
+        ' · 🎤 voice search '+(hasMic?'available ✓':'not available ✗ (type or scan instead)'));
+  }
+}
+function startVoiceSearch(){
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var d=voiceSearchDecision({supported:!!SR,listening:voiceListening});
+  if(d.state==='unsupported'){
+    toast(LB('🎤 এই ব্রাউজারে ভয়েস সার্চ নেই — লিখে বা বারকোড স্ক্যান করে খুঁজুন',
+             '🎤 Voice search is not in this browser — type or scan a barcode instead'));
+    return;
+  }
+  if(!d.canStart)return;
+  var rec=new SR();
+  rec.lang=state.lang==='en'?'en-GB':'bn-BD';
+  rec.interimResults=false; rec.maxAlternatives=1;
+  var btn=$('voice-search-btn');
+  voiceListening=true;
+  if(btn)btn.classList.add('listening');
+  toast(LB('🎤 বলুন… পণ্যের নাম বলুন','🎤 Listening… say the product name'));
+  rec.onresult=function(ev){
+    var q=normalizeVoiceQuery(ev.results&&ev.results[0]&&ev.results[0][0]
+      ?ev.results[0][0].transcript:'');
+    if(q){var s=$('pos-search'); if(s){s.value=q;renderPOS();}
+      toast(LB('🎤 শুনেছি: ','🎤 Heard: ')+q);}
+  };
+  rec.onerror=function(){
+    toast(LB('🎤 শোনা গেল না — আবার চেষ্টা করুন বা লিখে খুঁজুন',
+             '🎤 Could not hear that — try again or type instead'));};
+  rec.onend=function(){voiceListening=false;
+    if(btn)btn.classList.remove('listening');};
+  try{rec.start();}catch(e){voiceListening=false;
+    if(btn)btn.classList.remove('listening');}
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -12923,6 +13065,7 @@ function renderSettings(){
   renderSnapshots();
   renderDataHealth();
   renderEcommerce();
+  renderVoicePanel();
   renderHandover();
   renderSetupPanel();
   renderMembershipSettings();renderMembershipBanner();
@@ -14027,6 +14170,22 @@ document.addEventListener('DOMContentLoaded',function(){
       '🧺 Online order loaded into the POS cart — check out from the POS screen'));
     ecomPreview=null;var ta=$('ecom-order-json');if(ta)ta.value='';
     renderEcommerce();showScreen('pos');};
+  if($('voice-toggle'))$('voice-toggle').onchange=function(e){
+    state.settings.voiceAnnounce=e.target.checked===true;
+    audit(state.settings.voiceAnnounce?'voice_on':'voice_off','manual toggle in Settings');
+    save();renderVoicePanel();
+    toast(state.settings.voiceAnnounce
+      ?LB('🔊 ভয়েস চালু — চেকআউটে মোট/ফেরত/বাকি বলবে','🔊 Voice ON — checkout will speak total/change/baki')
+      :LB('🔇 ভয়েস বন্ধ','🔇 Voice OFF'));};
+  if($('voice-test'))$('voice-test').onclick=function(){
+    if(!speakAnnouncement('sale',{total:1250,change:250,due:0}))
+      toast(LB('🔊 এই ডিভাইসে ভয়েস নেই','🔊 No voice on this device'));};
+  if($('voice-search-btn'))$('voice-search-btn').onclick=startVoiceSearch;
+  if($('cart-speak-btn'))$('cart-speak-btn').onclick=function(){
+    if(!speakAnnouncement('cart',{total:cartTotals().total}))
+      toast(LB('🔊 এই ডিভাইসে ভয়েস নেই','🔊 No voice on this device'));};
+  if('speechSynthesis' in window&&window.speechSynthesis.onvoiceschanged!==undefined)
+    window.speechSynthesis.onvoiceschanged=function(){renderVoicePanel();};
   if($('snapshot-now'))$('snapshot-now').onclick=function(){
     takeSnapshot(true,'manual').then(function(ok){
       toast(ok?LB('📸 আজকের ব্যাকআপ রাখা হয়েছে','📸 Today’s backup saved')

@@ -1703,3 +1703,15 @@ only that variant (and the total). Inventory stock list shows
 per-colour stock; POS search matches variant labels/barcodes.
 Help topic 20; app.js?v=106, styles.css?v=80, sw v107. Nothing
 removed; membership/admin separate, demo sync OFF, real auto.
+
+## Run 98 — Bangla voice (speak totals, search by speaking)
+Settings → 🔊 Bangla voice: optional checkout announcement
+(default OFF) speaks total / change / baki in Bangla (English UI
+speaks English) via the device's speechSynthesis, preferring a
+bn-BD voice; 🔊 Hear a sample tests it and the panel reports what
+this device supports. POS cart 🔊 Hear total speaks the cart total
+any time. POS search 🎤 Speak uses SpeechRecognition (bn-BD) to
+fill the search box; unsupported browsers get a plain BN/EN
+fallback to typing/scanning. Nothing is recorded or sent by the
+POS. Help topic 21; app.js?v=107, styles.css?v=81, sw v108.
+Nothing removed; membership/admin separate, demo sync OFF, real auto.

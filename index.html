@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=80">
+<link rel="stylesheet" href="styles.css?v=81">
 </head>
 <body>
 <div class="layout">
@@ -123,14 +123,14 @@
         <div class="pos-left">
           <div class="pos-products-head">
             <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span id="pos-product-count" class="pos-count"></span><span class="pos-kbd-hint" data-bn="Enter = বারকোড" data-en="Enter = barcode">Enter = বারকোড</span></div>
-            <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">📷</span><input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"></div>
+            <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">📷</span><input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"><button id="voice-search-btn" class="voice-mic-btn" type="button" aria-label="Voice search"><span data-bn="🎤 বলুন" data-en="🎤 Speak">🎤 বলুন</span></button></div>
             <div id="cat-rail" class="cat-rail"></div>
           </div>
           <div id="product-grid" class="product-grid"></div>
           <nav id="pos-pager" class="pos-pager" aria-label="Product pages"></nav>
         </div>
         <div class="pos-cart panel">
-          <h3 class="pos-cart-title"><span aria-hidden="true">🛒</span><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span><span id="pos-cart-total-mini" class="pos-cart-total-mini"></span></h3>
+          <h3 class="pos-cart-title"><span aria-hidden="true">🛒</span><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span><span id="pos-cart-total-mini" class="pos-cart-total-mini"></span><button id="cart-speak-btn" class="mini-btn" type="button"><span data-bn="🔊 মোট শুনুন" data-en="🔊 Hear total">🔊 মোট শুনুন</span></button></h3>
           <div class="pos-sec pos-sec-customer">
           <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">👤</span><span data-bn="কাস্টমার" data-en="Customer">কাস্টমার</span></div>
           <label class="pos-customer-label"><span data-i18n="customer">কাস্টমার</span></label>
@@ -1124,6 +1124,13 @@
         <div id="ecom-preview"></div>
       </div>
 
+      <div class="panel" id="voice-panel">
+        <h3><span data-bn="🔊 বাংলা ভয়েস" data-en="🔊 Bangla voice">🔊 বাংলা ভয়েস</span></h3>
+        <p class="muted"><span data-bn="চেকআউট শেষে মোট, ফেরত আর বাকি বাংলায় বলে দেবে; POS-এ 🎤 চাপ দিয়ে পণ্যের নাম বললেও খুঁজে দেবে। ভয়েস শুধু এই ডিভাইসেই বাজে/শোনে — POS কোথাও রেকর্ড পাঠায় না।" data-en="After checkout it speaks the total, change and baki in Bangla; in POS, tap 🎤 and say a product name to search. Voice plays and listens on this device only — the POS sends no recording anywhere.">চেকআউট শেষে মোট, ফেরত আর বাকি বাংলায় বলে দেবে; POS-এ 🎤 চাপ দিয়ে পণ্যের নাম বললেও খুঁজে দেবে। ভয়েস শুধু এই ডিভাইসেই বাজে/শোনে — POS কোথাও রেকর্ড পাঠায় না।</span></p>
+        <label class="switch-row"><input type="checkbox" id="voice-toggle"> <span data-bn="চেকআউটে ভয়েসে বলুন (মোট / ফেরত / বাকি)" data-en="Speak at checkout (total / change / baki)">চেকআউটে ভয়েসে বলুন (মোট / ফেরত / বাকি)</span> <strong id="voice-state" class="auto-sync-state is-off">OFF</strong></label>
+        <p id="voice-support" class="muted" role="status"></p>
+        <div class="btn-row"><button id="voice-test" class="btn btn-ghost" type="button"><span data-bn="🔊 শুনে দেখুন" data-en="🔊 Hear a sample">🔊 শুনে দেখুন</span></button></div>
+      </div>
       <div class="grid-2">
         <div class="panel">
           <h3 data-i18n="shift">শিফট</h3>
@@ -1369,6 +1376,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=106"></script>
+<script src="app.js?v=107"></script>
 </body>
 </html>
