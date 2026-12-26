@@ -1824,3 +1824,12 @@ body.login-locked .layout,body.login-locked .bottom-nav{
   .rep-subbtn{flex:1 1 100%;min-height:56px}
 }
 @media (max-width:480px){.rep-hub{grid-template-columns:1fr}}
+
+/* Run 75b (live-found): hub buttons must wrap, stay readable, not stick */
+.rep-hub{position:static;box-shadow:none}
+.rep-task{white-space:normal;min-width:0}
+.rep-task-text{min-width:0}
+.rep-task-text strong,.rep-task-text small{white-space:normal;overflow-wrap:break-word}
+.rep-task.active,.rep-task.is-active{background:#eaf5ec;border-color:var(--primary);color:var(--ink)}
+.rep-task.active .rep-task-text strong,.rep-task.is-active .rep-task-text strong{color:var(--primary)}
+@media (max-width:900px){.rep-hub{flex-wrap:wrap;overflow-x:visible}.rep-task{flex:initial}}
