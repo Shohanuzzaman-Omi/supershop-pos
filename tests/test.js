@@ -1807,4 +1807,95 @@ test('day-end: backup carries dayClosings/closingSeq', () => {
 });
 
 
+// Supplier price-list import (CSV)
+const SPL_PRODUCTS=[
+  {id:'P1',nameBn:'মিনিকেট চাল',nameEn:'Miniket Rice',barcode:'111',category:'চাল',
+   cost:400,price:495,wholesale:470,stock:25,packSize:1,supplierId:'S01',unit:'pcs',
+   batches:[{id:'B1',qty:25,expiry:'2027-01-01',cost:400}]},
+  {id:'P2',nameBn:'চা',nameEn:'Tea',barcode:'222',category:'পানীয়',
+   cost:70,price:100,wholesale:90,stock:10,packSize:6,supplierId:'',unit:'pcs',batches:[]},
+  {id:'P3',nameBn:'চিনি',nameEn:'Sugar',barcode:'333',category:'মুদি',
+   cost:90,price:110,wholesale:100,stock:5,packSize:1,supplierId:'S01',unit:'kg',batches:[]}];
+test('supplier price list: parser handles BOM/CRLF/quotes/extra cols/aliases', () => {
+  const r=L.parseSupplierPriceList('\ufeffBarcode,Product Name,Unit Cost,MRP,Trade Price,Pack Size,Supplier Note\r\n'+
+    '111,"Rice, Miniket","৳450",520,490,12,call me\r\n\r\n,Tea,80,,,,\r\n');
+  assert.strictEqual(r.ok,true); assert.strictEqual(r.rows.length,2);
+  assert.strictEqual(r.rows[0].name,'Rice, Miniket');
+  assert.strictEqual(r.rows[0].cost,450); assert.strictEqual(r.rows[0].price,520);
+  assert.strictEqual(r.rows[0].wholesale,490); assert.strictEqual(r.rows[0].packSize,12);
+  assert.strictEqual(r.rows[0].line,2); assert.strictEqual(r.rows[1].line,4);
+  assert.deepStrictEqual(r.rows[1].errors,[]);
+  assert.ok(L.supplierPriceListTemplate().startsWith('barcode,name,cost,price,wholesale,packSize'));
+});
+test('supplier price list: header required, cost required >0, optional >0', () => {
+  assert.strictEqual(L.parseSupplierPriceList('').ok,false);
+  assert.strictEqual(L.parseSupplierPriceList('barcode,name\n111,Rice').ok,false); // no cost col
+  assert.strictEqual(L.parseSupplierPriceList('cost\n450').ok,false); // no barcode/name col
+  const r=L.parseSupplierPriceList('barcode,name,cost,price,packSize\n111,Rice,,,\n222,Tea,-5,,\n333,Sugar,95,0,-1\n,,50,,');
+  assert.strictEqual(r.ok,true);
+  assert.ok(r.rows.every(x=>x.errors.length>0));
+});
+test('supplier price list: barcode beats name, exact name fallback, unmatched/duplicate', () => {
+  const parsed=L.parseSupplierPriceList(
+    'barcode,name,cost\n111,Tea,450\n, tea ,75\n999,Nope,10\n111,Miniket Rice,460\n,Sugar,95');
+  const plan=L.planSupplierPriceImport(parsed.rows,SPL_PRODUCTS);
+  assert.strictEqual(plan.rows[0].productId,'P1'); // barcode wins over Tea name
+  assert.strictEqual(plan.rows[0].matchedBy,'barcode');
+  assert.strictEqual(plan.rows[1].productId,'P2'); assert.strictEqual(plan.rows[1].matchedBy,'name');
+  assert.strictEqual(plan.rows[2].status,'unmatched');
+  assert.strictEqual(plan.rows[3].status,'duplicate');
+  assert.strictEqual(plan.rows[4].status,'ready');
+  assert.strictEqual(plan.summary.ready,3); assert.strictEqual(plan.summary.duplicate,1);
+  assert.strictEqual(plan.rows[0].oldCost,400); assert.strictEqual(plan.rows[0].costChangePct,12.5);
+});
+test('supplier price list: margin warning, wholesale>retail invalid, ambiguous name', () => {
+  const plan=L.planSupplierPriceImport(L.parseSupplierPriceList(
+    'barcode,name,cost,price,wholesale\n222,Tea,105,,\n333,Sugar,95,100,120').rows,SPL_PRODUCTS);
+  assert.strictEqual(plan.rows[0].status,'ready');
+  assert.strictEqual(plan.rows[0].marginWarning,true); // 105 >= price 100
+  assert.strictEqual(plan.summary.marginWarnings,1);
+  assert.strictEqual(plan.summary.requiresPin,true);
+  assert.strictEqual(plan.rows[1].status,'invalid'); // wholesale 120 > price 100
+  const dup=[{id:'A',nameEn:'Soap',nameBn:'',barcode:'1',cost:10,price:20,stock:1},
+             {id:'B',nameEn:'soap',nameBn:'',barcode:'2',cost:10,price:20,stock:1}];
+  const amb=L.planSupplierPriceImport([{line:2,barcode:'',name:'SOAP',cost:12,errors:[]}],dup);
+  assert.strictEqual(amb.rows[0].status,'ambiguous');
+});
+test('supplier price list: apply updates fields + supplier, PRC records, no stock change, no mutation', () => {
+  const before=JSON.stringify(SPL_PRODUCTS);
+  const plan=L.planSupplierPriceImport(L.parseSupplierPriceList(
+    'barcode,name,cost,price,wholesale,packSize\n111,,450,520,490,12\n,Tea,75,,,\n999,Nope,10,,,').rows,SPL_PRODUCTS);
+  const r=L.applySupplierPriceImport(plan,SPL_PRODUCTS,{supplierId:'S09',
+    supplierName:'New Supplier',branchId:'MAIN',seqStart:5,date:'2026-12-26',
+    importId:'SPL-20261226-5',by:'Owner (owner)'});
+  assert.strictEqual(JSON.stringify(SPL_PRODUCTS),before); // inputs untouched
+  assert.strictEqual(r.appliedCount,2); assert.strictEqual(r.skipped,1);
+  const p1=r.products.find(p=>p.id==='P1'),p2=r.products.find(p=>p.id==='P2');
+  assert.strictEqual(p1.cost,450); assert.strictEqual(p1.price,520);
+  assert.strictEqual(p1.wholesale,490); assert.strictEqual(p1.packSize,12);
+  assert.strictEqual(p1.supplierId,'S09'); assert.strictEqual(p1.stock,25);
+  assert.deepStrictEqual(p1.batches,SPL_PRODUCTS[0].batches);
+  assert.strictEqual(p2.cost,75); assert.strictEqual(p2.price,100); // price untouched
+  assert.strictEqual(p2.supplierId,'S09'); assert.strictEqual(p2.stock,10);
+  assert.strictEqual(r.records.length,2);
+  assert.strictEqual(r.records[0].id,'PRC-MAIN-000005');
+  assert.strictEqual(r.records[0].reason,'supplier_price_list');
+  assert.strictEqual(r.records[0].bulkId,'SPL-20261226-5');
+  assert.strictEqual(r.records[0].oldCost,400); assert.strictEqual(r.records[0].newCost,450);
+  assert.strictEqual(r.nextSeq,7);
+});
+test('supplier price list: unchanged rows skipped, pack/supplier-only change applies without PRC', () => {
+  const plan=L.planSupplierPriceImport(L.parseSupplierPriceList(
+    'barcode,name,cost,packSize\n333,,90,1\n222,,70,24').rows,SPL_PRODUCTS);
+  assert.strictEqual(plan.rows[0].unchanged,true);
+  const r=L.applySupplierPriceImport(plan,SPL_PRODUCTS,{supplierId:'S01',
+    branchId:'MAIN',seqStart:1,date:'2026-12-26'});
+  // P3 fully unchanged (supplier already S01) skipped; P2 pack 6->24 applied, no PRC
+  assert.strictEqual(r.appliedCount,1); assert.strictEqual(r.skipped,1);
+  assert.strictEqual(r.records.length,0);
+  assert.strictEqual(r.products.find(p=>p.id==='P2').packSize,24);
+  assert.strictEqual(r.products.find(p=>p.id==='P2').supplierId,'S01');
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
