@@ -1809,3 +1809,13 @@ Pure `paginateList(list,page,perPage)` / `pageWindow(page,pages)` / `POS_PAGE_SI
 ## Run 74 inventory search + product photo
 
 Every Inventory product selector (`adj/prc/rp/trf/ph-product`, label already had search) is dropdown PLUS type-to-search: `filteredProductsFor(selectId)` reads the paired `[data-prod-search]` box and filters via pure `labelSearch(products,query,99999)` (name BN/EN + barcode, exact barcode first); no match renders a disabled BN/EN option. Product photo: `validateProductImageDataUrl`/`PRODUCT_IMAGE_MAX_CHARS=220000` (raster data URL only, no SVG), upload downscaled to max 512px JPEG in browser (`readProductPhotoFile`), stored in existing `product.image`; add-product uses `pendingProductPhoto`, edit panel (`photo` inv panel / stock-row 📷) saves at once via `saveProductPhoto` with storage-full rollback, `PRODUCT_PHOTO_SET/REMOVED` events + audit. Photo renders on POS tile, inventory table (`prod-thumb`) and printed memo (`memo-prod-img`, looked up by sale item productId). No schema change (app.js?v=76, styles.css?v=61).
+
+
+## Run 75 (2026-12-26) — Reports hub
+
+Frontend only: `showRepGroup()` shows one `.rep-group` at a time;
+`decorateReports()` (called at end of `renderReports()`) builds the
+per-group report sub-nav, shows one `.panel` at a time (selection in
+`repPanelSel`, `-1` = show all) and inserts a BN/EN `.rep-purpose`
+line from `REP_PURPOSES` matched on the panel title. Hidden panels
+stay in the DOM; no data, ids, events or Sheet schema changed.

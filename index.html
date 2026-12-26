@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=61">
+<link rel="stylesheet" href="styles.css?v=62">
 </head>
 <body>
 <div class="layout">
@@ -608,13 +608,13 @@
     <!-- Reports -->
     <section id="screen-reports" class="screen">
       <h1 data-i18n="reports">রিপোর্ট</h1>
-      <p class="muted rep-intro" data-bn="সব রিপোর্ট পাঁচটি দলে সাজানো: টাকা-পয়সা, লাভ-ক্ষতি, বিক্রি বিশ্লেষণ, খরচ ও বেতন, দিন শেষ ও সম্পদ। উপরের বাটনে চাপ দিলে সেই দলে যাবেন; দলের মাথায় চাপ দিলে গুটিয়ে/খুলে রাখা যাবে।" data-en="All reports are organised in five groups: Money, Profit, Sales analysis, Expenses &amp; payroll, and Day-end &amp; assets. Tap a button above to jump to a group; use a group header to collapse or expand it.">সব রিপোর্ট পাঁচটি দলে সাজানো: টাকা-পয়সা, লাভ-ক্ষতি, বিক্রি বিশ্লেষণ, খরচ ও বেতন, দিন শেষ ও সম্পদ। উপরের বাটনে চাপ দিলে সেই দলে যাবেন; দলের মাথায় চাপ দিলে গুটিয়ে/খুলে রাখা যাবে।</p>
-      <nav class="rep-nav" aria-label="Reports groups">
-        <button class="rep-chip" type="button" data-rep-jump="rep-group-money">💰 <span data-bn="টাকা-পয়সা" data-en="Money">টাকা-পয়সা</span></button>
-        <button class="rep-chip" type="button" data-rep-jump="rep-group-profit">📈 <span data-bn="লাভ-ক্ষতি" data-en="Profit">লাভ-ক্ষতি</span></button>
-        <button class="rep-chip" type="button" data-rep-jump="rep-group-sales">📊 <span data-bn="বিক্রি বিশ্লেষণ" data-en="Sales analysis">বিক্রি বিশ্লেষণ</span></button>
-        <button class="rep-chip" type="button" data-rep-jump="rep-group-expense">🧾 <span data-bn="খরচ ও বেতন" data-en="Expenses & payroll">খরচ ও বেতন</span></button>
-        <button class="rep-chip" type="button" data-rep-jump="rep-group-dayend">🌙 <span data-bn="দিন শেষ ও সম্পদ" data-en="Day-end & assets">দিন শেষ ও সম্পদ</span></button>
+      <p class="muted rep-intro" data-bn="প্রথমে বড় বাটন থেকে একটি দল বেছে নিন — একবারে একটি দলই খুলবে। তারপর দলের ভিতরে রিপোর্টের বাটন চাপুন; প্রতিটি রিপোর্টের নিচে সহজ ভাষায় লেখা আছে এটা কী দেখায়, কখন দেখবেন। সব রিপোর্টই আছে, কিছু বাদ যায়নি।" data-en="First pick one group from the big buttons — only one group opens at a time. Then tap a report button inside it; every report says in plain words what it shows and when to use it. All reports are still here, nothing removed.">প্রথমে বড় বাটন থেকে একটি দল বেছে নিন — একবারে একটি দলই খুলবে। তারপর দলের ভিতরে রিপোর্টের বাটন চাপুন; প্রতিটি রিপোর্টের নিচে সহজ ভাষায় লেখা আছে এটা কী দেখায়, কখন দেখবেন। সব রিপোর্টই আছে, কিছু বাদ যায়নি।</p>
+      <nav class="rep-nav rep-hub" aria-label="Reports groups">
+        <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-money"><span class="rep-task-ico" aria-hidden="true">💰</span><span class="rep-task-text"><strong data-bn="টাকা-পয়সা ও অ্যাকাউন্ট" data-en="Money & accounts">টাকা-পয়সা ও অ্যাকাউন্ট</strong><small data-bn="ব্যাংক/bKash ব্যালান্স, জমা-তোলা, চেক, হিসাব খাতা" data-en="Bank/bKash balances, deposits, cheques, day-book">ব্যাংক/bKash ব্যালান্স, জমা-তোলা, চেক, হিসাব খাতা</small></span></button>
+        <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-profit"><span class="rep-task-ico" aria-hidden="true">📈</span><span class="rep-task-text"><strong data-bn="লাভ-ক্ষতি" data-en="Profit">লাভ-ক্ষতি</strong><small data-bn="দোকান লাভে আছে কিনা, ব্যালান্স শিট, মূসক" data-en="Is the shop making money? Balance sheet, VAT">দোকান লাভে আছে কিনা, ব্যালান্স শিট, মূসক</small></span></button>
+        <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-sales"><span class="rep-task-ico" aria-hidden="true">📊</span><span class="rep-task-text"><strong data-bn="বিক্রি বিশ্লেষণ" data-en="Sales analysis">বিক্রি বিশ্লেষণ</strong><small data-bn="কোন পণ্য/সময়/শাখায় বিক্রি বেশি" data-en="Which products, hours and branches sell most">কোন পণ্য/সময়/শাখায় বিক্রি বেশি</small></span></button>
+        <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-expense"><span class="rep-task-ico" aria-hidden="true">🧾</span><span class="rep-task-text"><strong data-bn="খরচ ও বেতন" data-en="Expenses & payroll">খরচ ও বেতন</strong><small data-bn="ভাড়া, বিল, কর্মীর বেতন ও অগ্রিম" data-en="Rent, bills, staff salary and advances">ভাড়া, বিল, কর্মীর বেতন ও অগ্রিম</small></span></button>
+        <button class="rep-chip rep-task" type="button" data-rep-jump="rep-group-dayend"><span class="rep-task-ico" aria-hidden="true">🌙</span><span class="rep-task-text"><strong data-bn="দিন শেষ ও সম্পদ" data-en="Day-end & assets">দিন শেষ ও সম্পদ</strong><small data-bn="দিন বন্ধ, কম স্টক, বাকি, সম্পদ, অডিট" data-en="Day closing, low stock, baki, assets, audit">দিন বন্ধ, কম স্টক, বাকি, সম্পদ, অডিট</small></span></button>
       </nav>
       <section class="rep-group rep-money" id="rep-group-money">
         <div class="rep-group-head">
@@ -634,15 +634,17 @@
         </div>
 <div class="panel"><h3>🏦 ব্যাংক ও মোবাইল ব্যাংকিং / Bank &amp; MFS Accounts</h3>
         <p class="muted">দোকানের <b>ব্যাংক / bKash / Nagad / কার্ড</b> অ্যাকাউন্ট যোগ করুন আজকের ব্যালান্স দিয়ে। এরপর ওই মাধ্যমে <b>বিক্রি, বাকি আদায়, খরচ, supplier payment</b> নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে (শুরুর তারিখ থেকে)। <b>ড্রয়ার থেকে জমা</b> দিলে ড্রয়ার থেকে নিজে কমবে, <b>তুললে</b> ড্রয়ারে যোগ হবে — পেটি ক্যাশে আলাদা লিখবেন না। একই ধরনের <b>দুটি</b> অ্যাকাউন্ট থাকলে বিক্রির টাকা কোনটায় গেল app অনুমান করবে না — তখন auto যোগ বন্ধ থাকবে, জমা/তোলা হাতে লিখতে হবে। মাস শেষে <b>statement ব্যালান্স</b> বসিয়ে মিলিয়ে দেখুন, গরমিল থাকলে লাল-হলুদ চিপে দেখাবে।</p>
+        <div class="rep-step"><span class="rep-step-no" data-bn="১" data-en="1">১</span><div><strong data-bn="নতুন অ্যাকাউন্ট যোগ করুন" data-en="Add a new account">নতুন অ্যাকাউন্ট যোগ করুন</strong><small data-bn="নাম, ধরন আর আজকের ব্যালান্স দিন — ব্যাংক, bKash, Nagad বা কার্ড। একবার যোগ করলেই পরে বিক্রি/খরচ নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে।" data-en="Give a name, type and today's balance — bank, bKash, Nagad or card. After that, sales and expenses update the balance automatically.">নাম, ধরন আর আজকের ব্যালান্স দিন — ব্যাংক, bKash, Nagad বা কার্ড। একবার যোগ করলেই পরে বিক্রি/খরচ নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে।</small></div></div>
         <form id="account-form" class="form-grid">
           <label>অ্যাকাউন্টের নাম * <input id="acct-name" placeholder="যেমন: Dutch-Bangla চলতি / দোকানের bKash"></label>
           <label>ধরন / Type <select id="acct-type"><option value="bank">ব্যাংক / Bank</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">কার্ড সেটেলমেন্ট / Card</option></select></label>
           <label>অ্যাকাউন্ট নম্বর (শেষ ৪ দেখাবে) <input id="acct-no" placeholder="ঐচ্ছিক" inputmode="numeric"></label>
           <label>শুরুর ব্যালান্স ৳ * <input id="acct-opening" type="number" min="0" step="0.01" inputmode="decimal" placeholder="আজকের ব্যালান্স"></label>
           <label>শুরুর তারিখ <input id="acct-open-date" type="date"></label>
-          <button class="btn btn-ghost" type="submit">🏦 অ্যাকাউন্ট যোগ করুন</button>
+          <button class="btn btn-primary rep-big-btn" type="submit"><span data-bn="🏦 অ্যাকাউন্ট যোগ করুন" data-en="🏦 Add account">🏦 অ্যাকাউন্ট যোগ করুন</span></button>
           <button id="acct-csv" class="btn btn-ghost" type="button">⬇ Account CSV</button>
         </form>
+        <div class="rep-step"><span class="rep-step-no" data-bn="২" data-en="2">২</span><div><strong data-bn="জমা, তোলা বা স্থানান্তর লিখুন" data-en="Record a deposit, withdrawal or transfer">জমা, তোলা বা স্থানান্তর লিখুন</strong><small data-bn="ড্রয়ার থেকে ব্যাংকে জমা, ব্যাংক থেকে তোলা, বা এক অ্যাকাউন্ট থেকে আরেকটায় পাঠানো — এখানে লিখলেই দুই দিকের ব্যালান্স মিলে যাবে।" data-en="Drawer to bank, bank to drawer, or account to account — write it here and both balances stay correct.">ড্রয়ার থেকে ব্যাংকে জমা, ব্যাংক থেকে তোলা, বা এক অ্যাকাউন্ট থেকে আরেকটায় পাঠানো — এখানে লিখলেই দুই দিকের ব্যালান্স মিলে যাবে।</small></div></div>
         <form id="account-txn-form" class="form-grid pay-form">
           <label>কাজ / Type <select id="atx-type"><option value="deposit">জমা — ড্রয়ার → অ্যাকাউন্ট</option><option value="withdraw">তোলা — অ্যাকাউন্ট → ড্রয়ার</option><option value="transfer">স্থানান্তর — অ্যাকাউন্ট → অ্যাকাউন্ট</option><option value="interest">মুনাফা/সুদ জমা</option></select></label>
           <label>কোথা থেকে / From <select id="atx-from"></select></label>
@@ -655,6 +657,7 @@
           <button class="btn btn-primary" type="submit">🏦 লিখুন / Save</button>
           <button id="atx-csv" class="btn btn-ghost" type="button">⬇ Txn CSV</button>
         </form>
+        <div class="rep-step"><span class="rep-step-no" data-bn="৩" data-en="3">৩</span><div><strong data-bn="মাস শেষে statement মিলিয়ে দেখুন" data-en="Reconcile with the statement at month-end">মাস শেষে statement মিলিয়ে দেখুন</strong><small data-bn="ব্যাংক/bKash statement-এর ব্যালান্স বসান — app-এর ব্যালান্সের সঙ্গে মিলল কিনা সঙ্গে সঙ্গে দেখাবে।" data-en="Enter the bank/bKash statement balance — see at once whether it matches the app.">ব্যাংক/bKash statement-এর ব্যালান্স বসান — app-এর ব্যালান্সের সঙ্গে মিলল কিনা সঙ্গে সঙ্গে দেখাবে।</small></div></div>
         <form id="account-stmt-form" class="form-grid pay-form">
           <label>Statement মেলান — অ্যাকাউন্ট <select id="acct-stmt-account"></select></label>
           <label>Statement ব্যালান্স ৳ <input id="acct-stmt-balance" type="number" step="0.01" inputmode="decimal" placeholder="ব্যাংক/MFS statement অনুযায়ী"></label>
@@ -682,7 +685,7 @@
         <div id="rep-slot-money"></div>
         </div>
       </section>
-      <section class="rep-group rep-profit" id="rep-group-profit">
+      <section class="rep-group rep-profit" id="rep-group-profit" hidden>
         <div class="rep-group-head">
           <span class="rep-group-ico" aria-hidden="true">📈</span>
           <div class="rep-group-titles">
@@ -704,7 +707,7 @@
         <div id="rep-slot-profit"></div>
         </div>
       </section>
-      <section class="rep-group rep-sales" id="rep-group-sales">
+      <section class="rep-group rep-sales" id="rep-group-sales" hidden>
         <div class="rep-group-head">
           <span class="rep-group-ico" aria-hidden="true">📊</span>
           <div class="rep-group-titles">
@@ -733,7 +736,7 @@
         <div id="rep-slot-sales"></div>
         </div>
       </section>
-      <section class="rep-group rep-expense" id="rep-group-expense">
+      <section class="rep-group rep-expense" id="rep-group-expense" hidden>
         <div class="rep-group-head">
           <span class="rep-group-ico" aria-hidden="true">🧾</span>
           <div class="rep-group-titles">
@@ -822,7 +825,7 @@
       </div>
         </div>
       </section>
-      <section class="rep-group rep-dayend" id="rep-group-dayend">
+      <section class="rep-group rep-dayend" id="rep-group-dayend" hidden>
         <div class="rep-group-head">
           <span class="rep-group-ico" aria-hidden="true">🌙</span>
           <div class="rep-group-titles">
@@ -1102,6 +1105,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=76"></script>
+<script src="app.js?v=77"></script>
 </body>
 </html>

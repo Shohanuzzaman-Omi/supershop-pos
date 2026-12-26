@@ -204,6 +204,21 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (75) — Reports hub for new users
+- **📊 Reports reorganised like the Inventory hub:** five big task
+  buttons (Money & accounts, Profit, Sales analysis, Expenses &
+  payroll, Day-end & assets) with a plain purpose line each; only ONE
+  group opens at a time, and inside it report buttons open ONE report
+  panel at a time ("show all" reveals the whole group). Every report
+  panel carries a plain BN/EN purpose line — what it shows, when to
+  use it. Nothing removed; all forms/ids/CSV kept.
+- **🏦 Bank/MFS accounts in 3 numbered steps:** 1 add account (name,
+  type, today's balance; big primary button), 2 deposit/withdraw/
+  transfer, 3 month-end statement reconcile.
+- Inventory hub/barcode wizard/photo/search, cart not sticky,
+  10 products/page, cashier 12h, manager/owner every login, blurred
+  login and dashboard/logo unchanged.
+
 ### 2026-12-26 (54) — POS photo fix, dashboard organised, simple logo + share preview
 
 - **🛒 POS photo fix:** cart items area taller (lines ≥206px desktop,

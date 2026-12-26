@@ -10270,6 +10270,7 @@ function renderReports(){
   if(slotProfit)slotProfit.innerHTML=pnlHtml+regHtml+bsHtml+frHtml+ppHtml+profitTailHtml;
   if(slotSales)slotSales.innerHTML=heatHtml+branchHtml+abcHtml+cashierHtml+salesTailHtml;
   if(slotDayend)slotDayend.innerHTML=dayendTailHtml;
+  decorateReports();
 }
 function kvTable(obj){
   var keys=Object.keys(obj);
@@ -10298,9 +10299,95 @@ function exportExcel(){
   audit('sales_excel_export',state.sales.length+' sales');save();
 }
 
-/* Reports group nav: jump chips, collapse toggles, active chip.
-   Collapsing only hides the group body (content stays in the DOM,
-   every id/render keeps working). */
+/* Run 75: Reports hub — big task buttons, ONE group and ONE report
+   panel at a time (like the Inventory hub), plain BN/EN purpose line
+   on every report. Nothing removed: "show all" reveals every panel,
+   all ids/renders/forms keep working while hidden. */
+var repPanelSel={};
+var REP_PURPOSES=[
+ [/ব্যাংক ও মোবাইল|Bank & MFS/i,'এটা কী: ব্যাংক/bKash/Nagad/কার্ড অ্যাকাউন্টের ব্যালান্স। কখন: নতুন অ্যাকাউন্ট যোগ, জমা-তোলা লেখা বা মাস শেষে statement মেলাতে।','What: bank/bKash/Nagad/card balances. When: adding an account, recording deposits/withdrawals, or month-end statement matching.'],
+ [/চেক|Cheque/i,'এটা কী: দেওয়া-নেওয়া post-dated চেকের তালিকা ও তারিখ। কখন: চেক পেলে/দিলে লিখুন, তারিখ ঘনালে এখানে দেখুন।','What: post-dated cheques given and received, with dates. When: record a cheque, and check here as its date nears.'],
+ [/হিসাব খাতা|Day-Book/i,'এটা কী: তারিখ অনুযায়ী সব টাকা আসা-যাওয়ার খাতা। কখন: কোনো দিনের হিসাব মেলাতে বা খুঁজতে।','What: every money-in and money-out, day by day. When: checking or tracing a particular day.'],
+ [/নগদ প্রবাহ|Cash Flow/i,'এটা কী: নগদ টাকা কোথা থেকে এল, কোথায় গেল। কখন: হাতে টাকা কম-বেশি কেন, বুঝতে।','What: where cash came from and where it went. When: understanding why cash is short or surplus.'],
+ [/লাভ-ক্ষতি হিসাব|Profit & Loss/i,'এটা কী: বেছে নেওয়া সময়ে বিক্রি, খরচ আর আসল লাভ/ক্ষতি। কখন: মাস শেষে বা মালিককে হিসাব দেখাতে।','What: sales, costs and real profit/loss for the chosen period. When: at month-end or showing the owner.'],
+ [/মূসক|Mushak/i,'এটা কী: মূসক ৬.১/৬.২ ধাঁচের ক্রয়-বিক্রয় রেজিস্টার। কখন: VAT হিসাব বা অডিটের সময়।','What: Mushak 6.1/6.2-style purchase and sales registers. When: for VAT accounts or audit.'],
+ [/ব্যালান্স শিট|Balance Sheet/i,'এটা কী: দোকানের সম্পদ, দায় আর মালিকের মূলধন এক পাতায়। কখন: মাস/বছর শেষে দোকানের অবস্থা বুঝতে।','What: assets, liabilities and owner capital on one page. When: at month/year-end to see the shop position.'],
+ [/আর্থিক স্বাস্থ্য|Financial Ratios/i,'এটা কী: লাভ, তারল্য আর দায়ের সহজ অনুপাত। কখন: দোকান সুস্থ পথে আছে কিনা এক নজরে দেখতে।','What: simple profit, liquidity and debt ratios. When: a quick health check of the shop.'],
+ [/পণ্য ও ক্যাটাগরি লাভ|Product & Category Profit/i,'এটা কী: কোন পণ্য/ক্যাটাগরি আসলে লাভ দেয়। কখন: দাম বদল বা কেনাকাটার সিদ্ধান্তের আগে।','What: which products/categories really make profit. When: before price or buying decisions.'],
+ [/লাভ \(আনুমানিক\)|Profit \(estimate\)/i,'এটা কী: সব বিক্রি মিলিয়ে আনুমানিক মোট লাভ। কখন: ঝটপট এক নজরে দেখতে।','What: rough total profit across all sales. When: for a quick glance.'],
+ [/লয়ালটি|Loyalty/i,'এটা কী: কাস্টমারদের জমা পয়েন্টের টাকার দায়। কখন: পয়েন্ট অফার বদলানোর আগে।','What: the taka value owed in customer points. When: before changing the points offer.'],
+ [/বিক্রির ভিড়|Heatmap/i,'এটা কী: কোন দিন ও ঘণ্টায় বিক্রি বেশি। কখন: কর্মীর ডিউটি বা অফারের সময় ঠিক করতে।','What: which days and hours sell most. When: planning staff duty or offer timing.'],
+ [/শাখা তুলনা|Branch Comparison/i,'এটা কী: শাখা অনুযায়ী বিক্রি ও লাভের তুলনা। কখন: কোন শাখা পিছিয়ে আছে বুঝতে।','What: sales and profit compared by branch. When: spotting a lagging branch.'],
+ [/ABC|ডেড-স্টক|Dead-stock/i,'এটা কী: কোন পণ্য টাকা আনে, কোনটা তাকে আটকে আছে। কখন: কেনাকাটা ও ছাড়ের সিদ্ধান্তে।','What: which products earn, which sit stuck. When: buying and discount decisions.'],
+ [/ক্যাশিয়ার পারফরম্যান্স|Staff Performance/i,'এটা কী: কে কত বেচলেন, ফেরত/বাতিল কোথায় বেশি। কখন: কর্মী মূল্যায়ন বা নজরদারিতে।','What: who sold how much, where returns/voids cluster. When: staff review or supervision.'],
+ [/পেমেন্ট অনুযায়ী|Sales by payment/i,'এটা কী: নগদ/bKash/কার্ড — মাধ্যমে ভাগ করা বিক্রি। কখন: দিন শেষে মাধ্যম মেলাতে।','What: sales split by cash/bKash/card. When: matching payment methods at day end.'],
+ [/ক্যাটাগরি অনুযায়ী|Sales by category/i,'এটা কী: ক্যাটাগরি অনুযায়ী বিক্রির ভাগ। কখন: কোন ধরনের পণ্য বেশি চলে বুঝতে।','What: sales split by category. When: seeing which kinds of products move.'],
+ [/বিক্রি ফেরত|Sales returns/i,'এটা কী: ফেরত দেওয়া বিক্রি ও ফেরত টাকা। কখন: ফেরতের হিসাব যাচাই করতে।','What: returned sales and refunded money. When: verifying returns.'],
+ [/কুপন|Coupons/i,'এটা কী: কুপন কতবার ব্যবহৃত হয়েছে, কত ছাড় গেছে। কখন: অফার কাজ করছে কিনা দেখতে।','What: coupon use and discount given. When: checking whether an offer works.'],
+ [/খরচের খাত|Expenses/i,'এটা কী: ভাড়া, বিল, বেতনসহ সব খরচের খাতা। কখন: খরচ লিখতে ও মাসের খরচ দেখতে।','What: the expense book — rent, bills, salary and more. When: recording and reviewing monthly costs.'],
+ [/বেতন ও অগ্রিম|Payroll/i,'এটা কী: কর্মীর অগ্রিম ও মাসের বেতনের হিসাব। কখন: অগ্রিম দিলে বা বেতন দেওয়ার সময়।','What: staff advances and monthly salary. When: giving an advance or paying salary.'],
+ [/দিন শেষের হিসাব|Day-End Closing/i,'এটা কী: দিন বন্ধের নগদ মেলানো ও Z হিসাব। কখন: প্রতিদিন দোকান বন্ধের সময়।','What: day-closing cash matching and Z totals. When: every night at closing.'],
+ [/সম্পদ ও অবচয়|Fixed Assets/i,'এটা কী: ফ্রিজ, তাক, কম্পিউটারের দাম ও মাসিক অবচয়। কখন: বড় কেনাকাটা যোগ বা মাস শেষে অবচয় বসাতে।','What: fridge, shelves, computer value and monthly depreciation. When: adding a big purchase or posting month-end depreciation.'],
+ [/কম স্টক|Low stock/i,'এটা কী: কমে যাওয়া ও মেয়াদ ঘনানো পণ্য। কখন: অর্ডার দেওয়ার আগে।','What: low-stock and near-expiry products. When: before placing an order.'],
+ [/বাকির বয়স|Baki ageing/i,'এটা কী: কার বাকি কতদিনের পুরনো। কখন: আদায়ের তাগাদা ঠিক করতে।','What: how old each customer due is. When: deciding whom to chase first.'],
+ [/শিফট Z|Shift Z/i,'এটা কী: আজকের শিফটের বিক্রি ও ড্রয়ারে থাকার কথা নগদ। কখন: শিফট বদল বা দিন শেষে।','What: today shift sales and expected drawer cash. When: shift change or day end.'],
+ [/ক্রয় অর্ডার|Purchase orders/i,'এটা কী: খোলা ক্রয় অর্ডার ও সাপ্লায়ারের বাকি। কখন: সাপ্লায়ারকে টাকা দেওয়ার আগে।','What: open purchase orders and supplier dues. When: before paying a supplier.'],
+ [/স্টক গণনা|Stock count/i,'এটা কী: গণনায় কম-বেশি ও বাদ দেওয়া পণ্যের ক্ষতি। কখন: মাস শেষে স্টক ক্ষতি দেখতে।','What: count differences and write-off loss. When: reviewing stock loss at month-end.'],
+ [/অডিট লগ|Audit log/i,'এটা কী: কে কখন কী বদলেছেন তার রেকর্ড। কখন: হিসাবের গরমিল খুঁজতে।','What: who changed what, and when. When: tracing a mismatch.']
+];
+function repPurposeFor(title){
+  for(var i=0;i<REP_PURPOSES.length;i++)
+    if(REP_PURPOSES[i][0].test(title))return REP_PURPOSES[i];
+  return [null,'এটা কী: এই রিপোর্টের বিস্তারিত হিসাব নিচে। কখন: দরকারমতো যাচাই করতে খুলুন।',
+              'What: the detailed figures for this report, below. When: open it whenever you need to check.'];
+}
+function decorateReports(){
+  document.querySelectorAll('.rep-group').forEach(function(g){
+    var body=g.querySelector('.rep-group-body');if(!body)return;
+    var panels=Array.prototype.slice.call(body.querySelectorAll('.panel'));
+    if(!panels.length)return;
+    panels.forEach(function(p){
+      var h=p.querySelector('h3');if(!h)return;
+      var pur=repPurposeFor(h.textContent);
+      var line=p.querySelector('.rep-purpose');
+      if(!line){line=document.createElement('p');line.className='rep-purpose';
+        h.parentNode.insertBefore(line,h.nextSibling);}
+      line.textContent=state.lang==='en'?pur[2]:pur[1];});
+    var sel=repPanelSel[g.id];
+    if(sel===undefined||sel>=panels.length)sel=0;
+    repPanelSel[g.id]=sel;
+    var nav=body.querySelector('.rep-subnav');
+    if(!nav){nav=document.createElement('div');nav.className='rep-subnav';
+      nav.setAttribute('role','group');
+      var tb=body.querySelector('.rep-toolbar');
+      if(tb&&tb.nextSibling)body.insertBefore(nav,tb.nextSibling);
+      else body.insertBefore(nav,body.firstChild);}
+    nav.setAttribute('aria-label',state.lang==='en'?'Choose a report':'রিপোর্ট বেছে নিন');
+    nav.innerHTML='';
+    var hint=document.createElement('p');hint.className='rep-subnav-hint';
+    hint.textContent=state.lang==='en'?'👇 Tap one report — only that one opens:':'👇 একটি রিপোর্টে চাপুন — শুধু সেটাই খুলবে:';
+    nav.appendChild(hint);
+    panels.forEach(function(p,i){
+      var h=p.querySelector('h3');
+      var b=document.createElement('button');b.type='button';b.className='rep-subbtn';
+      b.textContent=h?h.textContent.trim().replace(/\s+/g,' ').slice(0,64):('Report '+(i+1));
+      b.classList.toggle('is-active',sel===i);
+      if(sel===i)b.setAttribute('aria-current','true');
+      b.onclick=function(){repPanelSel[g.id]=i;decorateReports();};
+      nav.appendChild(b);});
+    var all=document.createElement('button');all.type='button';
+    all.className='rep-subbtn rep-showall';
+    all.textContent=state.lang==='en'?'📚 Show all reports in this group':'📚 এই দলের সব রিপোর্ট একসঙ্গে দেখুন';
+    all.classList.toggle('is-active',sel===-1);
+    if(sel===-1)all.setAttribute('aria-current','true');
+    all.onclick=function(){repPanelSel[g.id]=-1;decorateReports();};
+    nav.appendChild(all);
+    panels.forEach(function(p,i){p.hidden=!(sel===-1||sel===i);});
+    body.querySelectorAll('.grid-2').forEach(function(w){
+      var kids=w.querySelectorAll('.panel');
+      if(kids.length)w.hidden=Array.prototype.every.call(kids,function(k){return k.hidden;});});
+  });
+}
 function setRepGroupOpen(gid,open){
   var body=$(gid+'-body');if(!body)return;
   body.hidden=!open;
@@ -10312,28 +10399,27 @@ function setRepGroupOpen(gid,open){
       lbl.textContent=state.lang==='en'?lbl.getAttribute('data-en'):lbl.getAttribute('data-bn');}
     btn.classList.toggle('rep-collapsed',!open);}
 }
+function showRepGroup(gid,scroll){
+  document.querySelectorAll('.rep-group').forEach(function(g){
+    g.hidden=g.id!==gid;});
+  setRepGroupOpen(gid,true);
+  document.querySelectorAll('.rep-chip').forEach(function(c){
+    var on=c.getAttribute('data-rep-jump')===gid;
+    c.classList.toggle('active',on);
+    c.classList.toggle('is-active',on);
+    if(on)c.setAttribute('aria-current','true');else c.removeAttribute('aria-current');});
+  decorateReports();
+  var g=$(gid);
+  if(scroll&&g&&g.scrollIntoView)g.scrollIntoView({behavior:'smooth',block:'start'});
+}
 function initReportsNav(){
   document.querySelectorAll('[data-rep-jump]').forEach(function(chip){
-    chip.onclick=function(){
-      var gid=chip.getAttribute('data-rep-jump'),g=$(gid);
-      if(!g)return;
-      setRepGroupOpen(gid,true);
-      document.querySelectorAll('.rep-chip').forEach(function(c){
-        c.classList.toggle('active',c===chip);});
-      if(g.scrollIntoView)g.scrollIntoView({behavior:'smooth',block:'start'});};});
+    chip.onclick=function(){showRepGroup(chip.getAttribute('data-rep-jump'),true);};});
   document.querySelectorAll('[data-rep-toggle]').forEach(function(btn){
     btn.onclick=function(){
       var gid=btn.getAttribute('data-rep-toggle');
       setRepGroupOpen(gid,btn.getAttribute('aria-expanded')!=='true');};});
-  if(typeof IntersectionObserver!=='undefined'){
-    var obs=new IntersectionObserver(function(entries){
-      entries.forEach(function(e){
-        if(!e.isIntersecting)return;
-        document.querySelectorAll('.rep-chip').forEach(function(c){
-          c.classList.toggle('active',
-            c.getAttribute('data-rep-jump')===e.target.id);});});
-    },{rootMargin:'-80px 0px -70% 0px'});
-    document.querySelectorAll('.rep-group').forEach(function(g){obs.observe(g);});}
+  showRepGroup('rep-group-money',false);
 }
 
 /* settings + sync */
