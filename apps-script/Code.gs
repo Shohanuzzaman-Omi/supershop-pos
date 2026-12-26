@@ -71,7 +71,10 @@ function doGet(e){
       rows.forEach(function(r){if(r[1]==='out'&&r[3]===branchId&&!received[r[0]])
         inbound.push({transferId:r[0],fromBranch:r[2],items:JSON.parse(r[4]||'[]'),at:r[6]});});
     }
-    return jsonOut_({ok:true,branchId:branchId,catalog:catalog,inboundTransfers:inbound});
+    var customers=[],cust=ss.getSheetByName('Customers');
+    if(cust&&cust.getLastRow()>1)customers=cust.getRange(2,1,cust.getLastRow()-1,CORE_SHEETS.Customers.length).getValues()
+      .map(function(r){return{id:r[0],name:r[1],phone:r[2],balance:r[3],limit:r[4]};});
+    return jsonOut_({ok:true,branchId:branchId,catalog:catalog,customers:customers,inboundTransfers:inbound});
   }
   if(action==='rollup')return jsonOut_({ok:true,rows:rebuildRollup()});
   if(action==='stock'){
@@ -102,9 +105,12 @@ function ingestEvents_(ss,branchId,events){
   var partition=sheet_(ss,partitionName_(branchId),EVENT_HEADERS);
   var idem=ss.getSheetByName('_Idempotency'),seen={};
   readColumn_(idem,1).forEach(function(id){if(id)seen[id]=true;});
-  var catalog=ss.getSheetByName('Catalog'),catVersion={},catRow={};
+  var catalog=ss.getSheetByName('Catalog'),catVersion={},catRow={},catVal={};
   if(catalog.getLastRow()>1)catalog.getRange(2,1,catalog.getLastRow()-1,CORE_SHEETS.Catalog.length).getValues()
-    .forEach(function(r,i){catVersion[r[0]]=Number(r[9])||0;catRow[r[0]]=i+2;});
+    .forEach(function(r,i){catVersion[r[0]]=Number(r[9])||0;catRow[r[0]]=i+2;catVal[r[0]]=r;});
+  var custSheet=ss.getSheetByName('Customers'),custRow={};
+  if(custSheet.getLastRow()>1)custSheet.getRange(2,1,custSheet.getLastRow()-1,1).getValues()
+    .forEach(function(r,i){custRow[r[0]]=i+2;});
   var transfers=ss.getSheetByName('Transfers'),legs={};
   if(transfers.getLastRow()>1)transfers.getRange(2,1,transfers.getLastRow()-1,2).getValues()
     .forEach(function(r){legs[r[0]+'|'+r[1]]=true;});
@@ -165,12 +171,24 @@ function ingestEvents_(ss,branchId,events){
     }else if(ev.type==='PURCHASE_RECEIVED'){touchStock(pl.productId,Number(pl.qty)||0,ev.eventId);
     }else if(ev.type==='STOCK_ADJUSTED'){touchStock(pl.productId,Number(pl.delta)||0,ev.eventId);
     }else if(MASTER_TYPES[ev.type]){
-      var pid=pl.productId||ev.entityId,newVersion=(catVersion[pid]||0)+1;
-      var row=[pid,pl.nameBn||'',pl.nameEn||'',pl.barcode||'',pl.category||'',pl.cost||0,pl.price||0,
-        pl.wholesale||0,pl.vatRate||0,newVersion,branchId,now];
+      var pid=pl.productId||ev.entityId,newVersion=(catVersion[pid]||0)+1,old=catVal[pid]||[];
+      // PRICE_CHANGED payload uses newPrice/newCost/newWholesale and has no
+      // barcode/vatRate: map the new values, preserve the rest of the row.
+      function pick(v,fallback){return v==null||v===''?fallback:v;}
+      var row=[pid,pick(pl.nameBn,old[1]||''),pick(pl.nameEn,old[2]||''),
+        pick(pl.barcode,old[3]||''),pick(pl.category,old[4]||''),
+        pick(pl.cost!=null?pl.cost:pl.newCost,old[5]||0),
+        pick(pl.price!=null?pl.price:pl.newPrice,old[6]||0),
+        pick(pl.wholesale!=null?pl.wholesale:pl.newWholesale,old[7]||0),
+        pick(pl.vatRate,old[8]||0),newVersion,branchId,now];
       if(catRow[pid])catalog.getRange(catRow[pid],1,1,row.length).setValues([row]);
       else{catalog.appendRow(row);catRow[pid]=catalog.getLastRow();}
-      catVersion[pid]=newVersion;ack.version=newVersion;
+      catVal[pid]=row;catVersion[pid]=newVersion;ack.version=newVersion;
+    }else if(ev.type==='CUSTOMER_CREATED'){
+      var cid=pl.id||ev.entityId;
+      var crow=[cid,pl.name||'',pl.phone||'',Number(pl.balance)||0,Number(pl.limit)||0];
+      if(custRow[cid])custSheet.getRange(custRow[cid],1,1,crow.length).setValues([crow]);
+      else{custSheet.appendRow(crow);custRow[cid]=custSheet.getLastRow();}
     }
     if(AUDIT_TYPES[ev.type])auditRows.push([now,branchId,ev.deviceId||'',ev.actor||'',ev.type,ev.entityId||'',JSON.stringify(pl).slice(0,500)]);
     var neg=Object.keys(stockTouched).filter(function(k){return stock[k]<0;});
