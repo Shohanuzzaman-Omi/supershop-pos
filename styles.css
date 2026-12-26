@@ -1270,3 +1270,11 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .side-foot .side-note{font-size:11.5px;line-height:1.35}
   #lang-toggle,#lock-btn{min-height:38px}
 }
+
+/* Run 57: no-photo products — designed initial placeholder, never a
+   blank/broken image box; pills always above image/placeholder. */
+.tile-img{background:radial-gradient(circle at 50% 42%,#ffffff 0 34px,#e9f4ec 35px 36px,transparent 37px),linear-gradient(150deg,#e6efe7,#cfe5d4)}
+.tile-initial{font-size:38px;line-height:1;text-shadow:0 1px 0 #fff}
+.tile-img img{z-index:1}
+.tile-price,.tile-stock{z-index:2}
+.tile-ribbon{z-index:3}

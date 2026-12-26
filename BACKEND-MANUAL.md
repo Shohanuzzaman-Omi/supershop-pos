@@ -1719,3 +1719,6 @@ COGS stable after price changes — keep it on the server too.
 
 ## Run 55 UI contract
 Login card carries #login-lang wired to the same toggleLang() as the sidebar #lang-toggle; applyLang() syncs both labels. No data/schema/sync change. Sidebar active/focus styling and mobile Reports chip scroll are CSS-only (styles.css?v=40, app.js?v=56).
+
+## Run 57 UI contract
+Product tile renders `<img>` only when `p.image` is non-empty (empty src no longer covers the initial placeholder); initial follows UI language. CSS-only placeholder/pill z-index. No data/schema/sync change (app.js?v=57, styles.css?v=42).

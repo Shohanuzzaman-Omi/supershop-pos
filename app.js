@@ -6962,14 +6962,14 @@ function renderPOS(){
   var pc=$('pos-product-count');
   if(pc)pc.textContent=list.length+LB('টি পণ্য',' products');
   $('product-grid').innerHTML=list.map(function(p){
-    var initial=esc((p.nameEn||'?').charAt(0));
+    var initial=esc(((state.lang==='bn'?p.nameBn:p.nameEn)||p.nameEn||p.nameBn||'?').trim().charAt(0).toUpperCase());
     var out=!(Number(p.stock)>0),low=!out&&Number(p.stock)<=(Number(p.lowAt)||0);
     var stockPill=out?'<span class="tile-stock tile-stock-out">'+LB('স্টক শেষ','Out of stock')+'</span>'
       :'<span class="tile-stock '+(low?'tile-stock-low':'tile-stock-in')+'">'+(low?LB('⚠️ কম স্টক ','⚠️ Low '):LB('স্টক ','Stock '))+fmtQty(p.stock,p.unit,state.lang)+'</span>';
     return '<button class="tile'+(out?' tile-outofstock':'')+'" data-add="'+p.id+'"'+
       (out&&!isQuotation?' disabled aria-disabled="true" title="'+LB('স্টক শেষ — বিক্রি করা যাবে না','Out of stock — cannot sell')+'"':'')+'>'+
       '<span class="tile-img"><span class="tile-initial">'+initial+'</span>'+
-      '<img src="'+esc(p.image)+'" alt="" loading="lazy" onerror="this.remove()">'+
+      (p.image?'<img src="'+esc(p.image)+'" alt="" loading="lazy" onerror="this.remove()">':'')+
       '<span class="tile-price">'+money(p.price)+'<small>/'+unitLabel(p.unit,state.lang)+'</small></span>'+stockPill+
       (out?'<span class="tile-ribbon">'+LB('স্টক শেষ','Out of stock')+'</span>':'')+'</span>'+
       '<span class="tile-body"><span class="tile-cat">'+esc(p.category||'')+'</span>'+
