@@ -11,6 +11,11 @@
 <link rel="icon" type="image/svg+xml" href="logo.svg">
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Super Shop POS">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Super Shop POS">
 <meta property="og:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
@@ -1042,6 +1047,12 @@
         <p id="mem-status" class="muted" role="status"></p>
         <div class="btn-row"><button id="mem-save" class="btn btn-primary" type="button"><span data-bn="মেম্বারশিপ সেটিং সেভ করুন (Owner PIN লাগবে)" data-en="Save membership settings (Owner PIN)">মেম্বারশিপ সেটিং সেভ করুন (Owner PIN লাগবে)</span></button></div>
       </div>
+      <div class="panel" id="pwa-panel">
+        <h3><span data-bn="📲 ফোনে অ্যাপ বসান (PWA)" data-en="📲 Install as app (PWA)">📲 ফোনে অ্যাপ বসান (PWA)</span></h3>
+        <p id="pwa-status" class="muted" role="status"></p>
+        <p class="muted"><span data-bn="হোম স্ক্রিনে বসালে অ্যাপের মতো খুলবে এবং ইন্টারনেট না থাকলেও POS খুলবে — বিক্রি অফলাইনেই হবে, সিঙ্ক পরে নিজে যাবে। দোকানের ডেটা এই ডিভাইসেই থাকে।" data-en="Installed on the home screen it opens like an app and the POS opens with no internet — billing works offline and sync catches up later. Shop data stays on this device.">হোম স্ক্রিনে বসালে অ্যাপের মতো খুলবে এবং ইন্টারনেট না থাকলেও POS খুলবে — বিক্রি অফলাইনেই হবে, সিঙ্ক পরে নিজে যাবে। দোকানের ডেটা এই ডিভাইসেই থাকে।</span></p>
+        <div class="btn-row"><button id="pwa-install" class="btn btn-primary" type="button"><span data-bn="📲 অ্যাপ বসান" data-en="📲 Install app">📲 অ্যাপ বসান</span></button></div>
+      </div>
       <div class="panel" id="backup-panel">
         <h3>Backup &amp; Restore / ব্যাকআপ</h3>
         <p id="backup-status" class="muted" role="status"></p>
@@ -1220,6 +1231,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=91"></script>
+<script src="app.js?v=92"></script>
 </body>
 </html>

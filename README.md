@@ -1566,3 +1566,8 @@ closing stock value; monthly adds sales by day. CSV included.
 - Plans 1/3/6/12/24 months; early renewal keeps paid days. Expiry day active, then 7-day read-only grace, then blocked; suspended blocks immediately.
 - Sync: demo separate, toggle default OFF; real shop always auto-sync, toggle hidden.
 - EXIT POINT: Settings full exit export JSON + per-table CSV (schemaVersion 1, see MEMBERSHIP.md) plus admin export; staff metadata only, no PIN/hash/salt/token anywhere. Regular backup prompted when >=24h old.
+
+## Run86 — PWA (installable, offline shell)
+- `manifest.webmanifest` + `icon-192.png`/`icon-512.png` (from the basket logo), standalone display, theme #063d22.
+- `sw.js` caches only the app shell (index/styles/app/membership/icons): HTML/JS/CSS network-first with offline fallback, images cache-first. Cross-origin (Apps Script sync/membership) and non-GET are never intercepted — no shop data or token in the cache.
+- Settings → 📲 Install as app (PWA) panel (BN/EN): one-tap install when Chrome offers it, otherwise Add-to-Home-screen guidance; installed state shown.

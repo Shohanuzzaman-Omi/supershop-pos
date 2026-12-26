@@ -1,0 +1,37 @@
+{
+  "name": "Super Shop POS — সুপার শপ পয়েন্ট অব সেল",
+  "short_name": "Super Shop POS",
+  "description": "Sales, stock, baki, quotation and reports for Bangladeshi super shops. Bangla + English, works offline.",
+  "lang": "bn",
+  "dir": "ltr",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#063d22",
+  "background_color": "#063d22",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
+  ]
+}
