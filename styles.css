@@ -2029,3 +2029,64 @@ tr.inv-exact td{background:#eaf5ec}
 .ho-row .mini-btn{min-height:40px}
 .ho-var-ok{color:#1c7a43;font-weight:700}.ho-var-warn{color:#b97a00;font-weight:700}.ho-var-bad{color:#c22;font-weight:700}
 .ho-accepted{color:#1c7a43;font-weight:600}
+
+/* Run 92 (Omi URGENT): login declutter — clean premium, short, no-scroll.
+   Shop-code row (run82) integrated, footer boxes removed, calmer crest,
+   plain background (no guilloche hijibiji). Every id/function kept:
+   badges, identity, attempts pips/clock, shop verify, PIN dots/status,
+   lockout + session notices, trust + demo lines. Logo = Settings logo. */
+.login-box{width:min(392px,100%);max-width:392px;padding:18px 20px 14px;
+  border:1px solid rgba(11,92,48,.14);border-radius:24px;
+  background:linear-gradient(180deg,#ffffff,#f7faf7);
+  box-shadow:0 24px 60px rgba(3,32,17,.35),0 2px 8px rgba(3,32,17,.18)}
+.login-box::before{height:3px;background:linear-gradient(90deg,#0b7a3e,#f5b921,#0b7a3e)}
+.login-head{gap:11px}
+.login-head .login-crest{width:54px;flex-basis:54px;margin:2px 0 2px 2px}
+.login-head .login-crest .login-logo{width:54px;height:54px;border-radius:16px;object-fit:contain;background:#fff}
+.login-head .login-crest::before{display:none}
+.login-head .login-crest::after{inset:-5px;border-color:rgba(201,138,4,.35);box-shadow:none}
+.login-box .login-head-text h3{font-size:20px;letter-spacing:-.01em;color:#063d22}
+.login-box .login-head-text .login-sub{font-size:13px;color:#5a6d60;font-weight:700}
+.login-head .login-lang{min-width:50px;min-height:36px;border-radius:999px}
+.login-box .login-badges{margin:12px 0 0;justify-content:flex-start;gap:6px}
+.login-box .login-badge{background:#eef6f0;border-color:#d7e8db;color:#0b5c30;font-weight:700}
+.login-box .login-badge-gold{background:#fdf6e0;border-color:#efe0ae;color:#7a5a00}
+.login-box .login-identity{margin:10px 0 0;padding:9px 12px;border-radius:16px}
+.login-identity::before,.login-identity::after{display:none}
+.login-box .login-shield-row{margin:7px 2px 0;padding:0;border:0;background:none;animation:none}
+.login-clock{background:#eef6f0;border-color:#d7e8db}
+.login-box .login-shop{margin:12px 0 0}
+.login-box .login-shop-status{min-height:0;margin:4px 2px 0;font-size:12.5px}
+.login-box .login-shop-status:empty{display:none}
+.login-shop-row{gap:8px}
+.login-shop-row input{letter-spacing:.06em;font-weight:800;text-align:center}
+.login-shop-row .btn{min-height:46px;border-radius:11px;padding:0 16px;font-weight:800}
+.login-box .login-fields{margin-top:10px}
+.login-field>span{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5a6d60}
+.login-box .login-pin-row{margin-top:9px;min-height:22px}
+.login-box #login-error{min-height:0;margin:4px 0 0}
+.login-box #login-error:empty{display:none}
+.login-box .login-btn{min-height:50px;margin-top:10px;border-radius:14px;font-size:16.5px;font-weight:800}
+.login-box .login-notice{display:flex;justify-content:center;gap:0;margin-top:11px;
+  padding-top:10px;border-top:1px solid #e4ede5}
+.login-box .login-notice span{background:none;border:0;padding:0 8px;font-size:11.5px;
+  color:#5a6d60;font-weight:700;text-align:center}
+.login-box .login-notice span+span{border-left:1px solid #d7e8db}
+.login-box .login-trust{background:none;border:0;margin-top:5px;padding:0;
+  font-size:11.5px;color:#7a8a7e;font-weight:600}
+.login-box .login-demo{margin-top:4px;font-size:11.5px;color:#7a8a7e}
+@media (max-height:700px){
+  .login-box{padding:13px 16px 10px}
+  .login-head .login-crest{width:44px;flex-basis:44px}
+  .login-head .login-crest .login-logo{width:44px;height:44px}
+  .login-box .login-badges{margin-top:8px}
+  .login-box .login-identity{margin-top:8px;padding:7px 11px}
+  .login-box .login-shop{margin-top:9px}
+  .login-box .login-fields{margin-top:8px}
+  .login-box .login-field select,.login-box .login-field input{min-height:42px}
+  .login-shop-row .btn{min-height:42px}
+  .login-box .login-btn{min-height:45px;margin-top:8px}
+  .login-box .login-notice{margin-top:8px;padding-top:7px}
+}
+@media (max-width:380px){.login-box{padding:14px 14px 11px}
+  .login-box .login-badge{font-size:11px;padding:3px 8px}}

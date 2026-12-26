@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=75">
+<link rel="stylesheet" href="styles.css?v=76">
 </head>
 <body>
 <div class="layout">
@@ -1289,12 +1289,12 @@
         <span class="login-lock-medal"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.5" fill="currentColor" stroke="none"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.2" r="1.7" fill="#063d22" stroke="none"/></svg></span>
       </div>
       <div class="login-head-text">
-        <h3 id="login-title"><span data-bn="🔒 কর্মী লগইন" data-en="🔒 Staff Login">🔒 কর্মী লগইন</span></h3>
+        <h3 id="login-title"><span data-bn="কর্মী লগইন" data-en="Staff Login">কর্মী লগইন</span></h3>
         <p class="login-sub" id="login-shop-name">Super Shop POS</p>
       </div>
       <button id="login-lang" class="login-lang" type="button" aria-label="Language / ভাষা">EN</button>
     </div>
-    <p class="login-badges" id="login-secure-note"><span class="login-badge" data-bn="🛡️ সুরক্ষিত লগইন" data-en="🛡️ Secure login">🛡️ সুরক্ষিত লগইন</span><span class="login-badge login-badge-gold" data-bn="🔐 লক থাকলে তথ্য লুকানো" data-en="🔐 Data hidden while locked">🔐 লক থাকলে তথ্য লুকানো</span></p>
+    <p class="login-badges" id="login-secure-note"><span class="login-badge" data-bn="সুরক্ষিত লগইন" data-en="Secure login">সুরক্ষিত লগইন</span><span class="login-badge login-badge-gold" data-bn="লক থাকলে তথ্য লুকানো" data-en="Data hidden while locked">লক থাকলে তথ্য লুকানো</span></p>
     <div class="login-identity" id="login-identity">
       <span class="login-avatar" id="login-avatar" aria-hidden="true">👤</span>
       <span class="login-id-text"><strong id="login-id-name">—</strong><small id="login-id-role">—</small><small class="login-last" id="login-last"></small></span>
@@ -1303,25 +1303,25 @@
     </div>
     <div class="login-shield-row" id="login-shield-row"><span class="login-attempts" id="login-attempts" aria-live="polite"></span><span class="login-pips" id="login-pips" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span><span class="login-clock" id="login-clock" aria-hidden="true"></span></div>
     <div class="login-shop">
-      <label class="login-field"><span data-bn="🏪 Shop code" data-en="🏪 Shop code">🏪 Shop code</span>
+      <label class="login-field"><span data-bn="দোকানের কোড" data-en="Shop code">দোকানের কোড</span>
         <span class="login-shop-row"><input id="login-shop-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DHK-001">
-        <button id="login-verify" class="btn btn-ghost" type="button"><span data-bn="✓ Verify" data-en="✓ Verify">✓ Verify</span></button></span></label>
+        <button id="login-verify" class="btn btn-ghost" type="button"><span data-bn="যাচাই করুন" data-en="Verify">যাচাই করুন</span></button></span></label>
       <p id="login-shop-status" class="login-shop-status" role="status"></p>
     </div>
     <div class="login-fields">
-      <label class="login-field"><span data-bn="👤 কর্মী" data-en="👤 Staff">👤 কর্মী</span><select id="login-user"></select></label>
-      <label class="login-field"><span data-bn="🔑 PIN" data-en="🔑 PIN">🔑 PIN</span><input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" enterkeyhint="go" aria-describedby="login-secure-note login-pin-count" placeholder="••••"></label>
+      <label class="login-field"><span data-bn="কর্মী" data-en="Staff">কর্মী</span><select id="login-user"></select></label>
+      <label class="login-field"><span data-bn="PIN" data-en="PIN">PIN</span><input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="6" enterkeyhint="go" aria-describedby="login-secure-note login-pin-count" placeholder="••••"></label>
     </div>
     <div class="login-pin-row"><div class="login-pin-dots" id="login-pin-dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div><span class="login-pin-status" id="login-pin-status"></span></div>
     <span class="login-sr-only" id="login-pin-count" aria-live="polite"></span>
     <p id="login-error" class="danger" role="alert"></p>
-    <button id="login-btn" class="btn btn-primary login-btn" type="button" disabled><span data-bn="🔓 ঢুকুন" data-en="🔓 Sign in">🔓 ঢুকুন</span></button>
+    <button id="login-btn" class="btn btn-primary login-btn" type="button" disabled><span data-bn="ঢুকুন" data-en="Sign in">ঢুকুন</span></button>
     <div class="login-notice">
-      <span data-bn="⏱️ ৫ ভুল PIN = ৫ মিনিট লক" data-en="⏱️ 5 wrong PINs = 5-min lock">⏱️ ৫ ভুল PIN = ৫ মিনিট লক</span>
-      <span data-bn="🕐 ক্যাশিয়ার ১২ ঘণ্টা · অন্যরা প্রতিবার" data-en="🕐 Cashier 12h · others every time">🕐 ক্যাশিয়ার ১২ ঘণ্টা · অন্যরা প্রতিবার</span>
+      <span data-bn="৫ ভুল PIN = ৫ মিনিট লক" data-en="5 wrong PINs = 5-min lock">৫ ভুল PIN = ৫ মিনিট লক</span>
+      <span data-bn="ক্যাশিয়ার ১২ ঘণ্টা · অন্যরা প্রতিবার" data-en="Cashier 12h · others every time">ক্যাশিয়ার ১২ ঘণ্টা · অন্যরা প্রতিবার</span>
     </div>
-    <p class="login-trust" data-bn="👁️ শুধু নিজের PIN · হ্যাশ করে রাখা · অডিট লগে থাকে" data-en="👁️ Your PIN only · stored hashed · audit-logged">👁️ শুধু নিজের PIN · হ্যাশ করে রাখা · অডিট লগে থাকে</p>
-    <p class="muted login-demo" data-bn="ডেমো PIN: মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111 · ম্যানেজার/মালিক ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক" data-en="Demo PIN: Owner 1234 · Manager 2222 · Cashier 1111 · manager/owner auto-lock after 15 min idle">ডেমো PIN: মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111 · ম্যানেজার/মালিক ১৫ মিনিট নিষ্ক্রিয় হলে অটো-লক</p>
+    <p class="login-trust" data-bn="শুধু নিজের PIN · হ্যাশ করে রাখা · অডিট লগে থাকে" data-en="Your PIN only · stored hashed · audit-logged">শুধু নিজের PIN · হ্যাশ করে রাখা · অডিট লগে থাকে</p>
+    <p class="muted login-demo" data-bn="ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111" data-en="Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111">ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111</p>
   </div>
 </div>
 
