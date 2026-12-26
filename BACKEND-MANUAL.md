@@ -309,3 +309,37 @@ per event UUID like every BranchLedger event) and audit
 collections. A server/membership backend should compute the identical
 book from its event log (same classification rules) rather than storing
 a second ledger; the frontend panel only renders `buildDayBook` output.
+
+## Stock count & write-off
+
+New collection `stockAdjustments[]` + counter `adjSeq` (seeded/migrated,
+carried in backup counts/restore). Pure logic in `app.js`:
+`stockAdjustmentNumber(branchId, seq)` → `ADJ-<BRANCH>-000001`;
+`makeStockAdjustment(input, product, branchId, seq, dateStr)` — never
+mutates the input product, returns `{ok, errors, adjustment, product}`
+for the caller to swap in via DataLayer. Modes: `writeoff`
+(reason `expired|damaged|lost`, qty > 0 and ≤ stock, note mandatory for
+`lost`, FEFO batch deduction with `allocations` + `batchShortage` if
+batches sum below stock) and `count` (countedQty ≥ 0; variance < 0 →
+`count_short` FEFO out, > 0 → `count_over` into a new batch
+`<ADJ-id>-B` dated by the given expiry or the latest existing batch —
+refused if neither exists, = 0 → `verified` no-move record; note
+mandatory on any variance). Adjustment record: `id, date, at, by, mode,
+reason, productId, nameBn/En, systemQty, countedQty, writeOffQty, delta,
+stockAfter, unitCost, valueDelta, loss, gain, note, allocations,
+batchAdded, batchShortage` — valued at product cost.
+`summarizeStockAdjustments(list, from, to)` aggregates write-off loss,
+count-short loss, count-over gain, verified counts and per-reason
+totals. Sync: emits the pre-existing `STOCK_ADJUSTED` event
+`{productId, delta, reason, mode, adjustmentId, systemQty, stockAfter,
+unitCost, valueDelta, note}` — already applied by `replayEvents` and the
+Apps Script stock derivation, so no server change was needed; the +1/−1
+manual adjust buttons now emit the same event (previously silent).
+Day-book: `buildDayBook` adds `stock_loss`/`stock_gain` non-cash entries
+and `totals.stockLoss/stockGain` (excluded from money in/out and
+by-method, included in CSV totals). Audit actions `stock_<reason>`.
+Manager/owner only (Inventory screen RBAC + `requirePin`). A future
+server should enforce the same reason/note rules and treat
+`STOCK_ADJUSTED` as the stock-delta source of truth, keyed idempotent
+per event UUID; cycle-count scheduling/reminders are a server-side
+addition, the adjustment contract does not change.

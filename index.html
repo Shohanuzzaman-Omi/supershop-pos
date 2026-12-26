@@ -125,6 +125,34 @@
         <input id="np-expiry" type="date">
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
+      <div class="panel" id="stock-adjust-panel">
+        <h3>🧮 Stock Count &amp; Write-off — স্টক গণনা ও বাদ দেওয়া</h3>
+        <p class="muted">মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO batch থেকে মিলবে, ক্ষতি টাকায় (cost দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। Manager/Owner ছাড়া হবে না, প্রতিটা audit-এ থাকবে।</p>
+        <p id="adj-status"></p>
+        <div class="form-grid">
+          <label>Product <select id="adj-product"></select></label>
+          <label>কাজ / Mode <select id="adj-mode">
+            <option value="writeoff">Write-off — বাদ দিন (মেয়াদ শেষ/নষ্ট/হারানো)</option>
+            <option value="count">Stock count — গুনে মেলান</option>
+          </select></label>
+          <label id="adj-qty-wrap">বাদ দেওয়ার পরিমাণ / Write-off qty <input id="adj-qty" type="number" step="any" min="0" placeholder="e.g. 3"></label>
+          <label id="adj-counted-wrap" style="display:none">গুনে পাওয়া পরিমাণ / Counted qty <input id="adj-counted" type="number" step="any" min="0" placeholder="e.g. 42"></label>
+          <label id="adj-reason-wrap">কারণ / Reason <select id="adj-reason">
+            <option value="expired">Expired — মেয়াদ শেষ</option>
+            <option value="damaged">Damaged — নষ্ট/ভাঙা</option>
+            <option value="lost">Lost/stolen — হারানো/চুরি</option>
+          </select></label>
+          <label>Note <input id="adj-note" placeholder="e.g. ফ্রিজ নষ্ট, দুধ ফেলে দেওয়া হয়েছে"></label>
+          <label id="adj-expiry-wrap" style="display:none">বেশি পাওয়া পণ্যের মেয়াদ / Expiry (count over) <input id="adj-expiry" type="date"></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="adj-apply" type="button">সেভ করুন / Apply adjustment</button>
+        </div>
+        <p id="adj-summary" class="muted"></p>
+        <div class="table-wrap"><table class="table dense">
+          <thead><tr><th>ID</th><th>তারিখ</th><th>Product</th><th>কারণ</th><th>আগে → পরে</th><th>পরিবর্তন</th><th>মূল্য (cost)</th><th>Note / কে করেছেন</th></tr></thead>
+          <tbody id="adj-table"></tbody></table></div>
+      </div>
       <div class="panel" id="label-panel">
         <h3>🏷 Barcode Label Print — বারকোড লেবেল ছাপান</h3>
         <p class="muted">খোলা/নিজের প্যাকেট করা পণ্যে label লাগান — POS-এ scan করলেই পণ্য উঠবে। Barcode না থাকলে তৈরি করে নিন, একই barcode দুই পণ্যে চলবে না।</p>
@@ -455,6 +483,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

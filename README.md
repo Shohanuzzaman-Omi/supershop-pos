@@ -53,7 +53,15 @@ No build step, no server required:
   with transaction ID required for bKash/Nagad/card and duplicate-Txn-ID blocking,
   change calculation, manager-PIN gates, audit log.
 - **Inventory** — dense table (cost/price/wholesale, VAT %, stock, nearest FEFO
-  batch), add product, +1/−1 stock adjust (FEFO on removal), low-stock & expiry filters.
+  batch), add product, +1/−1 stock adjust (FEFO on removal, now also a
+  `STOCK_ADJUSTED` sync event), low-stock & expiry filters, and
+  **🧮 Stock Count & Write-off**: expired/damaged/lost write-offs with a
+  required reason (note mandatory for lost), physical count reconciling
+  system stock to the shelf (short = FEFO out, over = dated batch in,
+  exact = verified record), every adjustment valued at cost, manager/
+  owner gated, audit + `STOCK_ADJUSTED` event, month shrinkage summary
+  in Inventory and Reports, and the loss shown as a non-cash line in the
+  Accounts Day-Book.
 - **Purchase** — supplier + product + qty/cost/expiry; updates stock, adds a batch,
   increases supplier due by the unpaid amount; supplier due table.
   **Purchase Orders** (multi-line `PO-<branch>-<seq>`, expected date/overdue
@@ -159,6 +167,24 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (18) — Stock Count & Write-off / স্টক গণনা ও বাদ (mega upgrade)
+- Inventory → 🧮 **Stock Count & Write-off**: expired/damaged/lost
+  write-offs (reason-coded, note mandatory for lost/stolen, over-stock
+  refused) and physical stock counts (counted qty vs system stock —
+  short comes out FEFO, over goes into a dated batch, exact match is a
+  `verified` record). Every adjustment gets an `ADJ-<branch>-<seq>` id,
+  is valued at cost (shrinkage in taka, not just pieces), is manager/
+  owner gated and audit-logged, and emits the existing `STOCK_ADJUSTED`
+  sync event so HQ stock derived from the event log matches the branch.
+  Month shrinkage summary in Inventory + Reports; the day-book shows
+  stock loss/gain as non-cash lines (never money in/out) and in its CSV.
+  Also fixed: the +1/−1 manual stock buttons changed stock silently —
+  they now emit `STOCK_ADJUSTED` too. Pure `makeStockAdjustment()` /
+  `summarizeStockAdjustments()`; backup carries `stockAdjustments`.
+  Frontend otherwise unchanged; DataLayer boundary kept.
+  Tests: 86 Node + 6 mocked-Apps-Script + headless DOM E2E + mobile/
+  desktop CSS audit.
 
 ### 2026-12-26 (17) — Accounts Day-Book / হিসাব খাতা (mega upgrade)
 - Reports → 📒 Day-Book with date-range picker (defaults today): one

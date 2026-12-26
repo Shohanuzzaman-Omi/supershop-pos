@@ -553,7 +553,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -593,13 +593,14 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
   if(typeof data.quoteSeq!=='number')data.quoteSeq=data.quotations.length;
   if(typeof data.transferSeq!=='number')data.transferSeq=data.transfers.length;
   if(typeof data.poSeq!=='number')data.poSeq=data.purchaseOrders.length;
+  if(typeof data.adjSeq!=='number')data.adjSeq=data.stockAdjustments.length;
   data.settings=data.settings||{};
   if(!data.settings.branchId)data.settings.branchId='MAIN';
   data.settings.branchToken=''; // re-entered from HQ after restore, never from file
@@ -966,6 +967,102 @@ function duplicateBarcodes(products){
   return Object.keys(dups);
 }
 
+/* Stock count & write-off (cycle count / shrinkage control): expired,
+   damaged or lost stock leaves through a reason-coded write-off, and a
+   physical count reconciles system stock to what is actually on the
+   shelf. Shortages come out FEFO (oldest batch first, same as a sale),
+   overages go into a dated batch so FEFO stays meaningful, and every
+   adjustment is valued at cost so shrinkage shows up in taka, not just
+   pieces. Pure: the input product is never mutated; the caller swaps in
+   the returned product, stores the adjustment record and emits the
+   STOCK_ADJUSTED event (already understood by replay + Apps Script), so
+   HQ stock derived from the event log matches the branch. */
+var STOCK_WRITEOFF_REASONS=['expired','damaged','lost'];
+function stockAdjustmentNumber(branchId,seq){
+  var n=String(Math.max(1,Number(seq)||1)); while(n.length<6)n='0'+n;
+  return 'ADJ-'+sanitizeBranchId(branchId)+'-'+n;
+}
+function makeStockAdjustment(input,product,branchId,seq,dateStr){
+  input=input||{}; var errors=[];
+  if(!product||!product.id)return {ok:false,errors:['Select a product'],adjustment:null,product:null};
+  var mode=input.mode==='count'?'count':'writeoff';
+  var systemQty=round2(product.stock);
+  var reason=String(input.reason||'').trim();
+  var note=String(input.note||'').trim();
+  var delta=0,countedQty=null,writeOffQty=null;
+  if(mode==='writeoff'){
+    writeOffQty=round2(input.qty);
+    if(!(writeOffQty>0))errors.push('Write-off quantity must be greater than 0');
+    if(writeOffQty>systemQty)errors.push('Write-off qty '+writeOffQty+' exceeds stock on hand '+systemQty);
+    if(STOCK_WRITEOFF_REASONS.indexOf(reason)<0)
+      errors.push('Write-off reason must be expired, damaged or lost');
+    if(reason==='lost'&&!note)errors.push('A note is required for lost/stolen stock (what happened?)');
+    delta=round2(-writeOffQty);
+  }else{
+    if(input.countedQty===''||input.countedQty==null||isNaN(Number(input.countedQty)))
+      errors.push('Enter the counted quantity');
+    countedQty=round2(input.countedQty);
+    if(countedQty<0)errors.push('Counted quantity cannot be negative');
+    delta=round2(countedQty-systemQty);
+    reason=delta<0?'count_short':(delta>0?'count_over':'verified');
+    if(delta!==0&&!note)errors.push('A note is required when the count differs from system stock');
+  }
+  var expiry=String(input.expiry||'').trim();
+  if(expiry&&!/^\d{4}-\d{2}-\d{2}$/.test(expiry))errors.push('Expiry must be a date (YYYY-MM-DD)');
+  var batches=JSON.parse(JSON.stringify(product.batches||[]));
+  if(delta>0&&!expiry){
+    var dated=batches.filter(function(b){return b.expiry;})
+      .sort(function(a,b){return String(b.expiry).localeCompare(String(a.expiry));});
+    if(dated.length)expiry=dated[0].expiry;
+    else errors.push('Expiry date is required for stock found over (count over)');
+  }
+  if(errors.length)return {ok:false,errors:errors,adjustment:null,product:null};
+  var id=stockAdjustmentNumber(branchId,seq);
+  var allocations=[],batchAdded=null,batchShortage=0;
+  if(delta<0){
+    var res=applyFefoToBatches(batches,-delta);
+    batches=res.batches;allocations=res.allocations;batchShortage=round2(res.shortage);
+  }else if(delta>0){
+    batchAdded={id:id+'-B',qty:delta,expiry:expiry,cost:round2(product.cost)};
+    batches.push(batchAdded);
+  }
+  var next=JSON.parse(JSON.stringify(product));
+  next.batches=batches;
+  next.stock=round2(systemQty+delta);
+  var unitCost=round2(product.cost);
+  var valueDelta=round2(delta*unitCost);
+  var adjustment={id:id,date:dateStr||'',mode:mode,reason:reason,
+    productId:product.id,nameBn:product.nameBn||'',nameEn:product.nameEn||'',
+    systemQty:systemQty,countedQty:countedQty,writeOffQty:writeOffQty,
+    delta:delta,stockAfter:next.stock,unitCost:unitCost,
+    valueDelta:valueDelta,loss:delta<0?round2(-valueDelta):0,
+    gain:delta>0?valueDelta:0,note:note,allocations:allocations,
+    batchAdded:batchAdded,batchShortage:batchShortage};
+  return {ok:true,errors:[],adjustment:adjustment,product:next};
+}
+function summarizeStockAdjustments(list,from,to){
+  var f=String(from||''),t=String(to||'');
+  if(f&&t&&f>t){var tmp=f;f=t;t=tmp;}
+  var out={count:0,writeOffQty:0,writeOffLoss:0,countShortLoss:0,countOverGain:0,
+    verified:0,netValueDelta:0,byReason:{}};
+  (list||[]).forEach(function(a){
+    if(!a)return;
+    var d=String(a.date||'').slice(0,10);
+    if((f&&d<f)||(t&&d>t))return;
+    out.count++;
+    out.netValueDelta=round2(out.netValueDelta+(Number(a.valueDelta)||0));
+    if(a.mode==='writeoff'){out.writeOffQty=round2(out.writeOffQty+(Number(a.writeOffQty)||0));
+      out.writeOffLoss=round2(out.writeOffLoss+(Number(a.loss)||0));}
+    if(a.reason==='count_short')out.countShortLoss=round2(out.countShortLoss+(Number(a.loss)||0));
+    if(a.reason==='count_over')out.countOverGain=round2(out.countOverGain+(Number(a.gain)||0));
+    if(a.reason==='verified')out.verified++;
+    var r=out.byReason[a.reason]||(out.byReason[a.reason]={reason:a.reason,count:0,loss:0,gain:0});
+    r.count++;r.loss=round2(r.loss+(Number(a.loss)||0));r.gain=round2(r.gain+(Number(a.gain)||0));
+  });
+  out.totalLoss=round2(out.writeOffLoss+out.countShortLoss);
+  return out;
+}
+
 /* Accounts day-book (হিসাব খাতা): one date-range ledger over every money
    movement the POS already records — sale payments by method, baki given
    vs collected, refunds, purchase paid-at-once vs supplier due added,
@@ -985,7 +1082,7 @@ function buildDayBook(data,from,to){
   var totals={invoices:0,salesTotal:0,salesVat:0,salesDiscount:0,grossProfit:0,
     moneyIn:0,moneyOut:0,net:0,bakiGiven:0,bakiCollected:0,bakiAdjust:0,
     loyaltyRedeemed:0,refunds:0,purchaseValue:0,purchasePaid:0,
-    supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0};
+    supplierDueAdded:0,supplierPaid:0,pettyIn:0,pettyOut:0,stockLoss:0,stockGain:0};
   function methodRow(m){m=String(m||'cash').toLowerCase();
     if(!byMethod[m])byMethod[m]={method:m,in:0,out:0,net:0};return byMethod[m];}
   function add(e){e.in=round2(e.in||0);e.out=round2(e.out||0);
@@ -1065,6 +1162,18 @@ function buildDayBook(data,from,to){
       add({date:m.date,at:m.at||'',type:'petty_out',label:'পেটি ক্যাশ খরচ / Petty cash out',
         ref:m.reason||'',party:'',method:'cash',out:amt});}
   });
+  (data.stockAdjustments||[]).forEach(function(a){
+    if(!a||!inRange(a.date))return;
+    var loss=round2(a.loss),gain=round2(a.gain);
+    if(loss>0){totals.stockLoss=round2(totals.stockLoss+loss);
+      add({date:a.date,at:a.at||'',type:'stock_loss',
+        label:'স্টক বাদ/ঘাটতি / Stock write-off ('+a.reason+')',
+        ref:a.id,party:a.nameBn||a.nameEn||'',method:'stock',out:loss,nonCash:true});}
+    if(gain>0){totals.stockGain=round2(totals.stockGain+gain);
+      add({date:a.date,at:a.at||'',type:'stock_gain',
+        label:'গণনায় বেশি / Count over',
+        ref:a.id,party:a.nameBn||a.nameEn||'',method:'stock',in:gain,nonCash:true});}
+  });
   entries.sort(function(a,b){return String(a.date).localeCompare(String(b.date))||
     String(a.at||'').localeCompare(String(b.at||''));});
   totals.net=round2(totals.moneyIn-totals.moneyOut);
@@ -1082,7 +1191,8 @@ function dayBookCsv(book){
   rows.push([]);rows.push(['TOTALS','sales_total',t.salesTotal||0,'money_in',t.moneyIn||0,
     'money_out',t.moneyOut||0,'net',t.net||0]);
   rows.push(['','baki_given',t.bakiGiven||0,'baki_collected',t.bakiCollected||0,
-    'supplier_due_added',t.supplierDueAdded||0,'supplier_paid',t.supplierPaid||0]);
+    'supplier_due_added',t.supplierDueAdded||0,'supplier_paid',t.supplierPaid||0,
+    'stock_loss',t.stockLoss||0,'stock_gain',t.stockGain||0]);
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');
 }
 
@@ -1091,7 +1201,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1151,7 +1261,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -1172,6 +1282,8 @@ if(typeof state.transferSeq!=='number')state.transferSeq=state.transfers.length;
 if(!Array.isArray(state.purchaseOrders))state.purchaseOrders=[];
 if(typeof state.poSeq!=='number')state.poSeq=state.purchaseOrders.length;
 if(!Array.isArray(state.supplierPayments))state.supplierPayments=[];
+if(!Array.isArray(state.stockAdjustments))state.stockAdjustments=[];
+if(typeof state.adjSeq!=='number')state.adjSeq=state.stockAdjustments.length;
 (state.suppliers||[]).forEach(function(x){if(!Array.isArray(x.ledger))x.ledger=[];});
 if(!Array.isArray(state.outbox))state.outbox=[];
 if(!Array.isArray(state.deadLetter))state.deadLetter=[];
@@ -1864,7 +1976,7 @@ function duplicateQuotation(q){
 }
 
 /* inventory */
-function renderInventory(){renderTransfers();renderLabels();
+function renderInventory(){renderTransfers();renderLabels();renderStockAdjust();
   var list=state.products.filter(function(p){
     if(invFilter==='low')return p.stock<=p.lowAt;
     if(invFilter==='expiry')return p.batches.some(function(b){return b.qty>0&&daysTo(b.expiry)<=30;});
@@ -1882,7 +1994,8 @@ function renderInventory(){renderTransfers();renderLabels();
     p.stock=Math.max(0,p.stock+delta);
     if(delta>0){var last=p.batches[p.batches.length-1];if(last)last.qty+=delta;}
     else{var res=applyFefoToBatches(p.batches,1);p.batches=res.batches;}
-    audit('stock_adjust',p.nameEn+' '+(delta>0?'+':'')+delta);save();renderInventory();};});
+    emitEvent('STOCK_ADJUSTED',p.id,{productId:p.id,delta:delta,reason:'manual',stockAfter:p.stock});
+    audit('stock_adjust',p.nameEn+' '+(delta>0?'+':'')+delta);save();renderInventory();renderStatus();};});
   document.querySelectorAll('[data-label]').forEach(function(b){b.onclick=function(){
     var p=productById(b.dataset.label); if(!p)return;
     $('lbl-product').value=p.id;
@@ -1892,6 +2005,72 @@ function renderInventory(){renderTransfers();renderLabels();
   };});
 }
 
+
+/* stock count & write-off (Inventory): reason-coded shrinkage control.
+   Manager/owner only (Inventory screen already is; requirePin audits the
+   authorisation). The record, the STOCK_ADJUSTED sync event and the
+   day-book non-cash loss all carry the same id/value, so branch, HQ and
+   accounts agree. */
+var ADJ_REASON_LABEL={expired:'মেয়াদ শেষ / Expired',damaged:'নষ্ট / Damaged',
+  lost:'হারানো / Lost',count_short:'গণনায় কম / Count short',
+  count_over:'গণনায় বেশি / Count over',verified:'গণনায় মিলেছে / Verified'};
+function renderStockAdjust(){
+  var sel=$('adj-product'); if(!sel)return;
+  var cur=sel.value;
+  sel.innerHTML=state.products.map(function(p){
+    return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+p.stock+' · cost '+money(p.cost)+'</option>';}).join('');
+  if(cur&&productById(cur))sel.value=cur;
+  var mode=$('adj-mode')?$('adj-mode').value:'writeoff';
+  var show=function(id,on){var el=$(id);if(el)el.style.display=on?'':'none';};
+  show('adj-qty-wrap',mode==='writeoff');show('adj-reason-wrap',mode==='writeoff');
+  show('adj-counted-wrap',mode==='count');show('adj-expiry-wrap',mode==='count');
+  var p=productById(sel.value);
+  $('adj-status').textContent=p?('সিস্টেমে স্টক: '+p.stock+' · cost '+money(p.cost)+
+    ' · স্টকের মূল্য '+money(p.stock*p.cost)+
+    (mode==='count'?' · তাকে গুনে আসল সংখ্যাটা বসান':' · বাদ দিলে FEFO (আগের মেয়াদের batch) থেকে কমবে')):'';
+  var month=new Date().toISOString().slice(0,7);
+  var sum=summarizeStockAdjustments(state.stockAdjustments,month+'-01',month+'-31');
+  $('adj-summary').textContent='এই মাসে: write-off '+sum.writeOffQty+'টি · ক্ষতি '+money(sum.totalLoss)+
+    ' (write-off '+money(sum.writeOffLoss)+' + গণনায় কম '+money(sum.countShortLoss)+')'+
+    ' · গণনায় বেশি '+money(sum.countOverGain)+' · মিলেছে '+sum.verified+'টি গণনা · মোট '+sum.count+'টি adjustment';
+  $('adj-table').innerHTML=(state.stockAdjustments||[]).length?
+    state.stockAdjustments.slice(0,20).map(function(a){
+      return '<tr><td><strong>'+esc(a.id)+'</strong></td><td>'+esc(a.date)+'</td>'+
+      '<td>'+esc(a.nameBn||a.nameEn)+'</td><td>'+esc(ADJ_REASON_LABEL[a.reason]||a.reason)+'</td>'+
+      '<td>'+a.systemQty+' → '+a.stockAfter+'</td>'+
+      '<td class="'+(a.delta<0?'danger':'')+'">'+(a.delta>0?'+':'')+a.delta+'</td>'+
+      '<td>'+(a.loss?'−'+money(a.loss):(a.gain?'+'+money(a.gain):money(0)))+'</td>'+
+      '<td>'+esc(a.note||'—')+(a.by?'<br><small>'+esc(a.by)+'</small>':'')+'</td></tr>';}).join('')
+    :'<tr><td colspan="8">এখনো কোনো stock count / write-off হয়নি</td></tr>';
+}
+function applyStockAdjust(){
+  var p=productById($('adj-product').value); if(!p){toast('Select a product');return;}
+  var mode=$('adj-mode').value;
+  var r=makeStockAdjustment({mode:mode,qty:$('adj-qty').value,
+    countedQty:$('adj-counted').value,reason:$('adj-reason').value,
+    note:$('adj-note').value,expiry:$('adj-expiry').value},
+    p,state.settings.branchId,(state.adjSeq||0)+1,new Date().toISOString().slice(0,10));
+  if(!r.ok){toast(r.errors.join(' · '));return;}
+  var a=r.adjustment;
+  if(!requirePin('stock adjustment '+a.id+' '+p.nameEn+' '+(a.delta>0?'+':'')+a.delta+
+    ' ('+a.reason+', '+money(Math.abs(a.valueDelta))+')'))return;
+  var i=state.products.findIndex(function(x){return x.id===p.id;});
+  state.products[i]=r.product;
+  state.adjSeq=(state.adjSeq||0)+1;
+  a.at=new Date().toISOString(); a.by=currentUser?currentUser.name+' ('+currentUser.role+')':'';
+  state.stockAdjustments.unshift(a);
+  emitEvent('STOCK_ADJUSTED',a.id,{productId:a.productId,delta:a.delta,reason:a.reason,
+    mode:a.mode,adjustmentId:a.id,systemQty:a.systemQty,stockAfter:a.stockAfter,
+    unitCost:a.unitCost,valueDelta:a.valueDelta,note:a.note});
+  audit('stock_'+a.reason,a.id+' '+p.nameEn+' '+a.systemQty+' -> '+a.stockAfter+
+    ' ('+(a.delta>0?'+':'')+a.delta+', '+money(a.valueDelta)+')'+(a.note?' · '+a.note:''));
+  $('adj-qty').value='';$('adj-counted').value='';$('adj-note').value='';
+  save();renderInventory();renderStatus();
+  toast(a.reason==='verified'
+    ?'🧮 গণনায় মিলেছে — '+p.nameBn+' স্টক '+a.stockAfter+' ঠিক আছে'
+    :'🧮 '+a.id+' সেভ হয়েছে — স্টক '+a.systemQty+' → '+a.stockAfter+
+     (a.loss?' · ক্ষতি '+money(a.loss):(a.gain?' · বেশি '+money(a.gain):'')));
+}
 
 /* Barcode label print (Inventory): queue products, preview, print roll
    or A4 labels with shop/name/price + Code 128 bars. Generating a code
@@ -2236,7 +2415,8 @@ function renderReports(){
     ' · টাকা ঢুকেছে <b>'+money(bt.moneyIn)+'</b> · টাকা বেরিয়েছে <b>'+money(bt.moneyOut)+'</b> · <b>নিট '+money(bt.net)+'</b></p>'+
     '<p>বাকি দেওয়া '+money(bt.bakiGiven)+' · বাকি আদায় '+money(bt.bakiCollected)+' · ফেরত '+money(bt.refunds)+
     ' · ক্রয় '+money(bt.purchaseValue)+' (পরিশোধ '+money(bt.purchasePaid)+' · সাপ্লায়ার বাকি +'+money(bt.supplierDueAdded)+')'+
-    ' · সাপ্লায়ার পরিশোধ '+money(bt.supplierPaid)+' · পেটি ক্যাশ +'+money(bt.pettyIn)+' / −'+money(bt.pettyOut)+'</p>'+
+    ' · সাপ্লায়ার পরিশোধ '+money(bt.supplierPaid)+' · পেটি ক্যাশ +'+money(bt.pettyIn)+' / −'+money(bt.pettyOut)+
+    (bt.stockLoss||bt.stockGain?' · স্টক ক্ষতি (non-cash) −'+money(bt.stockLoss)+(bt.stockGain?' · গণনায় বেশি +'+money(bt.stockGain):''):'')+'</p>'+
     (book.byMethod.length?'<table class="table dense"><tr><th>মাধ্যম / Method</th><th>ঢুকেছে / In</th><th>বেরিয়েছে / Out</th><th>নিট / Net</th></tr>'+
       book.byMethod.map(function(m){return '<tr><td>'+esc(m.method)+'</td><td>'+money(m.in)+'</td><td>'+money(m.out)+'</td><td><b>'+money(m.net)+'</b></td></tr>';}).join('')+'</table>'
       :'<p class="muted">এই সময়ে কোনো টাকার লেনদেন নেই।</p>')+
@@ -2269,6 +2449,15 @@ function renderReports(){
     ' · total supplier due '+money(state.suppliers.reduce(function(a,x){return a+(Number(x.due)||0);},0))+
     ' · supplier payments made '+money((state.supplierPayments||[]).reduce(function(a,x){return a+(x.amount||0);},0))+'</p><p>'+
     state.suppliers.map(function(x){return esc(x.name)+' '+money(x.due);}).join(' · ')+'</p></div>'+
+    (function(){var month=today.slice(0,7);
+      var sum=summarizeStockAdjustments(state.stockAdjustments,month+'-01',month+'-31');
+      var all=summarizeStockAdjustments(state.stockAdjustments);
+      return '<div class="panel"><h3>🧮 Stock count & write-off / স্টক ক্ষতি</h3><p>এই মাসে ক্ষতি <b>'+money(sum.totalLoss)+'</b>'+
+      ' (write-off '+money(sum.writeOffLoss)+' · গণনায় কম '+money(sum.countShortLoss)+') · গণনায় বেশি '+money(sum.countOverGain)+
+      ' · মিলেছে '+sum.verified+'টি গণনা · সর্বমোট ক্ষতি '+money(all.totalLoss)+' ('+all.count+'টি adjustment)</p>'+
+      ((state.stockAdjustments||[]).length?'<table class="table dense"><tr><th>ID</th><th>Date</th><th>Product</th><th>Reason</th><th>Change</th><th>Value</th></tr>'+
+        state.stockAdjustments.slice(0,15).map(function(a){return '<tr><td>'+esc(a.id)+'</td><td>'+esc(a.date)+'</td><td>'+esc(a.nameBn||a.nameEn)+'</td><td>'+esc(ADJ_REASON_LABEL[a.reason]||a.reason)+'</td><td>'+(a.delta>0?'+':'')+a.delta+' ('+a.systemQty+' → '+a.stockAfter+')</td><td>'+(a.loss?'−'+money(a.loss):(a.gain?'+'+money(a.gain):money(0)))+'</td></tr>';}).join('')+'</table>'
+        :'<p class="muted">এখনো কোনো write-off/count হয়নি — Inventory থেকে করুন।</p>')+'</div>';})()+
     '<div class="panel"><h3>Audit log</h3><div class="audit">'+state.audit.slice(0,30).map(function(a){
       return '<div><small>'+esc(a.at.slice(0,19).replace('T',' '))+'</small> <b>'+esc(a.action)+'</b> '+esc(a.detail)+(a.by?' <small>— '+esc(a.by)+'</small>':'')+'</div>';}).join('')+'</div></div>';
 }
@@ -2453,6 +2642,9 @@ document.addEventListener('DOMContentLoaded',function(){
   if($('lbl-clear'))$('lbl-clear').onclick=function(){labelQueue=[];renderLabels();};
   ['lbl-product','lbl-size','lbl-shop','lbl-price'].forEach(function(id){
     if($(id))$(id).addEventListener('change',renderLabels);});
+  if($('adj-apply'))$('adj-apply').onclick=applyStockAdjust;
+  ['adj-product','adj-mode'].forEach(function(id){
+    if($(id))$(id).addEventListener('change',renderStockAdjust);});
   if($('trf-send'))$('trf-send').onclick=sendTransfer;
   if($('trf-receive'))$('trf-receive').onclick=receiveTransfer;
   $('return-invoice').addEventListener('keydown',function(e){if(e.key==='Enter')findReturnSale();});
