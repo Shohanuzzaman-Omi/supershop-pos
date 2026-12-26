@@ -1749,3 +1749,6 @@ Login gating only, auth unchanged: `updateLoginGate()` disables `#login-pin` whi
 
 ## Run 61b UI contract
 `translateDom` walker exempts `#login-identity,#login-error,#login-pin-count,#login-countdown` (LB-rendered; prevents branch-name mangling). app.js?v=63.
+
+## Run 62 UI contract
+Login presentation/hardening only: `updatePinDots()` toggles `.is-ready` on `#login-pin-dots`/`#login-pin-status`/`#login-btn` at PIN length >=4 (status text via LB, walker-exempt like identity; length only, never digits). PIN input handler strips non-digits and caps at 6 before gating; `autocomplete="off"` on the shared till. `.login-trust` strip states own-PIN + audit logging (backed by existing `login_ok`/`login_fail` audit calls). Staff/intro/demo strings moved to `data-bn`/`data-en` for pure BN/EN. `loginAttempt`/lockout(5->5min)/idle(15min)/audit/DataLayer unchanged; no data/schema/sync change (app.js?v=64, styles.css?v=49).

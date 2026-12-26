@@ -1435,3 +1435,31 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
 .login-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;
   clip:rect(0 0 0 0);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.login-box::before{animation:none}}
+
+/* Run 62: PIN-ready gold state + status pill, audit trust strip.
+   Presentation/hardening only; auth, lockout and idle unchanged. */
+.login-pin-row{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0 2px}
+.login-pin-row .login-pin-dots{margin:0}
+.login-pin-status{flex:0 0 auto;font-size:12px;font-weight:800;color:#5a6d60;
+  background:#eef4ef;border:1px solid #cfdfd3;border-radius:999px;padding:4px 11px;
+  font-variant-numeric:tabular-nums;transition:background .2s,color .2s,border-color .2s}
+.login-pin-status.is-ready{color:#5c4300;background:linear-gradient(145deg,#ffe9a3,#f5b921);
+  border-color:#d9a40f;box-shadow:0 4px 14px rgba(245,185,33,.45)}
+.login-pin-dots.is-ready span.filled{background:linear-gradient(145deg,#ffd95e,#e8a90c);
+  border-color:#8a6400;box-shadow:0 0 0 3px rgba(245,185,33,.30)}
+.login-box .login-btn.is-ready:not(:disabled){
+  box-shadow:0 10px 26px rgba(11,122,62,.45),0 0 0 3px rgba(245,185,33,.55)}
+.login-trust{margin:10px 0 0;text-align:center;font-size:12.5px;font-weight:800;
+  color:#0b5c30;background:linear-gradient(135deg,#e7f4ea,#fff6dd);
+  border:1px solid #b9dcc2;border-radius:12px;padding:8px 10px;line-height:1.45}
+@media (max-height:820px){
+  .login-pin-row{margin:7px 0 0}
+  .login-trust{margin-top:7px;padding:6px 8px}
+  .login-box .muted{margin:4px 0}
+  .login-notice{margin-top:6px}
+}
+@media (max-width:520px){
+  .login-pin-row{gap:9px}
+  .login-pin-dots{gap:8px}
+}
+@media (prefers-reduced-motion:reduce){.login-pin-status{transition:none}}

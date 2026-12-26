@@ -6774,7 +6774,7 @@ function translateDom(root){
       /* Login identity/error/countdown are LB()-rendered pure already;
          the walker must not re-translate them (it turned the branch
          name "Main Branch" into "Main দিক" in Bangla mode, run61 live). */
-      if(p.closest&&p.closest('#login-identity,#login-error,#login-pin-count,#login-countdown'))return NodeFilter.FILTER_REJECT;
+      if(p.closest&&p.closest('#login-identity,#login-error,#login-pin-count,#login-countdown,#login-pin-status'))return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;}});
     var nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
     nodes.forEach(function(n){var v=translateString(n.nodeValue,lang); if(v!==n.nodeValue)n.nodeValue=v;});
@@ -6897,6 +6897,16 @@ function updatePinDots(){
   var cnt=$('login-pin-count');
   if(cnt)cnt.textContent=n?LB(bnDigits(n)+'টি সংখ্যা দেওয়া হয়েছে',
     n+(n===1?' digit':' digits')+' entered'):'';
+  /* Premium ready-state: gold dots + status pill once the PIN is long
+     enough to submit; before that it counts down the digits still
+     needed. Length only — the digits themselves are never shown. */
+  dots.classList.toggle('is-ready',n>=4);
+  var st=$('login-pin-status');
+  if(st){st.classList.toggle('is-ready',n>=4);
+    st.textContent=n>=4?LB('✓ PIN প্রস্তুত','✓ PIN ready')
+      :n>0?LB('আরও '+bnDigits(4-n)+'টি সংখ্যা',(4-n)+' more digit'+((4-n)===1?'':'s'))
+      :LB('৪–৬ সংখ্যার PIN','4–6 digit PIN');}
+  var btn=$('login-btn'); if(btn)btn.classList.toggle('is-ready',n>=4);
   updateLoginGate();
 }
 function clearLoginPin(){
@@ -10895,6 +10905,9 @@ document.addEventListener('DOMContentLoaded',function(){
     updateLoginIdentity();
     var p=$('login-pin'); if(p&&!p.disabled)p.focus();});
   $('login-pin').addEventListener('input',function(){
+    /* Digits only: pasted/typed letters never count toward the PIN. */
+    var cleaned=this.value.replace(/[^0-9]/g,'').slice(0,6);
+    if(cleaned!==this.value)this.value=cleaned;
     var d=$('login-pin-dots'); if(d)d.classList.remove('is-error');
     $('login-pin').removeAttribute('aria-invalid');updatePinDots();});
   /* Focus stays inside the secure card while locked: Tab cycles the
