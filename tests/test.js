@@ -897,4 +897,68 @@ test('backup carries stock adjustments and adjSeq', () => {
   assert.strictEqual(restored.state.adjSeq,1);
 });
 
+// Units & weighing: loose kg/litre/dozen fractions, whole pcs, taka->weight
+test('normalizeUnit aliases and fallback', () => {
+  assert.strictEqual(L.normalizeUnit('KG'),'kg');
+  assert.strictEqual(L.normalizeUnit('l'),'litre');
+  assert.strictEqual(L.normalizeUnit('dz'),'dozen');
+  assert.strictEqual(L.normalizeUnit('nonsense'),'pcs');
+  assert.strictEqual(L.normalizeUnit(undefined),'pcs');
+  assert.strictEqual(L.isFractionalUnit('kg'),true);
+  assert.strictEqual(L.isFractionalUnit('pcs'),false);
+});
+test('fmtQty shows grams/ml under one unit', () => {
+  assert.strictEqual(L.fmtQty(0.5,'kg'),'0.5 কেজি (500 গ্রাম)');
+  assert.strictEqual(L.fmtQty(2.25,'kg'),'2.25 কেজি');
+  assert.strictEqual(L.fmtQty(0.25,'litre','en'),'0.25 litre (250 ml)');
+  assert.strictEqual(L.fmtQty(3,'pcs'),'3 টি');
+  assert.strictEqual(L.fmtQty(0.5,'dozen'),'0.5 ডজন');
+});
+test('validateQtyForUnit: fractions only where weighed', () => {
+  assert.strictEqual(L.validateQtyForUnit(0.5,'kg').ok,true);
+  assert.strictEqual(L.validateQtyForUnit(1.5,'pcs').ok,false);
+  assert.strictEqual(L.validateQtyForUnit(2,'pcs').ok,true);
+  assert.strictEqual(L.validateQtyForUnit(0,'kg').ok,false);
+  assert.strictEqual(L.validateQtyForUnit(0.1234,'kg').ok,false); // beyond gram precision
+  assert.strictEqual(L.validateQtyForUnit(0.714,'kg').qty,0.714);
+});
+test('qtyForAmount: 100 takar chal at 92/kg', () => {
+  const r=L.qtyForAmount(92,100);
+  assert.strictEqual(r.ok,true);
+  assert.strictEqual(r.qty,1.087);
+  assert.strictEqual(r.total,100.0); // 1.087*92 = 100.004 -> 100.00
+  assert.strictEqual(L.qtyForAmount(0,100).ok,false);
+  assert.strictEqual(L.qtyForAmount(92,0).ok,false);
+});
+test('lineSync weighed total changes weight, packed total changes price', () => {
+  const w=L.lineSync({qty:1,price:92},'total',46,'kg');
+  assert.strictEqual(w.qty,0.5); assert.strictEqual(w.price,92); assert.strictEqual(w.total,46);
+  const p=L.lineSync({qty:2,price:50},'total',90,'pcs');
+  assert.strictEqual(p.qty,2); assert.strictEqual(p.price,45);
+  const q=L.lineSync({qty:1,price:92},'qty',0.3333,'kg');
+  assert.strictEqual(q.qty,0.333);
+});
+test('quickWeights chips per unit', () => {
+  assert.deepStrictEqual(L.quickWeights('kg').map(w=>w.qty),[0.25,0.5,1,2]);
+  assert.deepStrictEqual(L.quickWeights('dozen').map(w=>w.qty),[0.5,1]);
+  assert.deepStrictEqual(L.quickWeights('pcs'),[]);
+});
+test('mergeCatalog carries unit, stock untouched', () => {
+  const local=[{id:'P1',nameBn:'চাল',price:90,cost:78,stock:250.5,unit:'kg',catalogVersion:1,batches:[]}];
+  const r=L.mergeCatalog(local,[{id:'P1',price:95,cost:80,unit:'kg',version:2},
+    {id:'P2',nameBn:'তেল',price:185,cost:165,unit:'l',version:1}]);
+  assert.strictEqual(r.products[0].price,95);
+  assert.strictEqual(r.products[0].stock,250.5);
+  assert.strictEqual(r.products[1].unit,'litre');
+  assert.strictEqual(r.products[1].stock,0);
+});
+test('fractional FEFO + totals for weighed sale', () => {
+  const batches=[{id:'B1',qty:10.5,expiry:'2027-01-01'},{id:'B2',qty:20,expiry:'2027-02-01'}];
+  const applied=L.applyFefoToBatches(batches,12.25);
+  assert.strictEqual(applied.batches[0].qty,0);
+  assert.strictEqual(applied.batches[1].qty,18.25);
+  const t=L.calcTotals([{price:92,qty:0.5,vatRate:0},{price:185,qty:0.25,vatRate:5}],0);
+  assert.strictEqual(t.subtotal,92.25);
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
