@@ -1496,3 +1496,11 @@ notices — fits desktop and mobile without scrolling, with less text.
 Blurred shop behind, masked PIN dots, staff identity and the
 5-wrong-PIN lockout notice are kept; auth/lockout/cashier-12h/idle
 logic unchanged. `styles.css?v=64`.
+
+## Run 77 (2026-12-26) — online sync core + login logo
+Add-product now emits `PRODUCT_UPSERT` (new products reach the HQ Catalog
+and other branches on Pull); `CUSTOMER_CREATED` upserts the Sheet
+`Customers` tab and Pull merges new customers without overwriting local
+baki; `PRICE_CHANGED` sync maps new price/cost/wholesale into Catalog
+preserving barcode/VAT. Login card shows the Settings shop logo/name
+(default logo only as fallback). `app.js?v=79`.

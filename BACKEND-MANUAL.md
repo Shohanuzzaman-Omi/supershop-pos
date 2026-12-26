@@ -1825,3 +1825,20 @@ Presentation only (`index.html` login markup + `styles.css?v=64`
 run-76 block): header row, two badges, side-by-side staff/PIN,
 shortened BN/EN notices, ≤640px-height compaction. No auth,
 lockout, session, storage or sync change; all login element ids kept.
+
+## Run 77 (2026-12-26) — online sync core fixes + login logo
+
+Sync gaps closed before the first real Sheet deployment: add-product now
+emits `PRODUCT_UPSERT` with pure `catalogPayload(product)` (previously new
+products never reached the HQ Catalog, so pull/second branch never saw
+them); Apps Script `CUSTOMER_CREATED` now upserts the `Customers` tab
+(previously event-partition only); `PRICE_CHANGED` ingest maps
+`newPrice/newCost/newWholesale` and preserves barcode/VAT from the existing
+Catalog row (previously it would have zeroed the catalog price);
+`GET ?action=pull` also returns `customers`, and POS `pullNow()` merges them
+via pure `mergeCustomers` (new customers added; an existing local customer's
+baki balance is never overwritten by a pull). Login card logo/name now
+follow the Settings shop logo/name (`#login-logo`, `#login-shop-name` set in
+`applyBranding()`), falling back to the default `logo.svg` only when no shop
+logo is set. app.js?v=79. Endpoint URL + branch tokens are private test
+config, never committed to this public repo.
