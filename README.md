@@ -231,7 +231,8 @@ conflict, rollup, legacy v1 payload).
 - Tests: 224 Node (3 new) + 6 Apps Script + jsdom E2E 30 checks
   (sidebar toggle/persist/tooltips, hold details + recall, EN labels,
   reports panels, all 8 screens, no JS errors). `app.js?v=54`,
-  `styles.css?v=36` (53d: bounded grid row,
+  `styles.css?v=37` (53e: totals own fixed
+  section, never clipped inside charges) (53d: bounded grid row,
   hold/returns 2-col grid, compact lines for 2–3 visible) (53c: cart-lines hard
   minimum 140px section / 96px lines, charges shrinkable, hold+returns
   share one row, POS page never scrolls — live 743px re-check pending) (53b short-window tightening:

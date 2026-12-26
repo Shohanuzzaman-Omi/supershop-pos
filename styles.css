@@ -1096,3 +1096,18 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
     .pos-hold-summary,summary.pos-sec-head{min-height:35px}
   }
 }
+
+/* Run 53e: totals are their own fixed section (live: totals clipped
+   inside shrinkable charges). Charges now shrinks discount/coupon
+   only; strip + VAT + grand total always fully visible. */
+.pos-sec-totals{background:#f2f8fd;border-left:6px solid #1d6fb8}
+@media (min-width:901px){
+  .pos-sec-totals{flex:none;padding:7px 15px 8px}
+  .pos-sec-totals .totals{margin:0}
+  @media (max-height:900px){
+    #baki-chip{font-size:11.5px;padding:2px 9px;margin-top:3px}
+    .pos-sec-totals{padding:5px 13px 6px}
+    .strip-cell{padding:3px 8px}
+    .totals .grand{padding:6px 12px;font-size:19px}
+  }
+}
