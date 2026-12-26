@@ -1284,4 +1284,66 @@ test('baki aging summary + csv: oldest first, totals, quoting', () => {
 });
 
 
+test('abc: Pareto A/B/C by net revenue share, discount+coupon+returns netted', () => {
+  const P=[1,2,3,4].map(i=>({id:'P'+i,nameBn:'প'+i,nameEn:'Prod'+i,category:'x',
+    cost:50,price:100,stock:10,unit:'pcs'}));
+  // revenues before netting: 800 / 100 / 60 / 40 -> A=800 (80%), B=100+60, C=40
+  const S=[{date:'2026-12-20',items:[
+    {productId:'P1',price:100,cost:50,qty:8},{productId:'P2',price:100,cost:50,qty:1},
+    {productId:'P3',price:60,cost:50,qty:1},{productId:'P4',price:40,cost:50,qty:1}]}];
+  const a=L.abcAnalysis(P,S,[],{windowDays:90,today:'2026-12-26'});
+  assert.strictEqual(a.totalRevenue,1000);
+  assert.deepStrictEqual(a.rows.map(r=>r.abcClass),['A','B','B','C']);
+  assert.strictEqual(a.classes.A.sharePct,80);
+  assert.strictEqual(a.rows[0].cumulativePct,80);
+  // discount + coupon pro-rata + return refund net out
+  const b=L.abcAnalysis(P.slice(0,2),[{date:'2026-12-20',discountPct:10,
+    coupon:{amount:90},items:[{productId:'P1',price:100,cost:50,qty:10},
+    {productId:'P2',price:100,cost:50,qty:10}]}],
+    [{date:'2026-12-22',items:[{productId:'P1',qty:1,refund:90,cost:50}]}],
+    {windowDays:90,today:'2026-12-26'});
+  // each line: 1000*0.9 - 45 coupon = 855; P1 minus 90 refund = 765
+  assert.strictEqual(b.rows.find(r=>r.productId==='P1').revenue,765);
+  assert.strictEqual(b.rows.find(r=>r.productId==='P1').soldQty,9);
+  assert.strictEqual(b.rows.find(r=>r.productId==='P2').revenue,855);
+});
+test('abc: dead = stock + 60d no sale (or never), slow = 90d+ cover, capital locked', () => {
+  const P=[{id:'P1',nameBn:'চাল',nameEn:'Rice',cost:80,price:100,stock:10,unit:'pcs'},
+    {id:'P2',nameBn:'পুরনো',nameEn:'Old',cost:200,price:250,stock:5,unit:'pcs'},
+    {id:'P3',nameBn:'নতুন',nameEn:'New',cost:30,price:40,stock:20,unit:'pcs'},
+    {id:'P4',nameBn:'শেষ',nameEn:'Gone',cost:10,price:15,stock:0,unit:'pcs'}];
+  const S=[{date:'2026-12-25',items:[{productId:'P1',price:100,cost:80,qty:90},
+      {productId:'P4',price:15,cost:10,qty:50}]},
+    {date:'2026-09-01',items:[{productId:'P2',price:250,cost:200,qty:2}]},
+    {date:'2026-12-25',quotation:true,items:[{productId:'P3',price:40,cost:30,qty:99}]}];
+  const a=L.abcAnalysis(P,S,[],{windowDays:90,today:'2026-12-26'});
+  const by=id=>a.rows.find(r=>r.productId===id);
+  assert.strictEqual(by('P2').status,'dead'); // 116 days since sale
+  assert.strictEqual(by('P2').capitalLocked,1000);
+  assert.strictEqual(by('P3').status,'dead'); // never sold; quotation does not count
+  assert.strictEqual(by('P3').lastSaleDate,'');
+  assert.strictEqual(by('P4').status,'out');
+  assert.strictEqual(by('P1').status,'ok'); // 90 sold/90d = 1/day, 10 days cover
+  assert.strictEqual(a.deadCount,2); assert.strictEqual(a.deadCapital,1600);
+  assert.strictEqual(a.deadRows[0].productId,'P2'); // biggest locked taka first
+  assert.ok(a.deadShareOfStockPct>0);
+  // slow: sold recently but cover > 90 days
+  const s=L.abcAnalysis([{id:'P9',nameEn:'Slow',cost:10,price:12,stock:500,unit:'pcs'}],
+    [{date:'2026-12-25',items:[{productId:'P9',price:12,cost:10,qty:9}]}],
+    [],{windowDays:90,today:'2026-12-26'});
+  assert.strictEqual(s.rows[0].status,'slow'); assert.strictEqual(s.slowCount,1);
+  assert.strictEqual(s.rows[0].action,'stop-reorder');
+});
+test('abc: window excludes old sales, empty shop is honest, csv quoting', () => {
+  const P=[{id:'P1',nameBn:'চাল',nameEn:'Rice, Miniket',category:'চাল',cost:80,price:100,stock:3,unit:'pcs'}];
+  const S=[{date:'2026-01-01',items:[{productId:'P1',price:100,cost:80,qty:10}]}];
+  const a=L.abcAnalysis(P,S,[],{windowDays:30,today:'2026-12-26'});
+  assert.strictEqual(a.totalRevenue,0); assert.strictEqual(a.rows[0].abcClass,'C');
+  assert.strictEqual(a.rows[0].status,'dead'); assert.strictEqual(a.rows[0].daysSinceSale,359);
+  const csv=L.abcCsv(a);
+  assert.ok(csv.startsWith('Product,Category,ABC class'));
+  assert.ok(csv.includes('"Rice, Miniket"')); assert.ok(csv.includes('dead'));
+  assert.strictEqual(P[0].stock,3); // inputs untouched
+});
+
 console.log('\nAll ' + passed + ' tests passed.');
