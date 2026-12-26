@@ -1725,3 +1725,9 @@ Product tile renders `<img>` only when `p.image` is non-empty (empty src no long
 
 ## Run 58 UI contract
 CSS-only category-rail containment + one-line brand text (title attr carries full shop name). toggleLang() captures/restores the active `.rep-chip` (class + aria-current) across re-render. No data/schema/sync change (app.js?v=58, styles.css?v=43).
+
+## Run 59 UI contract
+CSS-only (styles.css?v=44) + static `favicon.ico` (from logo.png). Wide short
+windows (≥1150px, ≤900px tall): charges grid discount|coupon one row, VAT
+beside grand total, `.pos-sec-items` min-height 205px. Dashboard cards 4-col
+desktop with first two groups' cards spanning 2. No data/schema/sync change.

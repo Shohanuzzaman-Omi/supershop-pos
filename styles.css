@@ -1291,3 +1291,34 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
 .brand-text strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand-text small{white-space:nowrap}
 .rep-chip.active{box-shadow:0 4px 12px -4px rgba(6,61,34,.5)}
+
+/* Run 59 (live-found 1536x743): items area was only ~110-150px tall.
+   Discount + coupon share one row on wide short windows and VAT sits
+   beside the grand total, so the freed height goes to cart items.
+   Dashboard 2-card groups fill the row; category rail shows its
+   scrollbar; sidebar shop name wraps instead of truncating. */
+@media (min-width:1150px) and (max-height:900px){
+  .pos-sec-charges{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+    column-gap:12px;align-items:end}
+  .pos-sec-charges .pos-sec-head,.pos-sec-charges .pos-charge-note,
+  .pos-sec-charges #coupon-status{grid-column:1/-1}
+  .pos-sec-charges .coupon-row{margin-top:0;gap:6px}
+  .pos-sec-charges .coupon-row .btn{padding:8px 9px;white-space:nowrap}
+  .pos-sec-items{flex:1 1 auto;min-height:205px}
+  #cart-lines{min-height:168px}
+  .totals .grand{grid-column:2/-1}
+}
+.cat-rail{scrollbar-width:auto;padding-bottom:7px}
+.cat-rail::-webkit-scrollbar{height:7px}
+.cat-rail::-webkit-scrollbar-thumb{background:#9db8a6;border-radius:99px}
+.cat-rail::-webkit-scrollbar-track{background:#e6efe7;border-radius:99px}
+.brand-text strong{font-size:14.5px;white-space:normal;overflow:visible;
+  text-overflow:clip;line-height:1.25}
+@media (min-width:1101px){
+  .dash-cards{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .dash-cards>:nth-child(2),.dash-cards>:nth-child(3),
+  .dash-cards>:nth-child(5),.dash-cards>:nth-child(6){grid-column:span 2}
+}
+@media (min-width:641px) and (max-width:1100px){
+  .dash-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
