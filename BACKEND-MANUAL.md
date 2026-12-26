@@ -1731,3 +1731,7 @@ CSS-only (styles.css?v=44) + static `favicon.ico` (from logo.png). Wide short
 windows (≥1150px, ≤900px tall): charges grid discount|coupon one row, VAT
 beside grand total, `.pos-sec-items` min-height 205px. Dashboard cards 4-col
 desktop with first two groups' cards spanning 2. No data/schema/sync change.
+
+
+## Run 60 UI contract
+Login presentation only: `#login-modal` backdrop blur, `.login-lock-medal`, secure badges (`data-bn`/`data-en`), `#login-identity`/`#login-avatar`/`#login-id-name`/`#login-id-role` rendered by `updateLoginIdentity()` (role access text via LB, locked state from existing `lockedUntil`), `#login-pin-dots` filled by `updatePinDots()` from PIN length only (never the digits; input remains `type=password`, `maxlength=6` matching the existing 4–6 rule). Wrong PIN adds `.login-shake`; animations honour `prefers-reduced-motion`. `loginAttempt`/lockout/idle/audit/DataLayer unchanged; no data/schema/sync change (app.js?v=59, styles.css?v=46).

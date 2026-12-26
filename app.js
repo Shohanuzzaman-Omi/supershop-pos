@@ -6796,6 +6796,13 @@ function applyLang(){
   $('lang-toggle').textContent=state.lang==='bn'?'EN':'বাংলা';
   var ll=$('login-lang'); if(ll)ll.textContent=state.lang==='bn'?'EN':'বাংলা';
   translateDom(document.body);startLangObserver();
+  var lm=$('login-modal');
+  if(lm&&lm.classList.contains('open')&&state.users){
+    var sel=$('login-user'),keep=sel?sel.value:'';
+    if(sel){sel.innerHTML=state.users.filter(function(u){return u.active;}).map(function(u){
+      return '<option value="'+esc(u.id)+'">'+esc(pickName(u.name))+' — '+esc(roleLabel(u.role))+'</option>';}).join('');
+      if(keep)sel.value=keep;}
+    updateLoginIdentity();}
   renderStatus();
 }
 function renderStatus(){
@@ -6845,6 +6852,27 @@ function applyRoleUI(){
   var chip=$('user-chip'); if(chip)chip.textContent=label;
   var mchip=$('mobile-user-chip'); if(mchip)mchip.textContent=label;
 }
+function updatePinDots(){
+  var pin=$('login-pin'),dots=$('login-pin-dots'); if(!dots)return;
+  var n=pin?Math.min(pin.value.length,6):0;
+  Array.prototype.forEach.call(dots.children,function(d,i){
+    d.className=i<n?'filled':'';});
+}
+function updateLoginIdentity(){
+  var sel=$('login-user'); if(!sel)return;
+  var user=state.users.find(function(u){return u.id===sel.value;});
+  var av=$('login-avatar'),nm=$('login-id-name'),rl=$('login-id-role');
+  if(!user){if(nm)nm.textContent='—';if(rl)rl.textContent='—';return;}
+  var access={owner:LB('সব স্ক্রিনের অনুমতি','Access to every screen'),
+    manager:LB('কর্মী ছাড়া সব স্ক্রিন','Every screen except staff'),
+    cashier:LB('বিক্রি, কোটেশন ও বাকি','Sales, quotations and baki')}[user.role]||'';
+  var locked=user.lockedUntil>Date.now();
+  if(av)av.textContent=pickName(user.name).charAt(0)||'👤';
+  if(nm)nm.textContent=pickName(user.name);
+  if(rl)rl.textContent=roleLabel(user.role)+' · '+access+(locked
+    ?' · 🔒 '+LB('লক আছে, আরও ','locked, ')+Math.ceil((user.lockedUntil-Date.now())/60000)+LB(' মিনিট',' min left'):'');
+  var box=$('login-identity'); if(box)box.classList.toggle('is-locked',locked);
+}
 function lockApp(reason){
   currentUser=null;persistSession();applyRoleUI();
   var sel=$('login-user');
@@ -6853,6 +6881,7 @@ function lockApp(reason){
   var pin=$('login-pin'); if(pin)pin.value='';
   var err=$('login-error'); if(err)err.textContent=reason||'';
   var modal=$('login-modal'); if(modal)modal.classList.add('open');
+  updateLoginIdentity();updatePinDots();
   if(pin)pin.focus();
 }
 function doLogin(){
@@ -6860,10 +6889,14 @@ function doLogin(){
   var r=loginAttempt(user,$('login-pin').value,Date.now());
   if(user){user.fails=r.fails;user.lockedUntil=r.lockedUntil;}
   if(!r.ok){audit('login_fail',(user?user.name:'?')+' — '+r.error);save();
-    $('login-error').textContent=r.error;$('login-pin').value='';return;}
+    $('login-error').textContent=r.error;$('login-pin').value='';updatePinDots();updateLoginIdentity();
+    var box=document.querySelector('.login-box');
+    if(box){box.classList.remove('login-shake');void box.offsetWidth;box.classList.add('login-shake');}
+    return;}
   currentUser=user;lastActiveMs=Date.now();persistSession();
   audit('login_ok',user.name+' ('+user.role+')');save();
   $('login-modal').classList.remove('open');$('login-error').textContent='';
+  $('login-pin').value='';updatePinDots();
   applyRoleUI();showScreen(defaultScreenFor(user.role));
   toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')');
 }
@@ -10793,6 +10826,9 @@ document.addEventListener('DOMContentLoaded',function(){
   $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
     try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}location.reload();}};
   $('login-btn').onclick=doLogin;
+  $('login-user').addEventListener('change',function(){updateLoginIdentity();
+    var p=$('login-pin'); if(p)p.focus();});
+  $('login-pin').addEventListener('input',updatePinDots);
   $('login-pin').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
   $('lock-btn').onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('Locked — PIN দিয়ে আবার ঢুকুন।');};
   var mlb=$('mobile-lock-btn'); if(mlb)mlb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('Locked — PIN দিয়ে আবার ঢুকুন।');};
