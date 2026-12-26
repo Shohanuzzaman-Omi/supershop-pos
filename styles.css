@@ -296,3 +296,14 @@ textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inheri
 .chq-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;line-height:1.6}
 @media(max-width:900px){.chq-chips .chip{flex:1 1 45%;text-align:center}
   .chq-table .mini-btn{min-height:44px;margin:2px 0}}
+
+/* Payroll increment: net pay is the hero number, voided rows recede,
+   deduction breakdown stays quiet under the amount. */
+.pay-table td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pay-table td.num b{font-size:16px}
+.pay-table tr.pay-void{opacity:.55}
+.pay-table tr.pay-void td.num b{text-decoration:line-through}
+.pay-sub{margin:18px 0 8px;font-size:15px}
+.pay-empty{padding:14px 4px}
+.pay-form{margin-top:14px;padding-top:14px;border-top:1px dashed var(--border,#ddd)}
+@media (max-width:900px){.pay-table .mini-btn{min-height:44px;padding:10px 12px}}

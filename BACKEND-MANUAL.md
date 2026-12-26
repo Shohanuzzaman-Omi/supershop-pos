@@ -1299,3 +1299,30 @@ COGS stable after price changes — keep it on the server too.
   manager-PIN gated and audit-logged
   (`cheque_added/cleared/bounced/cancelled/csv`).
   Membership: core reporting, every tier.
+
+## Payroll & staff advance contract (2026-12-26)
+
+- `state.payrolls[]` + `state.payrollSeq`, `state.staffAdvances[]`
+  + `state.advanceSeq` (seed empty, migration, backup counts).
+  IDs `PAY-<branch>-<seq>` / `ADV-<branch>-<seq>`.
+- Pure `makeAdvance` / `advanceBalance` / `openAdvanceFor` /
+  `applyAdvanceRecovery` (FIFO by date) /
+  `reverseAdvanceRecovery` (LIFO) / `makePayroll` (basic +
+  overtime + bonus − absence basic/30·days − advance − other
+  = net; duplicate employee+month refused; advance deduction
+  capped at open advance; net < 0 refused) / `voidPayroll` /
+  `summarizePayroll` / `payrollCsv` / `advanceCsv`.
+- **Accounting boundary:** cash advance writes a petty-cash
+  `out` movement (drawer agrees) but is not an expense. Paying
+  payroll writes salary expense vouchers: net pay in the pay
+  method (real money out) plus, when advance is recovered, a
+  non-cash `method:'advance'` voucher for the recovered part.
+  Total salary expense = gross − absence − other; day-book
+  counts `advance` expenses in totals but `nonCash` for
+  money-out; drawer only sees the cash net. Voiding payroll
+  voids both vouchers and reverses recovery. Server maps 1:1
+  to `payrolls` + `staff_advances` tables; events
+  `STAFF_ADVANCE` / `PAYROLL_PAID`.
+- UI: Reports panel (advance form + payroll form + chips +
+  tables + A5 payslip print + CSVs); pay/void PIN-gated,
+  audit-logged. Membership: core reporting, every tier.

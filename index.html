@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 <div class="layout">
@@ -533,6 +533,39 @@
         </form>
         <div id="chq-body"></div>
       </div>
+
+      <div class="panel"><h3>👥 বেতন ও অগ্রিম / Payroll &amp; Staff Advance</h3>
+        <p class="muted">কর্মীকে <b>অগ্রিম</b> দিলে এখানে লিখুন (নগদ হলে ড্রয়ার থেকে নিজে কমবে), মাস শেষে <b>বেতন</b> দেওয়ার সময় মূল বেতন + ওভারটাইম + বোনাস থেকে অনুপস্থিতি (মূল/৩০ × দিন), অগ্রিম ও অন্যান্য কাটা বাদ দিয়ে net নিজে হিসাব হবে। একই কর্মীর একই মাসের বেতন দুইবার দেওয়া যাবে না। বেতন দিলে salary খরচের voucher নিজে তৈরি হবে — <b>আলাদা করে recurring salary খরচও লিখবেন না</b>, নাহলে দুইবার হবে। বাতিলে manager PIN + কারণ লাগবে, অগ্রিম ফেরত যাবে।</p>
+        <form id="advance-form" class="form-grid">
+          <label>কর্মী / Employee * <input id="adv-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
+          <label>অগ্রিম ৳ / Advance * <input id="adv-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>তারিখ / Date <input id="adv-date" type="date"></label>
+          <label>মাধ্যম / Method <select id="adv-method"><option value="cash">নগদ / Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option></select></label>
+          <label>Txn ID (নগদ ছাড়া) <input id="adv-txn" placeholder="bKash/Nagad/Bank txn"></label>
+          <label>Note <input id="adv-note" placeholder="কেন অগ্রিম"></label>
+          <button class="btn btn-ghost" type="submit">💸 অগ্রিম লিখুন / Save advance</button>
+          <button id="adv-csv" class="btn btn-ghost" type="button">⬇ Advance CSV</button>
+        </form>
+        <form id="payroll-form" class="form-grid pay-form">
+          <label>কর্মী / Employee * <input id="pay-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
+          <datalist id="staff-names"></datalist>
+          <label>মাস / Month * <input id="pay-month" type="month"></label>
+          <label>মূল বেতন ৳ / Basic * <input id="pay-basic" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label>ওভারটাইম ঘণ্টা <input id="pay-ot-hours" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></label>
+          <label>ওভারটাইম দর ৳/ঘণ্টা <input id="pay-ot-rate" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+          <label>বোনাস ৳ <input id="pay-bonus" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+          <label>অনুপস্থিতি (দিন) <input id="pay-absent" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></label>
+          <label>অগ্রিম কাটা ৳ <input id="pay-advance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+          <label>অন্যান্য কাটা ৳ <input id="pay-other" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+          <label>পরিশোধের তারিখ <input id="pay-date" type="date"></label>
+          <label>মাধ্যম / Method <select id="pay-method"><option value="cash">নগদ / Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option></select></label>
+          <label>Txn ID (নগদ ছাড়া) <input id="pay-txn" placeholder="bKash/Nagad/Bank txn"></label>
+          <label>Note <input id="pay-note" placeholder="ঐচ্ছিক"></label>
+          <button class="btn btn-primary" type="submit">👥 বেতন দিন / Pay salary</button>
+          <button id="pay-csv" class="btn btn-ghost" type="button">⬇ Payroll CSV</button>
+        </form>
+        <div id="pay-body"></div>
+      </div>
       <div id="report-body"></div>
     </section>
 
@@ -738,6 +771,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=42"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

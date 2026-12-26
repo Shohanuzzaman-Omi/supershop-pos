@@ -563,7 +563,7 @@ function sessionExpired(lastActiveMs,nowMs,timeoutMin){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -611,7 +611,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -1503,7 +1503,8 @@ function buildDayBook(data,from,to){
     totals.expenses=round2(totals.expenses+amt);
     add({date:x.date,at:x.at||'',type:'expense',
       label:'খরচ / Expense — '+expenseHeadLabel(x.head),
-      ref:x.id,party:x.payee||'',method:x.method||'cash',out:amt,txnId:x.txnId||''});
+      ref:x.id,party:x.payee||'',method:x.method||'cash',out:amt,txnId:x.txnId||'',
+      nonCash:x.method==='advance'});
   });
   (data.giftCards||[]).forEach(function(g){
     if(!g)return;
@@ -1640,9 +1641,9 @@ function makeExpense(input,branchId,seq,date,existingTxnIds){
   var payee=String(input.payee||'').trim();
   if(!payee)errors.push('কাকে দেওয়া হলো লিখুন / Payee is required (voucher)');
   var method=String(input.method||'cash').trim().toLowerCase();
-  if(['cash','bkash','nagad','bank','card'].indexOf(method)<0)errors.push('মাধ্যম ঠিক নয় / Invalid method');
+  if(['cash','bkash','nagad','bank','card','advance'].indexOf(method)<0)errors.push('মাধ্যম ঠিক নয় / Invalid method');
   var txnId=String(input.txnId||'').trim();
-  if(method!=='cash'&&!txnId)errors.push(method+' transaction ID required');
+  if(method!=='cash'&&method!=='advance'&&!txnId)errors.push(method+' transaction ID required');
   if(txnId&&checkDuplicateTxn([{txnId:txnId}],existingTxnIds||[]).duplicate)
     errors.push('Duplicate transaction ID: '+txnId);
   var note=String(input.note||'').trim();
@@ -3903,6 +3904,149 @@ function chequeCsv(list,today){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+
+/* Payroll & staff advance (বেতন ও অগ্রিম): monthly salary run per
+   employee — basic + overtime + bonus, minus absence (basic/30 per
+   day), advance recovery (FIFO against open advances) and other
+   deductions = net pay. Paying a payroll also writes ONE salary
+   expense voucher for the gross-minus-absence amount, so P&L,
+   day-book and drawer agree; advance cash itself is NOT an expense
+   (it is recovered later), so money is never double-counted.
+   A server keeps the same payrolls + staffAdvances tables. */
+function payrollNumber(branchId,seq){return 'PAY-'+sanitizeBranchId(branchId)+'-'+String(Math.max(1,Math.floor(Number(seq)||1))).padStart(6,'0');}
+function advanceNumber(branchId,seq){return 'ADV-'+sanitizeBranchId(branchId)+'-'+String(Math.max(1,Math.floor(Number(seq)||1))).padStart(6,'0');}
+function validMonthStr(s){return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(s||''));}
+function advanceBalance(a){return round2(Math.max(0,(Number(a&&a.amount)||0)-(Number(a&&a.recovered)||0)));}
+function openAdvanceFor(list,employee){
+  var name=String(employee||'').trim().toLowerCase();
+  return round2((list||[]).filter(function(a){return !a.voided&&
+    String(a.employee||'').trim().toLowerCase()===name;})
+    .reduce(function(t,a){return t+advanceBalance(a);},0));}
+function makeAdvance(input,seq,branchId){
+  input=input||{};var errors=[];
+  var employee=String(input.employee||'').trim();
+  var amount=round2(Number(input.amount)||0);
+  var method=String(input.method||'cash').trim().toLowerCase();
+  var txnId=String(input.txnId||'').trim();
+  if(!employee)errors.push('কর্মীর নাম লাগবে / Employee name required');
+  if(!(amount>0))errors.push('পরিমাণ ০-এর বেশি হতে হবে / Amount must be over 0');
+  if(!validDateStr(input.date))errors.push('তারিখ ঠিক নয় / Invalid date');
+  if(['cash','bkash','nagad','bank'].indexOf(method)<0)errors.push('মাধ্যম ঠিক নয় / Invalid method');
+  if(method!=='cash'&&!txnId)errors.push(method+' transaction ID required');
+  if(errors.length)return {ok:false,errors:errors};
+  return {ok:true,advance:{id:advanceNumber(branchId,seq),
+    branchId:sanitizeBranchId(branchId),employee:employee,amount:amount,
+    recovered:0,date:input.date,method:method,txnId:txnId,
+    note:String(input.note||'').trim(),voided:false,voidReason:'',
+    by:String(input.by||''),createdAt:input.createdAt||''}};}
+function applyAdvanceRecovery(list,employee,amount){
+  var left=round2(Number(amount)||0);
+  var name=String(employee||'').trim().toLowerCase();
+  var out=(list||[]).map(function(a){return Object.assign({},a);});
+  out.filter(function(a){return !a.voided&&
+      String(a.employee||'').trim().toLowerCase()===name&&advanceBalance(a)>0;})
+    .sort(function(x,y){return String(x.date).localeCompare(String(y.date));})
+    .forEach(function(a){if(left<=0)return;
+      var take=Math.min(left,advanceBalance(a));
+      a.recovered=round2((Number(a.recovered)||0)+take);left=round2(left-take);});
+  return {advances:out,unrecovered:left};}
+function reverseAdvanceRecovery(list,employee,amount){
+  var left=round2(Number(amount)||0);
+  var name=String(employee||'').trim().toLowerCase();
+  var out=(list||[]).map(function(a){return Object.assign({},a);});
+  out.filter(function(a){return !a.voided&&
+      String(a.employee||'').trim().toLowerCase()===name&&(Number(a.recovered)||0)>0;})
+    .sort(function(x,y){return String(y.date).localeCompare(String(x.date));})
+    .forEach(function(a){if(left<=0)return;
+      var give=Math.min(left,Number(a.recovered)||0);
+      a.recovered=round2((Number(a.recovered)||0)-give);left=round2(left-give);});
+  return {advances:out,unreversed:left};}
+function makePayroll(input,existing,advances,seq,branchId){
+  input=input||{};existing=existing||[];var errors=[];
+  var employee=String(input.employee||'').trim();
+  var month=String(input.month||'').trim();
+  var basic=round2(Number(input.basic)||0);
+  var otHours=Math.max(0,Number(input.overtimeHours)||0);
+  var otRate=round2(Number(input.overtimeRate)||0);
+  var bonus=round2(Number(input.bonus)||0);
+  var absentDays=Math.max(0,Number(input.absentDays)||0);
+  var advanceDeduct=round2(Number(input.advanceDeduct)||0);
+  var otherDeduct=round2(Number(input.otherDeduct)||0);
+  var method=String(input.method||'cash').trim().toLowerCase();
+  var txnId=String(input.txnId||'').trim();
+  if(!employee)errors.push('কর্মীর নাম লাগবে / Employee name required');
+  if(!validMonthStr(month))errors.push('মাস ঠিক নয় (YYYY-MM) / Invalid month');
+  if(!(basic>0))errors.push('মূল বেতন ০-এর বেশি হতে হবে / Basic salary must be over 0');
+  if(otHours>0&&!(otRate>0))errors.push('ওভারটাইমের ঘণ্টা-দর লাগবে / Overtime rate required');
+  if(absentDays>31)errors.push('অনুপস্থিতি ৩১ দিনের বেশি নয় / Absent days over 31');
+  if(bonus<0||advanceDeduct<0||otherDeduct<0)errors.push('কাটা/বোনাস ঋণাত্মক নয় / Negative amount');
+  if(!validDateStr(input.payDate))errors.push('পরিশোধের তারিখ ঠিক নয় / Invalid pay date');
+  if(['cash','bkash','nagad','bank'].indexOf(method)<0)errors.push('মাধ্যম ঠিক নয় / Invalid method');
+  if(method!=='cash'&&!txnId)errors.push(method+' transaction ID required');
+  var dup=existing.some(function(p){return !p.voided&&p.month===month&&
+    String(p.employee||'').trim().toLowerCase()===employee.toLowerCase();});
+  if(dup)errors.push('এই কর্মীর '+month+' মাসের বেতন আগেই দেওয়া হয়েছে / Salary already paid for this month');
+  var openAdv=openAdvanceFor(advances,employee);
+  if(advanceDeduct>openAdv)errors.push('অগ্রিম কাটা খোলা অগ্রিমের ('+openAdv+') বেশি নয় / Advance deduction over open advance');
+  var overtime=round2(otHours*otRate);
+  var gross=round2(basic+overtime+bonus);
+  var absenceDeduct=round2(basic/30*absentDays);
+  var deductions=round2(absenceDeduct+advanceDeduct+otherDeduct);
+  var net=round2(gross-deductions);
+  if(net<0)errors.push('কাটা মোট বেতনের বেশি — net ঋণাত্মক হবে / Deductions over gross pay');
+  if(errors.length)return {ok:false,errors:errors};
+  return {ok:true,payroll:{id:payrollNumber(branchId,seq),
+    branchId:sanitizeBranchId(branchId),employee:employee,month:month,
+    basic:basic,overtimeHours:otHours,overtimeRate:otRate,overtime:overtime,
+    bonus:bonus,absentDays:absentDays,absenceDeduct:absenceDeduct,
+    advanceDeduct:advanceDeduct,otherDeduct:otherDeduct,gross:gross,
+    deductions:deductions,net:net,
+    expenseAmount:round2(gross-absenceDeduct-otherDeduct),
+    payDate:input.payDate,method:method,txnId:txnId,
+    note:String(input.note||'').trim(),voided:false,voidReason:'',
+    expenseId:'',by:String(input.by||''),createdAt:input.createdAt||''}};}
+function voidPayroll(p,reason){
+  if(!p)return {ok:false,errors:['বেতন record পাওয়া যায়নি / Payroll not found']};
+  if(p.voided)return {ok:false,errors:['আগেই বাতিল / Already voided']};
+  if(!String(reason||'').trim())return {ok:false,errors:['বাতিলের কারণ লাগবে / Void reason required']};
+  return {ok:true,payroll:Object.assign({},p,{voided:true,
+    voidReason:String(reason).trim()})};}
+function summarizePayroll(list,advances,month){
+  var s={month:month||'',count:0,gross:0,net:0,overtime:0,bonus:0,
+    absenceDeduct:0,advanceDeduct:0,otherDeduct:0,openAdvance:0,openAdvanceCount:0};
+  (list||[]).forEach(function(p){if(p.voided)return;
+    if(month&&p.month!==month)return;
+    s.count++;s.gross=round2(s.gross+(Number(p.gross)||0));
+    s.net=round2(s.net+(Number(p.net)||0));
+    s.overtime=round2(s.overtime+(Number(p.overtime)||0));
+    s.bonus=round2(s.bonus+(Number(p.bonus)||0));
+    s.absenceDeduct=round2(s.absenceDeduct+(Number(p.absenceDeduct)||0));
+    s.advanceDeduct=round2(s.advanceDeduct+(Number(p.advanceDeduct)||0));
+    s.otherDeduct=round2(s.otherDeduct+(Number(p.otherDeduct)||0));});
+  (advances||[]).forEach(function(a){if(a.voided)return;
+    var b=advanceBalance(a);if(b>0){s.openAdvance=round2(s.openAdvance+b);s.openAdvanceCount++;}});
+  return s;}
+function payrollCsv(list){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['ID','Employee','Month','Basic','Overtime Hours','Overtime',
+    'Bonus','Gross','Absent Days','Absence Deduct','Advance Deduct',
+    'Other Deduct','Net Pay','Pay Date','Method','Txn ID','Status','Note','By']];
+  (list||[]).forEach(function(p){rows.push([p.id,p.employee,p.month,p.basic,
+    p.overtimeHours,p.overtime,p.bonus,p.gross,p.absentDays,p.absenceDeduct,
+    p.advanceDeduct,p.otherDeduct,p.net,p.payDate,p.method,p.txnId||'',
+    p.voided?'voided':'paid',p.note||'',p.by||'']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+function advanceCsv(list){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['ID','Employee','Amount','Recovered','Balance','Date','Method',
+    'Txn ID','Status','Note','By']];
+  (list||[]).forEach(function(a){rows.push([a.id,a.employee,a.amount,
+    a.recovered||0,advanceBalance(a),a.date,a.method,a.txnId||'',
+    a.voided?'voided':(advanceBalance(a)>0?'open':'recovered'),
+    a.note||'',a.by||'']);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -3942,7 +4086,12 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   branchComparisonCsv:branchComparisonCsv,
   buildProfitLoss:buildProfitLoss,profitLossCsv:profitLossCsv,inputVatCalc:inputVatCalc,purchaseInputVat:purchaseInputVat,vatRegisters:vatRegisters,vatRegisterCsv:vatRegisterCsv,
   chequeNumber:chequeNumber,makeCheque:makeCheque,chequeDueState:chequeDueState,
-  transitionCheque:transitionCheque,summarizeCheques:summarizeCheques,chequeCsv:chequeCsv};
+  transitionCheque:transitionCheque,summarizeCheques:summarizeCheques,chequeCsv:chequeCsv,
+  payrollNumber:payrollNumber,advanceNumber:advanceNumber,validMonthStr:validMonthStr,
+  advanceBalance:advanceBalance,openAdvanceFor:openAdvanceFor,makeAdvance:makeAdvance,
+  applyAdvanceRecovery:applyAdvanceRecovery,reverseAdvanceRecovery:reverseAdvanceRecovery,
+  makePayroll:makePayroll,voidPayroll:voidPayroll,summarizePayroll:summarizePayroll,
+  payrollCsv:payrollCsv,advanceCsv:advanceCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -4008,7 +4157,7 @@ function seed(){
       {id:'S02',name:'মিরপুর ডিস্ট্রিবিউশন',phone:'01866000012',due:8200,creditBalance:0,ledger:[]},
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
-    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
+    coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -4055,6 +4204,10 @@ if(!Array.isArray(state.dayClosings))state.dayClosings=[]; // closing history st
 if(typeof state.closingSeq!=='number'||state.closingSeq<state.dayClosings.length)state.closingSeq=state.dayClosings.length;
 if(!Array.isArray(state.cheques))state.cheques=[]; // PDC register starts empty, never invented
 if(typeof state.chequeSeq!=='number'||state.chequeSeq<state.cheques.length)state.chequeSeq=state.cheques.length;
+if(!Array.isArray(state.payrolls))state.payrolls=[]; // payroll starts empty, never invented
+if(typeof state.payrollSeq!=='number'||state.payrollSeq<state.payrolls.length)state.payrollSeq=state.payrolls.length;
+if(!Array.isArray(state.staffAdvances))state.staffAdvances=[];
+if(typeof state.advanceSeq!=='number'||state.advanceSeq<state.staffAdvances.length)state.advanceSeq=state.staffAdvances.length;
 if(!Array.isArray(state.lockOverrides))state.lockOverrides=[]; // closed-date overrides start empty
 state.plan=normalizePlan(state.plan); // membership scaffold: existing shops default enterprise trial, enforcement off
 state.settings=state.settings||{};
@@ -6173,6 +6326,130 @@ function renderCheques(){
           pair[1]==='bounced'?'↩️ বাউন্স লেখা হয়েছে — পার্টিকে জানান':'চেক বাতিল হয়েছে');};});});
 }
 
+function printPayslip(pay){
+  var s=state.settings;
+  function row(k,v){return '<tr><td>'+k+'</td><td style="text-align:right">'+v+'</td></tr>';}
+  var html='<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>'+esc(pay.id)+'</title><style>'+
+    '@page{size:A5;margin:12mm}body{font-family:"Hind Siliguri",Inter,sans-serif;color:#111;font-size:13px}'+
+    'table{width:100%;border-collapse:collapse}td{padding:5px 4px;border-bottom:1px solid #ddd}'+
+    '.net{font-size:18px;font-weight:800}</style></head><body>'+
+    logoImgHtml(s.logo,'',s.shopName)+
+    '<h2 style="margin:4px 0">বেতন স্লিপ / Payslip — '+esc(pay.month)+'</h2>'+
+    '<div>'+esc(s.shopName)+' · '+esc(s.address||'')+'</div>'+
+    '<p><b>'+esc(pay.employee)+'</b> · '+esc(pay.id)+' · পরিশোধ '+esc(pay.payDate)+
+    ' ('+esc(pay.method)+(pay.txnId?' · Txn '+esc(pay.txnId):'')+')</p><table>'+
+    row('মূল বেতন / Basic',money(pay.basic))+
+    (pay.overtime?row('ওভারটাইম / Overtime ('+pay.overtimeHours+' ঘণ্টা × '+money(pay.overtimeRate)+')',money(pay.overtime)):'')+
+    (pay.bonus?row('বোনাস / Bonus',money(pay.bonus)):'')+
+    row('<b>মোট / Gross</b>','<b>'+money(pay.gross)+'</b>')+
+    (pay.absenceDeduct?row('অনুপস্থিতি কাটা ('+pay.absentDays+' দিন)','−'+money(pay.absenceDeduct)):'')+
+    (pay.advanceDeduct?row('অগ্রিম কাটা / Advance recovery','−'+money(pay.advanceDeduct)):'')+
+    (pay.otherDeduct?row('অন্যান্য কাটা / Other','−'+money(pay.otherDeduct)):'')+
+    '<tr><td class="net">হাতে পাবেন / Net pay</td><td class="net" style="text-align:right">'+money(pay.net)+'</td></tr>'+
+    '</table><p style="margin-top:28px">কর্মীর স্বাক্ষর: ______________&nbsp;&nbsp;&nbsp;মালিক/ম্যানেজার: ______________</p>'+
+    '<script>window.onload=function(){window.print();}<\/script></body></html>';
+  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  w.document.write(html);w.document.close();
+  audit('payslip_printed',pay.id+' '+pay.employee+' '+money(pay.net));save();
+}
+function renderPayroll(){
+  var box=$('pay-body');if(!box)return;
+  var today=new Date().toISOString().slice(0,10);
+  ['adv-date','pay-date'].forEach(function(id){var el=$(id);if(el&&!el.value)el.value=today;});
+  var monthEl=$('pay-month');if(monthEl&&!monthEl.value)monthEl.value=today.slice(0,7);
+  var names={};(state.users||[]).forEach(function(u){if(u.name)names[u.name]=1;});
+  (state.payrolls||[]).forEach(function(p){names[p.employee]=1;});
+  (state.staffAdvances||[]).forEach(function(a){names[a.employee]=1;});
+  var dl=$('staff-names');
+  if(dl)dl.innerHTML=Object.keys(names).sort().map(function(n){
+    return '<option value="'+esc(n)+'">';}).join('');
+  var month=monthEl?monthEl.value:today.slice(0,7);
+  var sum=summarizePayroll(state.payrolls,state.staffAdvances,month);
+  var chips='<div class="abc-chips pay-chips">'+
+    '<span class="chip chip-on">👥 '+esc(month)+' বেতন '+sum.count+' জন · net '+money(sum.net)+'</span>'+
+    '<span class="chip">মোট (gross) '+money(sum.gross)+'</span>'+
+    (sum.openAdvance?'<span class="chip chip-amber">💸 খোলা অগ্রিম '+money(sum.openAdvance)+' · '+sum.openAdvanceCount+'টি</span>':'')+
+    (sum.advanceDeduct?'<span class="chip">অগ্রিম কাটা '+money(sum.advanceDeduct)+'</span>':'')+
+    '</div>';
+  var pays=(state.payrolls||[]).slice(0,50);
+  var advs=(state.staffAdvances||[]).filter(function(a){return !a.voided;}).slice(0,50);
+  if(!pays.length&&!advs.length){box.innerHTML=chips+
+    '<p class="muted pay-empty">👥 এখনো বেতন বা অগ্রিম লেখা হয়নি — কর্মীকে অগ্রিম দিলে উপরে লিখুন, মাস শেষে বেতন দেওয়ার সময় অগ্রিম কেটে net হিসাব নিজে হবে, payslip-ও ছাপা যাবে।</p>';return;}
+  var html=chips;
+  if(pays.length)html+='<div class="table-wrap"><table class="table dense pay-table"><thead><tr>'+
+    '<th>মাস · কর্মী</th><th class="num">মূল+OT+বোনাস</th><th class="num">কাটা</th>'+
+    '<th class="num">Net বেতন</th><th>পরিশোধ</th><th>কাজ</th></tr></thead><tbody>'+
+    pays.map(function(p){
+      return '<tr class="'+(p.voided?'pay-void':'')+'"><td><b>'+esc(p.employee)+'</b><br><small>'+
+        esc(p.month)+' · '+esc(p.id)+'</small></td>'+
+        '<td class="num">'+money(p.gross)+'<br><small>মূল '+money(p.basic)+
+        (p.overtime?' · OT '+money(p.overtime):'')+(p.bonus?' · বোনাস '+money(p.bonus):'')+'</small></td>'+
+        '<td class="num">'+(p.deductions?'−'+money(p.deductions):'—')+'<br><small>'+
+        [p.absenceDeduct?'অনুপস্থিতি '+money(p.absenceDeduct):'',
+         p.advanceDeduct?'অগ্রিম '+money(p.advanceDeduct):'',
+         p.otherDeduct?'অন্যান্য '+money(p.otherDeduct):''].filter(Boolean).join(' · ')+'</small></td>'+
+        '<td class="num"><b>'+money(p.net)+'</b></td>'+
+        '<td>'+esc(p.payDate)+'<br><small>'+esc(p.method)+
+        (p.txnId?' · '+esc(p.txnId):'')+'</small>'+
+        (p.voided?'<br><span class="chip chip-off">বাতিল: '+esc(p.voidReason)+'</span>':'')+'</td>'+
+        '<td>'+(p.voided?'—':'<button class="mini-btn" type="button" data-pay-slip="'+esc(p.id)+'">🧾 Payslip</button> '+
+          '<button class="mini-btn" type="button" data-pay-void="'+esc(p.id)+'">বাতিল</button>')+
+        '</td></tr>';}).join('')+'</tbody></table></div>';
+  if(advs.length)html+='<h4 class="pay-sub">💸 অগ্রিম / Advances</h4><div class="table-wrap">'+
+    '<table class="table dense pay-table"><thead><tr><th>তারিখ · কর্মী</th>'+
+    '<th class="num">অগ্রিম</th><th class="num">কাটা হয়েছে</th><th class="num">বাকি</th>'+
+    '<th>মাধ্যম</th><th>কাজ</th></tr></thead><tbody>'+
+    advs.map(function(a){var bal=advanceBalance(a);
+      return '<tr><td><b>'+esc(a.employee)+'</b><br><small>'+esc(a.date)+' · '+esc(a.id)+
+        (a.note?' · '+esc(a.note):'')+'</small></td>'+
+        '<td class="num">'+money(a.amount)+'</td>'+
+        '<td class="num">'+money(a.recovered||0)+'</td>'+
+        '<td class="num"><b>'+money(bal)+'</b></td>'+
+        '<td>'+esc(a.method)+(a.txnId?'<br><small>'+esc(a.txnId)+'</small>':'')+'</td>'+
+        '<td>'+(bal>0&&!(Number(a.recovered)||0)?
+          '<button class="mini-btn" type="button" data-adv-void="'+esc(a.id)+'">বাতিল</button>':
+          (bal>0?'<span class="chip chip-amber">খোলা</span>':'<span class="chip chip-on">শোধ</span>'))+
+        '</td></tr>';}).join('')+'</tbody></table></div>';
+  box.innerHTML=html;
+  box.querySelectorAll('[data-pay-slip]').forEach(function(btn){
+    btn.onclick=function(){var p=(state.payrolls||[]).find(function(x){
+      return x.id===btn.getAttribute('data-pay-slip');});if(p)printPayslip(p);};});
+  box.querySelectorAll('[data-pay-void]').forEach(function(btn){
+    btn.onclick=function(){
+      var p=(state.payrolls||[]).find(function(x){
+        return x.id===btn.getAttribute('data-pay-void');});if(!p)return;
+      if(!requirePin('void payroll '+p.id))return;
+      var reason=window.prompt('বেতন বাতিলের কারণ লিখুন')||'';
+      var r=voidPayroll(p,reason);
+      if(!r.ok){toast(r.errors.join(' · '));return;}
+      state.payrolls[state.payrolls.indexOf(p)]=r.payroll;
+      (p.expenseIds||[]).forEach(function(eid){
+        var x=(state.expenses||[]).find(function(e){return e.id===eid;});
+        if(x&&!x.voided){var v=voidExpense(x,'Payroll void: '+reason,
+          new Date().toISOString().slice(0,10));
+          if(v.ok)state.expenses[state.expenses.indexOf(x)]=v.expense;}});
+      if(p.advanceDeduct>0)state.staffAdvances=
+        reverseAdvanceRecovery(state.staffAdvances,p.employee,p.advanceDeduct).advances;
+      audit('payroll_void',p.id+' '+p.employee+' '+p.month+' net '+money(p.net)+' — '+reason);
+      save();renderReports();renderStatus();
+      toast('বেতন বাতিল হয়েছে — অগ্রিম ও খরচ voucher ফেরত গেছে');};});
+  box.querySelectorAll('[data-adv-void]').forEach(function(btn){
+    btn.onclick=function(){
+      var a=(state.staffAdvances||[]).find(function(x){
+        return x.id===btn.getAttribute('data-adv-void');});if(!a)return;
+      if((Number(a.recovered)||0)>0){toast('আংশিক কাটা অগ্রিম বাতিল হবে না');return;}
+      if(!requirePin('void advance '+a.id))return;
+      var reason=window.prompt('অগ্রিম বাতিলের কারণ লিখুন')||'';
+      if(!reason.trim()){toast('কারণ ছাড়া হবে না');return;}
+      a.voided=true;a.voidReason=reason.trim();
+      if(a.method==='cash'){var m={id:'CM'+Date.now().toString().slice(-6),
+        type:'in',amount:a.amount,reason:'অগ্রিম বাতিল ফেরত '+a.id+' '+a.employee,
+        date:new Date().toISOString().slice(0,10),at:new Date().toISOString()};
+        state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);}
+      audit('advance_void',a.id+' '+a.employee+' '+money(a.amount)+' — '+reason);
+      save();renderReports();renderStatus();toast('অগ্রিম বাতিল হয়েছে');};});
+}
+
 function renderReports(){
   var byPay={},byCat={},profit=0;
   state.sales.forEach(function(s){profit+=s.profit||0;
@@ -6212,7 +6489,7 @@ function renderReports(){
       book.entries.slice(-100).map(function(e){return '<tr><td>'+esc(e.date)+'</td><td>'+esc(e.label)+'</td><td>'+esc(e.ref||'')+(e.party?' · '+esc(e.party):'')+(e.txnId?' · Txn '+esc(e.txnId):'')+'</td><td>'+esc(e.method)+(e.nonCash?' (non-cash)':'')+'</td><td>'+(e.in?money(e.in):'')+'</td><td>'+(e.out?money(e.out):'')+'</td></tr>';}).join('')+'</table></div>'+
       (book.entries.length>100?'<p class="muted">শেষ ১০০টি লেনদেন দেখানো হচ্ছে — পুরোটা CSV export-এ পাবেন।</p>':'')
       :'')+'</div>';
-  renderExpenses();renderDayEnd();renderCheques();
+  renderExpenses();renderDayEnd();renderCheques();renderPayroll();
   var abcWinEl=$('abc-window'),abcFilterEl=$('abc-filter');
   var abcWin=abcWinEl?Number(abcWinEl.value)||90:90;
   var abcFilter=abcFilterEl?abcFilterEl.value:'all';
@@ -6952,6 +7229,76 @@ document.addEventListener('DOMContentLoaded',function(){
       chequeCsv(state.cheques,new Date().toISOString().slice(0,10)));
     audit('cheque_csv',(state.cheques||[]).length+' cheques');save();
     toast('🏦 Cheque CSV download হয়েছে');};
+
+  var advForm=$('advance-form');
+  if(advForm)advForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var r=makeAdvance({employee:$('adv-employee').value,amount:$('adv-amount').value,
+      date:$('adv-date').value,method:$('adv-method').value,txnId:$('adv-txn').value,
+      note:$('adv-note').value,by:currentUser?currentUser.name:'',
+      createdAt:new Date().toISOString()},state.advanceSeq+1,state.settings.branchId);
+    if(!r.ok){toast(r.errors.join(' · '));return;}
+    if(r.advance.amount>5000&&!requirePin('advance '+money(r.advance.amount)+' > ৳5,000'))return;
+    if(!guardClosedDate(r.advance.date,'advance '+r.advance.id))return;
+    state.advanceSeq++;state.staffAdvances.unshift(r.advance);
+    if(r.advance.method==='cash'){var m={id:'CM'+Date.now().toString().slice(-6),
+      type:'out',amount:r.advance.amount,
+      reason:'কর্মী অগ্রিম '+r.advance.id+' '+r.advance.employee,
+      date:r.advance.date,at:new Date().toISOString()};
+      state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);}
+    emitEvent('STAFF_ADVANCE',r.advance.id,r.advance);
+    audit('advance_added',r.advance.id+' '+r.advance.employee+' '+money(r.advance.amount)+
+      ' via '+r.advance.method);
+    save();advForm.reset();renderReports();renderStatus();
+    toast('💸 অগ্রিম লেখা হয়েছে: '+r.advance.id+' — বেতনের সময় কাটতে পারবেন');});
+  if($('adv-csv'))$('adv-csv').onclick=function(){
+    downloadTextFile('advances-'+new Date().toISOString().slice(0,10)+'.csv',
+      advanceCsv(state.staffAdvances));
+    audit('advance_csv',(state.staffAdvances||[]).length+' advances');save();
+    toast('💸 Advance CSV download হয়েছে');};
+  var payForm=$('payroll-form');
+  if(payForm)payForm.addEventListener('submit',function(ev){ev.preventDefault();
+    var r=makePayroll({employee:$('pay-employee').value,month:$('pay-month').value,
+      basic:$('pay-basic').value,overtimeHours:$('pay-ot-hours').value,
+      overtimeRate:$('pay-ot-rate').value,bonus:$('pay-bonus').value,
+      absentDays:$('pay-absent').value,advanceDeduct:$('pay-advance').value,
+      otherDeduct:$('pay-other').value,payDate:$('pay-date').value,
+      method:$('pay-method').value,txnId:$('pay-txn').value,note:$('pay-note').value,
+      by:currentUser?currentUser.name:'',createdAt:new Date().toISOString()},
+      state.payrolls,state.staffAdvances,state.payrollSeq+1,state.settings.branchId);
+    if(!r.ok){toast(r.errors.join(' · '));return;}
+    var pay=r.payroll;
+    if(!requirePin('payroll '+pay.employee+' '+pay.month+' net '+money(pay.net)))return;
+    if(!guardClosedDate(pay.payDate,'payroll '+pay.id))return;
+    pay.expenseIds=[];
+    if(pay.net>0){var e1=makeExpense({head:'salary',payee:pay.employee,
+        amount:pay.net,method:pay.method,txnId:pay.txnId,date:pay.payDate,
+        note:'বেতন '+pay.month+' '+pay.id},state.settings.branchId,
+        (state.expenseSeq||0)+1,pay.payDate,[]);
+      if(e1.ok){e1.expense.at=new Date().toISOString();state.expenseSeq=(state.expenseSeq||0)+1;
+        state.expenses.unshift(e1.expense);pay.expenseIds.push(e1.expense.id);
+        emitEvent('EXPENSE_RECORDED',e1.expense.id,e1.expense);}}
+    if(pay.advanceDeduct>0){var e2=makeExpense({head:'salary',payee:pay.employee,
+        amount:pay.advanceDeduct,method:'advance',txnId:'',date:pay.payDate,
+        note:'অগ্রিম কাটা (non-cash) বেতন '+pay.month+' '+pay.id},
+        state.settings.branchId,(state.expenseSeq||0)+1,pay.payDate,[]);
+      if(e2.ok){e2.expense.at=new Date().toISOString();state.expenseSeq=(state.expenseSeq||0)+1;
+        state.expenses.unshift(e2.expense);pay.expenseIds.push(e2.expense.id);
+        emitEvent('EXPENSE_RECORDED',e2.expense.id,e2.expense);}
+      state.staffAdvances=applyAdvanceRecovery(state.staffAdvances,
+        pay.employee,pay.advanceDeduct).advances;}
+    state.payrollSeq++;state.payrolls.unshift(pay);
+    emitEvent('PAYROLL_PAID',pay.id,pay);
+    audit('payroll_paid',pay.id+' '+pay.employee+' '+pay.month+' gross '+
+      money(pay.gross)+' net '+money(pay.net)+' via '+pay.method);
+    save();payForm.reset();renderReports();renderStatus();
+    toast('👥 বেতন দেওয়া হয়েছে: '+pay.employee+' net '+money(pay.net)+' — payslip ছাপতে পারবেন');});
+  if($('pay-csv'))$('pay-csv').onclick=function(){
+    downloadTextFile('payroll-'+new Date().toISOString().slice(0,10)+'.csv',
+      payrollCsv(state.payrolls));
+    audit('payroll_csv',(state.payrolls||[]).length+' payrolls');save();
+    toast('👥 Payroll CSV download হয়েছে');};
+  var payMonthEl=$('pay-month');
+  if(payMonthEl)payMonthEl.addEventListener('change',renderPayroll);
   var expForm=$('expense-form');
   if(expForm){var ed=$('exp-date'); if(ed&&!ed.value)ed.value=new Date().toISOString().slice(0,10);
     expForm.onsubmit=function(e){e.preventDefault();

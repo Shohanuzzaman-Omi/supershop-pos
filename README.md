@@ -189,6 +189,37 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (41) — Payroll & staff advance (mega upgrade)
+
+- **👥 বেতন ও অগ্রিম (Reports)**: staff advances (cash
+  advance auto-leaves the drawer via petty-cash movement,
+  PIN over ৳5,000) and monthly salary runs — basic +
+  overtime (hours × rate) + bonus − absence (basic/30 ×
+  days) − advance recovery (FIFO, capped at open advance)
+  − other = net pay. Duplicate employee+month refused,
+  manager PIN to pay/void, A5 payslip print with signature
+  lines, Payroll/Advance CSV, month summary chips.
+- **Accounting:** paying writes salary expense vouchers —
+  net in the pay method (real money out) plus a non-cash
+  `advance`-method voucher for recovered advance — so P&L
+  salary = gross − absence − other while drawer/day-book
+  money-out only sees cash actually paid. Void reverses
+  vouchers + recovery. No double-count with recurring
+  salary (UI warns).
+- Pure `makeAdvance` / `makePayroll` / recovery FIFO+LIFO /
+  `voidPayroll` / `summarizePayroll` / CSVs;
+  `state.payrolls` + `state.staffAdvances` seed/migration/
+  backup. Frontend/DataLayer unchanged — server maps 1:1
+  to `payrolls` + `staff_advances` tables.
+- UI/UX increment: net pay as hero number, quiet deduction
+  breakdown, voided rows recede with strikethrough,
+  tabular nowrap amounts, 44px mobile actions, Bangla
+  empty state, staff-name datalist.
+- Manuals: USER-MANUAL-BN.md §৪০, BACKEND-MANUAL.md
+  payroll contract. `app.js?v=43`, `styles.css?v=23`.
+  Tests: 191 Node + 6 Apps Script + live DOM check
+  + mobile/desktop CSS audit.
+
 ### 2026-12-26 (40) — Cheque register / PDC tracking (mega upgrade)
 
 - **🏦 চেক রেজিস্টার (Reports)**: post-dated cheques
