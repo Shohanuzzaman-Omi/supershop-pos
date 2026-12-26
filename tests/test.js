@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=34'), 'cache bust');
+  assert.ok(html.includes('app.js?v=54') && html.includes('styles.css?v=35'), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3158,6 +3158,20 @@ test('pos run53b: short windows keep lines + checkout visible', () => {
   assert.ok(css.includes('#cart-lines{min-height:64px}'));
   assert.ok(css.includes('.pos-sec-items{flex:1 1 64px}'));
   assert.ok(css.includes('.pos-top-pills .pos-pill:not(.pos-pill-cart):not(.pos-pill-btn){display:none}'));
+});
+
+
+test('pos run53c: lines hard minimum, charges shrink, no page scroll', () => {
+  const fs = require('fs');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const css = fs.readFileSync(__dirname + '/../styles.css', 'utf8');
+  assert.ok(css.includes('.pos-sec-items{flex:1 1 140px;min-height:140px}'));
+  assert.ok(css.includes('#cart-lines{min-height:96px}'));
+  assert.ok(css.includes('.pos-sec-charges{flex:0 1 auto;min-height:0;overflow-y:auto;'));
+  assert.ok(css.includes('.layout:has(#screen-pos.active){height:100dvh;overflow:hidden}'));
+  // returns inside actions, ids preserved, hold+returns share a row
+  assert.ok(html.indexOf('pos-sec-actions') < html.indexOf('pos-sec-returns'));
+  assert.ok(html.includes('id="return-invoice"') && html.includes('id="hold-list"'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
