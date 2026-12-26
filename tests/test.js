@@ -3266,7 +3266,7 @@ test('run55: premium sidebar, login language toggle, reports chips', () => {
   assert.ok(css.includes('.rep-nav{flex-wrap:nowrap;overflow-x:auto'));
   for (const id of ['lang-toggle','lock-btn','login-btn','login-pin','rep-group-money','rep-group-dayend','product-grid','cart-lines'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('app.js?v=62') && html.includes('styles.css?v=48'));
+  assert.ok(html.includes('app.js?v=63') && html.includes('styles.css?v=48'));
 });
 
 
@@ -3286,7 +3286,7 @@ test('run57: no-photo product shows initial placeholder, no empty img', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes("(p.image?'<img src=\"'"));
   assert.ok(css.includes('.tile-price,.tile-stock{z-index:2}'));
-  assert.ok(html.includes('app.js?v=62') && html.includes('styles.css?v=48'));
+  assert.ok(html.includes('app.js?v=63') && html.includes('styles.css?v=48'));
   assert.ok(html.includes('property="og:image"') && html.includes('name="twitter:image"'));
 });
 
@@ -3299,7 +3299,7 @@ test('run58: category rail contained, brand one line, reports chip survives lang
   assert.ok(css.includes('.brand-text strong{font-size:14.5px;white-space:normal'));
   assert.ok(js.includes("repActive.getAttribute('data-rep-jump')"));
   assert.ok(js.includes("$('shop-title').title=name"));
-  assert.ok(html.includes('app.js?v=62') && html.includes('styles.css?v=48'));
+  assert.ok(html.includes('app.js?v=63') && html.includes('styles.css?v=48'));
   assert.ok(html.includes('property="og:image"') && html.includes('rel="icon"'));
 });
 
@@ -3333,7 +3333,7 @@ test('run60: premium secure login popup, auth unchanged', () => {
   assert.ok(html.includes('data-en="🛡️ Secure login"') && html.includes('data-en="⏱️ 5 wrong PINs = 5-minute lock"'));
   assert.ok(js.includes('function updateLoginIdentity()') && js.includes('function updatePinDots()'));
   assert.ok(js.includes("fails>=5") && js.includes('locked for 5 minutes')); // lockout logic intact
-  assert.ok(html.includes('app.js?v=62') && html.includes('styles.css?v=48'));
+  assert.ok(html.includes('app.js?v=63') && html.includes('styles.css?v=48'));
 });
 
 test('run60b: lock reason pure BN/EN, error space reserved', () => {
@@ -3346,7 +3346,7 @@ test('run60b: lock reason pure BN/EN, error space reserved', () => {
   assert.ok(!js.includes("lockApp('Locked — PIN"));
   assert.ok(js.includes('lastLockReason'));
   assert.ok(css.includes('#login-error{min-height:22px'));
-  assert.ok(html.includes('app.js?v=62') && html.includes('styles.css?v=48'));
+  assert.ok(html.includes('app.js?v=63') && html.includes('styles.css?v=48'));
 });
 
 test('run60c: language toggle keeps lock reason', () => {
@@ -3354,7 +3354,7 @@ test('run60c: language toggle keeps lock reason', () => {
   const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes('lockApp(lastLockReason?lastLockReason.bn:null'));
-  assert.ok(html.includes('app.js?v=62'));
+  assert.ok(html.includes('app.js?v=63'));
 });
 
 test('run61: login gated by lock state, countdown, focus trap, PIN cleared on staff switch', () => {
@@ -3372,7 +3372,15 @@ test('run61: login gated by lock state, countdown, focus trap, PIN cleared on st
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
   assert.ok(css.includes('.login-countdown{') && css.includes('backdrop-filter:blur(16px)'));
   assert.ok(css.includes('.login-pin-dots.is-error') && css.includes('.login-btn:disabled'));
-  assert.ok(html.includes('app.js?v=62') && html.includes('styles.css?v=48'));
+  assert.ok(html.includes('app.js?v=63') && html.includes('styles.css?v=48'));
+});
+
+test('run61b: login identity exempt from walker re-translation (branch name intact)', () => {
+  const fs = require('fs');
+  const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  assert.ok(js.includes("closest('#login-identity,#login-error,#login-pin-count,#login-countdown')"));
+  assert.ok(html.includes('app.js?v=63') && html.includes('styles.css?v=48'));
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
