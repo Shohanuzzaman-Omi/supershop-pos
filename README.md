@@ -1688,3 +1688,6 @@ closing stock value; monthly adds sales by day. CSV included.
   Nothing removed; membership/admin separate, demo auto-sync
   default OFF, real always auto, hubs/cart/10-per-page kept.
   `app.js?v=103`, `styles.css?v=78`, sw v104.
+
+## Run 96 — Ecommerce API (online shop bridge)
+Settings → 🛒 Online shop / Ecommerce API: download or copy a public product feed JSON (name BN/EN, category, selling price, unit, stock, in-stock flag; http(s) image only — cost/wholesale/PIN/customer data never included) for a website or Facebook Page shop. Paste an online order JSON (`{orderRef, customer:{name,phone,address}, items:[{sku|id|name, qty, price?}]}`) to preview matched lines, unmatched items, low-stock and price-difference warnings — prices always come from the POS, never the payload. Load into POS cart, then check out normally. Help topic 19; app.js?v=104, styles.css?v=79, sw v105.

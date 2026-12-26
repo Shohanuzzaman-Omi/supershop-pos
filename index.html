@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=78">
+<link rel="stylesheet" href="styles.css?v=79">
 </head>
 <body>
 <div class="layout">
@@ -90,6 +90,7 @@
       <div id="alerts-centre-box" class="panel alerts-centre"></div>
       <div id="dash-cards" class="cards dash-cards"></div>
       <div class="panel"><h3>Last 7 days sales (৳)</h3><div id="dash-chart" class="chart"></div></div>
+
       <div class="grid-2">
         <div class="panel"><h3 data-i18n="lowStock">কম স্টক</h3><table class="table"><thead><tr><th>Product</th><th>Stock</th><th>Low at</th></tr></thead><tbody id="dash-low"></tbody></table></div>
         <div class="panel"><h3 data-i18n="expiring">মেয়াদ শেষের পথে</h3><table class="table"><thead><tr><th>Product</th><th>Batch</th><th>Qty</th><th>Expiry</th></tr></thead><tbody id="dash-exp"></tbody></table></div>
@@ -1104,6 +1105,23 @@
         <div id="data-health-list"></div>
         <div class="btn-row"><button id="data-health-run" class="btn btn-primary" type="button"><span data-bn="🔍 আবার চেক করুন" data-en="🔍 Check again">🔍 আবার চেক করুন</span></button></div>
       </div>
+      <div class="panel" id="ecommerce-panel">
+        <h3><span data-bn="🛒 অনলাইন দোকান / Ecommerce API" data-en="🛒 Online shop / Ecommerce API">🛒 অনলাইন দোকান / Ecommerce API</span></h3>
+        <p class="muted"><span data-bn="ওয়েবসাইট/Facebook Page-এর জন্য পণ্যের feed (নাম, বিক্রির দাম, স্টক — কেনা দাম কখনো নয়) নামান বা কপি করুন। অনলাইন অর্ডারের JSON paste করলে আগে preview দেখাবে; দাম POS থেকেই ধরা হবে, তারপর কার্টে তুলে সাধারণ বিক্রির মতো চেকআউট করুন।" data-en="Download or copy the product feed for your website/Facebook Page (name, selling price, stock — never cost price). Paste an online order JSON to preview it first; prices come from the POS, then load it into the cart and check out like a normal sale.">ওয়েবসাইট/Facebook Page-এর জন্য পণ্যের feed (নাম, বিক্রির দাম, স্টক — কেনা দাম কখনো নয়) নামান বা কপি করুন। অনলাইন অর্ডারের JSON paste করলে আগে preview দেখাবে; দাম POS থেকেই ধরা হবে, তারপর কার্টে তুলে সাধারণ বিক্রির মতো চেকআউট করুন।</span></p>
+        <div id="ecom-summary"></div>
+        <div class="btn-row">
+          <button id="ecom-feed-download" class="btn btn-primary" type="button"><span data-bn="⬇ Product feed (JSON)" data-en="⬇ Product feed (JSON)">⬇ Product feed (JSON)</span></button>
+          <button id="ecom-feed-copy" class="btn btn-ghost" type="button"><span data-bn="📋 Copy feed" data-en="📋 Copy feed">📋 Copy feed</span></button>
+        </div>
+        <label><span data-bn="অনলাইন অর্ডারের JSON paste করুন" data-en="Paste the online order JSON">অনলাইন অর্ডারের JSON paste করুন</span>
+          <textarea id="ecom-order-json" rows="4" placeholder='{"orderRef":"FB-101","customer":{"name":"...","phone":"01..."},"items":[{"sku":"BARCODE","qty":2}]}'></textarea></label>
+        <div class="btn-row">
+          <button id="ecom-preview-btn" class="btn btn-primary" type="button"><span data-bn="👁 অর্ডার দেখুন" data-en="👁 Preview order">👁 অর্ডার দেখুন</span></button>
+          <button id="ecom-load" class="btn btn-amber" type="button" disabled><span data-bn="🧺 POS কার্টে তুলুন" data-en="🧺 Load into POS cart">🧺 POS কার্টে তুলুন</span></button>
+        </div>
+        <div id="ecom-preview"></div>
+      </div>
+
       <div class="grid-2">
         <div class="panel">
           <h3 data-i18n="shift">শিফট</h3>
@@ -1338,6 +1356,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=103"></script>
+<script src="app.js?v=104"></script>
 </body>
 </html>

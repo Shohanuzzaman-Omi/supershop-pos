@@ -2120,3 +2120,7 @@ tr.inv-exact td{background:#eaf5ec}
 .alerts-count{background:#f3ead2;border-radius:999px;padding:1px 9px;font-weight:700}
 .alerts-ok{margin:8px 0;font-size:15px}
 @media (max-width:640px){.alerts-row{flex-direction:column;align-items:stretch}.alerts-row .mini-btn{align-self:flex-start}}
+
+/* Run96 ecommerce panel */
+#ecom-order-json{width:100%;box-sizing:border-box;font-family:monospace;font-size:.85em}
+#ecom-preview .dh-row{align-items:center}

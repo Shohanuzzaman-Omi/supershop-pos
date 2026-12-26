@@ -1231,6 +1231,84 @@ function alertsCentre(data,today,nowMs){
   return {alerts:alerts,counts:counts,total:alerts.length,
     date:today};}
 
+
+/* Ecommerce API (run96): bridge between this POS and an online shop /
+   Facebook page. OUT: ecommerceFeed() is a PUBLIC product feed (JSON)
+   a website can read — selling price + stock only, NEVER cost price,
+   wholesale, PINs or customer data. IN: ecommerceOrderImport() takes
+   an online order (JSON text or object), matches items to POS
+   products by id/barcode/name, and prices every line from the POS
+   itself (a tampered online price is flagged, never trusted).
+   Both pure/read-only; loading into the cart is a separate UI step. */
+function ecommerceFeed(data,generatedAt){
+  data=data||{}; var s=data.settings||{};
+  var products=(data.products||[]).filter(function(p){return p&&(p.nameBn||p.nameEn);})
+    .map(function(p){
+      var stock=Number(p.stock)||0;
+      var img=String(p.image||'');
+      return {id:String(p.id||''),sku:String(p.barcode||''),
+        nameBn:String(p.nameBn||p.nameEn||''),nameEn:String(p.nameEn||p.nameBn||''),
+        category:String(p.category||''),price:round2(Number(p.price)||0),
+        unit:normalizeUnit(p.unit),stock:round3(stock),inStock:stock>0,
+        image:/^https?:\/\//.test(img)?img:''};});
+  return {schemaVersion:1,kind:'supershop-pos-ecommerce-feed',
+    generatedAt:generatedAt||new Date().toISOString(),
+    shop:{nameBn:String(s.shopNameBn||s.shopName||''),nameEn:String(s.shopNameEn||s.shopName||''),
+      address:String(s.address||''),branchId:String(s.branchId||'MAIN'),currency:'BDT'},
+    count:products.length,
+    inStockCount:products.filter(function(p){return p.inStock;}).length,
+    products:products};}
+function ecommerceOrderImport(payload,products){
+  var errors=[],warnings=[];
+  var obj=payload;
+  if(typeof payload==='string'){
+    try{obj=JSON.parse(payload);}catch(e){obj=null;}}
+  if(!obj||typeof obj!=='object'||Array.isArray(obj))
+    return {ok:false,errors:['অর্ডারের JSON পড়া যায়নি — ঠিকমতো paste করুন / Order JSON could not be read — paste it correctly'],
+      warnings:[],lines:[],unmatched:[],customer:{name:'',phone:'',address:''},total:0};
+  var rawItems=obj.items||obj.lines||obj.cart||obj.products||[];
+  if(!Array.isArray(rawItems)||!rawItems.length)
+    errors.push('অর্ডারে কোনো পণ্য নেই (items) / Order has no items');
+  var byId={},byBarcode={},byName={};
+  (products||[]).forEach(function(p){if(!p)return;
+    if(p.id)byId[String(p.id)]=p;
+    if(p.barcode)byBarcode[String(p.barcode)]=p;
+    [p.nameBn,p.nameEn].forEach(function(n){if(n)byName[String(n).trim().toLowerCase()]=p;});});
+  var lines=[],unmatched=[],merged={};
+  (Array.isArray(rawItems)?rawItems:[]).forEach(function(it,i){
+    it=it||{};
+    var qty=round3(Number(it.qty!=null?it.qty:(it.quantity!=null?it.quantity:1)));
+    var key=String(it.productId||it.id||'').trim();
+    var sku=String(it.sku||it.barcode||'').trim();
+    var name=String(it.nameBn||it.nameEn||it.name||'').trim();
+    var p=(key&&byId[key])||(sku&&byBarcode[sku])||(name&&byName[name.toLowerCase()])||null;
+    if(!p){unmatched.push(name||sku||key||('line '+(i+1)));return;}
+    if(!(qty>0)){warnings.push((p.nameBn||p.nameEn)+': পরিমাণ ঠিক নেই, বাদ / bad quantity, skipped');return;}
+    if(it.price!=null&&round2(Number(it.price))!==round2(Number(p.price)||0))
+      warnings.push((p.nameBn||p.nameEn)+': অনলাইন দাম ৳'+round2(Number(it.price))+
+        ' ≠ POS দাম ৳'+round2(Number(p.price)||0)+' — POS দামই ধরা হলো / online price differs — POS price used');
+    if(merged[p.id]){merged[p.id].qty=round3(merged[p.id].qty+qty);}
+    else{var line={productId:String(p.id),nameBn:String(p.nameBn||p.nameEn||''),
+      nameEn:String(p.nameEn||p.nameBn||''),price:round2(Number(p.price)||0),
+      unit:normalizeUnit(p.unit),qty:qty,stock:round3(Number(p.stock)||0),
+      stockOk:qty<=(Number(p.stock)||0)};
+      merged[p.id]=line;lines.push(line);}});
+  lines.forEach(function(l){
+    l.stockOk=l.qty<=l.stock;
+    l.lineTotal=round2(l.price*l.qty);
+    if(!l.stockOk)warnings.push(l.nameBn+': স্টক মাত্র '+l.stock+', অর্ডার '+l.qty+
+      ' / only '+l.stock+' in stock, ordered '+l.qty);});
+  if(unmatched.length)
+    warnings.push('মেলেনি এমন পণ্য: '+unmatched.join(', ')+' / unmatched: '+unmatched.join(', '));
+  var cust=obj.customer||{};
+  var customer={name:String(cust.name||obj.customerName||'').trim(),
+    phone:String(cust.phone||obj.customerPhone||'').trim(),
+    address:String(cust.address||obj.customerAddress||'').trim()};
+  var total=round2(lines.reduce(function(a,l){return a+l.lineTotal;},0));
+  return {ok:errors.length===0&&lines.length>0,errors:errors,warnings:warnings,
+    lines:lines,unmatched:unmatched,customer:customer,total:total,
+    orderRef:String(obj.orderRef||obj.orderId||obj.id||'').trim()};}
+
 /* WhatsApp memo per invoice (run94): ready-to-send memo text for one
    sale/quotation. Customer phone (BD mobile) goes straight to that
    chat; without a usable phone the wa.me share picker opens instead.
@@ -2195,6 +2273,18 @@ var HELP_TOPICS=[
  tipBn:'প্রতিদিন রাতে দোকান বন্ধের আগে সারাংশটা মালিককে পাঠিয়ে দিলে দূর থেকেও হিসাব পরিষ্কার থাকে।',
  tipEn:'Sending this summary to the owner every night before closing keeps the accounts clear even from a distance.',
  kw:'owner dashboard daily summary whatsapp copy profit baki alerts মালিক সারাংশ হোয়াটসঅ্যাপ'},
+{id:'ecommerce',icon:'🛒',bn:'অনলাইন দোকান / Ecommerce API',en:'Online shop / Ecommerce API',
+ purposeBn:'ওয়েবসাইট বা Facebook Page-এর অনলাইন দোকানের সঙ্গে POS মেলানো: পণ্যের তালিকা (feed) বাইরে পাঠানো, আর অনলাইন অর্ডার POS কার্টে তোলা।',
+ purposeEn:'Connect the POS with your website or Facebook Page shop: send the product list (feed) out, and bring online orders into the POS cart.',
+ steps:[
+ ['সেটিংস → 🛒 অনলাইন দোকান খুলুন। ⬇ Product feed (JSON) চাপলে সব পণ্যের নাম, বিক্রির দাম ও স্টক এক ফাইলে নামবে — ওয়েবসাইটে এই ফাইলটাই লাগবে।','Open Settings → 🛒 Online shop. Tap ⬇ Product feed (JSON) to download every product name, selling price and stock in one file — that file feeds your website.'],
+ ['Feed-এ শুধু বিক্রির দাম থাকে — কেনা দাম, পাইকারি দাম, PIN বা কাস্টমারের তথ্য কখনো বাইরে যায় না। 📋 Copy feed দিয়েও একই তথ্য কপি করা যায়।','The feed carries selling prices only — cost price, wholesale price, PINs and customer data never leave the POS. 📋 Copy feed copies the same data.'],
+ ['অনলাইন অর্ডার এলে তার JSON লেখাটা বাক্সে paste করে 👁 অর্ডার দেখুন চাপুন। কোন পণ্য মিলল, কোনটা মিলল না, স্টক আছে কিনা — সব দেখাবে। তখনো কার্ট বদলায়নি।','When an online order arrives, paste its JSON text into the box and tap 👁 Preview order. It shows what matched, what did not, and whether stock covers it. The cart has not changed yet.'],
+ ['দাম সবসময় POS থেকেই ধরা হয় — অনলাইনে দাম বদলে পাঠালেও POS দামই বসবে, আর সতর্কতা দেখাবে।','Prices always come from the POS — even if the online price was tampered with, the POS price is used and a warning shows.'],
+ ['সব ঠিক থাকলে 🧺 POS কার্টে তুলুন চাপুন, তারপর POS পর্দা থেকে সাধারণ বিক্রির মতোই চেকআউট করুন।','When it looks right, tap 🧺 Load into POS cart, then check out from the POS screen like a normal sale.']],
+ tipBn:'দাম বা স্টক বদলালে নতুন feed নামিয়ে ওয়েবসাইটে আবার দিন — নইলে অনলাইনে পুরনো দাম দেখাবে।',
+ tipEn:'After price or stock changes, download a fresh feed for the website — otherwise the online shop shows old prices.',
+ kw:'ecommerce online shop website facebook api feed order import অনলাইন ওয়েবসাইট অর্ডার'},
 {id:'alerts',icon:'🔔',bn:'সতর্কতা কেন্দ্র (কী কী খেয়াল করতে হবে)',en:'Alerts centre (what needs attention)',
  purposeBn:'স্টক শেষ, মেয়াদ শেষ, পুরোনো বাকি, সিঙ্ক বাকি, ব্যাকআপ — সব খেয়াল করার বিষয় এক জায়গায় লাল/কমলা/নীল ভাগে সাজানো থাকে, যাতে কিছু চোখ এড়িয়ে না যায়।',
  purposeEn:'Out of stock, expiry, old baki, pending sync, backup — everything needing attention in one place, grouped red/amber/blue so nothing slips past.',
@@ -7921,7 +8011,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -8305,6 +8395,7 @@ function applyLang(){
   if($('help-list'))renderHelp();
   if($('setup-checklist'))renderSetupPanel();
   if($('data-health-list'))renderDataHealth();
+  if($('ecom-summary'))renderEcommerce();
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
@@ -12677,6 +12768,39 @@ function renderHandover(){
     save();renderSettings();
     toast(LB('✅ হ্যান্ডওভার গ্রহণ হয়েছে: ','✅ Handover accepted: ')+r.record.id);};});
 }
+
+/* Run96 ecommerce panel: feed download/copy + online-order preview ->
+   load into POS cart. Preview state kept in ecomPreview; nothing is
+   written until the user taps Load. */
+var ecomPreview=null;
+function renderEcommerce(){
+  var sum=$('ecom-summary'); if(!sum||typeof state==='undefined'||!state)return;
+  var feed=ecommerceFeed(state,new Date().toISOString());
+  var num=function(n){return state.lang==='en'?String(n):bnDigits(n);};
+  sum.innerHTML='<p class="muted">🛒 '+LB('মোট পণ্য ','Products ')+num(feed.count)+
+    ' · '+LB('স্টকে আছে ','in stock ')+num(feed.inStockCount)+
+    ' · '+LB('Feed-এ শুধু বিক্রির দাম ও স্টক যায় — কেনা দাম কখনো নয়।',
+      'The feed carries selling price and stock only — never cost price.')+'</p>';
+  var box=$('ecom-preview'); if(!box)return;
+  if(!ecomPreview){box.innerHTML='';return;}
+  var r=ecomPreview;
+  var html='';
+  if(r.customer.name||r.customer.phone)
+    html+='<p>👤 '+esc(r.customer.name)+' '+esc(r.customer.phone)+
+      (r.customer.address?' · '+esc(r.customer.address):'')+
+      (r.orderRef?' · #'+esc(r.orderRef):'')+'</p>';
+  html+=r.lines.map(function(l){
+    return '<div class="dh-row"><div class="dh-info"><strong>'+
+      esc(state.lang==='en'?l.nameEn:l.nameBn)+'</strong> × '+num(l.qty)+
+      ' <span class="muted">'+money(l.price)+'</span>'+
+      (l.stockOk?'':' <span class="danger">⚠️ '+LB('স্টক কম','low stock')+'</span>')+
+      '</div><b>'+money(l.lineTotal)+'</b></div>';}).join('');
+  if(r.lines.length)html+='<p><strong>'+LB('মোট ','Total ')+money(r.total)+'</strong></p>';
+  html+=r.errors.map(function(e){return '<p class="danger">⛔ '+esc(e)+'</p>';}).join('');
+  html+=r.warnings.map(function(w){return '<p class="muted">⚠️ '+esc(w)+'</p>';}).join('');
+  box.innerHTML=html;
+  var load=$('ecom-load'); if(load)load.disabled=!r.ok;
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -12703,6 +12827,7 @@ function renderSettings(){
   renderAutoSyncStatus();
   renderSnapshots();
   renderDataHealth();
+  renderEcommerce();
   renderHandover();
   renderSetupPanel();
   renderMembershipSettings();renderMembershipBanner();
@@ -13771,6 +13896,33 @@ document.addEventListener('DOMContentLoaded',function(){
     setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
     toast('Backup downloaded — branch token/PIN file-এ নেই, নিরাপদে রাখুন');};
   if($('data-health-run'))$('data-health-run').onclick=function(){renderDataHealth();
+
+  if($('ecom-feed-download'))$('ecom-feed-download').onclick=function(){
+    downloadTextFile('ecommerce-feed-'+new Date().toISOString().slice(0,10)+'.json',
+      JSON.stringify(ecommerceFeed(state,new Date().toISOString()),null,2));
+    audit('ecommerce_feed','download');toast(LB('⬇ Product feed নামানো হয়েছে','⬇ Product feed downloaded'));};
+  if($('ecom-feed-copy'))$('ecom-feed-copy').onclick=function(){
+    var txt=JSON.stringify(ecommerceFeed(state,new Date().toISOString()),null,2);
+    var done=function(){toast(LB('📋 Feed কপি হয়েছে','📋 Feed copied'));};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(txt).then(done,function(){toast(txt);});
+    else toast(txt);};
+  if($('ecom-preview-btn'))$('ecom-preview-btn').onclick=function(){
+    ecomPreview=ecommerceOrderImport($('ecom-order-json').value,state.products);
+    renderEcommerce();};
+  if($('ecom-load'))$('ecom-load').onclick=function(){
+    if(!ecomPreview||!ecomPreview.ok)return;
+    var added=0;
+    ecomPreview.lines.forEach(function(l){
+      var before=cart.length;
+      addToCart(l.productId,l.qty);
+      var line=cart.find(function(x){return x.productId===l.productId;});
+      if(line)added++;});
+    audit('ecommerce_order_load',(ecomPreview.orderRef||'online')+' lines '+added+' total '+ecomPreview.total);
+    toast(LB('🧺 অনলাইন অর্ডার POS কার্টে উঠেছে — POS পর্দা থেকে চেকআউট করুন',
+      '🧺 Online order loaded into the POS cart — check out from the POS screen'));
+    ecomPreview=null;var ta=$('ecom-order-json');if(ta)ta.value='';
+    renderEcommerce();showScreen('pos');};
     toast(LB('🩺 ডেটা হেলথ চেক হয়ে গেছে','🩺 Data health check done'));};
   if($('snapshot-now'))$('snapshot-now').onclick=function(){
     takeSnapshot(true,'manual').then(function(ok){
