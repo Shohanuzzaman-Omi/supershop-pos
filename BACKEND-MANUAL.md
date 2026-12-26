@@ -1062,3 +1062,52 @@ period)`; enforce `planCheck` + limit counts server-side on
 writes (client check is UX only), grace period on `past_due`
 before read-only, never delete shop data on downgrade — over-limit
 resources become read-only until upgraded or trimmed.
+
+
+## Branch comparison contract (2026-12-26 mega)
+
+Read-only HQ aggregate over records already present (local +
+synced ledger); no new collection, no sync event, frontend and
+DataLayer boundary unchanged. Pure functions in `app.js`
+(exported via `Pure`):
+
+- `branchOfRecord(rec, fallback)` — branch attribution order:
+  `rec.branchId` → branch-coded number
+  (`INV-/QTN-/EXP-/CLS-/PRC-/PO-/PRT-/ADJ-/GC-/HOLD-<BRANCH>-<seq>`,
+  hyphenated branch ids supported) → caller fallback (current
+  branch, for legacy sales/returns/expenses/purchases) →
+  `'UNKNOWN'` (never silently merged into a real branch).
+- `branchComparison(data, {from, to, branchNames})` — per-branch
+  invoices, gross, discount + coupon discount + discount rate,
+  profit est. + margin %, VAT, payment split
+  (cash/bkash/nagad/card/baki/loyalty/giftcard/other) with
+  cash vs digital rollups, baki share %, returns count/refunds/
+  refund rate, net after returns + share %, avg basket, active
+  days, avg daily net, first/last sale, expenses (voided
+  excluded) + expense ratio vs net, purchase value/paid/
+  supplier-due added (value = qty×cost or `value`, due net of
+  `creditUsed`), day-closings + variance total, transfers in/out
+  at cost (`transferValue`). Quotations excluded from sales.
+  Previous period = same-length window immediately before
+  `from` (only when both dates given): `prevNet` +
+  `netChangePct` (null when no previous net — never a fake %).
+  Rows sorted by net desc; current branch always present even
+  with zero sales (honest empty state). Inputs never mutated.
+- `branchComparisonCsv(report)` — one row per branch, quoted.
+
+Attribution going forward: sales already stamped `branchId`;
+this run also stamps `branchId` on sales returns and on
+purchases (direct + PO receive). Expenses/closings/price
+changes already carry branch-coded ids.
+
+UI: Reports 🏪 panel + `branch-from`/`branch-to` date controls
+(default last 30 days) + `branch-csv` button (audit
+`branch_csv`). Mobile: existing form-grid 1-col ≤900px +
+table-wrap horizontal scroll; no new CSS.
+
+Server migration: same aggregate as
+`SELECT branch_id, ... GROUP BY branch_id` over the ledger
+tables (sales/returns/expenses/purchases/closings/transfers)
+with the same attribution + previous-period rules; branch names
+from a `branches` table. Client-side figures only cover records
+synced to this browser — the UI says so plainly.

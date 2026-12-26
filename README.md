@@ -185,6 +185,30 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (35) — Branch comparison report (mega upgrade)
+
+- **🏪 Branch Comparison (Reports panel, date range default last
+  30 days)**: per-branch invoices, gross/refunds/net after
+  returns + share %, avg basket, active days, avg daily net,
+  previous same-length period net + ▲/▼ change %, discount +
+  coupon rate, profit est./margin, VAT, cash vs digital
+  (bKash/Nagad/card), baki given + share, returns/refund rate,
+  expenses + expense ratio, purchase value/paid/supplier-due
+  added, transfer in/out at cost, day-closings + variance total,
+  first/last sale; sorted by net, CSV export. Read-only — no new
+  collection or sync event. Branch attribution: record
+  `branchId`, else branch-coded number (INV-/EXP-/CLS-…), else
+  current branch for legacy records, else an honest `UNKNOWN`
+  bucket; quotations excluded. Returns and purchases now stamp
+  `branchId` going forward.
+- Pure `branchOfRecord` / `branchComparison` /
+  `branchComparisonCsv` — the same aggregate a future server
+  runs as `GROUP BY branch_id`; frontend/DataLayer otherwise
+  unchanged.
+- Manuals: USER-MANUAL-BN.md §৩৪, BACKEND-MANUAL.md branch
+  comparison contract. `app.js?v=37`. Tests: 178 Node +
+  6 Apps Script.
+
 ### 2026-12-26 (34) — Membership / plan scaffold (mega upgrade)
 
 - **💎 Membership plan (Settings panel + dashboard card)**:

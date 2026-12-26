@@ -3300,6 +3300,167 @@ function planCsv(summary){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
 
 
+
+/* Branch comparison (শাখা তুলনা): HQ view across branches from the records
+   already in this browser / synced ledger. Read-only aggregate — no new
+   collection, no sync event. A record's branch comes from its branchId,
+   else from its branch-coded number (INV-/EXP-/CLS-...), else the current
+   branch for sales/expenses/purchases made before branchId stamping, else
+   an honest UNKNOWN bucket (never silently merged into a real branch).
+   Quotations are excluded from sales. Previous-period net uses the same
+   length window immediately before `from` (only when both dates given).
+   A future server runs the same aggregate as a GROUP BY branch_id query. */
+function branchOfRecord(rec,fallback){
+  if(!rec)return fallback?sanitizeBranchId(fallback):'UNKNOWN';
+  if(rec.branchId)return sanitizeBranchId(rec.branchId);
+  var code=String(rec.invoice||rec.id||'').toUpperCase();
+  var m=code.match(/^(?:INV|QTN|EXP|CLS|PRC|PO|PRT|ADJ|GC|HOLD)-(.+)-\d+$/);
+  if(m)return sanitizeBranchId(m[1]);
+  return fallback?sanitizeBranchId(fallback):'UNKNOWN';}
+function branchComparison(data,opts){
+  data=data||{};opts=opts||{};
+  var r=statementRange(opts.from,opts.to);
+  var current=sanitizeBranchId((data.settings&&data.settings.branchId)||'MAIN');
+  var names={};names[current]=(data.settings&&data.settings.branchName)||current;
+  if(opts.branchNames)Object.keys(opts.branchNames).forEach(function(k){
+    names[sanitizeBranchId(k)]=String(opts.branchNames[k]||k);});
+  function inRange(d){d=String(d||'').slice(0,10);
+    return d&&(!r.from||d>=r.from)&&(!r.to||d<=r.to);}
+  var prevFrom='',prevTo='',spanDays=0;
+  if(r.from&&r.to){
+    spanDays=Math.round((Date.parse(r.to+'T00:00:00Z')-
+      Date.parse(r.from+'T00:00:00Z'))/86400000)+1;
+    if(spanDays>0){
+      prevTo=new Date(Date.parse(r.from+'T00:00:00Z')-86400000)
+        .toISOString().slice(0,10);
+      prevFrom=new Date(Date.parse(prevTo+'T00:00:00Z')-(spanDays-1)*86400000)
+        .toISOString().slice(0,10);}}
+  function inPrev(d){d=String(d||'').slice(0,10);
+    return prevFrom&&d>=prevFrom&&d<=prevTo;}
+  var rows={},order=[];
+  function rowFor(branch){
+    if(!rows[branch]){rows[branch]={branchId:branch,
+      name:names[branch]||branch,isCurrent:branch===current,
+      invoices:0,gross:0,discount:0,couponDiscount:0,profit:0,vat:0,
+      payments:{cash:0,bkash:0,nagad:0,card:0,baki:0,loyalty:0,giftcard:0,other:0},
+      returnsCount:0,refunds:0,expenses:0,expenseCount:0,
+      purchaseValue:0,purchasePaid:0,purchaseDueAdded:0,
+      closings:0,closingVariance:0,transfersIn:0,transfersOut:0,
+      activeDays:{},firstSale:'',lastSale:'',prevGross:0,prevRefunds:0};
+      order.push(branch);}
+    return rows[branch];}
+  rowFor(current);
+  (data.sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation)return;
+    var row=rowFor(branchOfRecord(sale,current));
+    var d=String(sale.date||'').slice(0,10);
+    if(inPrev(d)){row.prevGross=round2(row.prevGross+(Number(sale.total)||0));return;}
+    if(!inRange(d))return;
+    row.invoices++;row.gross=round2(row.gross+(Number(sale.total)||0));
+    row.discount=round2(row.discount+(Number(sale.discount)||0));
+    if(sale.coupon)row.couponDiscount=round2(row.couponDiscount+(Number(sale.coupon.amount)||0));
+    row.profit=round2(row.profit+(Number(sale.profit)||0));
+    row.vat=round2(row.vat+(Number(sale.vat)||0));
+    row.activeDays[d]=true;
+    if(!row.firstSale||d<row.firstSale)row.firstSale=d;
+    if(!row.lastSale||d>row.lastSale)row.lastSale=d;
+    (sale.payments||[]).forEach(function(pay){
+      var m=String(pay.method||'other').toLowerCase();
+      if(!Object.prototype.hasOwnProperty.call(row.payments,m))m='other';
+      row.payments[m]=round2(row.payments[m]+(Number(pay.amount)||0));});});
+  (data.returns||[]).forEach(function(ret){
+    if(!ret)return;
+    var row=rowFor(branchOfRecord(ret,current));
+    if(inPrev(ret.date)){row.prevRefunds=round2(row.prevRefunds+(Number(ret.refundTotal)||0));return;}
+    if(!inRange(ret.date))return;
+    row.returnsCount++;row.refunds=round2(row.refunds+(Number(ret.refundTotal)||0));});
+  (data.expenses||[]).forEach(function(x){
+    if(!x||x.voided||!inRange(x.date))return;
+    var row=rowFor(branchOfRecord(x,current));
+    row.expenses=round2(row.expenses+(Number(x.amount)||0));row.expenseCount++;});
+  (data.purchases||[]).forEach(function(x){
+    if(!x||!inRange(x.date))return;
+    var row=rowFor(branchOfRecord(x,current));
+    var value=(Number(x.qty)||0)*(Number(x.cost)||0);
+    if(x.value!=null)value=Number(x.value)||0;
+    var paid=Number(x.paid)||0;
+    row.purchaseValue=round2(row.purchaseValue+value);
+    row.purchasePaid=round2(row.purchasePaid+paid);
+    row.purchaseDueAdded=round2(row.purchaseDueAdded+
+      Math.max(0,value-paid-(Number(x.creditUsed)||0)));});
+  (data.dayClosings||[]).forEach(function(c){
+    if(!c||!inRange(c.date))return;
+    var row=rowFor(branchOfRecord(c,current));
+    row.closings++;row.closingVariance=round2(row.closingVariance+(Number(c.variance)||0));});
+  (data.transfers||[]).forEach(function(t){
+    if(!t)return;
+    var d=String(t.at||t.date||'').slice(0,10);
+    if(!inRange(d))return;
+    var v=transferValue(t);
+    if(t.fromBranch)rowFor(sanitizeBranchId(t.fromBranch)).transfersOut=
+      round2(rowFor(sanitizeBranchId(t.fromBranch)).transfersOut+v);
+    if(t.toBranch)rowFor(sanitizeBranchId(t.toBranch)).transfersIn=
+      round2(rowFor(sanitizeBranchId(t.toBranch)).transfersIn+v);});
+  var list=order.map(function(k){return rows[k];});
+  var totals={branches:list.length,invoices:0,gross:0,refunds:0,netAfterReturns:0,
+    expenses:0,profit:0,baki:0,cash:0,digital:0,prevNet:0};
+  list.forEach(function(row){
+    row.activeDayCount=Object.keys(row.activeDays).length;delete row.activeDays;
+    row.netAfterReturns=round2(row.gross-row.refunds);
+    row.avgBasket=row.invoices?round2(row.gross/row.invoices):0;
+    row.avgDailyNet=row.activeDayCount?round2(row.netAfterReturns/row.activeDayCount):0;
+    row.bakiSharePct=row.gross>0?round2(row.payments.baki/row.gross*100):0;
+    row.refundRatePct=row.gross>0?round2(row.refunds/row.gross*100):0;
+    row.discountRatePct=(row.gross+row.discount+row.couponDiscount)>0?
+      round2((row.discount+row.couponDiscount)/(row.gross+row.discount+row.couponDiscount)*100):0;
+    row.profitMarginPct=row.gross>0?round2(row.profit/row.gross*100):0;
+    row.expenseRatioPct=row.netAfterReturns>0?round2(row.expenses/row.netAfterReturns*100):null;
+    row.cashCollected=row.payments.cash;
+    row.digitalCollected=round2(row.payments.bkash+row.payments.nagad+row.payments.card);
+    row.prevNet=round2(row.prevGross-row.prevRefunds);
+    row.netChangePct=(prevFrom&&row.prevNet!==0)?
+      round2((row.netAfterReturns-row.prevNet)/Math.abs(row.prevNet)*100):null;
+    totals.invoices+=row.invoices;totals.gross=round2(totals.gross+row.gross);
+    totals.refunds=round2(totals.refunds+row.refunds);
+    totals.expenses=round2(totals.expenses+row.expenses);
+    totals.profit=round2(totals.profit+row.profit);
+    totals.baki=round2(totals.baki+row.payments.baki);
+    totals.cash=round2(totals.cash+row.cashCollected);
+    totals.digital=round2(totals.digital+row.digitalCollected);
+    totals.prevNet=round2(totals.prevNet+row.prevNet);});
+  totals.netAfterReturns=round2(totals.gross-totals.refunds);
+  totals.avgBasket=totals.invoices?round2(totals.gross/totals.invoices):0;
+  totals.netChangePct=(prevFrom&&totals.prevNet!==0)?
+    round2((totals.netAfterReturns-totals.prevNet)/Math.abs(totals.prevNet)*100):null;
+  list.forEach(function(row){
+    row.sharePct=totals.netAfterReturns>0?
+      round2(row.netAfterReturns/totals.netAfterReturns*100):0;});
+  list.sort(function(a,b){return b.netAfterReturns-a.netAfterReturns||
+    b.invoices-a.invoices||a.branchId.localeCompare(b.branchId);});
+  return {from:r.from,to:r.to,prevFrom:prevFrom,prevTo:prevTo,spanDays:spanDays,
+    currentBranch:current,rows:list,totals:totals};}
+function branchComparisonCsv(report){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Branch ID','Branch name','Current branch','From','To','Invoices',
+    'Gross','Refunds','Net after returns','Share %','Avg basket','Active days',
+    'Avg daily net','Prev period net','Net change %','Discount','Coupon discount',
+    'Discount rate %','Profit est','Margin %','VAT','Cash','Digital (bKash/Nagad/card)',
+    'Baki given','Baki share %','Returns count','Refund rate %','Expenses',
+    'Expense ratio %','Purchase value','Purchase paid','Supplier due added',
+    'Day closings','Closing variance total','Transfers in (cost)','Transfers out (cost)',
+    'First sale','Last sale']];
+  ((report&&report.rows)||[]).forEach(function(x){rows.push([x.branchId,x.name,
+    x.isCurrent?'yes':'no',report.from,report.to,x.invoices,x.gross,x.refunds,
+    x.netAfterReturns,x.sharePct,x.avgBasket,x.activeDayCount,x.avgDailyNet,
+    report.prevFrom?x.prevNet:'',x.netChangePct==null?'':x.netChangePct,
+    x.discount,x.couponDiscount,x.discountRatePct,x.profit,x.profitMarginPct,x.vat,
+    x.cashCollected,x.digitalCollected,x.payments.baki,x.bakiSharePct,
+    x.returnsCount,x.refundRatePct,x.expenses,
+    x.expenseRatioPct==null?'':x.expenseRatioPct,x.purchaseValue,x.purchasePaid,
+    x.purchaseDueAdded,x.closings,x.closingVariance,x.transfersIn,x.transfersOut,
+    x.firstSale,x.lastSale]);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -3333,7 +3494,9 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   planRank:planRank,planDef:planDef,normalizePlan:normalizePlan,
   planCheck:planCheck,planUsage:planUsage,planLimitStatus:planLimitStatus,
   recommendedPlan:recommendedPlan,planSummary:planSummary,
-  validatePlanChange:validatePlanChange,planCsv:planCsv};
+  validatePlanChange:validatePlanChange,planCsv:planCsv,
+  branchOfRecord:branchOfRecord,branchComparison:branchComparison,
+  branchComparisonCsv:branchComparisonCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -4165,7 +4328,7 @@ function processReturn(){
     giftCode=gr.card.code;state.giftCards.unshift(gr.card);
     emitEvent('GIFT_CARD_ISSUED',giftCode,gr.card);
     audit('gift_issued',giftCode+' '+money(res.refundTotal)+' store credit vs return '+returnSale.invoice);}
-  var rec={id:'RET-'+Date.now().toString().slice(-8),invoice:returnSale.invoice,giftCode:giftCode,
+  var rec={id:'RET-'+Date.now().toString().slice(-8),branchId:sanitizeBranchId(state.settings.branchId),invoice:returnSale.invoice,giftCode:giftCode,
     processedBy:currentUser?currentUser.name+' ('+currentUser.role+')':'',
     processedById:currentUser?currentUser.id:'',
     date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
@@ -4657,7 +4820,7 @@ function receivePO(poId){
     p.batches.push({id:batchId,qty:a.qty,expiry:a.expiry,cost:a.cost});p.stock+=a.qty;p.cost=a.cost;
     var lineCredit=round2(Math.min(creditLeft,round2(a.qty*a.cost)));
     creditLeft=round2(creditLeft-lineCredit);
-    state.purchases.unshift({date:new Date().toISOString().slice(0,10),supplierName:r.po.supplierName,
+    state.purchases.unshift({date:new Date().toISOString().slice(0,10),branchId:sanitizeBranchId(state.settings.branchId),supplierName:r.po.supplierName,
       productName:p.nameBn,qty:a.qty,cost:a.cost,paid:0,creditUsed:lineCredit,batchId:batchId,expiry:a.expiry,poId:r.po.id});
     emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:a.qty,cost:a.cost,supplierName:r.po.supplierName,batchId:batchId,expiry:a.expiry,paid:0,creditUsed:lineCredit,poId:r.po.id});
   });
@@ -5564,7 +5727,42 @@ function renderReports(){
         '<td>'+(x.flags.length?x.flags.map(function(f){return esc(flagLabel[f]||f);}).join('<br>'):'✅')+'</td></tr>';}).join('')+
       '</table></div>'
       :'<p class="muted">এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই কর্মী অনুযায়ী হিসাব দেখা যাবে।</p>')+'</div>';
-  $('report-body').innerHTML=abcHtml+dayBookHtml+cashierHtml+
+
+  var bfEl=$('branch-from'),btEl2=$('branch-to');
+  if(bfEl&&!bfEl.value){var bfD=new Date();bfD.setDate(bfD.getDate()-29);
+    bfEl.value=bfD.toISOString().slice(0,10);}
+  if(btEl2&&!btEl2.value)btEl2.value=today;
+  var branchRep=branchComparison(state,{from:bfEl?bfEl.value:'',to:btEl2?btEl2.value:''});
+  var branchHtml='<div class="panel"><h3>🏪 শাখা তুলনা / Branch Comparison — কোন শাখা কেমন চলছে ('+
+    esc(branchRep.from||'…')+' → '+esc(branchRep.to||'…')+')</h3>'+
+    '<p class="muted">সব শাখা মিলে নিট বিক্রি <b>'+money(branchRep.totals.netAfterReturns)+'</b> ('+
+    branchRep.totals.invoices+' invoice · '+branchRep.totals.branches+' শাখা · গড় বিল '+
+    money(branchRep.totals.avgBasket)+')'+
+    (branchRep.prevFrom?' · আগের একই-দৈর্ঘ্যের সময় ('+esc(branchRep.prevFrom)+' → '+
+      esc(branchRep.prevTo)+') নিট '+money(branchRep.totals.prevNet)+
+      (branchRep.totals.netChangePct!=null?' ('+(branchRep.totals.netChangePct>=0?'▲ +':'▼ ')+
+        branchRep.totals.netChangePct+'%)':''):'')+'</p>'+
+    '<p class="muted">এই browser-এ থাকা / sync হওয়া record থেকেই হিসাব — অন্য শাখার বিক্রি এখানে sync না হলে দেখাবে না। '+
+    'Branch লেখা নেই এমন পুরনো record বর্তমান শাখায়, চেনা না গেলে UNKNOWN-এ যাবে — কোনো শাখায় চুপচাপ মেশানো হয় না। কোটেশন বিক্রিতে ধরা হয় না।</p>'+
+    (branchRep.totals.invoices||branchRep.rows.length>1?
+      '<div class="table-wrap"><table class="table dense"><tr><th>শাখা</th><th>Invoice</th><th>নিট বিক্রি</th><th>Share</th><th>গড় বিল / দিনে নিট</th><th>আগের সময়ের তুলনায়</th><th>লাভ (est.)</th><th>বাকি</th><th>নগদ / ডিজিটাল</th><th>ফেরত</th><th>খরচ</th><th>ক্রয়</th><th>Transfer in/out</th><th>দিন বন্ধ / গরমিল</th></tr>'+
+      branchRep.rows.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b> <small>'+esc(x.branchId)+
+        (x.isCurrent?' · এই শাখা':'')+'</small><br><small>'+x.activeDayCount+' সক্রিয় দিন'+
+        (x.lastSale?' · শেষ বিক্রি '+esc(x.lastSale):'')+'</small></td>'+
+        '<td>'+x.invoices+'</td><td><b>'+money(x.netAfterReturns)+'</b><br><small>মোট '+money(x.gross)+'</small></td>'+
+        '<td>'+x.sharePct+'%</td><td>'+money(x.avgBasket)+'<br><small>দিনে '+money(x.avgDailyNet)+'</small></td>'+
+        '<td>'+(x.netChangePct==null?'—':(x.netChangePct>=0?'▲ +':'▼ ')+x.netChangePct+'%<br><small>আগে '+money(x.prevNet)+'</small>')+'</td>'+
+        '<td>'+money(x.profit)+'<br><small>'+x.profitMarginPct+'%</small></td>'+
+        '<td>'+money(x.payments.baki)+'<br><small>'+x.bakiSharePct+'%</small></td>'+
+        '<td>'+money(x.cashCollected)+' / '+money(x.digitalCollected)+'</td>'+
+        '<td>'+x.returnsCount+'টি · −'+money(x.refunds)+'<br><small>'+x.refundRatePct+'%</small></td>'+
+        '<td>'+money(x.expenses)+(x.expenseRatioPct!=null?'<br><small>নিটের '+x.expenseRatioPct+'%</small>':'')+'</td>'+
+        '<td>'+money(x.purchaseValue)+'<br><small>বাকি +'+money(x.purchaseDueAdded)+'</small></td>'+
+        '<td>'+money(x.transfersIn)+' / '+money(x.transfersOut)+'</td>'+
+        '<td>'+x.closings+' দিন<br><small>গরমিল '+money(x.closingVariance)+'</small></td></tr>';}).join('')+
+      '</table></div>'
+      :'<p class="muted">এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই শাখা অনুযায়ী তুলনা দেখা যাবে। অন্য শাখা যোগ হলে তার record sync হলেই এখানে আসবে।</p>')+'</div>';
+  $('report-body').innerHTML=branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -5801,8 +5999,15 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('customer_insights_csv','top customers csv');save();
     toast('CSV download হয়েছে: top-customers.csv');};
   if($('abc-window'))$('abc-window').onchange=renderReports;
-  ['cashier-from','cashier-to'].forEach(function(id){var el=$(id);
+  ['cashier-from','cashier-to','branch-from','branch-to'].forEach(function(id){var el=$(id);
     if(el)el.addEventListener('change',renderReports);});
+  if($('branch-csv'))$('branch-csv').onclick=function(){
+    var bf=$('branch-from'),bt3=$('branch-to');
+    var rep=branchComparison(state,{from:bf?bf.value:'',to:bt3?bt3.value:''});
+    downloadTextFile('branch-comparison-'+(rep.from||'all')+'-'+(rep.to||'all')+'.csv',
+      branchComparisonCsv(rep));
+    audit('branch_csv',(rep.from||'all')+' -> '+(rep.to||'all')+' · '+rep.rows.length+' branches');
+    save();toast('🏪 Branch comparison CSV download হয়েছে');};
   if($('cashier-csv'))$('cashier-csv').onclick=function(){
     var cf=$('cashier-from'),ct=$('cashier-to');
     var rep=cashierPerformance(state.sales,state.returns,state.audit,state.quotations,
@@ -5932,7 +6137,7 @@ document.addEventListener('DOMContentLoaded',function(){
       if(supIdx>=0)state.suppliers[supIdx]=creditRes.supplier;
       dueAdd=creditRes.dueAdded;creditUsed=creditRes.creditUsed;}
     var paidMethodEl=$('pur-paid-method'),paidMethod=paidMethodEl?paidMethodEl.value:'cash';
-    state.purchases.unshift({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),supplierName:sup?sup.name:'',productName:p.nameBn,
+    state.purchases.unshift({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),branchId:sanitizeBranchId(state.settings.branchId),supplierName:sup?sup.name:'',productName:p.nameBn,
       qty:qty,cost:cost,paid:paid,paidMethod:paid>0?paidMethod:'',creditUsed:creditUsed,batchId:batchId,expiry:expiry});
     emitEvent('PURCHASE_RECEIVED',batchId,{productId:p.id,qty:qty,cost:cost,supplierName:sup?sup.name:'',batchId:batchId,expiry:expiry,paid:paid,creditUsed:creditUsed,dueAdded:dueAdd});
     audit('purchase',p.nameEn+' ×'+qty+(creditUsed>0?' · supplier credit used '+money(creditUsed):''));
