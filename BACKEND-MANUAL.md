@@ -343,3 +343,30 @@ server should enforce the same reason/note rules and treat
 `STOCK_ADJUSTED` as the stock-delta source of truth, keyed idempotent
 per event UUID; cycle-count scheduling/reminders are a server-side
 addition, the adjustment contract does not change.
+
+## Units & weighing
+
+Product field `unit` ∈ `pcs|kg|litre|dozen|packet|box|metre`
+(`UNITS` registry in `app.js`; `normalizeUnit` maps aliases
+`l/liter→litre`, `dz→dozen`, `pkt→packet`, unknown→`pcs`). Price,
+wholesale, cost, stock, batch qty and `lowAt` are all **per unit**;
+fractional units (`kg`, `litre`, `dozen`, `metre`) accept quantities
+to 3 decimals (gram/ml precision), whole units (`pcs`, `packet`,
+`box`) reject fractions. Pure helpers: `validateQtyForUnit(qty, unit)`,
+`qtyForAmount(pricePerUnit, amount)` (taka → weight, qty rounded to
+3dp, total re-derived from the rounded qty so bill and stock agree),
+`fmtQty(qty, unit, lang)` (`0.5 কেজি (500 গ্রাম)`), `quickWeights(unit)`
+(cart chips), `lineSync(line, field, value, unit)` — for fractional
+units the line-total field edits **quantity** at a fixed rate, for
+packed goods it edits price as before. Cart lines and therefore sale/
+quotation items carry `unit`; checkout re-validates every line against
+its unit and stock before saving, so `SALE_CREATED` payloads are
+self-describing for HQ/server replay (no schema change — quantities
+were already numeric; FEFO, transfers, PO receiving, stock adjustments
+and returns all operate on the same fractional numbers). Catalog pull
+carries `unit` (version-guarded like price; local stock untouched).
+Migration: saved products without `unit` become `pcs`, stock rounded
+to 3dp. Backup/restore carry `unit` inside product rows unchanged.
+Server migration: store `unit` on the product row and validate
+quantities with the same `validateQtyForUnit` rules server-side;
+membership/branch pricing stays per-unit.

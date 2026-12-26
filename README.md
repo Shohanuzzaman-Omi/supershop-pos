@@ -168,6 +168,26 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (19) — Units & Weighing / ওজন ও একক (mega upgrade)
+- Every product now has a **unit**: টি/pcs, কেজি/kg, লিটার/litre,
+  ডজন/dozen, প্যাকেট/packet, বক্স/box, মিটার/metre. Price, cost and
+  stock are per unit, so loose rice/sugar/oil sell by weight: cart
+  quick-weight chips (২৫০ গ্রাম / ৫০০ গ্রাম / ১ কেজি / ২ কেজি, ml and
+  half-dozen variants), fractional quantities to gram/ml precision
+  (3 decimals), and **amount-based selling** — type ৳100 in the line
+  total and the weight (1.087 kg at ৳92/kg) is worked out. Packed
+  goods refuse fractions (no 1.5 packets); checkout re-validates
+  every line's quantity against its unit and stock.
+- Unit shown everywhere it matters: POS tiles (৳92/কেজি, stock
+  250.5 কেজি), cart, receipt/Mushak rows (`0.5 কেজি (500 গ্রাম)`),
+  inventory, purchase/PO/transfer/stock-count quantities (all accept
+  fractions now), returns. Sale items carry `unit`, so sync/HQ replay
+  needs no schema change; catalog pull carries `unit` too. Demo seed
+  adds loose Miniket rice + sugar (kg) and loose soybean oil (litre);
+  older saved products migrate to pcs automatically.
+- Manuals: USER-MANUAL-BN.md §১৮, BACKEND-MANUAL.md units contract.
+  `app.js?v=20`, `styles.css?v=12`.
+
 ### 2026-12-26 (18) — Stock Count & Write-off / স্টক গণনা ও বাদ (mega upgrade)
 - Inventory → 🧮 **Stock Count & Write-off**: expired/damaged/lost
   write-offs (reason-coded, note mandatory for lost/stolen, over-stock

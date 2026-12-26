@@ -418,13 +418,21 @@ function discountSync(subtotal,field,value){
   pct=Math.round(pct*10000)/10000;
   return {subtotal:sub,discountPct:pct,discount:round2(amount),total:round2(sub-amount)};
 }
-function lineSync(line,field,value){
+function lineSync(line,field,value,unit){
   var qty=Math.max(0,Number(line&&line.qty)||0),price=Math.max(0,Number(line&&line.price)||0);
   var v=Number(value);
   if(!isFinite(v)||v<0)return {ok:false,errors:['Value cannot be negative'],qty:qty,price:price,total:round2(qty*price)};
-  if(field==='qty')qty=v;
+  if(field==='qty')qty=Math.round(v*1000)/1000;
   else if(field==='price')price=round2(v);
-  else if(field==='total'){if(qty<=0)return {ok:false,errors:['Set quantity first'],qty:qty,price:price,total:0};price=round2(v/qty);}
+  else if(field==='total'){
+    if(isFractionalUnit(unit)){ /* weighed goods: taka amount -> weight, rate stays */
+      var qa=qtyForAmount(price,v);
+      if(!qa.ok)return {ok:false,errors:qa.errors,qty:qty,price:price,total:round2(qty*price)};
+      qty=qa.qty;
+    }else{
+      if(qty<=0)return {ok:false,errors:['Set quantity first'],qty:qty,price:price,total:0};
+      price=round2(v/qty);
+    }}
   return {ok:true,errors:[],qty:qty,price:price,total:round2(qty*price)};
 }
 function fillRemaining(total,payments,method){
@@ -672,6 +680,7 @@ function mergeCatalog(products,catalog){
       local.nameBn=String(r.nameBn||local.nameBn||'');local.nameEn=String(r.nameEn||local.nameEn||'');
       if(r.barcode)local.barcode=String(r.barcode);
       if(r.category)local.category=String(r.category);
+      if(r.unit)local.unit=normalizeUnit(r.unit);
       local.cost=cost;local.price=price;
       local.wholesale=Number(r.wholesale)>=0?Number(r.wholesale):local.wholesale;
       local.vatRate=Number(r.vatRate)>=0?Number(r.vatRate):local.vatRate;
@@ -681,7 +690,7 @@ function mergeCatalog(products,catalog){
         barcode:String(r.barcode||''),category:String(r.category||'অন্যান্য'),cost:cost,price:price,
         wholesale:Number(r.wholesale)>=0?Number(r.wholesale):price,
         vatRate:Number(r.vatRate)>=0?Number(r.vatRate):0,
-        stock:0,lowAt:5,image:'',batches:[],catalogVersion:ver};
+        unit:normalizeUnit(r.unit),stock:0,lowAt:5,image:'',batches:[],catalogVersion:ver};
       out.push(np);byId[id]=np;if(np.barcode)byBarcode[np.barcode]=np;added++;
     }
   });
@@ -804,7 +813,7 @@ function makePurchaseOrder(input,branchId,seq,dateStr){
   if(!inp.supplierId)errors.push('Select a supplier');
   var items=(Array.isArray(inp.items)?inp.items:[]).filter(function(i){return i&&i.productId;})
     .map(function(i){return {productId:i.productId,nameBn:i.nameBn||'',nameEn:i.nameEn||'',
-      qty:Math.floor(Number(i.qty)||0),cost:round2(i.cost),receivedQty:0};});
+      qty:round3(Number(i.qty)||0),cost:round2(i.cost),receivedQty:0};});
   if(!items.length)errors.push('Add at least one product line');
   items.forEach(function(i){if(i.qty<=0)errors.push('Quantity must be over 0 for '+(i.nameEn||i.productId));
     if(i.cost<0)errors.push('Cost cannot be negative for '+(i.nameEn||i.productId));});
@@ -830,7 +839,7 @@ function receivePurchaseOrder(po,receipts,dateStr){
   var next=JSON.parse(JSON.stringify(po));next.receipts=Array.isArray(next.receipts)?next.receipts:[];
   var adds=[],value=0,any=false;
   (Array.isArray(receipts)?receipts:[]).forEach(function(r){
-    var qty=Math.floor(Number(r&&r.qty)||0); if(qty<=0)return; any=true;
+    var qty=round3(Number(r&&r.qty)||0); if(qty<=0)return; any=true;
     var line=next.items.find(function(i){return i.productId===(r&&r.productId);});
     if(!line){errors.push('Product not on '+po.id+': '+(r&&r.productId));return;}
     var remaining=line.qty-(Number(line.receivedQty)||0);
@@ -1196,12 +1205,62 @@ function dayBookCsv(book){
   return rows.map(function(r){return r.map(q).join(',');}).join('\n');
 }
 
+/* Units & weighing (ওজন/একক): loose goods sell by kg/litre/dozen/metre in
+   fractions (250g, 0.5 litre, half dozen); packed goods stay whole pcs/
+   packet/box. Price/cost/stock are always PER UNIT, quantities carry at
+   most 3 decimals (gram/ml precision). Pure so a future server validates
+   the same quantities from the same event payloads (items carry unit). */
+var UNITS={
+  pcs:{bn:'টি',en:'pcs',frac:false},
+  kg:{bn:'কেজি',en:'kg',frac:true,subBn:'গ্রাম',subEn:'g',subFactor:1000},
+  litre:{bn:'লিটার',en:'litre',frac:true,subBn:'মিলি',subEn:'ml',subFactor:1000},
+  dozen:{bn:'ডজন',en:'dozen',frac:true},
+  packet:{bn:'প্যাকেট',en:'packet',frac:false},
+  box:{bn:'বক্স',en:'box',frac:false},
+  metre:{bn:'মিটার',en:'metre',frac:true}};
+function round3(n){return Math.round((Number(n)||0)*1000)/1000;}
+function normalizeUnit(u){
+  u=String(u||'pcs').trim().toLowerCase();
+  var alias={pc:'pcs',piece:'pcs',pieces:'pcs',kgs:'kg',l:'litre',liter:'litre',
+    liters:'litre',litres:'litre',dz:'dozen',pkt:'packet',m:'metre',meter:'metre',meters:'metre'};
+  u=alias[u]||u; return UNITS[u]?u:'pcs';}
+function unitInfo(u){return UNITS[normalizeUnit(u)];}
+function isFractionalUnit(u){return !!unitInfo(u).frac;}
+function unitLabel(u,lang){var i=unitInfo(u);return lang==='en'?i.en:i.bn;}
+function fmtQty(qty,unit,lang){
+  var u=normalizeUnit(unit),i=UNITS[u],q=round3(qty);
+  var base=String(q)+' '+(lang==='en'?i.en:i.bn);
+  if(i.subFactor&&q>0&&q<1)base+=' ('+Math.round(q*i.subFactor)+' '+(lang==='en'?i.subEn:i.subBn)+')';
+  return base;}
+function validateQtyForUnit(qty,unit){
+  var u=normalizeUnit(unit),q=Number(qty);
+  if(!isFinite(q)||q<=0)return {ok:false,errors:['পরিমাণ ০-এর বেশি হতে হবে / Quantity must be above 0']};
+  if(!UNITS[u].frac&&Math.round(q)!==q)
+    return {ok:false,errors:['এই পণ্য পুরো '+UNITS[u].bn+' হিসেবে বিক্রি হয় — ভগ্নাংশ চলবে না / Sold in whole '+UNITS[u].en]};
+  if(UNITS[u].frac&&Math.abs(round3(q)-q)>1e-9)
+    return {ok:false,errors:['সর্বোচ্চ ৩ দশমিক পর্যন্ত (গ্রাম/মিলি) / Max 3 decimals']};
+  return {ok:true,errors:[],qty:round3(q)};}
+/* "১০০ টাকার চাল দিন" — amount-based selling for weighed goods. */
+function qtyForAmount(pricePerUnit,amount){
+  var pr=Number(pricePerUnit)||0,a=Number(amount)||0;
+  if(pr<=0||a<=0)return {ok:false,errors:['দাম ও টাকার পরিমাণ দুটোই লাগবে / Price and amount required'],qty:0,total:0};
+  var qty=round3(a/pr);
+  if(qty<=0)return {ok:false,errors:['এত কম টাকায় ওজন হয় না / Amount too small to weigh'],qty:0,total:0};
+  return {ok:true,errors:[],qty:qty,total:round2(qty*pr)};}
+function quickWeights(unit){
+  var u=normalizeUnit(unit);
+  if(u==='kg')return [{qty:0.25,label:'২৫০ গ্রাম'},{qty:0.5,label:'৫০০ গ্রাম'},{qty:1,label:'১ কেজি'},{qty:2,label:'২ কেজি'}];
+  if(u==='litre')return [{qty:0.25,label:'২৫০ মিলি'},{qty:0.5,label:'৫০০ মিলি'},{qty:1,label:'১ লিটার'},{qty:2,label:'২ লিটার'}];
+  if(u==='dozen')return [{qty:0.5,label:'আধা ডজন'},{qty:1,label:'১ ডজন'}];
+  return [];}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn};
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -1237,13 +1296,16 @@ function seed(){
    ['P23','টুথপেস্ট ২০০ গ্রাম','Toothpaste 200g','8801001000233','ব্যক্তিগত যত্ন',118,155,140,15,52,12,'1559591937-abc3a5f04e63',400],
    ['P24','ফ্রোজেন পরোটা ১০টি','Frozen Paratha 10pcs','8801001000240','হিমায়িত',140,180,165,5,30,8,'1565557623262-b51c2513a641',30],
    ['P25','মুরগি ১ কেজি (ফ্রোজেন)','Frozen Chicken 1kg','8801001000257','হিমায়িত',285,340,320,0,16,6,'1587593810167-a84920ea0781',20],
-   ['P26','আটা ২ কেজি','Atta Flour 2kg','8801001000264','চাল ও ডাল',105,128,120,0,58,12,'1509440159596-0249088772ff',60]
+   ['P26','আটা ২ কেজি','Atta Flour 2kg','8801001000264','চাল ও ডাল',105,128,120,0,58,12,'1509440159596-0249088772ff',60],
+   ['P27','খোলা মিনিকেট চাল (কেজি)','Loose Miniket Rice (per kg)','8801001000271','চাল ও ডাল',78,92,88,0,250.5,30,'1586201375761-83865001e31c',60,'kg'],
+   ['P28','খোলা চিনি (কেজি)','Loose Sugar (per kg)','8801001000288','তেল ও মসলা',102,118,112,0,80,15,'1581441363689-1790c1c5a2c8',120,'kg'],
+   ['P29','খোলা সয়াবিন তেল (লিটার)','Loose Soybean Oil (per litre)','8801001000295','তেল ও মসলা',165,185,178,5,60,10,'1474979266404-7eaacbcd87c5',90,'litre']
   ];
-  /* P columns: id,nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,stock,lowAt,imageId,expiryDays */
+  /* P columns: id,nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,stock,lowAt,imageId,expiryDays[,unit] */
   var products=P.map(function(r,i){
     var half=Math.floor(r[9]/2);
     return {id:r[0],nameBn:r[1],nameEn:r[2],barcode:r[3],category:r[4],cost:r[5],price:r[6],wholesale:r[7],
-      vatRate:r[8],stock:r[9],lowAt:r[10],image:IMG(r[11]),
+      vatRate:r[8],stock:r[9],lowAt:r[10],unit:r[13]||'pcs',image:IMG(r[11]),
       batches:[{id:r[0]+'-B1',qty:half,expiry:d(Math.min(r[12],14)),cost:r[5]},
                {id:r[0]+'-B2',qty:r[9]-half,expiry:d(r[12]),cost:r[5]}]};
   });
@@ -1270,6 +1332,7 @@ function seed(){
 var state;
 try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();} /* initial load; all later writes go through DataLayer */
 if(!state.products||!state.products.length)state=seed();
+state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p.stock);}); // units: older saved products are whole pcs
 state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];if(typeof c.points!=='number')c.points=0;if(!Array.isArray(c.loyaltyLedger))c.loyaltyLedger=[];});
 if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
 if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
@@ -1540,7 +1603,7 @@ function renderPOS(){
       '<span class="tile-img"><span class="tile-initial">'+initial+'</span>'+
       '<img src="'+esc(p.image)+'" alt="" loading="lazy" onerror="this.remove()"></span>'+
       '<span class="tile-name">'+esc(state.lang==='bn'?p.nameBn:p.nameEn)+'</span>'+
-      '<span class="tile-meta">'+money(p.price)+' · stock '+p.stock+(p.vatRate?' · VAT '+p.vatRate+'%':'')+'</span></button>';
+      '<span class="tile-meta">'+money(p.price)+'/'+unitLabel(p.unit,state.lang)+' · stock '+fmtQty(p.stock,p.unit,state.lang)+(p.vatRate?' · VAT '+p.vatRate+'%':'')+'</span></button>';
   }).join('')||'<p class="muted">No products found</p>';
   document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){addToCart(b.dataset.add,1);};});
   var custSel=$('pos-customer');
@@ -1552,9 +1615,9 @@ function renderPOS(){
 function addToCart(id,qty){
   var p=productById(id);if(!p)return;
   var line=cart.find(function(l){return l.productId===id;});
-  var next=(line?line.qty:0)+qty;
-  if(!isQuotation&&next>p.stock){toast('Stock মাত্র '+p.stock+'টি — এর বেশি বিক্রি করা যাবে না ('+p.nameBn+')');return;}
-  if(line)line.qty=next;else cart.push({productId:id,nameBn:p.nameBn,nameEn:p.nameEn,price:p.price,cost:p.cost,vatRate:p.vatRate,qty:qty});
+  var next=round3((line?line.qty:0)+qty);
+  if(!isQuotation&&next>p.stock){toast('Stock মাত্র '+fmtQty(p.stock,p.unit)+' — এর বেশি বিক্রি করা যাবে না ('+p.nameBn+')');return;}
+  if(line)line.qty=next;else cart.push({productId:id,nameBn:p.nameBn,nameEn:p.nameEn,price:p.price,cost:p.cost,vatRate:p.vatRate,unit:normalizeUnit(p.unit),qty:round3(qty)});
   renderCart();
 }
 function currentCoupon(){var code=normalizeCouponCode(appliedCouponCode);
@@ -1579,19 +1642,26 @@ function renderCart(){
     '<div class="line-fields">'+
     '<label>দাম ৳<input type="number" step="any" min="0" data-line-price="'+i+'" value="'+l.price+'" aria-label="Unit price"></label>'+
     '<span class="line-x">×</span>'+
-    '<label>পরিমাণ<input type="number" step="any" min="0" data-line-qty="'+i+'" value="'+l.qty+'" aria-label="Quantity"></label>'+
+    '<label>পরিমাণ ('+unitLabel(l.unit,state.lang)+')<input type="number" step="any" min="0" data-line-qty="'+i+'" value="'+l.qty+'" aria-label="Quantity"></label>'+
     '<span class="line-x">=</span>'+
-    '<label>মোট ৳<input type="number" step="any" min="0" data-line-total="'+i+'" value="'+round2(l.price*l.qty)+'" aria-label="Line total"></label>'+
+    '<label>মোট ৳'+(isFractionalUnit(l.unit)?' (টাকা বসালে ওজন হবে)':'')+'<input type="number" step="any" min="0" data-line-total="'+i+'" value="'+round2(l.price*l.qty)+'" aria-label="Line total"></label>'+
     '<div class="qty-ctrl"><button data-dec="'+i+'">−</button><button data-inc="'+i+'">+</button></div>'+
-    '</div></div>';
+    '</div>'+(quickWeights(l.unit).length?'<div class="qw-row">'+quickWeights(l.unit).map(function(w){
+      return '<button class="mini-btn'+(l.qty===w.qty?' qw-on':'')+'" data-qw="'+i+':'+w.qty+'">'+w.label+'</button>';}).join('')+'</div>':'')+
+    '</div>';
   }).join(''):'<p class="muted">Cart empty — tap a product or scan barcode.</p>';
   [['qty','data-line-qty'],['price','data-line-price'],['total','data-line-total']].forEach(function(pair){
     document.querySelectorAll('['+pair[1]+']').forEach(function(inp){
       inp.addEventListener('change',function(){editCartLine(+inp.getAttribute(pair[1]),pair[0],inp.value);});
       inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();inp.blur();}});
     });});
-  document.querySelectorAll('[data-inc]').forEach(function(b){b.onclick=function(){addToCart(cart[+b.dataset.inc].productId,1);};});
-  document.querySelectorAll('[data-dec]').forEach(function(b){b.onclick=function(){var l=cart[+b.dataset.dec];l.qty--;if(l.qty<=0)cart.splice(+b.dataset.dec,1);renderCart();};});
+  document.querySelectorAll('[data-inc]').forEach(function(b){b.onclick=function(){var l=cart[+b.dataset.inc];addToCart(l.productId,isFractionalUnit(l.unit)?0.25:1);};});
+  document.querySelectorAll('[data-dec]').forEach(function(b){b.onclick=function(){var l=cart[+b.dataset.dec];l.qty=round3(l.qty-(isFractionalUnit(l.unit)?0.25:1));if(l.qty<=0)cart.splice(+b.dataset.dec,1);renderCart();};});
+  document.querySelectorAll('[data-qw]').forEach(function(b){b.onclick=function(){
+    var parts=b.dataset.qw.split(':'),l=cart[+parts[0]],p=l&&productById(l.productId),w=Number(parts[1]);
+    if(!l)return;
+    if(!isQuotation&&p&&w>p.stock){toast('Stock মাত্র '+fmtQty(p.stock,p.unit)+' — এর বেশি বিক্রি করা যাবে না ('+l.nameBn+')');return;}
+    l.qty=w;save();renderCart();};});
   document.querySelectorAll('[data-void]').forEach(function(b){b.onclick=function(){
     if(!requirePin('void cart line'))return;
     audit('void_line',cart[+b.dataset.void].nameEn);cart.splice(+b.dataset.void,1);save();renderCart();};});
@@ -1616,10 +1686,12 @@ function renderCart(){
 
 function editCartLine(i,field,value){
   var l=cart[i];if(!l)return;
-  var r=lineSync(l,field,value);
+  var r=lineSync(l,field,value,l.unit);
   if(!r.ok){toast(r.errors.join('; '));renderCart();return;}
+  if(r.qty>0){var vq=validateQtyForUnit(r.qty,l.unit);
+    if(!vq.ok){toast(vq.errors.join('; ')+' ('+l.nameBn+')');renderCart();return;}}
   var p=productById(l.productId);
-  if(!isQuotation&&p&&r.qty>p.stock){toast('Stock মাত্র '+p.stock+'টি — এর বেশি বিক্রি করা যাবে না ('+l.nameBn+')');renderCart();return;}
+  if(!isQuotation&&p&&r.qty>p.stock){toast('Stock মাত্র '+fmtQty(p.stock,p.unit)+' — এর বেশি বিক্রি করা যাবে না ('+l.nameBn+')');renderCart();return;}
   if(r.price<(Number(l.cost)||0)&&r.price!==l.price&&!requirePin('price below cost '+money(r.price)+' < cost '+money(l.cost)+' ('+l.nameEn+')')){renderCart();return;}
   if(field!=='qty'&&r.price!==l.price)audit('price_override',l.nameEn+' '+money(l.price)+' -> '+money(r.price)+' (qty '+r.qty+', line '+money(r.total)+')');
   l.qty=r.qty;l.price=r.price;
@@ -1681,6 +1753,10 @@ function existingTxnIds(){
   var ids=[];state.sales.forEach(function(s){(s.payments||[]).forEach(function(p){if(p.txnId)ids.push(p.txnId);});});return ids;
 }
 function confirmCheckout(){
+  for(var ci=0;ci<cart.length;ci++){var cl=cart[ci],vq2=validateQtyForUnit(cl.qty,cl.unit);
+    if(!vq2.ok){$('pay-error').textContent=vq2.errors.join('; ')+' ('+cl.nameBn+')';return;}
+    var cp=productById(cl.productId);
+    if(!isQuotation&&cp&&cl.qty>cp.stock){$('pay-error').textContent='Stock মাত্র '+fmtQty(cp.stock,cp.unit)+' — '+cl.nameBn;return;}}
   var tot=cartTotals();var payments=isQuotation?[]:readPayments();
   var cust=state.customers.find(function(c){return c.id===$('pos-customer').value;});
   // A quotation is not a payment: no split-payment validation, nothing owed yet.
@@ -1722,7 +1798,7 @@ function confirmCheckout(){
     cart.forEach(function(l){
       var p=productById(l.productId);if(!p)return;
       var res=applyFefoToBatches(p.batches,l.qty);p.batches=res.batches;
-      p.stock=Math.max(0,p.stock-l.qty);
+      p.stock=Math.max(0,round3(p.stock-l.qty));
     });
     if(cust&&!cust.walkIn){
       var redeemPts=loyaltyPay?loyaltyPay.points:0;
@@ -1778,8 +1854,8 @@ function findReturnSale(){
     returnSale.items.map(function(l,i){
       var max=l.qty-(already[l.productId]||0);
       return '<div class="cart-line"><div><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong>'+
-      '<small>sold '+l.qty+' · already returned '+(already[l.productId]||0)+' · '+money(l.price)+'</small></div>'+
-      '<div class="qty-ctrl"><input type="number" min="0" max="'+max+'" value="0" id="ret-qty-'+i+'" style="width:64px" aria-label="Return qty">'+
+      '<small>sold '+fmtQty(l.qty,l.unit)+' · already returned '+fmtQty(already[l.productId]||0,l.unit)+' · '+money(l.price)+'/'+unitLabel(l.unit)+'</small></div>'+
+      '<div class="qty-ctrl"><input type="number" step="any" min="0" max="'+max+'" value="0" id="ret-qty-'+i+'" style="width:64px" aria-label="Return qty">'+
       '<label class="check-row"><input type="checkbox" id="ret-restock-'+i+'" checked> Restock</label></div></div>';
     }).join('')+
     '<label>Refund method <select id="return-method">'+
@@ -1832,7 +1908,7 @@ function printReceipt(sale,a4){
   var s=state.settings;
   var rows=sale.items.map(function(l){
     var lineVat=l.vatRate?round2(l.price*l.qty*(1-sale.discountPct/100)*l.vatRate/(100+l.vatRate)):0;
-    return '<tr><td>'+esc(l.nameBn)+' / '+esc(l.nameEn)+'</td><td>'+l.qty+'</td><td>'+money(l.price)+'</td><td>'+(l.vatRate||0)+'%</td><td>'+money(lineVat)+'</td><td>'+money(l.price*l.qty)+'</td></tr>';
+    return '<tr><td>'+esc(l.nameBn)+' / '+esc(l.nameEn)+'</td><td>'+fmtQty(l.qty,l.unit)+'</td><td>'+money(l.price)+'</td><td>'+(l.vatRate||0)+'%</td><td>'+money(lineVat)+'</td><td>'+money(l.price*l.qty)+'</td></tr>';
   }).join('');
   var pays=sale.payments.map(function(p){return '<div>'+esc(p.method.toUpperCase())+': '+money(p.amount)+(p.txnId?' · Txn '+esc(p.txnId):'')+'</div>';}).join('');
   var html='<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8"><title>'+esc(sale.invoice)+'</title><style>'+
@@ -1983,23 +2059,24 @@ function renderInventory(){renderTransfers();renderLabels();renderStockAdjust();
     return true;});
   $('inv-table').innerHTML=list.map(function(p){
     var nearest=p.batches.filter(function(b){return b.qty>0;}).sort(function(a,b){return a.expiry.localeCompare(b.expiry);})[0];
-    return '<tr><td><strong>'+esc(p.nameBn)+'</strong><br><small>'+esc(p.nameEn)+' · '+esc(p.barcode)+'</small></td>'+
+    return '<tr><td><strong>'+esc(p.nameBn)+'</strong><br><small>'+esc(p.nameEn)+' · '+esc(p.barcode)+' · '+money(p.price)+'/'+unitLabel(p.unit)+'</small></td>'+
     '<td>'+esc(p.category)+'</td><td>'+money(p.cost)+'</td><td>'+money(p.price)+'<br><small>WS '+money(p.wholesale)+'</small></td>'+
-    '<td>'+p.vatRate+'%</td><td class="'+(p.stock<=p.lowAt?'danger':'')+'">'+p.stock+'</td>'+
+    '<td>'+p.vatRate+'%</td><td class="'+(p.stock<=p.lowAt?'danger':'')+'">'+fmtQty(p.stock,p.unit)+'</td>'+
     '<td>'+(nearest?esc(nearest.id)+' · '+nearest.expiry+' ('+daysTo(nearest.expiry)+'d)':'—')+'<br><small>FEFO first</small></td>'+
     '<td><button class="mini-btn" data-adj="'+p.id+':1">+1</button> <button class="mini-btn" data-adj="'+p.id+':-1">−1</button> <button class="mini-btn" data-label="'+p.id+'">🏷 Label</button></td></tr>';
   }).join('');
   document.querySelectorAll('[data-adj]').forEach(function(b){b.onclick=function(){
-    var parts=b.dataset.adj.split(':');var p=productById(parts[0]);var delta=+parts[1];
-    p.stock=Math.max(0,p.stock+delta);
+    var parts=b.dataset.adj.split(':');var p=productById(parts[0]);
+    var delta=(+parts[1])*(isFractionalUnit(p.unit)?0.5:1);
+    p.stock=Math.max(0,round3(p.stock+delta));
     if(delta>0){var last=p.batches[p.batches.length-1];if(last)last.qty+=delta;}
-    else{var res=applyFefoToBatches(p.batches,1);p.batches=res.batches;}
+    else{var res=applyFefoToBatches(p.batches,Math.abs(delta));p.batches=res.batches;}
     emitEvent('STOCK_ADJUSTED',p.id,{productId:p.id,delta:delta,reason:'manual',stockAfter:p.stock});
     audit('stock_adjust',p.nameEn+' '+(delta>0?'+':'')+delta);save();renderInventory();renderStatus();};});
   document.querySelectorAll('[data-label]').forEach(function(b){b.onclick=function(){
     var p=productById(b.dataset.label); if(!p)return;
     $('lbl-product').value=p.id;
-    $('lbl-qty').value=Math.min(500,Math.max(1,Number(p.stock)||1));
+    $('lbl-qty').value=Math.min(500,Math.max(1,Math.floor(Number(p.stock)||1)));
     renderLabels();
     var panel=$('label-panel'); if(panel&&panel.scrollIntoView)panel.scrollIntoView({behavior:'smooth'});
   };});
@@ -2018,14 +2095,14 @@ function renderStockAdjust(){
   var sel=$('adj-product'); if(!sel)return;
   var cur=sel.value;
   sel.innerHTML=state.products.map(function(p){
-    return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+p.stock+' · cost '+money(p.cost)+'</option>';}).join('');
+    return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+fmtQty(p.stock,p.unit)+' · cost '+money(p.cost)+'/'+unitLabel(p.unit)+'</option>';}).join('');
   if(cur&&productById(cur))sel.value=cur;
   var mode=$('adj-mode')?$('adj-mode').value:'writeoff';
   var show=function(id,on){var el=$(id);if(el)el.style.display=on?'':'none';};
   show('adj-qty-wrap',mode==='writeoff');show('adj-reason-wrap',mode==='writeoff');
   show('adj-counted-wrap',mode==='count');show('adj-expiry-wrap',mode==='count');
   var p=productById(sel.value);
-  $('adj-status').textContent=p?('সিস্টেমে স্টক: '+p.stock+' · cost '+money(p.cost)+
+  $('adj-status').textContent=p?('সিস্টেমে স্টক: '+fmtQty(p.stock,p.unit)+' · cost '+money(p.cost)+'/'+unitLabel(p.unit)+
     ' · স্টকের মূল্য '+money(p.stock*p.cost)+
     (mode==='count'?' · তাকে গুনে আসল সংখ্যাটা বসান':' · বাদ দিলে FEFO (আগের মেয়াদের batch) থেকে কমবে')):'';
   var month=new Date().toISOString().slice(0,7);
@@ -2227,7 +2304,7 @@ function receiveTransfer(){
 /* purchase */
 function renderPurchase(){
   $('pur-supplier').innerHTML=state.suppliers.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+' (due '+money(s.due)+')</option>';}).join('');
-  $('pur-product').innerHTML=state.products.map(function(p){return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+p.stock+'</option>';}).join('');
+  $('pur-product').innerHTML=state.products.map(function(p){return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+fmtQty(p.stock,p.unit)+'</option>';}).join('');
   $('pur-table').innerHTML=state.purchases.slice(0,30).map(function(x){
     return '<tr><td>'+esc(x.date)+'</td><td>'+esc(x.supplierName)+'</td><td>'+esc(x.productName)+'</td><td>'+x.qty+'</td><td>'+money(x.cost)+'</td><td>'+money(x.qty*x.cost)+'</td><td>'+esc(x.batchId)+' · '+esc(x.expiry)+'</td></tr>';
   }).join('')||'<tr><td colspan="7">No purchases yet</td></tr>';
@@ -2662,11 +2739,13 @@ document.addEventListener('DOMContentLoaded',function(){
     if(enteredBarcode&&state.products.some(function(x){return String(x.barcode)===enteredBarcode;})){
       toast('এই barcode অন্য পণ্যে আছে — duplicate barcode চলবে না');return;}
     var id='P'+Date.now().toString().slice(-6);
-    var stock=Number($('np-stock').value)||0,cost=Number($('np-cost').value)||0;
+    var unit=normalizeUnit($('np-unit')?$('np-unit').value:'pcs');
+    var stock=round3(Number($('np-stock').value)||0),cost=Number($('np-cost').value)||0;
+    if(stock>0&&!validateQtyForUnit(stock,unit).ok){toast(validateQtyForUnit(stock,unit).errors.join('; '));return;}
     state.products.unshift({id:id,nameBn:$('np-name-bn').value,nameEn:$('np-name-en').value||$('np-name-bn').value,
       barcode:enteredBarcode||makeInternalBarcode(state.products.map(function(x){return x.barcode;}),state.products.length+1),category:$('np-category').value,
       cost:cost,price:Number($('np-price').value)||0,wholesale:Number($('np-wholesale').value)||0,
-      vatRate:Number($('np-vat').value)||0,stock:stock,lowAt:Number($('np-low').value)||10,
+      vatRate:Number($('np-vat').value)||0,stock:stock,unit:unit,lowAt:Number($('np-low').value)||10,
       image:'',batches:[{id:id+'-B1',qty:stock,expiry:$('np-expiry').value||new Date(Date.now()+90*864e5).toISOString().slice(0,10),cost:cost}]});
     audit('add_product',$('np-name-en').value);save();e.target.reset();renderInventory();toast('Product added');};
   $('purchase-form').onsubmit=function(e){
@@ -2678,7 +2757,8 @@ document.addEventListener('DOMContentLoaded',function(){
     if(!p||qty<=0){toast('Enter quantity');return;}
     if(paid>round2(qty*cost)){toast('Paid cannot exceed purchase total '+money(qty*cost));return;}
     var batchId=p.id+'-B'+Date.now().toString().slice(-5);
-    p.batches.push({id:batchId,qty:qty,expiry:expiry,cost:cost});p.stock+=qty;p.cost=cost;
+    qty=round3(qty);
+    p.batches.push({id:batchId,qty:qty,expiry:expiry,cost:cost});p.stock=round3(p.stock+qty);p.cost=cost;
     var dueAdd=Math.max(0,qty*cost-paid);if(sup)sup.due=round2(sup.due+dueAdd);
     var paidMethodEl=$('pur-paid-method'),paidMethod=paidMethodEl?paidMethodEl.value:'cash';
     state.purchases.unshift({date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),supplierName:sup?sup.name:'',productName:p.nameBn,
@@ -2700,7 +2780,7 @@ document.addEventListener('DOMContentLoaded',function(){
       $('pur-total').value=r.total||'';$('pur-paid').value=r.paid||'';$('pur-due').value=r.due||'';});});
   var poAdd=$('po-add-line');
   if(poAdd)poAdd.onclick=function(){
-    var p=productById($('po-product').value),qty=Math.floor(Number($('po-qty').value)||0),cost=round2($('po-cost').value);
+    var p=productById($('po-product').value),qty=round3(Number($('po-qty').value)||0),cost=round2($('po-cost').value);
     if(!p||qty<=0){toast('Product ও qty দিন');return;}
     var ex=poLines.find(function(l){return l.productId===p.id;});
     if(ex){ex.qty+=qty;ex.cost=cost;}else poLines.push({productId:p.id,nameBn:p.nameBn,nameEn:p.nameEn,qty:qty,cost:cost});

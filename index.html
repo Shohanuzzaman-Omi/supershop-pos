@@ -6,7 +6,7 @@
 <title>Super Shop POS — আল-মদিনা সুপার শপ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 <div class="layout">
@@ -120,8 +120,17 @@
         <input id="np-price" type="number" step="any" placeholder="Price ৳ *" required>
         <input id="np-wholesale" type="number" step="any" placeholder="Wholesale ৳">
         <input id="np-vat" type="number" step="any" placeholder="VAT %" value="5">
-        <input id="np-stock" type="number" placeholder="Stock qty">
-        <input id="np-low" type="number" placeholder="Low at" value="10">
+        <label>একক / Unit <select id="np-unit">
+          <option value="pcs">টি / pcs (packed)</option>
+          <option value="kg">কেজি / kg (খোলা ওজন)</option>
+          <option value="litre">লিটার / litre (খোলা)</option>
+          <option value="dozen">ডজন / dozen</option>
+          <option value="packet">প্যাকেট / packet</option>
+          <option value="box">বক্স / box</option>
+          <option value="metre">মিটার / metre</option>
+        </select></label>
+        <input id="np-stock" type="number" step="any" placeholder="Stock qty (একক অনুযায়ী)">
+        <input id="np-low" type="number" step="any" placeholder="Low at" value="10">
         <input id="np-expiry" type="date">
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
@@ -186,7 +195,7 @@
         <p id="trf-status"></p>
         <div class="form-grid">
           <label>Product <select id="trf-product"></select></label>
-          <input id="trf-qty" type="number" min="1" placeholder="Qty *">
+          <input id="trf-qty" type="number" step="any" min="0" placeholder="Qty * (কেজি হলে ২.৫)">
           <input id="trf-to" placeholder="অন্য branch ID (যেমন MIRPUR-02) *">
           <input id="trf-in-id" placeholder="গ্রহণের সময়: পাঠানো branch-এর Transfer ID (TRF-…)">
           <input id="trf-note" placeholder="Note (optional)">
@@ -225,7 +234,7 @@
         <div class="form-grid">
           <label>Supplier <select id="po-supplier"></select></label>
           <label>Product <select id="po-product"></select></label>
-          <input id="po-qty" type="number" min="1" placeholder="Qty *">
+          <input id="po-qty" type="number" step="any" min="0" placeholder="Qty * (কেজি হলে ২.৫)">
           <input id="po-cost" type="number" step="any" placeholder="Unit cost ৳ *">
           <label>Expected date <input id="po-expected" type="date"></label>
           <input id="po-note" type="text" placeholder="Note (optional)">
@@ -483,6 +492,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
