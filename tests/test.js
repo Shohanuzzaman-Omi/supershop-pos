@@ -3001,7 +3001,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
   assert.ok(css.includes(':focus-visible'), 'focus rings');
   assert.ok(css.includes('.totals-strip{grid-template-columns:1fr 1fr}'), 'mobile strip 2x2');
   assert.ok(/\.pos-actions \.btn\{min-height:64px\}/.test(css), 'mobile big actions');
-  assert.ok(html.includes('app.js?v=52') && html.includes('styles.css?v=32'), 'cache bust');
+  assert.ok(html.includes('app.js?v=53') && html.includes('styles.css?v=32'), 'cache bust');
 });
 
 // Run 52: all-over POS/quotation redesign (workspace, mode switch, cards)
@@ -3071,6 +3071,26 @@ test('pos run52: product cards price/stock, out-of-stock, cart cards, pay method
     assert.ok(html.includes('id="' + id + '"'), id + ' preserved');
   assert.ok(/\.pay-head #pay-total\{font-size:27px/.test(css), 'modal total hero');
   assert.ok(css.includes(':focus-visible'), 'focus rings kept');
+});
+
+// Run 52b: data-dependent Reports panels render pure language (live-found)
+test('language run52b: cheque/payroll/accounts/P&L/VAT/heat/branch via LB', () => {
+  const fs = require('fs');
+  const app = fs.readFileSync(__dirname + '/../app.js', 'utf8');
+  for (const bad of ["'<th>কার / Party</th>'", "'⬆ দিয়েছি':'⬇ পেয়েছি'",
+    "'<th>মাস · কর্মী</th>'", "'>শোধ</span>'", "'<th>অ্যাকাউন্ট</th>'",
+    "plRow('মোট বিক্রি (discount-এর আগে)'", "'🧾 VAT সারাংশ / VAT summary'",
+    "'<span>সবচেয়ে ভিড়ের সময়</span>'", "'<th>শাখা</th>'",
+    "'<th>কর্মী</th>'", "esc(e.label)+'</td><td>'+esc(e.ref",
+    "'পণ্য অনুযায়ী / '"])
+    assert.ok(!app.includes(bad), 'mixed/BN literal removed: ' + bad);
+  for (const good of ["LB('কার','Party')", "LB('⬇ পেয়েছি','⬇ Received')",
+    "LB('মাস · কর্মী','Month · employee')", "LB('শোধ','Settled')",
+    "LB('অ্যাকাউন্ট','Account')", "esc(pickName(e.label))",
+    "LB('🧾 VAT সারাংশ','🧾 VAT summary')",
+    "LB('সবচেয়ে ভিড়ের সময়','Busiest time')",
+    "LB('শাখা','Branch')", "labelEn", ".baki-preview small"])
+    assert.ok(app.includes(good), 'LB render present: ' + good);
 });
 
 console.log('\nAll ' + passed + ' tests passed.');
