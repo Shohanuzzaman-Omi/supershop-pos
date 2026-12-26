@@ -2716,4 +2716,60 @@ test('cash flow: negative operating warns, empty safe, input not mutated', () =>
 });
 
 
+test('financial ratios: margins, liquidity, cycle days agree with statements', () => {
+  const data={
+    products:[{id:'P1',stock:10,cost:100,price:150}],
+    customers:[{name:'A',balance:500,points:0}],
+    suppliers:[{name:'Sup',due:400,creditBalance:0}],
+    sales:[{date:'2026-12-05',invoice:'S1',total:2000,subtotal:2000,vat:0,
+      discount:0,items:[{productId:'P1',qty:10,cost:100,price:200,vatRate:0}],
+      payments:[{method:'cash',amount:2000}]}],
+    purchases:[{date:'2026-12-03',qty:10,cost:100,paid:0,supplierName:'Sup'}],
+    expenses:[{date:'2026-12-06',amount:200,method:'cash',head:'rent'}],
+    returns:[],giftCards:[],staffAdvances:[],cashMovements:[],
+    moneyAccounts:[],accountTxns:[],fixedAssets:[],purchaseReturns:[]};
+  const before=JSON.stringify(data);
+  const fr=L.buildFinancialRatios(data,{from:'2026-12-01',to:'2026-12-10',
+    asOf:'2026-12-10',drawerCash:300});
+  const byKey={};fr.ratios.forEach(r=>{byKey[r.key]=r;});
+  // P&L: revenue 2000, COGS 1000, gross 1000 (50%), net 800 (40%)
+  assert.strictEqual(byKey.grossMargin.value,50);
+  assert.strictEqual(byKey.netMargin.value,40);
+  assert.strictEqual(byKey.expenseRatio.value,10);
+  // BS: assets 1000 inv + 500 baki + 300 drawer = 1800, liab 400
+  assert.strictEqual(byKey.currentRatio.value,4.5);
+  assert.strictEqual(byKey.quickRatio.value,2);
+  assert.strictEqual(byKey.cashRatio.value,0.75);
+  assert.strictEqual(byKey.debtRatio.value,22.22);
+  // cycle: inv 1000/(1000/10)=10d, baki 500/200=2.5d, pay 400/100=4d
+  assert.deepStrictEqual([byKey.inventoryDays.value,
+    byKey.receivableDays.value,byKey.payableDays.value,byKey.ccc.value],
+    [10,2.5,4,8.5]);
+  // cash: operating 2000-200=1800, margin 90%, conversion 2.25x
+  assert.strictEqual(byKey.operatingCashMargin.value,90);
+  assert.strictEqual(byKey.cashConversion.value,2.25);
+  assert.strictEqual(fr.counts.risk,0);
+  assert.ok(fr.scorePct>=75);
+  assert.ok(L.financialRatiosCsv(fr).includes('Cash conversion cycle'));
+  assert.strictEqual(JSON.stringify(data),before);
+});
+test('financial ratios: no period = days null, empty safe, loss warns', () => {
+  const empty=L.buildFinancialRatios({},{});
+  assert.strictEqual(empty.scorePct,null);
+  assert.ok(empty.ratios.every(r=>r.value===null||r.status==='na'));
+  assert.ok(empty.warnings.some(w=>w.includes('তারিখ')));
+  assert.ok(L.financialRatiosCsv(empty).includes('Financial Health'));
+  const loss=L.buildFinancialRatios({
+    sales:[{date:'2026-12-05',invoice:'S1',total:1000,subtotal:1000,vat:0,
+      discount:0,items:[{qty:10,cost:50,price:100,vatRate:0}],
+      payments:[{method:'baki',amount:1000}]}],
+    customers:[{name:'A',balance:5000}],suppliers:[{name:'S',due:9000}],
+    expenses:[{date:'2026-12-06',amount:200,method:'cash',head:'rent'}]},
+    {from:'2026-12-01',to:'2026-12-31',asOf:'2026-12-31',drawerCash:0});
+  const byKey={};loss.ratios.forEach(r=>{byKey[r.key]=r;});
+  assert.strictEqual(byKey.receivableDays.status,'risk');
+  assert.ok(loss.warnings.some(w=>w.includes('পরিচালন নগদ ঋণাত্মক')));
+});
+
+
 console.log('\nAll ' + passed + ' tests passed.');
