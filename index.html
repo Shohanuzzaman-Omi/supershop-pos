@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=71">
+<link rel="stylesheet" href="styles.css?v=72">
 </head>
 <body>
 <div class="layout">
@@ -81,6 +81,10 @@
           <button type="button" class="btn btn-ghost" data-nav="customers"><span data-bn="👥 বাকি" data-en="👥 Baki">👥 বাকি</span></button>
           <button type="button" class="btn btn-ghost" data-nav="reports"><span data-bn="📊 রিপোর্ট" data-en="📊 Reports">📊 রিপোর্ট</span></button>
         </div>
+      </div>
+      <div id="setup-banner" class="setup-banner" hidden>
+        <span id="setup-banner-text" role="status"></span>
+        <button id="setup-banner-btn" class="btn btn-primary" type="button"><span data-bn="🧭 সেটআপ শেষ করুন" data-en="🧭 Finish setup">🧭 সেটআপ শেষ করুন</span></button>
       </div>
       <div id="dash-cards" class="cards dash-cards"></div>
       <div class="panel"><h3>Last 7 days sales (৳)</h3><div id="dash-chart" class="chart"></div></div>
@@ -975,6 +979,14 @@
 
 <section id="screen-settings" class="screen">
       <h1 data-i18n="settings">সেটিংস</h1>
+      <div class="panel setup-panel" id="setup-panel">
+        <h3><span data-bn="🧭 দোকান সেটআপ উইজার্ড (নতুন দোকান)" data-en="🧭 Shop setup wizard (new shop)">🧭 দোকান সেটআপ উইজার্ড (নতুন দোকান)</span></h3>
+        <p class="muted"><span data-bn="৫টি সহজ ধাপে দোকানের নাম, শাখা, VAT, প্রিন্টার ও পণ্য বসান। যেকোনো সময় আবার খোলা যাবে — কিছু মুছবে না।" data-en="Five easy steps for shop name, branch, VAT, printer and products. Reopen anytime — nothing is erased.">৫টি সহজ ধাপে দোকানের নাম, শাখা, VAT, প্রিন্টার ও পণ্য বসান। যেকোনো সময় আবার খোলা যাবে — কিছু মুছবে না।</span></p>
+        <div class="setup-progress" aria-hidden="true"><div id="setup-progress-bar"></div></div>
+        <p id="setup-progress-pct" class="setup-pct" role="status"></p>
+        <ul id="setup-checklist" class="setup-checklist"></ul>
+        <div class="btn-row"><button id="setup-open" class="btn btn-primary" type="button"><span data-bn="🧭 উইজার্ড শুরু করুন" data-en="🧭 Start wizard">🧭 উইজার্ড শুরু করুন</span></button></div>
+      </div>
       <form id="settings-form" class="panel form-grid">
         <label>Shop name (বাংলা) <input id="set-shop"></label>
         <label>Shop name (EN) <input id="set-shop-en"></label>
@@ -1116,6 +1128,66 @@
   </main>
 </div>
 
+
+<!-- Setup wizard (run88) -->
+<div id="setup-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="wiz-title">
+  <div class="modal-box wiz-box">
+    <h3 id="wiz-title"><span data-bn="🧭 দোকান সেটআপ" data-en="🧭 Shop setup">🧭 দোকান সেটআপ</span></h3>
+    <div id="wiz-dots" class="wiz-dots" aria-hidden="true"></div>
+    <div id="wiz-step-1" class="wiz-step">
+      <h4><span data-bn="🏪 ধাপ ১: দোকানের পরিচয়" data-en="🏪 Step 1: Shop identity">🏪 ধাপ ১: দোকানের পরিচয়</span></h4>
+      <p class="muted"><span data-bn="এগুলো মেমো ও রিপোর্টে ছাপা হবে।" data-en="These print on memos and reports.">এগুলো মেমো ও রিপোর্টে ছাপা হবে।</span></p>
+      <div class="form-grid">
+        <label><span data-bn="দোকানের নাম (বাংলা) *" data-en="Shop name (Bangla) *">দোকানের নাম (বাংলা) *</span> <input id="wiz-shop"></label>
+        <label><span data-bn="দোকানের নাম (English)" data-en="Shop name (English)">দোকানের নাম (English)</span> <input id="wiz-shop-en"></label>
+        <label><span data-bn="ঠিকানা" data-en="Address">ঠিকানা</span> <input id="wiz-address"></label>
+        <label>BIN <input id="wiz-bin"></label>
+      </div>
+    </div>
+    <div id="wiz-step-2" class="wiz-step" hidden>
+      <h4><span data-bn="🌿 ধাপ ২: শাখা ও VAT" data-en="🌿 Step 2: Branch &amp; VAT">🌿 ধাপ ২: শাখা ও VAT</span></h4>
+      <p class="muted"><span data-bn="একটাই দোকান হলে শাখা MAIN-ই থাক। VAT না থাকলে 0 রাখুন।" data-en="One shop only? Keep branch MAIN. No VAT? Put 0.">একটাই দোকান হলে শাখা MAIN-ই থাক। VAT না থাকলে 0 রাখুন।</span></p>
+      <div class="form-grid">
+        <label><span data-bn="শাখা ID" data-en="Branch ID">শাখা ID</span> <input id="wiz-branch-id" maxlength="12" autocapitalize="characters"></label>
+        <label><span data-bn="শাখার নাম" data-en="Branch name">শাখার নাম</span> <input id="wiz-branch-name"></label>
+        <label><span data-bn="ডিফল্ট VAT %" data-en="Default VAT %">ডিফল্ট VAT %</span> <input id="wiz-vat" type="number" step="any" min="0" max="100"></label>
+      </div>
+    </div>
+    <div id="wiz-step-3" class="wiz-step" hidden>
+      <h4><span data-bn="🖨️ ধাপ ৩: প্রিন্টার ও ভাষা" data-en="🖨️ Step 3: Printer &amp; language">🖨️ ধাপ ৩: প্রিন্টার ও ভাষা</span></h4>
+      <div class="form-grid">
+        <label><span data-bn="মেমো প্রিন্টারের মাপ" data-en="Memo printer size">মেমো প্রিন্টারের মাপ</span>
+          <select id="wiz-receipt"><option value="58">58mm</option><option value="80">80mm</option><option value="a4">A4</option></select></label>
+        <label><span data-bn="ভাষা" data-en="Language">ভাষা</span>
+          <select id="wiz-lang"><option value="bn">বাংলা</option><option value="en">English</option></select></label>
+      </div>
+      <p class="muted"><span data-bn="ছোট থার্মাল প্রিন্টার সাধারণত 58mm, বড়টা 80mm। পরে বদলানো যাবে।" data-en="Small thermal printers are usually 58mm, wider ones 80mm. Changeable later.">ছোট থার্মাল প্রিন্টার সাধারণত 58mm, বড়টা 80mm। পরে বদলানো যাবে।</span></p>
+    </div>
+    <div id="wiz-step-4" class="wiz-step" hidden>
+      <h4><span data-bn="📦 ধাপ ৪: পণ্য ও কর্মী" data-en="📦 Step 4: Products &amp; staff">📦 ধাপ ৪: পণ্য ও কর্মী</span></h4>
+      <p id="wiz-product-count" class="setup-pct" role="status"></p>
+      <p class="muted"><span data-bn="Excel/CSV থেকে একবারে অনেক পণ্য তোলা যায়। কর্মী যোগ করলে প্রত্যেকে নিজের PIN-এ লগইন করবে।" data-en="Import many products at once from Excel/CSV. Added staff log in with their own PIN.">Excel/CSV থেকে একবারে অনেক পণ্য তোলা যায়। কর্মী যোগ করলে প্রত্যেকে নিজের PIN-এ লগইন করবে।</span></p>
+      <div class="btn-row">
+        <button id="wiz-go-import" class="btn btn-ghost" type="button"><span data-bn="📥 পণ্য তুলতে যান" data-en="📥 Go add products">📥 পণ্য তুলতে যান</span></button>
+        <button id="wiz-go-staff" class="btn btn-ghost" type="button"><span data-bn="👥 কর্মী যোগ করতে যান" data-en="👥 Go add staff">👥 কর্মী যোগ করতে যান</span></button>
+      </div>
+      <p class="muted"><span data-bn="পরে করলেও হবে — পরের ধাপে যান।" data-en="Later is fine too — continue to the next step.">পরে করলেও হবে — পরের ধাপে যান।</span></p>
+    </div>
+    <div id="wiz-step-5" class="wiz-step" hidden>
+      <h4><span data-bn="🎉 ধাপ ৫: শেষ করুন ও ব্যাকআপ নিন" data-en="🎉 Step 5: Finish &amp; back up">🎉 ধাপ ৫: শেষ করুন ও ব্যাকআপ নিন</span></h4>
+      <p class="muted"><span data-bn="শেষ করলেই সেটিং সেভ হবে। তারপর একটা ব্যাকআপ Export নিয়ে Google Drive/পেনড্রাইভে রাখুন — ফোন নষ্ট হলেও হিসাব থাকবে।" data-en="Finishing saves your settings. Then take a backup Export to Google Drive/pen drive — accounts survive a broken phone.">শেষ করলেই সেটিং সেভ হবে। তারপর একটা ব্যাকআপ Export নিয়ে Google Drive/পেনড্রাইভে রাখুন — ফোন নষ্ট হলেও হিসাব থাকবে।</span></p>
+      <div class="btn-row"><button id="wiz-go-backup" class="btn btn-ghost" type="button"><span data-bn="🛟 শেষ করে ব্যাকআপে যান" data-en="🛟 Finish &amp; go to backup">🛟 শেষ করে ব্যাকআপে যান</span></button></div>
+    </div>
+    <p id="wiz-error" class="danger" role="alert"></p>
+    <div class="btn-row wiz-nav">
+      <button id="wiz-close" class="btn btn-ghost" type="button"><span data-bn="পরে করব" data-en="Later">পরে করব</span></button>
+      <button id="wiz-back" class="btn btn-ghost" type="button" hidden><span data-bn="⬅ পিছনে" data-en="⬅ Back">⬅ পিছনে</span></button>
+      <button id="wiz-next" class="btn btn-primary" type="button"><span data-bn="পরের ধাপ ➡" data-en="Next step ➡">পরের ধাপ ➡</span></button>
+      <button id="wiz-finish" class="btn btn-primary" type="button" hidden><span data-bn="✅ সেটআপ শেষ করুন" data-en="✅ Finish setup">✅ সেটআপ শেষ করুন</span></button>
+    </div>
+  </div>
+</div>
+
 <!-- Camera barcode scanner (run85) -->
 <div id="camera-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="camera-title">
   <div class="modal-box camera-box">
@@ -1247,6 +1319,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=94"></script>
+<script src="app.js?v=95"></script>
 </body>
 </html>

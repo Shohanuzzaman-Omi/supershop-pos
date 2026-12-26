@@ -1650,7 +1650,20 @@ var HELP_TOPICS=[
  ['বসানো থাকলে ইন্টারনেট ছাড়াও অ্যাপ খুলবে ও বিক্রি চলবে; সিঙ্ক পরে নিজে হবে।','Once installed, the app opens and sells with no internet; sync catches up later.']],
  tipBn:'ব্যাকআপ ফাইলে PIN বা গোপন টোকেন থাকে না — নিশ্চিন্তে রাখা যায়।',
  tipEn:'Backup files contain no PINs or secret tokens — safe to store.',
- kw:'backup restore export install pwa home screen ব্যাকআপ অ্যাপ বসান'}];
+ kw:'backup restore export install pwa home screen ব্যাকআপ অ্যাপ বসান'},
+{id:'setup',icon:'🧭',bn:'নতুন দোকান সেটআপ (উইজার্ড)',en:'New shop setup (wizard)',
+ purposeBn:'নতুন দোকান প্রথমবার চালু করতে ধাপে ধাপে সব বসানো — নাম, শাখা, VAT, প্রিন্টার, পণ্য ও ব্যাকআপ।',
+ purposeEn:'First-time setup for a new shop, step by step — name, branch, VAT, printer, products and backup.',
+ steps:[
+ ['সেটিংস → 🧭 দোকান সেটআপ উইজার্ড খুলুন। উপরে দেখবেন কতটুকু হয়ে গেছে (% ও তালিকা)।','Open Settings → 🧭 Shop setup wizard. The top shows how much is done (% and checklist).'],
+ ['ধাপ ১: দোকানের নাম (বাংলা/English), ঠিকানা ও BIN বসান — এগুলো মেমোতে ছাপা হবে।','Step 1: shop name (Bangla/English), address and BIN — these print on memos.'],
+ ['ধাপ ২: শাখার নাম/ID ও ডিফল্ট VAT % বসান। VAT না থাকলে 0 রাখুন।','Step 2: branch name/ID and default VAT %. Put 0 if you have no VAT.'],
+ ['ধাপ ৩: প্রিন্টারের মাপ বাছুন — ছোট 58mm, বড় 80mm, কাগজ A4। ভাষাও এখানে বাছা যাবে।','Step 3: pick printer size — small 58mm, wide 80mm, paper A4. Language too.'],
+ ['ধাপ ৪: পণ্য তুলুন — Excel/CSV থেকে একবারে অনেক, অথবা একটা একটা করে যোগ করুন।','Step 4: add products — many at once from Excel/CSV, or one by one.'],
+ ['ধাপ ৫: শেষ করে ব্যাকআপ Export নিন। পরে যেকোনো সময় উইজার্ড আবার খোলা যাবে, কিছু মুছবে না।','Step 5: finish and take a backup Export. Reopen the wizard anytime later; nothing is erased.']],
+ tipBn:'ড্যাশবোর্ডে সেটআপ বাকি থাকলে ব্যানার দেখাবে — চাপলেই উইজার্ড খুলবে।',
+ tipEn:'If setup is unfinished, a banner on the Dashboard opens the wizard in one tap.',
+ kw:'setup wizard new shop first start সেটআপ উইজার্ড নতুন দোকান শুরু'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -1660,6 +1673,41 @@ function helpSearch(topics,q){
     return words.every(function(w){return hay.indexOf(w)>=0;});});
 }
 
+/* Run88 setup wizard: pure checklist + validation. Checklist reads live
+   settings/counts only — nothing is invented; a demo shop shows what is
+   still missing for a real shop. */
+function setupChecklist(settings,ctx){
+  settings=settings||{}; ctx=ctx||{};
+  var real=settings.membershipMode==='real';
+  var items=[
+   {id:'shop',icon:'🏪',bn:'দোকানের নাম ও ঠিকানা',en:'Shop name & address',
+    done:!!(String(settings.shopName||'').trim()&&String(settings.address||'').trim())},
+   {id:'branch',icon:'🌿',bn:'শাখা ও VAT',en:'Branch & VAT',
+    done:!!(String(settings.branchId||'').trim()&&String(settings.branchName||'').trim()&&isFinite(Number(settings.vatDefault)))},
+   {id:'printer',icon:'🖨️',bn:'প্রিন্টারের মাপ বাছা',en:'Printer size chosen',
+    done:['58','80','a4'].indexOf(String(settings.receiptSize||''))>=0},
+   {id:'products',icon:'📦',bn:'পণ্য তোলা হয়েছে',en:'Products added',
+    done:(Number(ctx.productCount)||0)>0},
+   {id:'staff',icon:'👥',bn:'কর্মী যোগ করা',en:'Staff added',
+    done:(Number(ctx.userCount)||0)>1},
+   {id:'sync',icon:'🔄',bn:real?'অটো সিঙ্ক (আসল দোকান)':'সিঙ্ক ঠিকানা / ডেমো',en:real?'Auto-sync (real shop)':'Sync URL / demo',
+    done:real?!!String(settings.sheetUrl||'').trim():true},
+   {id:'backup',icon:'🛟',bn:'প্রথম ব্যাকআপ নেওয়া',en:'First backup taken',
+    done:!!String(settings.lastBackupAt||'').trim()}];
+  var done=items.filter(function(i){return i.done;}).length;
+  return {items:items,done:done,total:items.length,
+    pct:items.length?Math.round(done/items.length*100):100,
+    complete:done===items.length};
+}
+function validateSetup(v){
+  v=v||{}; var errors=[];
+  if(!String(v.shopName||'').trim())errors.push('shopName');
+  var vat=Number(v.vatDefault);
+  if(!isFinite(vat)||vat<0||vat>100)errors.push('vatDefault');
+  if(!/^[A-Za-z0-9-]{2,12}$/.test(String(v.branchId||'').trim()))errors.push('branchId');
+  if(['58','80','a4'].indexOf(String(v.receiptSize||''))<0)errors.push('receiptSize');
+  return {ok:!errors.length,errors:errors};
+}
 function duplicateBarcodes(products){
   var seen={},dups={};
   (products||[]).forEach(function(p){
@@ -6024,6 +6072,7 @@ var TR_PAIRS=[
 ["38 × 25 mm","38 × 25 mm","38 × 25 mm"],
 ["60 × 40 mm","60 × 40 mm","60 × 40 mm"],
 ["A4","A4","A4"],
+["58mm","58mm","58mm"],["80mm","80mm","80mm"],
 ["Inventory tasks","ইনভেন্টরির কাজ","Inventory tasks"],
 ["পণ্যের নাম বা বারকোড লিখুন…","পণ্যের নাম বা বারকোড লিখুন…","Type a product name or barcode…"],
 ['Collapse or expand sidebar','সাইডবার ছোট বা বড় করুন','Collapse or expand sidebar'],
@@ -7321,7 +7370,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,pwaInstallDecision:pwaInstallDecision,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,pwaInstallDecision:pwaInstallDecision,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -7452,7 +7501,7 @@ function seed(){
     ],
     coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
     fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',receiptSize:'',setupDoneAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
   };
@@ -7640,7 +7689,7 @@ function showScreen(name){
     name=defaultScreenFor(currentUser.role);}
   document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='screen-'+name);});
   document.querySelectorAll('[data-nav]').forEach(function(b){b.classList.toggle('active',b.dataset.nav===name);});
-  if(name==='dashboard')renderDashboard();
+  if(name==='dashboard'){renderDashboard();renderSetupPanel();}
   if(name==='pos')renderPOS();
   if(name==='inventory')renderInventory();
   if(name==='purchase')renderPurchase();
@@ -7710,6 +7759,7 @@ function applyLang(){
   translateDom(document.body);startLangObserver();
   if(typeof window!=='undefined'&&window.renderPwaStatus)window.renderPwaStatus();
   if($('help-list'))renderHelp();
+  if($('setup-checklist'))renderSetupPanel();
   var lm=$('login-modal');
   if(lm&&lm.classList.contains('open')&&state.users){
     var sel=$('login-user'),keep=sel?sel.value:'';
@@ -7736,7 +7786,7 @@ function applyLang(){
    real screen when the role may open it. */
 var HELP_GO={sale:'pos',barcode:'pos','product-add':'inventory',import:'inventory',
   stock:'inventory',baki:'customers',reports:'reports','day-end':'reports',
-  sync:'settings',membership:'settings',print:'inventory',backup:'settings'};
+  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings'};
 var helpOpenId='';
 function renderHelp(){
   var box=$('help-list'); if(!box)return;
@@ -11753,6 +11803,82 @@ function renderPlan(){
       esc(state.lang==='en'?planDef(f.minTier).labelEn:planDef(f.minTier).labelBn)+'</td><td>'+(f.included?LB('✅ আছে','✅ Included'):LB('🔒 নেই','🔒 Not included'))+'</td></tr>';}).join('')+
     '</tbody></table></div>';
 }
+/* Run88 setup wizard UI: 5 friendly steps over existing settings.
+   Saves only on Finish (validated); jumping to products/staff closes the
+   wizard without saving half-typed values. Re-runnable anytime. */
+var wizStep=1;
+function setupCtx(){return {productCount:(state.products||[]).length,
+  userCount:(state.users||[]).filter(function(u){return u.active;}).length};}
+function renderSetupPanel(){
+  var box=$('setup-checklist'); if(!box)return;
+  var c=setupChecklist(state.settings,setupCtx());
+  var bar=$('setup-progress-bar'); if(bar)bar.style.width=c.pct+'%';
+  var pct=$('setup-progress-pct');
+  if(pct)pct.textContent=LB('সেটআপ ','Setup ')+c.pct+'% ('+c.done+'/'+c.total+')'+
+    (state.settings.setupDoneAt?LB(' · উইজার্ড শেষ: ',' · Wizard finished: ')+String(state.settings.setupDoneAt).slice(0,10):'');
+  box.innerHTML=c.items.map(function(i){
+    return '<li class="'+(i.done?'setup-done':'setup-todo')+'">'+(i.done?'✅':'⬜')+' '+i.icon+' '+
+      esc(LB(i.bn,i.en))+'</li>';}).join('');
+  var bn=$('setup-banner');
+  if(bn){var show=!c.complete&&currentUser&&canAccess(currentUser.role,'settings');
+    bn.hidden=!show;
+    if(show){var t=$('setup-banner-text'); if(t)t.textContent=
+      LB('🧭 দোকান সেটআপ '+c.pct+'% হয়েছে — বাকিটা ধাপে ধাপে শেষ করুন।',
+         '🧭 Shop setup is '+c.pct+'% done — finish the rest step by step.');}}
+}
+function wizShow(step){
+  wizStep=Math.min(5,Math.max(1,step));
+  for(var i=1;i<=5;i++){var el=$('wiz-step-'+i); if(el)el.hidden=i!==wizStep;}
+  var dots=$('wiz-dots');
+  if(dots)dots.innerHTML=[1,2,3,4,5].map(function(i){
+    return '<span class="wiz-dot'+(i===wizStep?' active':i<wizStep?' done':'')+'">'+i+'</span>';}).join('');
+  var back=$('wiz-back'),next=$('wiz-next'),fin=$('wiz-finish');
+  if(back)back.hidden=wizStep===1;
+  if(next)next.hidden=wizStep===5;
+  if(fin)fin.hidden=wizStep!==5;
+  var err=$('wiz-error'); if(err)err.textContent='';
+}
+function openSetupWizard(){
+  var s=state.settings;
+  $('wiz-shop').value=s.shopName||'';$('wiz-shop-en').value=s.shopNameEn||'';
+  $('wiz-address').value=s.address||'';$('wiz-bin').value=s.bin||'';
+  $('wiz-branch-id').value=s.branchId||'MAIN';$('wiz-branch-name').value=s.branchName||'';
+  $('wiz-vat').value=s.vatDefault==null?5:s.vatDefault;
+  $('wiz-receipt').value=['58','80','a4'].indexOf(String(s.receiptSize||''))>=0?s.receiptSize:'80';
+  $('wiz-lang').value=state.lang;
+  var pc=$('wiz-product-count');
+  if(pc)pc.textContent=LB('এখন পণ্য আছে: ','Products now: ')+(state.products||[]).length+
+    LB('টি · কর্মী: ',' · Staff: ')+setupCtx().userCount+LB(' জন','');
+  wizShow(1);
+  $('setup-modal').classList.add('open');
+}
+function closeSetupWizard(){$('setup-modal').classList.remove('open');}
+function wizValues(){return {shopName:$('wiz-shop').value,shopNameEn:$('wiz-shop-en').value,
+  address:$('wiz-address').value,bin:$('wiz-bin').value,branchId:$('wiz-branch-id').value.trim().toUpperCase(),
+  branchName:$('wiz-branch-name').value,vatDefault:$('wiz-vat').value,receiptSize:$('wiz-receipt').value};}
+function wizStepOk(){
+  var v=wizValues(),err=$('wiz-error');
+  if(wizStep===1&&!v.shopName.trim()){err.textContent=LB('দোকানের নাম লিখুন।','Please type the shop name.');return false;}
+  if(wizStep===2){var r=validateSetup(v);
+    if(r.errors.indexOf('branchId')>=0){err.textContent=LB('শাখা ID ইংরেজি অক্ষর/সংখ্যা/ড্যাশে ২–১২ অক্ষর (যেমন MIRPUR-01)।','Branch ID: 2–12 letters/numbers/dashes (e.g. MIRPUR-01).');return false;}
+    if(r.errors.indexOf('vatDefault')>=0){err.textContent=LB('VAT ০ থেকে ১০০-এর মধ্যে দিন (না থাকলে 0)।','VAT must be 0–100 (use 0 if none).');return false;}}
+  return true;
+}
+function finishSetupWizard(){
+  var v=wizValues(),r=validateSetup(v);
+  if(!r.ok){wizShow(r.errors.indexOf('shopName')>=0?1:2);
+    $('wiz-error').textContent=LB('লাল ঘর ঠিক করে আবার চেষ্টা করুন।','Fix the highlighted field and try again.');return;}
+  var s=state.settings;
+  s.shopName=v.shopName.trim();s.shopNameEn=v.shopNameEn.trim()||v.shopName.trim();
+  s.address=v.address.trim();s.bin=v.bin.trim();
+  s.branchId=v.branchId;s.branchName=v.branchName.trim()||v.branchId;
+  s.vatDefault=Number(v.vatDefault);s.receiptSize=v.receiptSize;
+  s.setupDoneAt=new Date().toISOString();
+  state.lang=$('wiz-lang').value==='en'?'en':'bn';
+  audit('setup_wizard','shop '+s.shopName+' · branch '+s.branchId+' · VAT '+s.vatDefault+'% · receipt '+s.receiptSize);
+  save();closeSetupWizard();applyLang();renderSettings();renderSetupPanel();
+  toast(LB('🎉 সেটআপ সেভ হয়েছে — এখন বিক্রি শুরু করতে পারেন!','🎉 Setup saved — you can start selling!'));
+}
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
@@ -11777,6 +11903,7 @@ function renderSettings(){
       (bh2.labelBn+' · Last backup: '+state.settings.lastBackupAt+' ('+bh2.ageHours+' ঘণ্টা আগে) · branch '+state.settings.branchId+
        (bh2.due?' — দিন শেষে export করে Google Drive/pen-drive-এ রাখুন।':''));}
   renderAutoSyncStatus();
+  renderSetupPanel();
   renderMembershipSettings();renderMembershipBanner();
   renderCashMovements();
   renderInbound();
@@ -12885,6 +13012,17 @@ document.addEventListener('DOMContentLoaded',function(){
     save();renderSettings();
     toast(LB('✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে','✅ Per-table CSVs downloaded'));};
   if($('help-search'))$('help-search').addEventListener('input',function(){renderHelp();});
+  if($('setup-open'))$('setup-open').onclick=openSetupWizard;
+  if($('setup-banner-btn'))$('setup-banner-btn').onclick=function(){showScreen('settings');openSetupWizard();};
+  if($('wiz-close'))$('wiz-close').onclick=closeSetupWizard;
+  if($('wiz-back'))$('wiz-back').onclick=function(){wizShow(wizStep-1);};
+  if($('wiz-next'))$('wiz-next').onclick=function(){if(wizStepOk())wizShow(wizStep+1);};
+  if($('wiz-finish'))$('wiz-finish').onclick=finishSetupWizard;
+  if($('wiz-go-import'))$('wiz-go-import').onclick=function(){closeSetupWizard();showScreen('inventory');};
+  if($('wiz-go-staff'))$('wiz-go-staff').onclick=function(){closeSetupWizard();showScreen('settings');
+    var u=$('users-panel'); if(u)u.scrollIntoView({behavior:'smooth'});};
+  if($('wiz-go-backup'))$('wiz-go-backup').onclick=function(){finishSetupWizard();
+    var b=$('backup-panel'); if(b)b.scrollIntoView({behavior:'smooth'});};
   $('login-btn').onclick=doLogin;
   if($('login-verify'))$('login-verify').onclick=function(){verifyShopCode();};
   if($('login-shop-code'))$('login-shop-code').addEventListener('keydown',function(e){

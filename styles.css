@@ -1985,3 +1985,20 @@ tr.inv-exact td{background:#eaf5ec}
 .help-tip{background:#fff7e0;border:1px solid #f0d98c;border-radius:10px;padding:12px 14px;margin:14px 0;font-size:15px;line-height:1.55}
 .help-none{font-size:16px;padding:18px;text-align:center}
 @media (max-width:640px){.help-body{padding:0 14px 16px}.help-head{padding:14px}.help-ico{font-size:24px}}
+
+/* Run88 setup wizard */
+.setup-banner{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#fff7e0;border:1px solid #f0d98c;border-radius:14px;padding:14px 16px;margin-bottom:14px;font-size:16px;font-weight:600;color:#5c4a00}
+.setup-progress{height:14px;background:#e3eee5;border-radius:99px;overflow:hidden;margin:10px 0 6px}
+#setup-progress-bar{height:100%;width:0;background:linear-gradient(90deg,#1c7a43,#35b36b);border-radius:99px;transition:width .4s}
+.setup-pct{font-weight:700;color:#0b3d22;margin:4px 0}
+.setup-checklist{list-style:none;margin:8px 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;font-size:15px}
+.setup-checklist li{background:#f4faf5;border:1px solid #dce6dd;border-radius:10px;padding:9px 12px}
+.setup-checklist li.setup-todo{background:#fffaf0;border-color:#f0d98c}
+.wiz-box{max-width:620px}
+.wiz-dots{display:flex;gap:8px;margin:10px 0 16px}
+.wiz-dot{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#e3eee5;color:#5a6b5f;font-weight:700}
+.wiz-dot.active{background:#1c7a43;color:#fff;box-shadow:0 4px 12px rgba(6,61,34,.25)}
+.wiz-dot.done{background:#bfe6cd;color:#0b3d22}
+.wiz-step h4{margin:0 0 6px;font-size:19px;color:#0b3d22}
+.wiz-nav{justify-content:flex-end;margin-top:14px}
+@media (max-width:640px){.setup-banner{font-size:15px}.wiz-nav .btn{flex:1}}

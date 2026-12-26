@@ -1585,3 +1585,14 @@ closing stock value; monthly adds sales by day. CSV included.
 - Single source of truth: `HELP_TOPICS` + `helpSearch` in app.js feed
   both the Help screen and `tools/build-manual-pdf.py` (WeasyPrint),
   so PDF and app never drift. `app.js?v=94`, `styles.css?v=71`.
+
+## Run88 — Setup wizard (new shop)
+- Settings → 🧭 Shop setup wizard: live checklist + % progress (shop
+  name/address, branch & VAT, printer size 58/80/A4, products, staff,
+  sync, first backup; pure `setupChecklist`/`validateSetup`).
+- 5-step modal (identity → branch/VAT → printer/language → products &
+  staff jumps → finish & backup), validated, audit-logged, re-runnable
+  anytime, nothing erased. Dashboard banner while setup is incomplete
+  (owner/manager only). BN+EN pure. Help topic + PDF manual updated
+  (14 topics). Demo auto-sync stays default OFF; real always auto.
+  `app.js?v=95`, `styles.css?v=72`.
