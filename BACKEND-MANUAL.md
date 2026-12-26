@@ -1413,3 +1413,38 @@ COGS stable after price changes — keep it on the server too.
 - Server path: same aggregation over `sales`/`returns` with the
   shop timezone stored per branch; frontend unchanged.
   Membership: core reporting, every tier.
+
+## Balance sheet snapshot contract (2026-12-26)
+
+- Read-only report; no new collection, no sync event, no state
+  change. Pure `buildBalanceSheet(data,{asOf,drawerCash})` +
+  `balanceSheetCsv`. The UI passes today's date and
+  `todayDrawer().expected`; pure default derives the drawer via
+  `drawerForDate(data,asOf)`.
+- Assets: inventory at cost (positive stock only; negative
+  stock counted in warnings, never valued), baki receivable
+  (balance > 0), positive bank/MFS balances via
+  `accountBalances`, drawer cash (today only), supplier
+  `creditBalance`, unrecovered non-voided staff advances,
+  fixed-asset book value via `summarizeAssets`.
+- Liabilities: supplier due, gift-card outstanding via
+  `giftSummary`, loyalty points × `loyaltyCfg.pointValue`,
+  customer advances (negative baki), overdraft (negative
+  account balances reclassify; never netted against positives).
+- Equity = assets − liabilities (residual; `balanced` asserts
+  liabilities + equity === assets to the paisa). Current
+  assets exclude fixed assets; working capital and current
+  ratio derive from that. Share % per line, debt/equity ratios.
+- Memo only (excluded from totals to prevent double-counting):
+  inventory at retail + potential margin, pending cheques
+  in/out (underlying baki/due already counted), open-PO
+  outstanding commitment, all-time VAT-payable estimate from
+  `vatRegisters` (NBR payments are not a recorded flow yet —
+  when a VAT-payment record exists, move the unpaid remainder
+  into liabilities), expired gift balance.
+- Warnings surface data gaps instead of hiding them: no money
+  account, unallocated account types, negative stock, negative
+  drawer, negative equity.
+- Server path: same snapshot computed from server tables per
+  branch/company; frontend unchanged. Membership: core
+  reporting, every tier.

@@ -4436,6 +4436,165 @@ function salesHeatmapCsv(report){
     report.from,report.to,u.invoices,u.gross,u.returnsCount,u.refunds,u.net,'','']);
   return rows.map(function(row){return row.map(q).join(',');}).join('\n');}
 
+/* ---------- Balance sheet snapshot (read-only) ----------
+   সম্পদ = দায় + মালিকানা, derived live from the collections the
+   shop already keeps — no new collection, no sync event. Honesty
+   rules so nothing is double-counted: inventory at COST (retail
+   is a memo), pending cheques are memo only (the baki / supplier
+   due behind them is still counted), open-PO commitment and the
+   all-time VAT estimate are memo only (VAT payments to NBR are
+   not a recorded flow yet, so counting it as a liability would
+   overstate forever), negative bank/MFS balances reclassify to
+   overdraft liability, customer advance (negative baki) is a
+   liability. Drawer cash is today's expected drawer only —
+   yesterday's cash must sit in a money account or it is missing,
+   and the warnings say so. Equity is the residual (owner capital
+   + retained profit), labelled as such, never invented. */
+function buildBalanceSheet(data,opts){
+  data=data||{};opts=opts||{};
+  var asOf=validDateStr(opts.asOf)?opts.asOf:'';
+  function sum(list,fn){return round2((list||[]).reduce(function(a,x){
+    return a+(fn(x)||0);},0));}
+  var invCost=0,invRetail=0,negStock=0,stockedProducts=0;
+  (data.products||[]).forEach(function(p){if(!p)return;
+    var st=Number(p.stock)||0;
+    if(st<0)negStock++;
+    if(st>0){stockedProducts++;
+      invCost=round2(invCost+st*(Number(p.cost)||0));
+      invRetail=round2(invRetail+st*(Number(p.price)||0));}});
+  var baki=0,bakiCount=0,custAdvance=0,points=0;
+  (data.customers||[]).forEach(function(c){if(!c)return;
+    var b=round2(c.balance);
+    if(b>0){baki=round2(baki+b);bakiCount++;}
+    else if(b<0)custAdvance=round2(custAdvance-b);
+    points+=Math.max(0,Math.floor(Number(c.points)||0));});
+  var loyaltyLiability=round2(points*loyaltyCfg(data.settings).pointValue);
+  var acctRows=accountBalances(data.moneyAccounts,data.accountTxns,data);
+  var bankPositive=0,overdraft=0,unallocated=0,acctByType={};
+  acctRows.forEach(function(r){if(!r.active)return;
+    if(r.balance>=0){bankPositive=round2(bankPositive+r.balance);
+      acctByType[r.type]=round2((acctByType[r.type]||0)+r.balance);}
+    else overdraft=round2(overdraft-r.balance);
+    if(!r.autoAllocated)unallocated++;});
+  var drawerCash=opts.drawerCash!=null?round2(opts.drawerCash)
+    :(asOf?drawerForDate(data,asOf).expected:0);
+  var supplierDue=0,supplierCredit=0;
+  (data.suppliers||[]).forEach(function(x){if(!x)return;
+    supplierDue=round2(supplierDue+Math.max(0,round2(x.due)));
+    supplierCredit=round2(supplierCredit+
+      Math.max(0,round2(x.creditBalance)));});
+  var gift=giftSummary(data.giftCards,asOf||undefined);
+  var advanceAsset=sum(data.staffAdvances,function(a){
+    return a&&!a.voided?advanceBalance(a):0;});
+  var assetSum=summarizeAssets(data.fixedAssets,
+    asOf?asOf.slice(0,7):undefined);
+  var cheques=summarizeCheques(data.cheques,asOf||undefined);
+  var openPo=sum(data.purchaseOrders,function(po){
+    return po&&poStatus(po)!=='cancelled'&&poStatus(po)!=='received'
+      ?Math.max(0,(Number(po.total)||0)-(Number(po.receivedValue)||0)):0;});
+  var vatMemo=0;
+  try{vatMemo=round2(vatRegisters(data,{}).netVatPayable);}catch(e){vatMemo=0;}
+  var assetLines=[
+    {key:'inventory',bn:'মজুদ পণ্য (cost দরে)',en:'Inventory at cost',
+     amount:invCost,note:stockedProducts+' পণ্যে স্টক আছে'},
+    {key:'baki',bn:'কাস্টমার বাকি পাওনা',en:'Customer baki receivable',
+     amount:baki,note:bakiCount+' কাস্টমার'},
+    {key:'bank',bn:'ব্যাংক / bKash / Nagad / কার্ড',en:'Bank & MFS balances',
+     amount:bankPositive,note:acctRows.filter(function(r){
+       return r.active;}).length+' অ্যাকাউন্ট'},
+    {key:'drawer',bn:'ড্রয়ারে নগদ (আজকের expected)',en:'Drawer cash (today, expected)',
+     amount:drawerCash,note:'float + আজকের নগদ চলাচল'},
+    {key:'supplierCredit',bn:'সাপ্লায়ারের কাছে জমা (credit)',
+     en:'Supplier credit balance',amount:supplierCredit,note:''},
+    {key:'staffAdvance',bn:'কর্মীর অগ্রিম পাওনা',en:'Staff advances outstanding',
+     amount:advanceAsset,note:''},
+    {key:'fixedAssets',bn:'সম্পদ (অবচয় বাদে book value)',
+     en:'Fixed assets at book value',amount:assetSum.totalBookValue,
+     note:assetSum.count+' সম্পদ'}];
+  var liabilityLines=[
+    {key:'supplierDue',bn:'সাপ্লায়ার বাকি দেয়',en:'Supplier due payable',
+     amount:supplierDue,note:''},
+    {key:'giftCards',bn:'গিফট কার্ড / স্টোর ক্রেডিট দায়',
+     en:'Gift card liability',amount:gift.outstanding,
+     note:(gift.active+gift.partial)+' কার্ড চালু'},
+    {key:'loyalty',bn:'লয়ালটি পয়েন্ট দায়',en:'Loyalty points liability',
+     amount:loyaltyLiability,note:points+' pts'},
+    {key:'customerAdvance',bn:'কাস্টমারের অগ্রিম জমা',
+     en:'Customer advances',amount:custAdvance,note:''},
+    {key:'overdraft',bn:'ব্যাংক/MFS ঋণাত্মক ব্যালান্স (overdraft)',
+     en:'Account overdraft',amount:overdraft,note:''}];
+  var totalAssets=sum(assetLines,function(l){return l.amount;});
+  var totalLiabilities=sum(liabilityLines,function(l){return l.amount;});
+  var equity=round2(totalAssets-totalLiabilities);
+  var currentAssets=round2(totalAssets-assetSum.totalBookValue);
+  var workingCapital=round2(currentAssets-totalLiabilities);
+  assetLines.forEach(function(l){l.sharePct=totalAssets>0
+    ?round2(l.amount/totalAssets*100):0;});
+  liabilityLines.forEach(function(l){l.sharePct=totalLiabilities>0
+    ?round2(l.amount/totalLiabilities*100):0;});
+  var warnings=[];
+  if(!acctRows.some(function(r){return r.active;}))
+    warnings.push('কোনো ব্যাংক/bKash/Nagad অ্যাকাউন্ট যোগ করা নেই — '+
+      'ডিজিটাল টাকা ও আগের দিনের নগদ এই ছবিতে নেই, সম্পদ কম দেখাবে। '+
+      'Reports → Bank & MFS থেকে অ্যাকাউন্ট যোগ করুন।');
+  if(unallocated)warnings.push(unallocated+'টি অ্যাকাউন্টে বিক্রির টাকা '+
+    'auto যোগ হয় না (একই ধরনের একাধিক অ্যাকাউন্ট) — ব্যালান্স হাতে মেলান।');
+  if(negStock)warnings.push(negStock+'টি পণ্যের স্টক ঋণাত্মক — '+
+    'মজুদের মূল্যে ধরা হয়নি; Stock Count দিয়ে ঠিক করুন।');
+  if(drawerCash<0)warnings.push('ড্রয়ারের expected নগদ ঋণাত্মক — '+
+    'float/খরচ/পেটি ক্যাশের লেখা যাচাই করুন।');
+  if(equity<0)warnings.push('দায় সম্পদের চেয়ে বেশি — মালিকানা ঋণাত্মক। '+
+    'সাপ্লায়ার বাকি ও বাকি আদায়ে আগে নজর দিন।');
+  return {asOf:asOf,assetLines:assetLines,liabilityLines:liabilityLines,
+    totalAssets:totalAssets,totalLiabilities:totalLiabilities,
+    equity:equity,currentAssets:currentAssets,
+    workingCapital:workingCapital,
+    currentRatio:totalLiabilities>0
+      ?round2(currentAssets/totalLiabilities):null,
+    debtRatioPct:totalAssets>0
+      ?round2(totalLiabilities/totalAssets*100):null,
+    equityRatioPct:totalAssets>0?round2(equity/totalAssets*100):null,
+    balanced:round2(totalLiabilities+equity)===totalAssets,
+    memo:{inventoryAtRetail:invRetail,
+      potentialMargin:round2(invRetail-invCost),
+      pendingChequesIn:cheques.pendingIn,
+      pendingChequesOut:cheques.pendingOut,
+      openPurchaseOrders:openPo,vatPayableEstimate:vatMemo,
+      expiredGiftBalance:gift.expiredBalance},
+    warnings:warnings};}
+function balanceSheetCsv(bs){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Section','Item (Bangla)','Item','Amount (BDT)','Share %','Note']];
+  ((bs&&bs.assetLines)||[]).forEach(function(l){rows.push(['Assets',
+    l.bn,l.en,l.amount,l.sharePct,l.note||'']);});
+  rows.push(['Assets','মোট সম্পদ','Total assets',
+    bs?bs.totalAssets:0,'','']);
+  ((bs&&bs.liabilityLines)||[]).forEach(function(l){rows.push(['Liabilities',
+    l.bn,l.en,l.amount,l.sharePct,l.note||'']);});
+  rows.push(['Liabilities','মোট দায়','Total liabilities',
+    bs?bs.totalLiabilities:0,'','']);
+  rows.push(['Equity','মালিকানা (সম্পদ − দায়, অবশিষ্ট)',
+    'Owner equity (residual)',bs?bs.equity:0,
+    bs&&bs.equityRatioPct!=null?bs.equityRatioPct:'','']);
+  rows.push(['Check','দায় + মালিকানা = সম্পদ',
+    'Liabilities + equity = assets',
+    bs?round2(bs.totalLiabilities+bs.equity):0,'',
+    bs&&bs.balanced?'balanced':'NOT balanced']);
+  if(bs){rows.push(['Memo (not in totals)','মজুদ বিক্রয়মূল্যে',
+      'Inventory at retail',bs.memo.inventoryAtRetail,'','']);
+    rows.push(['Memo (not in totals)','অপেক্ষমাণ চেক (পাওনা)',
+      'Pending cheques in',bs.memo.pendingChequesIn,'',
+      'baki already counted']);
+    rows.push(['Memo (not in totals)','অপেক্ষমাণ চেক (দেয়)',
+      'Pending cheques out',bs.memo.pendingChequesOut,'',
+      'supplier due already counted']);
+    rows.push(['Memo (not in totals)','খোলা PO অঙ্গীকার',
+      'Open purchase orders',bs.memo.openPurchaseOrders,'','']);
+    rows.push(['Memo (not in totals)','VAT দেয় (আনুমানিক, সর্বমোট)',
+      'VAT payable estimate (all-time)',bs.memo.vatPayableEstimate,'',
+      'NBR payments not recorded yet']);}
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -4494,7 +4653,8 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   disposeAsset:disposeAsset,summarizeAssets:summarizeAssets,
   fixedAssetsCsv:fixedAssetsCsv,
   HEAT_WEEKDAYS:HEAT_WEEKDAYS,heatHourLabel:heatHourLabel,
-  salesHeatmap:salesHeatmap,salesHeatmapCsv:salesHeatmapCsv};
+  salesHeatmap:salesHeatmap,salesHeatmapCsv:salesHeatmapCsv,
+  buildBalanceSheet:buildBalanceSheet,balanceSheetCsv:balanceSheetCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -7307,7 +7467,83 @@ function renderReports(){
       (reg.salesRows.length>50?'<p class="muted">প্রথম ৫০ লাইন দেখানো হচ্ছে — পুরোটা Mushak CSV-তে পাবেন।</p>':'')
       :'<p class="muted">এই সময়ে বিক্রি নেই — বিক্রি হলেই invoice অনুযায়ী রেজিস্টার তৈরি হবে।</p>')+
     '</div>';
-  $('report-body').innerHTML=pnlHtml+regHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
+  var bs=buildBalanceSheet(state,{asOf:today,drawerCash:drawer.expected});
+  function bsRow(l){return '<tr><td>'+esc(l.bn)+
+    (l.note?' <small class="muted">'+esc(l.note)+'</small>':'')+
+    '</td><td class="num">'+(l.amount<0?'−'+money(-l.amount):money(l.amount))+
+    '</td><td class="num muted">'+l.sharePct+'%</td></tr>';}
+  var bsComp=[['মজুদ',bs.assetLines[0].amount,'#0e6b3a'],
+    ['বাকি পাওনা',bs.assetLines[1].amount,'#e8a020'],
+    ['ব্যাংক/ড্রয়ার',round2(bs.assetLines[2].amount+bs.assetLines[3].amount),'#174ea6'],
+    ['সম্পদ',bs.assetLines[6].amount,'#7a5af8'],
+    ['অন্যান্য',round2(bs.assetLines[4].amount+bs.assetLines[5].amount),'#98a2b3']]
+    .filter(function(x){return x[1]>0;});
+  var bsCompTotal=bsComp.reduce(function(a,x){return a+x[1];},0);
+  var bsHtml='<div class="panel"><h3>⚖️ ব্যালান্স শিট / Balance Sheet — '+
+    'দোকানের মোট সম্পদ, দায় ও মালিকানা (আজ '+esc(today)+')</h3>'+
+    '<p class="muted">এখন এই মুহূর্তে দোকানের ছবি: <b>সম্পদ = দায় + মালিকানা</b>। '+
+    'মজুদ <b>cost দরে</b> (বিক্রয়মূল্য নিচে memo), অপেক্ষমাণ চেক ও VAT আনুমানিক '+
+    'মোটে ধরা হয়নি — নইলে একই টাকা দুইবার হতো। মালিকানা = সম্পদ − দায় '+
+    '(মূলধন ও জমা লাভ মিলিয়ে অবশিষ্ট)। ব্যাংক ঋণ নিতে বা অংশীদার বোঝাতে '+
+    'এই ছবিই প্রথমে লাগে।</p>'+
+    '<div class="cards pl-cards">'+
+    '<div class="stat-card"><span>মোট সম্পদ / Assets</span><strong>'+
+      money(bs.totalAssets)+'</strong><small>চলতি সম্পদ '+
+      money(bs.currentAssets)+'</small></div>'+
+    '<div class="stat-card"><span>মোট দায় / Liabilities</span><strong>'+
+      money(bs.totalLiabilities)+'</strong><small>'+
+      (bs.debtRatioPct==null?'—':'সম্পদের '+bs.debtRatioPct+'%')+
+      '</small></div>'+
+    '<div class="stat-card'+(bs.equity<0?' pl-loss':'')+
+      '"><span>মালিকানা / Net worth</span><strong>'+money(bs.equity)+
+      '</strong><small>'+(bs.equityRatioPct==null?'—'
+        :'সম্পদের '+bs.equityRatioPct+'% নিজের')+'</small></div>'+
+    '<div class="stat-card'+(bs.workingCapital<0?' pl-loss':'')+
+      '"><span>কার্যকরী মূলধন / Working capital</span><strong>'+
+      money(bs.workingCapital)+'</strong><small>'+
+      (bs.currentRatio==null?'দায় নেই — অনুপাত প্রযোজ্য নয়'
+        :'Current ratio '+bs.currentRatio+' : 1'+
+         (bs.currentRatio>=1.5?' ✅ সুস্থ':bs.currentRatio>=1
+           ?' ⚠️ টানটান':' 🔴 চলতি দায় চলতি সম্পদের বেশি'))+
+      '</small></div></div>'+
+    (bsCompTotal>0?'<div class="bs-comp" role="img" aria-label="সম্পদের ভাগ: '+
+      bsComp.map(function(x){return x[0]+' '+
+        Math.round(x[1]/bsCompTotal*100)+'%';}).join(', ')+'">'+
+      bsComp.map(function(x){return '<span style="width:'+
+        Math.max(2,x[1]/bsCompTotal*100)+'%;background:'+x[2]+
+        '" title="'+esc(x[0])+' '+money(x[1])+'"></span>';}).join('')+
+      '</div><div class="bs-legend">'+bsComp.map(function(x){
+        return '<span><i style="background:'+x[2]+'"></i>'+esc(x[0])+' '+
+          Math.round(x[1]/bsCompTotal*100)+'%</span>';}).join('')+'</div>':'')+
+    '<div class="grid-2 bs-grid">'+
+    '<div class="table-wrap"><table class="table dense pl-table bs-table">'+
+    '<tr><th>সম্পদ / Assets</th><th class="num">টাকা</th><th class="num">ভাগ</th></tr>'+
+    bs.assetLines.map(bsRow).join('')+
+    '<tr class="pl-total"><td>মোট সম্পদ</td><td class="num">'+
+    money(bs.totalAssets)+'</td><td class="num">100%</td></tr></table></div>'+
+    '<div class="table-wrap"><table class="table dense pl-table bs-table">'+
+    '<tr><th>দায় ও মালিকানা / Liabilities &amp; equity</th>'+
+    '<th class="num">টাকা</th><th class="num">ভাগ</th></tr>'+
+    bs.liabilityLines.map(bsRow).join('')+
+    '<tr class="pl-sub"><td>মোট দায়</td><td class="num">'+
+    money(bs.totalLiabilities)+'</td><td class="num">100%</td></tr>'+
+    '<tr><td><b>মালিকানা (অবশিষ্ট)</b> <small class="muted">মূলধন + জমা লাভ</small></td>'+
+    '<td class="num"><b>'+money(bs.equity)+'</b></td><td class="num muted">'+
+    (bs.equityRatioPct==null?'—':bs.equityRatioPct+'%')+'</td></tr>'+
+    '<tr class="pl-total"><td>দায় + মালিকানা '+(bs.balanced?'✅ মিলেছে':'🔴 মেলেনি')+
+    '</td><td class="num">'+money(round2(bs.totalLiabilities+bs.equity))+
+    '</td><td class="num"></td></tr></table></div></div>'+
+    '<p class="muted">Memo (মোটে ধরা হয়নি): মজুদ বিক্রয়মূল্যে '+
+    money(bs.memo.inventoryAtRetail)+' (সম্ভাব্য মার্জিন '+
+    money(bs.memo.potentialMargin)+') · অপেক্ষমাণ চেক পাওনা '+
+    money(bs.memo.pendingChequesIn)+' / দেয় '+money(bs.memo.pendingChequesOut)+
+    ' (বাকি/সাপ্লায়ার দায়ে আগেই আছে) · খোলা PO অঙ্গীকার '+
+    money(bs.memo.openPurchaseOrders)+' · VAT দেয় আনুমানিক (সর্বমোট) '+
+    money(Math.max(0,bs.memo.vatPayableEstimate))+
+    ' (NBR-এ পরিশোধ লেখার ব্যবস্থা এলে দায়ে ঢুকবে)</p>'+
+    bs.warnings.map(function(w){return '<p class="bs-warn">⚠️ '+esc(w)+'</p>';}).join('')+
+    '</div>';
+  $('report-body').innerHTML=pnlHtml+regHtml+bsHtml+heatHtml+branchHtml+abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -7547,6 +7783,14 @@ document.addEventListener('DOMContentLoaded',function(){
   ['cashier-from','cashier-to','branch-from','branch-to','pnl-from','pnl-to','heat-from','heat-to'].forEach(function(id){var el=$(id);
     if(el)el.addEventListener('change',renderReports);});
 
+  if($('bs-csv'))$('bs-csv').onclick=function(){
+    var today2=new Date().toISOString().slice(0,10);
+    var rep=buildBalanceSheet(state,{asOf:today2,
+      drawerCash:todayDrawer().expected});
+    downloadTextFile('balance-sheet-'+today2+'.csv',balanceSheetCsv(rep));
+    audit('balance_sheet_csv','assets '+rep.totalAssets+
+      ' · liabilities '+rep.totalLiabilities+' · equity '+rep.equity);
+    save();toast('⚖️ Balance Sheet CSV download হয়েছে');};
   if($('heat-csv'))$('heat-csv').onclick=function(){
     var hf=$('heat-from'),ht=$('heat-to');
     var rep=salesHeatmap(state,{from:hf?hf.value:'',to:ht?ht.value:'',

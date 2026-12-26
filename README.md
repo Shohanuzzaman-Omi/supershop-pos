@@ -97,7 +97,14 @@ No build step, no server required:
   aging CSV, dashboard overdue card) with **WhatsApp/SMS reminder
   drafts** (polite Bangla, wa.me link / copy — the app never sends,
   logs opened/copied only, 3-day cooldown warning).
-- **Reports** — **🧮 Profit & Loss + VAT summary** (VAT-exclusive
+- **Reports** — **⚖️ Balance Sheet snapshot** (assets = liabilities +
+  owner equity, live from existing collections: inventory at cost,
+  baki receivable, bank/MFS + drawer cash, supplier credit, staff
+  advances, fixed-asset book value vs supplier due, gift-card and
+  loyalty liability, customer advances, overdraft; working capital
+  + current ratio, asset-composition bar, memo lines for pending
+  cheques / open POs / VAT estimate so nothing double-counts, CSV),
+  **🧮 Profit & Loss + VAT summary** (VAT-exclusive
   revenue, COGS with restock/damaged-return handling, expenses by
   head, stock loss/gain, net profit + margins, break-even,
   previous-period deltas, VAT by rate, input-VAT credit from purchases, net VAT payable /
@@ -188,6 +195,36 @@ ingest (two-branch partitions, duplicate re-sync, tokens, stale-price
 conflict, rollup, legacy v1 payload).
 
 ## Changelog
+
+### 2026-12-26 (45) — Balance Sheet snapshot (mega upgrade)
+
+- **⚖️ ব্যালান্স শিট / Balance Sheet (Reports)**: সম্পদ = দায় +
+  মালিকানা, live from the collections already kept — inventory
+  at **cost** (retail + potential margin as memo), baki
+  receivable, bank/bKash/Nagad/card balances, today's expected
+  drawer cash, supplier credit, unrecovered staff advances,
+  fixed-asset book value; against supplier due, gift-card
+  liability, loyalty liability, customer advances (negative
+  baki) and account overdraft (negative balances reclassify,
+  never netted away). Equity is the honest residual (capital +
+  retained profit), with a ✅ balanced check.
+- **No double-counting**: pending cheques in/out, open-PO
+  commitment and the all-time VAT-payable estimate are **memo
+  lines only** — the baki/supplier due behind a cheque is
+  already counted, and NBR VAT payments are not a recorded flow
+  yet. Working capital, current ratio (with plain-Bangla health
+  label), debt/equity ratios, warnings (no money account,
+  unallocated account type, negative stock/drawer/equity), CSV.
+  Pure `buildBalanceSheet` / `balanceSheetCsv`; read-only, no
+  new collection or sync event. Frontend/DataLayer unchanged —
+  server computes the same snapshot from its tables.
+- UI/UX increment: asset-composition stacked bar with labelled
+  legend (never colour alone), two quiet side-by-side tables
+  (stacked on phone), tabular right-aligned money with share %,
+  tinted warning rows.
+- Manuals: USER-MANUAL-BN.md §৪৪, BACKEND-MANUAL.md balance-sheet
+  contract. `app.js?v=47`, `styles.css?v=27`.
+  Tests: 204 Node + 6 Apps Script + jsdom E2E + mobile/desktop audit.
 
 ### 2026-12-26 (44) — Sales heatmap & peak hours (mega upgrade)
 

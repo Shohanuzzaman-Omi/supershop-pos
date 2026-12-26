@@ -349,3 +349,20 @@ textarea{padding:10px;border:1px solid var(--line);border-radius:8px;font:inheri
 .heat-empty{padding:14px;border:1px dashed var(--line);border-radius:10px;line-height:1.6}
 @media(max-width:900px){.heat-cards .stat-card{flex:1 1 45%}
   .heat-table td.heat-cell{min-width:48px;height:44px}}
+
+/* Balance sheet increment: composition bar with labelled legend
+   (never colour alone), two quiet tables side by side on desktop,
+   stacked on phone, warnings as tinted rows. */
+.bs-comp{display:flex;height:14px;border-radius:99px;overflow:hidden;
+  border:1px solid var(--line);margin:4px 0 8px}
+.bs-comp span{display:block;height:100%;min-width:2px}
+.bs-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;
+  color:var(--muted);margin-bottom:12px;font-variant-numeric:tabular-nums}
+.bs-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;
+  margin-right:6px}
+.bs-grid{align-items:start}
+.bs-table td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bs-warn{background:#fff8e8;border:1px solid #f2d492;border-radius:10px;
+  padding:10px 12px;line-height:1.6}
+@media(max-width:900px){.bs-grid{grid-template-columns:1fr}
+  .bs-legend span{flex:1 1 40%}}
