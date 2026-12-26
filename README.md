@@ -161,6 +161,8 @@ No build step, no server required:
 
 ## Printing
 
+Camera barcode: POS top **📷 Camera scan** opens the phone/tablet camera (browser BarcodeDetector, Android Chrome; video never leaves the device), scans continuously into the cart with a duplicate cooldown and torch where supported; unsupported browsers/denied permission fall back to typing/USB scanner (F2).
+
 After checkout: **Print 80mm Receipt** or **Print 58mm Receipt** (thermal, narrower paper/font/logo) or **Print A4 Mushak 6.3-style**
 invoice. Both show identical totals, BIN, VAT split (net ex-VAT + VAT), amount in
 words in **Bangla and English**, split payments with transaction IDs, and (A4)

@@ -1954,3 +1954,11 @@ tr.inv-exact td{background:#eaf5ec}
   background:#fdf0d8;color:#7a4a00;border:1px solid #e8c87a}
 .membership-banner.is-blocked{background:#fbe3e1;color:#8c1d18;border-color:#e5a49f}
 @media(max-width:640px){.membership-banner{margin:8px 8px 0}.login-shop-row .btn{padding:10px 12px}}
+
+/* Run85 camera barcode scanner */
+.camera-box{max-width:520px}
+.camera-frame{position:relative;background:#0b1f14;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
+.camera-frame video{width:100%;height:100%;object-fit:cover;display:block}
+.camera-line{position:absolute;left:8%;right:8%;top:50%;height:3px;border-radius:2px;background:#f5c542;box-shadow:0 0 10px rgba(245,197,66,.9)}
+.camera-status{min-height:2.6em;font-weight:600}
+@media (max-width:480px){.camera-box{padding:16px}.camera-frame{aspect-ratio:3/4}}

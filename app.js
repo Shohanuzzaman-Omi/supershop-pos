@@ -1453,6 +1453,27 @@ function clampLabelQty(v){
   var n=Math.floor(Number(v)||0);
   return Math.min(500,Math.max(1,n||1));
 }
+
+/* Run85 camera barcode: pure decision for a scanned code. Bangla digits
+   normalise to ASCII, the same code inside the cooldown is ignored (a
+   camera sees one label many times a second), unknown codes are reported
+   without touching the cart. USB scanners / typing keep working as before. */
+var CAMERA_SCAN_COOLDOWN_MS=1800;
+function normalizeScannedCode(v){
+  return String(v==null?'':v).trim().replace(/[০-৯]/g,function(d){
+    return String('০১২৩৪৫৬৭৮৯'.indexOf(d));}).replace(/\s+/g,'');
+}
+function cameraScanDecision(products,rawCode,last,nowMs){
+  var code=normalizeScannedCode(rawCode),now=Number(nowMs)||0;
+  if(!code)return {action:'ignore',code:'',product:null};
+  if(last&&last.code===code&&now-(Number(last.at)||0)<CAMERA_SCAN_COOLDOWN_MS)
+    return {action:'duplicate',code:code,product:null};
+  var hit=(products||[]).find(function(x){
+    return normalizeScannedCode(x&&x.barcode)===code;})||null;
+  return hit?{action:'add',code:code,product:hit}
+            :{action:'unknown',code:code,product:null};
+}
+
 function duplicateBarcodes(products){
   var seen={},dups={};
   (products||[]).forEach(function(p){
@@ -7112,7 +7133,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -8100,6 +8121,71 @@ function renderPOS(){
   if(cur)custSel.value=cur;
   renderCart();renderStatus();
 }
+
+/* Run85 camera barcode scanner: phone/tablet camera via the browser's own
+   BarcodeDetector (no library, nothing uploaded). Keeps scanning so a
+   basket adds item after item; Done/close stops every track. Browsers
+   without it (or no permission) fall back to typing / USB scanner (F2). */
+var cameraStream=null,cameraTimer=null,cameraLastScan=null,cameraBusy=false;
+function cameraStatus(msg){var el=$('camera-status');if(el)el.textContent=msg;}
+function stopCameraScan(){
+  if(cameraTimer){clearInterval(cameraTimer);cameraTimer=null;}
+  if(cameraStream){cameraStream.getTracks().forEach(function(t){t.stop();});cameraStream=null;}
+  var v=$('camera-video');if(v)v.srcObject=null;
+  var m=$('camera-modal');if(m)m.classList.remove('open');
+}
+function cameraScanOnce(detector){
+  if(cameraBusy||!cameraStream)return; cameraBusy=true;
+  var v=$('camera-video');
+  detector.detect(v).then(function(codes){
+    cameraBusy=false;
+    if(!codes||!codes.length||!cameraStream)return;
+    var d=cameraScanDecision(state.products,codes[0].rawValue,cameraLastScan,Date.now());
+    if(d.action==='ignore'||d.action==='duplicate')return;
+    cameraLastScan={code:d.code,at:Date.now()};
+    if(d.action==='add'){
+      addToCart(d.product.id,1);
+      if(navigator.vibrate)navigator.vibrate(60);
+      cameraStatus(LB('✅ কার্টে উঠেছে: ','✅ Added to cart: ')+
+        (state.lang==='en'?d.product.nameEn:d.product.nameBn)+
+        LB(' — পরেরটা স্ক্যান করুন, শেষ হলে “হয়ে গেছে” চাপুন',' — scan the next one, tap Done when finished'));
+    }else{
+      if(navigator.vibrate)navigator.vibrate([40,40,40]);
+      cameraStatus(LB('⚠️ এই বারকোডের পণ্য পাওয়া যায়নি: ','⚠️ No product with this barcode: ')+d.code+
+        LB(' — Inventory-তে পণ্যটা যোগ করুন, অথবা অন্য পণ্য স্ক্যান করুন',' — add it in Inventory, or scan another product'));
+    }
+  }).catch(function(){cameraBusy=false;});
+}
+function openCameraScan(){
+  var m=$('camera-modal');if(!m)return;
+  m.classList.add('open');cameraLastScan=null;
+  var torch=$('camera-torch');if(torch)torch.hidden=true;
+  if(!('BarcodeDetector' in window)||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    cameraStatus(LB('এই ব্রাউজারে ক্যামেরা স্ক্যান চলবে না। USB স্ক্যানার ব্যবহার করুন, অথবা বন্ধ করে বারকোড লিখে Enter চাপুন (F2)। Android-এর Chrome-এ ক্যামেরা স্ক্যান চলে।',
+      'Camera scanning is not available in this browser. Use a USB scanner, or close this and type the barcode then press Enter (F2). Camera scanning works in Chrome on Android.'));
+    return;
+  }
+  cameraStatus(LB('ক্যামেরা চালু হচ্ছে… অনুমতি চাইলে Allow চাপুন।','Starting the camera… tap Allow if asked.'));
+  var detector;
+  try{detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code']});}
+  catch(e){detector=new BarcodeDetector();}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+  .then(function(stream){
+    cameraStream=stream;
+    var v=$('camera-video');v.srcObject=stream;
+    var track=stream.getVideoTracks()[0];
+    if(track&&track.getCapabilities&&track.getCapabilities().torch&&torch)torch.hidden=false;
+    cameraStatus(LB('বারকোডটা ক্যামেরার সামনে ধরুন — পণ্য নিজে কার্টে উঠবে।','Hold the barcode in front of the camera — the product adds itself to the cart.'));
+    return v.play();
+  }).then(function(){
+    if(cameraTimer)clearInterval(cameraTimer);
+    cameraTimer=setInterval(function(){cameraScanOnce(detector);},250);
+  }).catch(function(){
+    cameraStatus(LB('ক্যামেরা খোলা যায়নি — অনুমতি দেওয়া হয়নি, অথবা ক্যামেরা নেই। ব্রাউজারের সেটিংসে এই সাইটের ক্যামেরা Allow করুন, অথবা বন্ধ করে বারকোড লিখে Enter চাপুন (F2)।',
+      'Could not open the camera — permission was denied, or there is no camera. Allow camera for this site in browser settings, or close this and type the barcode then press Enter (F2).'));
+  });
+}
+
 function addToCart(id,qty){
   var p=productById(id);if(!p)return;
   var line=cart.find(function(l){return l.productId===id;});
@@ -11821,8 +11907,13 @@ document.addEventListener('DOMContentLoaded',function(){
   $('quotation-toggle').onchange=function(e){setPosMode(e.target.checked,true);};
   if($('pos-mode-sale'))$('pos-mode-sale').onclick=function(){if(isQuotation)setPosMode(false,true);};
   if($('pos-mode-quote'))$('pos-mode-quote').onclick=function(){if(!isQuotation)setPosMode(true,true);};
-  if($('pos-barcode-btn'))$('pos-barcode-btn').onclick=function(){
-    var s=$('pos-search');if(s){s.focus();s.select();}};
+  if($('pos-barcode-btn'))$('pos-barcode-btn').onclick=openCameraScan;
+  if($('camera-close'))$('camera-close').onclick=function(){stopCameraScan();
+    var s=$('pos-search');if(s)s.focus();};
+  if($('camera-torch'))$('camera-torch').onclick=function(){
+    if(!cameraStream)return;var track=cameraStream.getVideoTracks()[0];if(!track)return;
+    var on=this.dataset.on!=='1';this.dataset.on=on?'1':'0';
+    track.applyConstraints({advanced:[{torch:on}]}).catch(function(){});};
   document.addEventListener('keydown',function(e){
     var scr=$('screen-pos');
     if(!scr||!scr.classList.contains('active'))return;

@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=69">
+<link rel="stylesheet" href="styles.css?v=70">
 </head>
 <body>
 <div class="layout">
@@ -103,7 +103,7 @@
           <span id="pos-online-pill" class="pos-pill"></span>
           <span id="pos-held-pill" class="pos-pill"></span>
           <span id="pos-cart-pill" class="pos-pill pos-pill-cart"></span>
-          <button id="pos-barcode-btn" class="pos-pill pos-pill-btn" type="button"><span data-bn="📷 বারকোড · F2" data-en="📷 Barcode · F2">📷 বারকোড · F2</span></button>
+          <button id="pos-barcode-btn" class="pos-pill pos-pill-btn" type="button"><span data-bn="📷 ক্যামেরা স্ক্যান" data-en="📷 Camera scan">📷 ক্যামেরা স্ক্যান</span></button>
         </div>
       </div>
       <div class="pos-layout">
@@ -1090,6 +1090,20 @@
   </main>
 </div>
 
+<!-- Camera barcode scanner (run85) -->
+<div id="camera-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="camera-title">
+  <div class="modal-box camera-box">
+    <h3 id="camera-title"><span data-bn="📷 ক্যামেরা দিয়ে বারকোড স্ক্যান" data-en="📷 Scan barcode with camera">📷 ক্যামেরা দিয়ে বারকোড স্ক্যান</span></h3>
+    <div class="camera-frame"><video id="camera-video" playsinline muted></video><span class="camera-line" aria-hidden="true"></span></div>
+    <p id="camera-status" class="camera-status" role="status"></p>
+    <p class="muted"><span data-bn="একটার পর একটা স্ক্যান করুন — প্রতিটা পণ্য কার্টে উঠবে। ভিডিও কোথাও পাঠানো হয় না, এই ডিভাইসেই পড়া হয়।" data-en="Scan one after another — each product goes into the cart. Video is never sent anywhere; it is read on this device.">একটার পর একটা স্ক্যান করুন — প্রতিটা পণ্য কার্টে উঠবে। ভিডিও কোথাও পাঠানো হয় না, এই ডিভাইসেই পড়া হয়।</span></p>
+    <div class="btn-row">
+      <button id="camera-torch" class="btn btn-ghost" type="button" hidden><span data-bn="🔦 টর্চ" data-en="🔦 Torch">🔦 টর্চ</span></button>
+      <button id="camera-close" class="btn btn-primary" type="button"><span data-bn="হয়ে গেছে" data-en="Done">হয়ে গেছে</span></button>
+    </div>
+  </div>
+</div>
+
 <!-- Split payment modal -->
 <div id="pay-modal" class="modal">
   <div class="modal-box pay-box">
@@ -1206,6 +1220,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=1"></script>
-<script src="app.js?v=90"></script>
+<script src="app.js?v=91"></script>
 </body>
 </html>
