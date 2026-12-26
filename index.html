@@ -24,7 +24,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=60">
+<link rel="stylesheet" href="styles.css?v=61">
 </head>
 <body>
 <div class="layout">
@@ -186,6 +186,7 @@
         <button class="inv-task is-active" type="button" data-invpanel="stock" aria-expanded="true"><span class="inv-task-icon" aria-hidden="true">📦</span><span class="inv-task-text"><strong data-bn="স্টক দেখুন" data-en="View stock">স্টক দেখুন</strong><small data-bn="সব পণ্য, কম স্টক, মেয়াদ (FEFO)" data-en="All products, low stock, expiry (FEFO)">সব পণ্য, কম স্টক, মেয়াদ (FEFO)</small></span></button>
         <button class="inv-task" type="button" data-invpanel="label" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🏷️</span><span class="inv-task-text"><strong data-bn="বারকোড লেবেল ছাপান" data-en="Print barcode labels">বারকোড লেবেল ছাপান</strong><small data-bn="পণ্য বাছুন → কয়টা → সাইজ → ছাপান" data-en="Pick product → how many → size → print">পণ্য বাছুন → কয়টা → সাইজ → ছাপান</small></span></button>
         <button class="inv-task" type="button" data-invpanel="add" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">➕</span><span class="inv-task-text"><strong data-bn="নতুন পণ্য যোগ করুন" data-en="Add a new product">নতুন পণ্য যোগ করুন</strong><small data-bn="নাম, দাম, স্টক, মেয়াদ" data-en="Name, price, stock, expiry">নাম, দাম, স্টক, মেয়াদ</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="photo" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">📷</span><span class="inv-task-text"><strong data-bn="পণ্যের ছবি বদলান" data-en="Edit product photo">পণ্যের ছবি বদলান</strong><small data-bn="ছবি দিন / বদলান / সরান — POS, স্টক ও মেমোতে দেখাবে" data-en="Add / change / remove a photo — shows in POS, stock &amp; memo">ছবি দিন / বদলান / সরান — POS, স্টক ও মেমোতে দেখাবে</small></span></button>
         <button class="inv-task" type="button" data-invpanel="count" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🧮</span><span class="inv-task-text"><strong data-bn="স্টক গণনা / বাদ দিন" data-en="Stock count / write-off">স্টক গণনা / বাদ দিন</strong><small data-bn="গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ" data-en="Count and reconcile, remove spoiled/expired">গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="price" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">💲</span><span class="inv-task-text"><strong data-bn="দাম বদলান" data-en="Change prices">দাম বদলান</strong><small data-bn="একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ" data-en="One product or a whole category, with history">একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="reorder" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🔁</span><span class="inv-task-text"><strong data-bn="অর্ডার সেটিং" data-en="Reorder settings">অর্ডার সেটিং</strong><small data-bn="সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ" data-en="Supplier, target stock, pack size">সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ</small></span></button>
@@ -217,12 +218,22 @@
         <input id="np-lead" type="number" step="any" placeholder="Lead days (supplier আসতে দিন)" value="2">
         <input id="np-pack" type="number" step="any" placeholder="Pack size (একবারে কত করে)" value="1">
         <input id="np-expiry" type="date">
+        <div class="photo-edit span-2">
+          <strong data-bn="📷 পণ্যের ছবি (ঐচ্ছিক)" data-en="📷 Product photo (optional)">📷 পণ্যের ছবি (ঐচ্ছিক)</strong>
+          <img id="np-photo-preview" class="photo-preview" alt="" hidden>
+          <div id="np-photo-empty" class="photo-empty"><span data-bn="এখনো ছবি নেই — ছবি দিলে POS, স্টক ও মেমোতে দেখাবে" data-en="No photo yet — a photo shows in POS, stock &amp; memo">এখনো ছবি নেই — ছবি দিলে POS, স্টক ও মেমোতে দেখাবে</span></div>
+          <div class="photo-actions">
+            <label class="btn btn-ghost photo-upload-btn"><span data-bn="📷 ছবি দিন / বদলান" data-en="📷 Add / change photo">📷 ছবি দিন / বদলান</span><input id="np-photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
+            <button class="btn btn-ghost" id="np-photo-remove" type="button"><span data-bn="ছবি সরান" data-en="Remove photo">ছবি সরান</span></button>
+          </div>
+        </div>
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
       <div class="panel inv-panel" id="reorder-settings-panel" data-invpanel-body="reorder" hidden>
         <h3>🔁 Reorder Settings — পণ্যের supplier ও অর্ডার সেটিং</h3>
         <p class="muted">পুরনো পণ্যে supplier বসানো না থাকলে Reorder Plan থেকে PO তৈরি হবে না। এখানে পণ্য বেছে supplier, target stock, lead days আর pack size বসিয়ে সেভ করুন।</p>
         <div class="form-grid">
+          <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="rp-search" class="prod-search" data-prod-search="rp-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
           <label>Product <select id="rp-product"></select></label>
           <label>Supplier <select id="rp-supplier"></select></label>
           <label>Low at / Reorder point ভিত্তি <input id="rp-low" type="number" step="any" min="0"></label>
@@ -236,6 +247,7 @@
         <h3>💲 দাম বদল ও ইতিহাস — Price Control</h3>
         <p class="muted">দাম, cost বা wholesale বদলালে কারণসহ record থাকবে — কে, কবে, কত থেকে কত, margin কত হলো। Cost-এর নিচে দাম বা ১০%+ বড় বদলে manager PIN লাগবে। Bulk % বদলের আগে preview দেখুন, apply না করা পর্যন্ত কিছু বদলাবে না।</p>
         <div class="form-grid">
+          <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="prc-search" class="prod-search" data-prod-search="prc-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
           <label>Product <select id="prc-product"></select></label>
           <label>নতুন দাম ৳ / New price <input id="prc-price" type="number" step="any" min="0"></label>
           <label>নতুন cost ৳ / New cost <input id="prc-cost" type="number" step="any" min="0"></label>
@@ -265,11 +277,29 @@
           <thead><tr><th>ID / তারিখ</th><th>পণ্য</th><th>দাম আগে → পরে</th><th>Cost / Wholesale</th><th>কারণ / কে</th></tr></thead>
           <tbody id="prc-table"></tbody></table></div>
       </div>
+      <div class="panel inv-panel" id="photo-panel" data-invpanel-body="photo" hidden>
+        <h3><span data-bn="📷 পণ্যের ছবি" data-en="📷 Product photo">📷 পণ্যের ছবি</span></h3>
+        <p class="muted"><span data-bn="পণ্য খুঁজে বাছুন, তারপর ছবি দিন। ছবি POS-এর পণ্য কার্ডে, স্টক তালিকায় ও ছাপানো মেমোতে দেখাবে।" data-en="Search and pick a product, then add its photo. The photo shows on the POS product card, in the stock list and on the printed memo.">পণ্য খুঁজে বাছুন, তারপর ছবি দিন। ছবি POS-এর পণ্য কার্ডে, স্টক তালিকায় ও ছাপানো মেমোতে দেখাবে।</span></p>
+        <div class="form-grid">
+          <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="ph-search" class="prod-search" data-prod-search="ph-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
+          <label>Product <select id="ph-product"></select></label>
+        </div>
+        <div class="photo-edit">
+          <img id="ph-preview" class="photo-preview" alt="" hidden>
+          <div id="ph-empty" class="photo-empty"><span data-bn="এখনো ছবি নেই" data-en="No photo yet">এখনো ছবি নেই</span></div>
+          <div class="photo-actions">
+            <label class="btn btn-primary photo-upload-btn"><span data-bn="📷 ছবি দিন / বদলান" data-en="📷 Add / change photo">📷 ছবি দিন / বদলান</span><input id="ph-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
+            <button class="btn btn-ghost" id="ph-remove" type="button"><span data-bn="ছবি সরান" data-en="Remove photo">ছবি সরান</span></button>
+          </div>
+          <p id="ph-status" class="muted" role="status"></p>
+        </div>
+      </div>
       <div class="panel inv-panel" id="stock-adjust-panel" data-invpanel-body="count" hidden>
         <h3>🧮 Stock Count &amp; Write-off — স্টক গণনা ও বাদ দেওয়া</h3>
         <p class="muted">মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO batch থেকে মিলবে, ক্ষতি টাকায় (cost দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। Manager/Owner ছাড়া হবে না, প্রতিটা audit-এ থাকবে।</p>
         <p id="adj-status"></p>
         <div class="form-grid">
+          <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="adj-search" class="prod-search" data-prod-search="adj-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
           <label>Product <select id="adj-product"></select></label>
           <label>কাজ / Mode <select id="adj-mode">
             <option value="writeoff">Write-off — বাদ দিন (মেয়াদ শেষ/নষ্ট/হারানো)</option>
@@ -367,6 +397,7 @@
         <h3>Branch Transfer — শাখায় পাঠানো / শাখা থেকে গ্রহণ</h3>
         <p id="trf-status"></p>
         <div class="form-grid">
+          <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="trf-search" class="prod-search" data-prod-search="trf-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
           <label>Product <select id="trf-product"></select></label>
           <input id="trf-qty" type="number" step="any" min="0" placeholder="Qty * (কেজি হলে ২.৫)">
           <input id="trf-to" placeholder="অন্য branch ID (যেমন MIRPUR-02) *">
@@ -1071,6 +1102,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=75"></script>
+<script src="app.js?v=76"></script>
 </body>
 </html>

@@ -1223,6 +1223,11 @@ conflict, rollup, legacy v1 payload).
   Tests: 80 Node + 6 mocked-Apps-Script + headless DOM E2E + mobile/
   desktop CSS audit.
 
+### 2026-12-26 (74) — Inventory product search everywhere + product photo
+
+- Every Inventory selector (count, price, reorder, transfer, photo, label) now has a type-to-search box (name/barcode, live filter) beside its dropdown.
+- Product photo upload + preview + change/remove on Add Product and in a new Edit Photo panel (or 📷 on a stock row); shows on POS card, stock list and printed memo. BN+EN, mobile+desktop, nothing removed. app.js?v=76, styles.css?v=61.
+
 ### 2026-12-26 (73) — Easy Inventory hub + 5-step label wizard
 - Inventory opens with 7 big task buttons (stock/FEFO table, barcode
   labels, add product, stock count/write-off, price control, reorder

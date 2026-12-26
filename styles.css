@@ -1778,3 +1778,15 @@ body.login-locked .layout,body.login-locked .bottom-nav{
   .inv-hub{grid-template-columns:1fr}
   .lbl-size-grid{grid-template-columns:1fr}
 }
+
+/* Run 74: product search boxes + product photo (no sticky) */
+.prod-pick{display:block}
+.prod-search{width:100%;min-height:52px;padding:12px 14px;font-size:17px;border:2px solid var(--line);border-radius:12px;margin-top:6px}
+.prod-search:focus{border-color:var(--primary);outline:none;box-shadow:0 0 0 3px rgba(14,107,58,.15)}
+.prod-thumb{width:44px;height:44px;object-fit:cover;border-radius:9px;vertical-align:middle;margin-right:9px;border:1px solid var(--line)}
+.photo-edit{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.photo-preview{width:min(220px,100%);aspect-ratio:1;object-fit:cover;border-radius:14px;border:2px solid var(--line)}
+.photo-empty{display:flex;align-items:center;justify-content:center;width:min(220px,100%);aspect-ratio:1;border:2px dashed var(--line);border-radius:14px;color:var(--muted);text-align:center;padding:14px}
+.photo-actions{display:flex;flex-wrap:wrap;gap:11px}
+.photo-upload-btn{display:inline-flex;align-items:center;min-height:56px;padding:12px 18px;font-size:16px;font-weight:700;border-radius:12px;cursor:pointer}
+@media (max-width:600px){.photo-preview,.photo-empty{width:100%}.photo-actions .btn{flex:1;justify-content:center;text-align:center}}
