@@ -175,6 +175,28 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-26 (29) — Cashier / staff performance report (mega upgrade)
+
+- **Reports → 👥 Staff Performance** (date range, default last 30
+  days): per-staff invoices, gross + share %, avg basket, active
+  days, lines/bill, discount (incl. coupon) rate, baki given +
+  share, cash vs digital collected, returns/refunds, net after
+  returns, profit estimate + margin, quotation conversion — plus
+  the leakage counters owners watch: cart void lines, price
+  overrides and supervisor-PIN failures, with a CSV export.
+- **⚠️ Signals, not proof**: high-discount (>8%), high-baki (>35%),
+  high-returns (>5%), many-voids, price-overrides and pin-fails
+  flags only fire on a 5+ invoice sample, so one odd bill cannot
+  brand a cashier. Attribution is honest — returns now stamp
+  `processedBy`/`processedById` and sales stamp `soldById`; legacy
+  returns without a processor are attributed to the original seller
+  and counted as inferred (`returnsAttributedToSeller`);
+  unattributed audit rows create no phantom staff.
+- Manuals: USER-MANUAL-BN.md §২৮, BACKEND-MANUAL.md cashier
+  performance contract. `app.js?v=31`. Tests: 146 Node + 6 Apps
+  Script.
+
+
 ### 2026-12-26 (28) — Price control + backup health (mega upgrade)
 
 - **Inventory → 💲 Price Control**: every price/cost/wholesale change is

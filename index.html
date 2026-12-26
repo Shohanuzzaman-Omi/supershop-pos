@@ -429,6 +429,9 @@
         <label>📊 ABC সময় / Window <select id="abc-window"><option value="30">শেষ ৩০ দিন</option><option value="60">শেষ ৬০ দিন</option><option value="90" selected>শেষ ৯০ দিন</option><option value="180">শেষ ১৮০ দিন</option></select></label>
         <label>ABC filter <select id="abc-filter"><option value="all">সব পণ্য</option><option value="A">শুধু A</option><option value="B">শুধু B</option><option value="C">শুধু C</option><option value="dead">🧊 শুধু Dead</option><option value="slow">🐢 শুধু Slow</option></select></label>
         <button id="abc-csv" class="btn btn-ghost" type="button">⬇ ABC / Dead-stock CSV</button>
+        <label>👥 ক্যাশিয়ার রিপোর্ট — থেকে / Staff from <input id="cashier-from" type="date"></label>
+        <label>পর্যন্ত / to <input id="cashier-to" type="date"></label>
+        <button id="cashier-csv" class="btn btn-ghost" type="button">⬇ Cashier CSV</button>
       </div>
             <div class="panel"><h3>🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল</h3>
         <p class="muted">প্রতিটা খরচ voucher হিসেবে লিখুন (EXP- নম্বর)। নগদ খরচ ড্রয়ারের হিসাব থেকে কমবে, সব খরচ হিসাব খাতায় যাবে। একই টাকা পেটি ক্যাশেও লিখবেন না। ৳5,000-এর বেশি হলে manager PIN লাগবে।</p>
@@ -646,6 +649,6 @@
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>

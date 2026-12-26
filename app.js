@@ -2402,6 +2402,139 @@ function backupHealth(lastBackupAt,nowMs){
     labelBn:status==='ok'?'Backup ঠিক আছে':(status==='due'?'আজ backup নিন':'⚠️ Backup অনেক পুরনো'),
     labelEn:status==='ok'?'Backup is fresh':(status==='due'?'Take a backup today':'Backup is overdue')};}
 
+/* Cashier / staff performance (enterprise leakage + productivity view):
+   who sold how much, at what discount, how much baki they gave, how
+   much came back as returns, and the audit signals an owner actually
+   watches (void lines, price overrides, supervisor-PIN failures).
+   Attribution is honest: sales carry soldBy "Name (role)" (+ soldById
+   from now on); returns carry processedBy from now on, and older
+   returns without it are attributed to the original invoice's seller
+   and counted in returnsAttributedToSeller so the owner knows it is
+   inferred, not recorded. Flags are SIGNALS to look closer, never
+   proof — and they only fire on a sample of 5+ invoices so one odd
+   bill cannot brand a cashier. Pure/read-only: no money moves. */
+function parseStaffLabel(label){
+  var raw=String(label||'').trim();
+  if(!raw||raw==='—'||raw==='-')return {name:'অজানা / Unknown',role:'',label:'অজানা / Unknown',known:false};
+  var m=raw.match(/^(.*?)\s*\((owner|manager|cashier)\)\s*$/i);
+  if(m)return {name:m[1].trim(),role:m[2].toLowerCase(),label:raw,known:true};
+  return {name:raw,role:'',label:raw,known:true};}
+function cashierPerformance(sales,returns,audit,quotations,from,to){
+  var r=statementRange(from,to),rows={},order=[];
+  function rowFor(label,userId){
+    var st=parseStaffLabel(label);
+    var key=(st.name+'|'+st.role).toLowerCase();
+    if(!rows[key]){rows[key]={key:key,name:st.name,role:st.role,label:st.label,
+      userId:String(userId||''),known:st.known,invoices:0,gross:0,subtotal:0,
+      discount:0,couponDiscount:0,profit:0,lines:0,qty:0,activeDays:{},
+      firstDate:'',lastDate:'',payments:{cash:0,bkash:0,nagad:0,card:0,baki:0,
+      loyalty:0,giftcard:0,other:0},bakiInvoices:0,discountInvoices:0,
+      returnsCount:0,refunds:0,returnsAttributedToSeller:0,
+      quotations:0,quotationsConverted:0,quotationValue:0,
+      voidLines:0,priceOverrides:0,pinFails:0,pinOks:0,loginFails:0,flags:[]};
+      order.push(key);}
+    if(userId&&!rows[key].userId)rows[key].userId=String(userId);
+    return rows[key];}
+  function inRange(d){d=String(d||'').slice(0,10);
+    return (!r.from||d>=r.from)&&(!r.to||d<=r.to);}
+  var saleByInvoice={};
+  (sales||[]).forEach(function(sale){if(sale&&sale.invoice)saleByInvoice[sale.invoice]=sale;});
+  (sales||[]).forEach(function(sale){
+    if(!sale||sale.quotation||!inRange(sale.date))return;
+    var row=rowFor(sale.soldBy,sale.soldById),d=String(sale.date).slice(0,10);
+    row.invoices++;row.gross=round2(row.gross+(Number(sale.total)||0));
+    row.subtotal=round2(row.subtotal+(Number(sale.subtotal)||
+      (Number(sale.total)||0)+(Number(sale.discount)||0)));
+    row.discount=round2(row.discount+(Number(sale.discount)||0));
+    if(sale.coupon)row.couponDiscount=round2(row.couponDiscount+(Number(sale.coupon.amount)||0));
+    if((Number(sale.discount)||0)>0||(sale.coupon&&Number(sale.coupon.amount)>0))row.discountInvoices++;
+    row.profit=round2(row.profit+(Number(sale.profit)||0));
+    row.activeDays[d]=true;
+    if(!row.firstDate||d<row.firstDate)row.firstDate=d;
+    if(!row.lastDate||d>row.lastDate)row.lastDate=d;
+    (sale.items||[]).forEach(function(l){row.lines++;row.qty=round3(row.qty+(Number(l.qty)||0));});
+    var gaveBaki=false;
+    (sale.payments||[]).forEach(function(pay){
+      var m=String(pay.method||'other').toLowerCase();
+      if(!Object.prototype.hasOwnProperty.call(row.payments,m))m='other';
+      row.payments[m]=round2(row.payments[m]+(Number(pay.amount)||0));
+      if(m==='baki'&&Number(pay.amount)>0)gaveBaki=true;});
+    if(gaveBaki)row.bakiInvoices++;});
+  (returns||[]).forEach(function(ret){
+    if(!ret||!inRange(ret.date))return;
+    var inferred=!ret.processedBy;
+    var orig=saleByInvoice[ret.invoice];
+    var row=rowFor(ret.processedBy||(orig?orig.soldBy:''),ret.processedById);
+    row.returnsCount++;row.refunds=round2(row.refunds+(Number(ret.refundTotal)||0));
+    if(inferred)row.returnsAttributedToSeller++;});
+  (quotations||[]).forEach(function(q){
+    if(!q||!inRange(q.date))return;
+    var row=rowFor(q.soldBy,q.soldById);
+    row.quotations++;row.quotationValue=round2(row.quotationValue+(Number(q.total)||0));
+    if(q.status==='converted')row.quotationsConverted++;});
+  (audit||[]).forEach(function(a){
+    if(!a||!inRange(String(a.at||'').slice(0,10)))return;
+    var field={void_line:'voidLines',price_override:'priceOverrides',
+      manager_pin_fail:'pinFails',manager_pin_ok:'pinOks',
+      login_fail:'loginFails'}[a.action];
+    if(!field)return;
+    if(!parseStaffLabel(a.by).known)return; // unattributed audit never brands anyone
+    rowFor(a.by)[field]++;});
+  var list=order.map(function(k){return rows[k];});
+  var totals={invoices:0,gross:0,discount:0,couponDiscount:0,profit:0,refunds:0,
+    returnsCount:0,baki:0,cash:0,digital:0,quotations:0,quotationsConverted:0};
+  list.forEach(function(row){
+    row.activeDayCount=Object.keys(row.activeDays).length;delete row.activeDays;
+    row.avgBasket=row.invoices?round2(row.gross/row.invoices):0;
+    row.linesPerInvoice=row.invoices?round2(row.lines/row.invoices):0;
+    row.discountRatePct=row.subtotal>0?round2((row.discount+row.couponDiscount)/row.subtotal*100):0;
+    row.bakiSharePct=row.gross>0?round2(row.payments.baki/row.gross*100):0;
+    row.refundRatePct=row.gross>0?round2(row.refunds/row.gross*100):0;
+    row.profitMarginPct=row.gross>0?round2(row.profit/row.gross*100):0;
+    row.cashCollected=row.payments.cash;
+    row.digitalCollected=round2(row.payments.bkash+row.payments.nagad+row.payments.card);
+    row.netAfterReturns=round2(row.gross-row.refunds);
+    row.quotationConversionPct=row.quotations?round2(row.quotationsConverted/row.quotations*100):0;
+    if(row.invoices>=5){
+      if(row.discountRatePct>8)row.flags.push('high-discount');
+      if(row.bakiSharePct>35)row.flags.push('high-baki');
+      if(row.refunds>0&&row.refundRatePct>5)row.flags.push('high-returns');
+      if(row.voidLines>=3&&row.voidLines/row.invoices>=0.3)row.flags.push('many-voids');
+      if(row.priceOverrides>=3)row.flags.push('price-overrides');}
+    if(row.pinFails>=3)row.flags.push('pin-fails');
+    totals.invoices+=row.invoices;totals.gross=round2(totals.gross+row.gross);
+    totals.discount=round2(totals.discount+row.discount);
+    totals.couponDiscount=round2(totals.couponDiscount+row.couponDiscount);
+    totals.profit=round2(totals.profit+row.profit);
+    totals.refunds=round2(totals.refunds+row.refunds);
+    totals.returnsCount+=row.returnsCount;
+    totals.baki=round2(totals.baki+row.payments.baki);
+    totals.cash=round2(totals.cash+row.payments.cash);
+    totals.digital=round2(totals.digital+row.digitalCollected);
+    totals.quotations+=row.quotations;
+    totals.quotationsConverted+=row.quotationsConverted;});
+  list.forEach(function(row){
+    row.sharePct=totals.gross>0?round2(row.gross/totals.gross*100):0;});
+  list.sort(function(a,b){return b.gross-a.gross||b.invoices-a.invoices;});
+  totals.netAfterReturns=round2(totals.gross-totals.refunds);
+  totals.avgBasket=totals.invoices?round2(totals.gross/totals.invoices):0;
+  return {from:r.from,to:r.to,rows:list,totals:totals};}
+function cashierCsv(report){
+  function q(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  var rows=[['Staff','Role','User ID','Invoices','Gross sales','Share %','Avg basket',
+    'Active days','Lines/invoice','Discount','Coupon discount','Discount rate %',
+    'Baki given','Baki share %','Cash collected','Digital collected','Returns',
+    'Refunds','Refund rate %','Net after returns','Profit est','Profit margin %',
+    'Quotations','Converted','Void lines','Price overrides','PIN fails','Signals']];
+  ((report&&report.rows)||[]).forEach(function(x){rows.push([x.name,x.role,x.userId,
+    x.invoices,x.gross,x.sharePct,x.avgBasket,x.activeDayCount,x.linesPerInvoice,
+    x.discount,x.couponDiscount,x.discountRatePct,x.payments.baki,x.bakiSharePct,
+    x.cashCollected,x.digitalCollected,x.returnsCount,x.refunds,x.refundRatePct,
+    x.netAfterReturns,x.profit,x.profitMarginPct,x.quotations,x.quotationsConverted,
+    x.voidLines,x.priceOverrides,x.pinFails,(x.flags||[]).join(' | ')]);});
+  return rows.map(function(r){return r.map(q).join(',');}).join('\n');}
+
+
 var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -2416,7 +2549,8 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth};
+  backupHealth:backupHealth,parseStaffLabel:parseStaffLabel,
+  cashierPerformance:cashierPerformance,cashierCsv:cashierCsv};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -3087,6 +3221,7 @@ function confirmCheckout(){
     subtotal:tot.subtotal,discount:tot.discount,vat:tot.vat,netExVat:tot.netExVat,total:tot.total,
     payments:payments,change:v.balance.change,quotation:isQuotation,coupon:tot.couponCode?{code:tot.couponCode,amount:tot.couponDiscount}:null,
     soldBy:currentUser?currentUser.name+' ('+currentUser.role+')':'',
+    soldById:currentUser?currentUser.id:'',
     profit:round2(cart.reduce(function(a,l){return a+(l.price-l.cost)*l.qty;},0)-tot.discount-(tot.couponDiscount||0))};
   if(isQuotation){
     state.products=quotationStockEffect(state.products,cart); // explicitly no stock change
@@ -3218,6 +3353,8 @@ function processReturn(){
     emitEvent('GIFT_CARD_ISSUED',giftCode,gr.card);
     audit('gift_issued',giftCode+' '+money(res.refundTotal)+' store credit vs return '+returnSale.invoice);}
   var rec={id:'RET-'+Date.now().toString().slice(-8),invoice:returnSale.invoice,giftCode:giftCode,
+    processedBy:currentUser?currentUser.name+' ('+currentUser.role+')':'',
+    processedById:currentUser?currentUser.id:'',
     date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
     customerId:returnSale.customerId||'',customerName:returnSale.customerName,items:res.lines,refundTotal:res.refundTotal,
     vatTotal:res.vatTotal,method:method,reason:($('return-reason').value||'').trim()};
@@ -4332,7 +4469,39 @@ function renderReports(){
         (r.lastSaleDate?esc(r.lastSaleDate)+(r.daysSinceSale!=null?' ('+r.daysSinceSale+'d আগে)':''):'কখনো নয়')+'</td><td>'+esc(abcAction[r.action]||r.action)+'</td></tr>';}).join('')+'</table></div>'+
       (abcRows.length>60?'<p class="muted">প্রথম ৬০টি দেখানো হচ্ছে — পুরোটা ABC CSV-তে পাবেন।</p>':'')
       :'<p class="muted">এই filter-এ কোনো পণ্য নেই।</p>')+'</div>';
-  $('report-body').innerHTML=abcHtml+dayBookHtml+
+  var cfEl=$('cashier-from'),ctEl=$('cashier-to');
+  if(cfEl&&!cfEl.value){var cfD=new Date();cfD.setDate(cfD.getDate()-29);
+    cfEl.value=cfD.toISOString().slice(0,10);}
+  if(ctEl&&!ctEl.value)ctEl.value=today;
+  var perf=cashierPerformance(state.sales,state.returns,state.audit,state.quotations,
+    cfEl?cfEl.value:'',ctEl?ctEl.value:'');
+  var flagLabel={'high-discount':'⚠️ Discount বেশি','high-baki':'⚠️ বাকি বেশি',
+    'high-returns':'⚠️ ফেরত বেশি','many-voids':'⚠️ Void বেশি',
+    'price-overrides':'⚠️ দাম বদল বেশি','pin-fails':'⚠️ PIN ভুল বেশি'};
+  var cashierHtml='<div class="panel"><h3>👥 ক্যাশিয়ার / Staff Performance — কে কত বেচলেন, কোথায় নজর দেবেন ('+
+    esc(perf.from||'…')+' → '+esc(perf.to||'…')+')</h3>'+
+    '<p class="muted">মোট বিক্রি <b>'+money(perf.totals.gross)+'</b> ('+perf.totals.invoices+
+    ' invoice · গড় বিল '+money(perf.totals.avgBasket)+') · ফেরত −'+money(perf.totals.refunds)+
+    ' · নিট <b>'+money(perf.totals.netAfterReturns)+'</b> · বাকি দেওয়া '+money(perf.totals.baki)+
+    ' · নগদ '+money(perf.totals.cash)+' · ডিজিটাল '+money(perf.totals.digital)+'</p>'+
+    '<p class="muted">⚠️ Signal মানে প্রমাণ নয় — শুধু কোথায় আগে দেখবেন তার ইঙ্গিত (কমপক্ষে ৫টি invoice হলে তবেই signal আসে)। '+
+    'পুরনো ফেরতে কে process করেছেন লেখা না থাকলে মূল বিক্রেতার নামে ধরা হয়েছে।</p>'+
+    (perf.rows.length?'<div class="table-wrap"><table class="table dense"><tr><th>কর্মী</th><th>Invoice</th><th>বিক্রি</th><th>Share</th><th>গড় বিল</th><th>Discount</th><th>বাকি</th><th>নগদ / ডিজিটাল</th><th>ফেরত</th><th>নিট</th><th>লাভ (est.)</th><th>Void / দাম বদল / PIN ভুল</th><th>Signal</th></tr>'+
+      perf.rows.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b>'+(x.role?' <small>'+esc(x.role)+'</small>':'')+
+        '<br><small>'+x.activeDayCount+' দিন · '+x.linesPerInvoice+' line/bill'+
+        (x.quotations?' · কোটেশন '+x.quotations+' ('+x.quotationConversionPct+'% convert)':'')+'</small></td>'+
+        '<td>'+x.invoices+'</td><td><b>'+money(x.gross)+'</b></td><td>'+x.sharePct+'%</td><td>'+money(x.avgBasket)+'</td>'+
+        '<td>'+money(round2(x.discount+x.couponDiscount))+'<br><small>'+x.discountRatePct+'%</small></td>'+
+        '<td>'+money(x.payments.baki)+'<br><small>'+x.bakiSharePct+'%</small></td>'+
+        '<td>'+money(x.cashCollected)+' / '+money(x.digitalCollected)+'</td>'+
+        '<td>'+x.returnsCount+'টি · −'+money(x.refunds)+'<br><small>'+x.refundRatePct+'%</small></td>'+
+        '<td><b>'+money(x.netAfterReturns)+'</b></td>'+
+        '<td>'+money(x.profit)+'<br><small>'+x.profitMarginPct+'%</small></td>'+
+        '<td>'+x.voidLines+' / '+x.priceOverrides+' / '+x.pinFails+'</td>'+
+        '<td>'+(x.flags.length?x.flags.map(function(f){return esc(flagLabel[f]||f);}).join('<br>'):'✅')+'</td></tr>';}).join('')+
+      '</table></div>'
+      :'<p class="muted">এই সময়ে কোনো বিক্রি নেই — বিক্রি হলেই কর্মী অনুযায়ী হিসাব দেখা যাবে।</p>')+'</div>';
+  $('report-body').innerHTML=abcHtml+dayBookHtml+cashierHtml+
     '<div class="grid-2"><div class="panel"><h3>Sales by payment</h3>'+kvTable(byPay)+'</div>'+
     '<div class="panel"><h3>Sales by category</h3>'+kvTable(byCat)+'</div></div>'+
     '<div class="panel"><h3>Profit (demo estimate)</h3><p>'+money(profit)+' across '+state.sales.length+' invoices</p></div>'+
@@ -4534,6 +4703,16 @@ document.addEventListener('DOMContentLoaded',function(){
   $('add-customer-btn').onclick=function(){openQuickAdd(false);};
   if($('baki-filter'))$('baki-filter').onchange=renderCustomers;
   if($('abc-window'))$('abc-window').onchange=renderReports;
+  ['cashier-from','cashier-to'].forEach(function(id){var el=$(id);
+    if(el)el.addEventListener('change',renderReports);});
+  if($('cashier-csv'))$('cashier-csv').onclick=function(){
+    var cf=$('cashier-from'),ct=$('cashier-to');
+    var rep=cashierPerformance(state.sales,state.returns,state.audit,state.quotations,
+      cf?cf.value:'',ct?ct.value:'');
+    downloadTextFile('cashier-performance-'+(rep.from||'all')+'-'+(rep.to||'all')+'.csv',
+      cashierCsv(rep));
+    audit('cashier_csv',(rep.from||'all')+' -> '+(rep.to||'all')+' · '+rep.rows.length+' staff');
+    save();toast('👥 Cashier performance CSV download হয়েছে');};
   if($('abc-filter'))$('abc-filter').onchange=renderReports;
   if($('abc-csv'))$('abc-csv').onclick=function(){
     var w=$('abc-window')?Number($('abc-window').value)||90:90;

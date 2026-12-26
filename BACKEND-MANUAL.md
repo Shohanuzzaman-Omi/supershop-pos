@@ -763,3 +763,38 @@ Backup health: `backupHealth` returns `never|ok|due (>24h)|overdue
 export stamps `settings.lastBackupAt`. Server equivalent: a nightly
 job alerting branches whose last successful backup/sync ack is
 >24h old — the client rule and server rule intentionally match.
+
+## Cashier / staff performance contract (2026-12-26)
+
+Pure API: `parseStaffLabel(label)` → `{name, role, label, known}`
+(parses the legacy `Name (owner|manager|cashier)` stamp; empty/`—`
+is unknown and never attributed), `cashierPerformance(sales,
+returns, audit, quotations, from, to)` → `{from, to, rows, totals}`
+(range inclusive, reversed range swapped), `cashierCsv(report)`.
+Read-only: no collection, event or money movement; audit
+`cashier_csv` on export only.
+
+Row per staff member (keyed by normalised name+role so legacy sales
+without an id merge with new ones): invoices, gross, share %,
+avg basket, active days, lines/invoice, discount + coupon discount
+and discount rate % (of subtotal), baki given + share %, payment
+split (cash/bKash/Nagad/card/baki/loyalty/giftcard/other),
+cash vs digital collected, returns count/refunds/refund rate %,
+net after returns, profit estimate + margin %, quotations +
+conversion %, and audit counters `voidLines` / `priceOverrides` /
+`pinFails` / `pinOks` / `loginFails`. Flags (`high-discount` >8%,
+`high-baki` >35%, `high-returns` >5%, `many-voids`,
+`price-overrides`, `pin-fails` ≥3) are review signals, not proof;
+sales-based flags require ≥5 invoices. Unattributed audit rows
+(`by` unknown) create no phantom staff row.
+
+Attribution going forward: sales/quotations stamp `soldById`
+alongside `soldBy`; returns stamp `processedBy`/`processedById`.
+Legacy returns without `processedBy` are attributed to the original
+invoice's seller and counted in `returnsAttributedToSeller` so a
+consumer can tell recorded from inferred. Server migration: sales
+and returns tables gain `sold_by_id` / `processed_by_id` FKs to
+`users` (membership), the report becomes a grouped query over
+`sales`/`returns`/`audit_log` with the same flag thresholds, and
+role gating stays owner/manager (cashiers never see other staff's
+numbers — the Reports screen is already manager/owner only).
