@@ -370,6 +370,13 @@
           <button class="btn btn-primary" id="bulk-count-apply" type="button"><span data-bn="✅ সব মিলিয়ে সেভ করুন (PIN)" data-en="✅ Apply all counts (PIN)">✅ সব মিলিয়ে সেভ করুন (PIN)</span></button>
         </div>
         <div id="bulk-count-preview"></div>
+        <h4><span data-bn="🏷️ মেয়াদ ছাড় পরিকল্পনা (৩০ দিন)" data-en="🏷️ Expiry markdown plan (30 days)">🏷️ মেয়াদ ছাড় পরিকল্পনা (৩০ দিন)</span></h4>
+        <p class="muted"><span data-bn="মেয়াদ শেষের আগে কোন ব্যাচে কত % ছাড় দিলে খরচের নিচে নামবে না, আর বিক্রি হলে কত টাকা ফেরত আসতে পারে — এখানে দেখুন। দাম নিজে থেকে বদলায় না; মালিক ঠিক করে POS-এ ছাড় বসাবেন। মেয়াদ শেষ হলে ছাড় নয়, write-off করুন।" data-en="See which batch needs what discount before expiry without going below cost, and how much money could come back if sold. Prices never change by themselves; the owner applies the discount in the POS. Expired stock gets written off, not discounted.">মেয়াদ শেষের আগে কোন ব্যাচে কত % ছাড় দিলে খরচের নিচে নামবে না, আর বিক্রি হলে কত টাকা ফেরত আসতে পারে — এখানে দেখুন। দাম নিজে থেকে বদলায় না; মালিক ঠিক করে POS-এ ছাড় বসাবেন। মেয়াদ শেষ হলে ছাড় নয়, write-off করুন।</span></p>
+        <div id="expiry-markdown-box"></div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="expiry-markdown-copy" type="button"><span data-bn="📋 তালিকা কপি করুন" data-en="📋 Copy list">📋 তালিকা কপি করুন</span></button>
+          <button class="btn btn-ghost" id="expiry-markdown-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
+        </div>
         <p id="adj-summary" class="muted"></p>
         <div class="table-wrap"><table class="table dense">
           <thead><tr><th>ID</th><th>তারিখ</th><th>Product</th><th>কারণ</th><th>আগে → পরে</th><th>পরিবর্তন</th><th>মূল্য (cost)</th><th>Note / কে করেছেন</th></tr></thead>
@@ -1403,6 +1410,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=115"></script>
+<script src="app.js?v=116"></script>
 </body>
 </html>
