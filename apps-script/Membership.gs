@@ -310,6 +310,24 @@ function doPost(e) {
         audit_(ss, 'setStatus', normCode_(target.shopCode), body.status);
         return jsonOut_({ ok: true, subscription: stripRow_(target) });
       }
+      if (action === 'adminDeleteShop') {
+        /* Destructive: exact confirm code required; DEMO is client-only
+           and protected. Deletes shop+subscriptions+payments+staff rows;
+           audit entry is kept. */
+        if (shopCode === 'DEMO') return jsonOut_({ ok: false, error: 'DEMO cannot be deleted' });
+        if (!shopCode || normCode_(body.confirmCode) !== shopCode)
+          return jsonOut_({ ok: false, error: 'Type the exact shop code to confirm delete' });
+        var deleted = {};
+        ['Staff','Payments','Subscriptions','Shops'].forEach(function (name) {
+          var sh = mSheet_(ss, name), rows = mRows_(ss, name)
+            .filter(function (r) { return normCode_(r.shopCode) === shopCode; })
+            .sort(function (a, b) { return b._row - a._row; });
+          rows.forEach(function (r) { sh.deleteRow(r._row); });
+          deleted[name.toLowerCase()] = rows.length;
+        });
+        audit_(ss, 'deleteShop', shopCode, JSON.stringify(deleted));
+        return jsonOut_({ ok: true, shopCode: shopCode, deleted: deleted });
+      }
       if (action === 'adminExport') {
         /* EXIT POINT (membership side): everything, staff metadata only. */
         return jsonOut_({ ok: true, export: { app: 'supershop-pos', kind: 'membership-exit-export',
