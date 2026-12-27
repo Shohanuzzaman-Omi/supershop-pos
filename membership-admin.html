@@ -16,7 +16,7 @@ main{max-width:1080px;margin:0 auto;padding:16px;display:grid;gap:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .card h2{margin:0 0 6px;font-size:16px}.muted{color:var(--muted);font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px}
-label{display:grid;gap:4px;font-size:13px;font-weight:600}
+label,.field{display:grid;gap:4px;font-size:13px;font-weight:600}
 input,select{padding:10px;border:1px solid var(--line);border-radius:9px;font:inherit;min-height:44px;background:#fff}
 button{padding:10px 16px;border:0;border-radius:9px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer;min-height:44px}
 button.ghost{background:#e7efe9;color:var(--brand2)}button.danger{background:var(--bad)}button:disabled{opacity:.5;cursor:not-allowed}
@@ -35,7 +35,32 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
 #session{font-size:13px;font-weight:700}
 .warnbox{background:#fdf0d8;color:#7a4d00;border:1px solid #e8cf9a;border-radius:9px;padding:10px;font-size:13px;font-weight:700}
 .warnbox.bad{background:#fbe3e1;color:var(--bad);border-color:#efb3ae}
-@media(max-width:640px){table{font-size:12px}th,td{padding:6px}.toolbar{grid-template-columns:1fr 1fr}}
+input,select{width:100%;min-width:0}label{min-width:0}
+.shop-pick{margin-top:6px;background:#eef6f0;font-weight:600}
+.shop-hint{display:block;min-height:16px;overflow-wrap:anywhere}
+.shop-hint.known{color:var(--ok)}.shop-hint.unknown{color:var(--warn)}
+.table-wrap{max-width:100%;overscroll-behavior-x:contain}
+.table-wrap table{min-width:640px}
+td,th{overflow-wrap:anywhere}
+td:first-child{position:sticky;left:0;background:#fff;box-shadow:2px 0 0 var(--line);z-index:1}
+.chip{min-height:40px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7fc79b;outline-offset:2px}
+@media(max-width:720px){
+  header{padding:12px}header h1{font-size:17px;flex:1 1 100%}
+  header button{min-height:48px;flex:1 1 120px}
+  main{padding:10px;gap:12px}.card{padding:13px;border-radius:12px}
+  .grid{grid-template-columns:1fr}
+  .toolbar{grid-template-columns:1fr}
+  input,select{font-size:16px;min-height:50px;padding:12px}
+  button{min-height:50px;padding:12px 14px}
+  .row{gap:8px}.row>button,.row>a.wa{flex:1 1 140px;text-align:center}
+  .chips{gap:6px}.chip{min-height:44px;padding:9px 12px}
+  table{font-size:13px}th,td{padding:8px}
+  td button,td a.wa{min-height:46px;padding:10px 12px;font-size:13px;text-align:center}
+  td .row>button,td .row>a.wa{flex:1 1 118px}
+  .card .card{padding:10px}
+}
+@media(max-width:380px){main{padding:8px}.card{padding:11px}.row>button,.row>a.wa{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -58,13 +83,17 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
     <div class="row"><button type="button" id="login-btn" data-bn="ঢুকুন" data-en="Sign in">ঢুকুন</button></div>
   </section>
 
+  <datalist id="saved-shops-list"></datalist>
   <p id="msg" role="status" aria-live="polite"></p>
 
   <section class="card" id="shop-card" hidden>
     <h2 data-bn="দোকান যোগ / আপডেট" data-en="Add / update shop">দোকান যোগ / আপডেট</h2>
     <p class="muted" data-bn="প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।" data-en="On first save, the Owner PIN creates only the Owner account; the Owner adds Manager/Salesman later.">প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।</p>
     <div class="grid">
-      <label><span data-bn="Shop code" data-en="Shop code">Shop code</span><input id="shop-code" placeholder="DHK-001" autocapitalize="characters"></label>
+      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)" data-en="Shop code (pick a saved shop, or type a new code)">Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)</span>
+        <input id="shop-code" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
+        <select id="shop-code-pick" class="shop-pick" aria-label="Saved shop"></select>
+        <span class="muted shop-hint" id="shop-code-hint"></span></div>
       <label><span data-bn="দোকানের নাম" data-en="Shop name">দোকানের নাম</span><input id="shop-name"></label>
       <label><span data-bn="মালিকের নাম" data-en="Owner name">মালিকের নাম</span><input id="owner-name"></label>
       <label><span data-bn="মোবাইল" data-en="Mobile">মোবাইল</span><input id="shop-phone" inputmode="tel"></label>
@@ -77,7 +106,10 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
   <section class="card" id="sub-card" hidden>
     <h2 data-bn="সাবস্ক্রিপশন / রিনিউ / পেমেন্ট" data-en="Subscription / renew / payment">সাবস্ক্রিপশন / রিনিউ / পেমেন্ট</h2>
     <div class="grid">
-      <label><span>Shop code</span><input id="sub-shop" placeholder="DHK-001" autocapitalize="characters"></label>
+      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)" data-en="Shop code (pick a saved shop, or type the code)">Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)</span>
+        <input id="sub-shop" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
+        <select id="sub-shop-pick" class="shop-pick" aria-label="Saved shop"></select>
+        <span class="muted shop-hint" id="sub-shop-hint"></span></div>
       <label><span data-bn="প্ল্যান (মাস)" data-en="Plan (months)">প্ল্যান (মাস)</span>
         <select id="sub-months"><option>1</option><option>3</option><option>6</option><option selected>12</option><option>24</option></select></label>
       <label><span data-bn="শুরুর তারিখ" data-en="Start date">শুরুর তারিখ</span><input id="sub-start" type="date"></label>
@@ -147,7 +179,7 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
     <div id="audit-wrap"></div>
   </section>
 </main>
-<script src="membership.js?v=7"></script>
+<script src="membership.js?v=8"></script>
 <script>
 'use strict';
 var lang='bn', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null, detailCode='';
@@ -158,7 +190,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'err';}
 function setLang(next){lang=next;document.documentElement.lang=next;
   document.querySelectorAll('[data-bn]').forEach(function(el){el.textContent=el.dataset[next];});
-  $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateDupWarning();updateBackupStatus();}
+  $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateShopPickers();updateDupWarning();updateBackupStatus();}
 $('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};
 function api(action,extra){
   var url=$('api-url').value.trim();
@@ -182,7 +214,9 @@ $('login-btn').onclick=function(){
 };
 function lock(manual){
   token='';lastList=null;lastView=null;lastPayments=null;sessionEnds=0;
-  ['owner-pin','sub-txn','sub-amount','shop-search'].forEach(function(id){$(id).value='';});
+  ['owner-pin','sub-txn','sub-amount','shop-search','shop-code','shop-name','owner-name',
+   'shop-phone','shop-address','sub-shop'].forEach(function(id){$(id).value='';});
+  shopOptions=[];updateShopPickers();
   $('list-wrap').innerHTML='';$('payments-wrap').innerHTML='';$('audit-wrap').innerHTML='';
   $('followup-wrap').innerHTML='';$('monthly-chips').innerHTML='';$('health-wrap').innerHTML='';
   $('calendar-wrap').innerHTML='';$('detail-wrap').innerHTML='';detailCode='';
@@ -204,7 +238,62 @@ function startSession(){
   tick();sessionTimer=setInterval(tick,1000);
 }
 $('logout-btn').onclick=function(){lock(true);};
+updateShopPickers();
 function refresh(){return api('adminList').then(function(j){lastList=j;renderList();updateDupWarning();updateBackupStatus();});}
+/* Saved-shop dropdowns: pick fills the code (typing still allowed).
+   Options come from the last adminList; cleared on lock. */
+var shopOptions=[];
+function savedShop(code){var c=String(code||'').trim().toUpperCase();
+  for(var i=0;i<shopOptions.length;i++)if(shopOptions[i].shopCode===c)return shopOptions[i];
+  return null;}
+function shopHintText(opt,typed){
+  if(opt)return '✅ '+opt.label+' · '+statusLabel(opt.status)+
+    (opt.expiresAt?' · '+(lang==='bn'?'মেয়াদ ':'until ')+opt.expiresAt+' ('+daysText(opt)+')'
+      :' · '+(lang==='bn'?'সাবস্ক্রিপশন নেই':'no subscription yet'));
+  if(typed)return lang==='bn'?'⚠️ এই code-এর saved দোকান নেই — নতুন হলে আগে উপরে দোকান যোগ করুন'
+    :'⚠️ No saved shop with this code — add the shop above first if it is new';
+  return shopOptions.length?(lang==='bn'?'▼ নিচের dropdown থেকে saved দোকান বেছে নিন ('+shopOptions.length+'টি), অথবা code লিখুন'
+    :'▼ Pick a saved shop below ('+shopOptions.length+'), or type the code')
+    :(lang==='bn'?'লগইনের পর saved দোকানের dropdown আসবে':'Saved-shop dropdown appears after sign-in');}
+function syncShopPicker(inputId){
+  var input=$(inputId),pick=$(inputId+'-pick'),hint=$(inputId+'-hint');
+  if(!input||!pick)return;
+  var opt=savedShop(input.value);
+  pick.value=opt?opt.shopCode:'';
+  if(hint){hint.textContent=shopHintText(opt,input.value.trim());
+    hint.className='muted shop-hint '+(opt?'known':(input.value.trim()?'unknown':''));}}
+function updateShopPickers(){
+  shopOptions=(lastList&&window.PosMembership&&PosMembership.adminShopOptions)
+    ?PosMembership.adminShopOptions(lastList,new Date().toISOString().slice(0,10)):[];
+  var placeholder=shopOptions.length
+    ?(lang==='bn'?'▼ Saved দোকান বেছে নিন…':'▼ Pick a saved shop…')
+    :(lang==='bn'?'▼ Saved দোকান (লগইনের পর আসবে)':'▼ Saved shops (after sign-in)');
+  ['shop-code','sub-shop'].forEach(function(inputId){
+    var pick=$(inputId+'-pick');if(!pick)return;
+    pick.innerHTML='<option value="">'+esc(placeholder)+'</option>'+shopOptions.map(function(o){
+      return '<option value="'+esc(o.shopCode)+'">'+esc((o.urgent?'🔴 ':'')+o.label+
+        (o.expiresAt?' · '+o.expiresAt:''))+'</option>';}).join('');
+    pick.disabled=!shopOptions.length;
+    syncShopPicker(inputId);});
+  var dl=$('saved-shops-list');
+  if(dl)dl.innerHTML=shopOptions.map(function(o){
+    return '<option value="'+esc(o.shopCode)+'" label="'+esc(o.label)+'"></option>';}).join('');}
+function setShopCode(inputId,code){$(inputId).value=code||'';syncShopPicker(inputId);}
+$('sub-shop-pick').addEventListener('change',function(){
+  var opt=savedShop(this.value);if(!opt)return;
+  setShopCode('sub-shop',opt.shopCode);
+  if(['1','3','6','12','24'].indexOf(String(opt.planMonths))>=0)$('sub-months').value=String(opt.planMonths);
+  updatePreview();updateDupWarning();
+  msg((lang==='bn'?'🏪 বেছে নিয়েছেন: ':'🏪 Selected: ')+opt.label,true);});
+$('shop-code-pick').addEventListener('change',function(){
+  var opt=savedShop(this.value);if(!opt)return;
+  setShopCode('shop-code',opt.shopCode);
+  $('shop-name').value=opt.shopName||'';$('owner-name').value=opt.ownerName||'';
+  $('shop-phone').value=opt.phone||'';$('shop-address').value=opt.address||'';
+  $('owner-pin').value='';
+  msg((lang==='bn'?'✏️ Saved দোকান: ':'✏️ Saved shop: ')+opt.label,true);});
+$('sub-shop').addEventListener('input',function(){syncShopPicker('sub-shop');});
+$('shop-code').addEventListener('input',function(){syncShopPicker('shop-code');});
 function updateBackupStatus(){
   var el=$('backup-status');if(!el)return;
   var last='';try{last=localStorage.getItem('posLastExportAt')||'';}catch(e){}
@@ -308,6 +397,7 @@ function daysText(r){
   return lang==='bn'?'আর '+r.daysLeft+' দিন':r.daysLeft+'d left';
 }
 function renderList(){
+  updateShopPickers();
   var wrap=$('list-wrap');if(!wrap||!lastList)return;
   var view=PosMembership.adminShopView(lastList,new Date().toISOString().slice(0,10),
     {query:$('shop-search').value,status:$('renewal-filter').value,plan:$('plan-filter').value});
@@ -342,7 +432,7 @@ function renderList(){
       (fq.counts.noPhone?' · ⚠️ '+(lang==='bn'?'WhatsApp ছাড়া ':'No WhatsApp ')+fq.counts.noPhone:'')+'</p>'
     :'<p class="muted">✅ '+(lang==='bn'?'আজ কোনো ফলো-আপ নেই — সব দোকান ঠিক আছে।':'No follow-up today — every shop is fine.')+'</p>';
   $('followup-wrap').querySelectorAll('[data-fu-renew]').forEach(function(btn){btn.onclick=function(){
-    $('sub-shop').value=btn.dataset.fuRenew;
+    setShopCode('sub-shop',btn.dataset.fuRenew);
     if(['1','3','6','12','24'].indexOf(btn.dataset.plan)>=0)$('sub-months').value=btn.dataset.plan;
     $('sub-start').value=todayStr;updatePreview();updateDupWarning();
     $('sub-card').scrollIntoView({behavior:'smooth'});
@@ -362,7 +452,7 @@ function renderList(){
     :'<p class="muted">✅ '+(lang==='bn'?'কোনো সমস্যা নেই — সব দোকান, পেমেন্ট ও স্টাফ ঠিক আছে।':'No problems — every shop, payment and staff record looks fine.')+'</p>';
   $('health-wrap').querySelectorAll('[data-health-edit]').forEach(function(btn){btn.onclick=function(){
     var sh=shops[btn.dataset.healthEdit]||{};
-    $('shop-code').value=sh.shopCode||btn.dataset.healthEdit;$('shop-name').value=sh.shopName||'';
+    setShopCode('shop-code',sh.shopCode||btn.dataset.healthEdit);$('shop-name').value=sh.shopName||'';
     $('owner-name').value=sh.ownerName||'';$('shop-phone').value=sh.phone||'';
     $('shop-address').value=sh.address||'';$('owner-pin').value='';
     $('shop-card').scrollIntoView({behavior:'smooth'});
@@ -433,7 +523,7 @@ function renderList(){
       '</div>':'';
     var dc=$('detail-close');if(dc)dc.onclick=function(){detailCode='';renderList();};
     $('detail-wrap').querySelectorAll('[data-detail-renew]').forEach(function(btn){btn.onclick=function(){
-      $('sub-shop').value=btn.dataset.detailRenew;
+      setShopCode('sub-shop',btn.dataset.detailRenew);
       if(['1','3','6','12','24'].indexOf(btn.dataset.plan)>=0)$('sub-months').value=btn.dataset.plan;
       $('sub-start').value=todayStr;updatePreview();updateDupWarning();
       $('sub-card').scrollIntoView({behavior:'smooth'});};});
@@ -463,7 +553,7 @@ function renderList(){
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(function(){msg(lang==='bn'?'✅ রসিদ কপি হয়েছে':'✅ Receipt copied',true);});
     else msg(text,true);};});
   wrap.querySelectorAll('[data-renew]').forEach(function(btn){btn.onclick=function(){
-    $('sub-shop').value=btn.dataset.renew;
+    setShopCode('sub-shop',btn.dataset.renew);
     if(['1','3','6','12','24'].indexOf(btn.dataset.plan)>=0)$('sub-months').value=btn.dataset.plan;
     $('sub-start').value=new Date().toISOString().slice(0,10);updatePreview();
     $('sub-card').scrollIntoView({behavior:'smooth'});
@@ -473,7 +563,7 @@ function renderList(){
     $('detail-wrap').scrollIntoView({behavior:'smooth'});};});
   wrap.querySelectorAll('[data-edit]').forEach(function(btn){btn.onclick=function(){
     var sh=shops[btn.dataset.edit]||{};
-    $('shop-code').value=sh.shopCode||btn.dataset.edit;$('shop-name').value=sh.shopName||'';
+    setShopCode('shop-code',sh.shopCode||btn.dataset.edit);$('shop-name').value=sh.shopName||'';
     $('owner-name').value=sh.ownerName||'';$('shop-phone').value=sh.phone||'';
     $('shop-address').value=sh.address||'';$('owner-pin').value='';
     $('shop-card').scrollIntoView({behavior:'smooth'});

@@ -2003,3 +2003,22 @@ cashier-12h unchanged, nothing removed, no secrets in repo.
   Membership.gs change or redeploy needed. Admin key/token still never
   stored; lock/logout clears the new sections too. BN/EN, mobile
   table scroll. Client POS untouched (membership.js?v=5 in admin only).
+
+## Backend admin: saved-shop dropdown + full mobile (2026-12-27, Omi 13:37)
+- Subscription / renew / payment form (one form serves all three) and the
+  Add/update shop form: the Shop code field now has a dropdown of saved
+  shops under it (urgent first, "DHK-001 — Shop name (Owner) · expiry").
+  Picking one fills the code (renew form also sets that shop's current
+  plan; shop form fills name/owner/mobile/address, PIN stays blank).
+  Typing a code by hand still works, with saved-shop suggestions while
+  typing and a hint line: selected shop + status/expiry, or a warning
+  when the typed code has no saved shop. Options come from the last
+  adminList after sign-in; lock/logout clears codes, dropdowns and hints.
+- Fully mobile responsive for phone-only use: forms and toolbars stack
+  in one column, inputs/buttons are 50px tap targets (16px input text,
+  no zoom jump), action buttons grow/wrap instead of squeezing, chips
+  are thumb-sized, and tables scroll sideways at a readable width with
+  the shop column stuck on the left — nothing is horizontally squeezed.
+- Pure PosMembership.adminShopOptions — no Membership.gs change or
+  redeploy needed. Admin key/token still never stored. BN/EN. Client
+  POS untouched (membership.js?v=8 in admin only).

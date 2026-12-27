@@ -751,6 +751,24 @@
       due60: buckets[1].count + buckets[2].count + buckets[3].count };
   }
 
+  /* Saved-shop dropdown options (admin renew/add/payment + shop form):
+     one option per saved shop, urgent first (same order as the shop
+     list), label carries code + shop + owner so Omi never has to type
+     or remember a code on the phone. Typing a new code stays allowed
+     in the page; this only lists what is already saved. Pure. */
+  function adminShopOptions(input, today) {
+    var view = adminShopView(input, today, {});
+    return view.allRows.map(function (r) {
+      var label = r.shopCode + (r.shopName ? ' \u2014 ' + r.shopName : '') +
+        (r.ownerName ? ' (' + r.ownerName + ')' : '');
+      return { shopCode: r.shopCode, shopName: r.shopName,
+        ownerName: r.ownerName, phone: r.phone, address: r.address,
+        status: r.status, planMonths: r.planMonths,
+        expiresAt: r.expiresAt, daysLeft: r.daysLeft,
+        urgent: r.urgent, label: label };
+    });
+  }
+
   function renewalWhatsAppText(row, lang) {
     row = row || {}; var name = row.shopName || row.shopCode || '';
     if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
@@ -793,5 +811,6 @@
     adminMonthlyPayments: adminMonthlyPayments,
     adminDataHealth: adminDataHealth, adminEntryCheck: adminEntryCheck,
     adminShopDetail: adminShopDetail, adminExpiryCalendar: adminExpiryCalendar,
+    adminShopOptions: adminShopOptions,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });
