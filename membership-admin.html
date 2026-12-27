@@ -2,10 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#084d29">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="POS Manage">
+<link rel="manifest" href="admin-manifest.webmanifest">
+<link rel="apple-touch-icon" href="admin-icon-192.png">
+<link rel="icon" href="admin-icon-192.png">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data: 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <title>POS Membership Admin — Omi only</title>
 <style>
 :root{--ink:#14231b;--muted:#5b6b60;--line:#d8e2da;--brand:#0b6b3a;--brand2:#084d29;--bg:#f4f7f4;--card:#fff;--warn:#9a5b00;--bad:#b3261e;--ok:#0b6b3a}
@@ -187,13 +195,14 @@ input::placeholder{color:#8a9a8e}
   <h1 data-bn="🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)" data-en="🔐 POS Membership Admin (Omi only)">🔐 POS Membership Admin (Omi only)</h1>
   <span id="session" hidden></span>
   <button type="button" class="ghost" id="logout-btn" hidden data-bn="লগআউট" data-en="Log out">Log out</button>
+  <button type="button" class="ghost" id="install-btn" hidden>📲 Install app</button>
   <button type="button" class="ghost" id="help-jump" data-bn="❓ সাহায্য" data-en="❓ Help">❓ Help</button>
   <button type="button" class="ghost" id="lang-btn" title="Language">বাংলা</button>
 </header>
 <main>
   <section class="card" id="login-card">
     <h2 data-bn="অ্যাডমিন লগইন" data-en="Admin sign-in">Admin sign-in</h2>
-    <p class="muted" data-bn="এই পেজ client POS-এর অংশ নয়। শুধু Apps Script URL-টা এই ব্রাউজারে মনে থাকে; Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।" data-en="This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory.">This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory.</p>
+    <p class="muted" data-bn="এই পেজ client POS-এর অংশ নয়। শুধু Apps Script URL-টা এই ব্রাউজারে মনে থাকে; Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।" data-en="This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory. Install it as an app for one-tap opening; closing the app signs you out, and it auto-locks after 30 minutes.">This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory. Install it as an app for one-tap opening; closing the app signs you out, and it auto-locks after 30 minutes.</p>
     <div class="grid">
       <label><span data-bn="Membership Apps Script URL" data-en="Membership Apps Script URL">Membership Apps Script URL</span>
         <input id="api-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
@@ -1027,6 +1036,15 @@ $('export-csv').onclick=function(){
     msg(lang==='bn'?'✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে':'✅ Per-table CSVs downloaded',true);
   }).catch(function(e){msg('❌ '+e.message,false);});});
 };
+</script>
+<script>
+(function(){var deferred=null,btn=document.getElementById('install-btn');
+if('serviceWorker' in navigator){navigator.serviceWorker.register('admin-sw.js',{scope:'./membership-admin.html'}).catch(function(){});}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;if(btn)btn.hidden=false;});
+if(btn)btn.onclick=function(){if(!deferred){alert('Browser menu (⋮) → Install app / Add to Home screen');return;}deferred.prompt();deferred.userChoice.then(function(){deferred=null;btn.hidden=true;});};
+window.addEventListener('appinstalled',function(){if(btn)btn.hidden=true;});
+if(window.matchMedia('(display-mode: standalone)').matches&&btn)btn.hidden=true;
+})();
 </script>
 </body>
 </html>

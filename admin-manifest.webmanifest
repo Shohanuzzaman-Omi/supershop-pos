@@ -1,0 +1,30 @@
+{
+  "name": "POS Management \u2014 Omi",
+  "short_name": "POS Manage",
+  "description": "Private Super Shop POS membership management",
+  "lang": "en",
+  "start_url": "membership-admin.html",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#084d29",
+  "background_color": "#084d29",
+  "icons": [
+    {
+      "src": "admin-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "admin-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
+  ]
+}
