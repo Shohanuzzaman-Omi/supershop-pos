@@ -405,6 +405,63 @@
     return { rows: list.slice(0, limit), count: list.length };
   }
 
+  /* Today's follow-up queue for Omi: every shop needing action now,
+     most urgent first. Urgent = expired/none/grace/suspended/expiring
+     (<=7d); active shops expiring in 8-14 days join as 'soon' so the
+     reminder goes out before the last week. Each row carries one plain
+     action (BN+EN) and whether WhatsApp can reach the shop (valid BD
+     mobile). Derived from adminShopView — no backend change. Pure. */
+  function adminFollowUpQueue(input, today) {
+    var view = adminShopView(input, today, {});
+    var rank = { expired: 0, grace: 1, none: 2, suspended: 3, expiring: 4, soon: 5 };
+    var actions = {
+      expired: { bn: 'এখনই রিনিউ করান — দোকান বন্ধ আছে', en: 'Renew now — shop is blocked' },
+      grace: { bn: 'আজই রিনিউ করান — গ্রেস চলছে, বিক্রি বন্ধ', en: 'Renew today — grace, sales blocked' },
+      none: { bn: 'প্রথম সাবস্ক্রিপশন বিক্রি করুন', en: 'Sell the first subscription' },
+      suspended: { bn: 'স্থগিত কেন — যাচাই করে চালু/রিনিউ করুন', en: 'Check why suspended — activate/renew' },
+      expiring: { bn: 'রিনিউয়ের মনে করিয়ে দিন — এই সপ্তাহেই শেষ', en: 'Remind to renew — ends this week' },
+      soon: { bn: 'আগাম মনে করিয়ে দিন — ২ সপ্তাহের মধ্যে শেষ', en: 'Early reminder — ends within 2 weeks' }
+    };
+    var queue = view.allRows.filter(function (r) {
+      return r.urgent || (r.status === 'active' && r.daysLeft != null &&
+        r.daysLeft > 7 && r.daysLeft <= 14);
+    }).map(function (r) {
+      var kind = r.urgent ? r.status : 'soon';
+      return Object.assign({}, r, { kind: kind,
+        actionBn: actions[kind].bn, actionEn: actions[kind].en,
+        canWhatsApp: !!r.waPhone });
+    }).sort(function (a, b) {
+      return (rank[a.kind] - rank[b.kind]) ||
+        String(a.expiresAt || '9999').localeCompare(String(b.expiresAt || '9999')) ||
+        String(a.shopName || a.shopCode).localeCompare(String(b.shopName || b.shopCode));
+    });
+    var counts = { total: queue.length, noPhone: 0 };
+    queue.forEach(function (r) { counts[r.kind] = (counts[r.kind] || 0) + 1;
+      if (!r.canWhatsApp) counts.noPhone++; });
+    return { rows: queue, counts: counts };
+  }
+  /* Last N months of collections (current month included, empty months
+     kept as 0) for the admin payment summary chips. Pure/read-only. */
+  function adminMonthlyPayments(payments, today, monthsBack) {
+    var base = isoDate(today); if (!base) return [];
+    var n = Math.min(12, Math.max(1, Number(monthsBack) || 6));
+    var y = Number(base.slice(0, 4)), m = Number(base.slice(5, 7));
+    var out = [], byMonth = {};
+    for (var i = n - 1; i >= 0; i--) {
+      var mm = m - i, yy = y;
+      while (mm <= 0) { mm += 12; yy--; }
+      var key = yy + '-' + (mm < 10 ? '0' : '') + mm;
+      var row = { month: key, total: 0, count: 0 };
+      byMonth[key] = row; out.push(row);
+    }
+    rows(payments).forEach(function (pay) {
+      if (!pay) return;
+      var key = isoDate(pay.paidAt || pay.createdAt || '').slice(0, 7);
+      if (byMonth[key]) { byMonth[key].total += Number(pay.amount) || 0; byMonth[key].count++; }
+    });
+    return out;
+  }
+
   function renewalWhatsAppText(row, lang) {
     row = row || {}; var name = row.shopName || row.shopCode || '';
     if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
@@ -443,6 +500,7 @@
     normalizeBdPhone: normalizeBdPhone, renewalCentre: renewalCentre, adminShopView: adminShopView,
     duplicatePaymentCheck: duplicatePaymentCheck, adminPaymentsView: adminPaymentsView,
     adminShopsCsvRows: adminShopsCsvRows, adminPaymentsCsvRows: adminPaymentsCsvRows,
-    adminAuditView: adminAuditView,
+    adminAuditView: adminAuditView, adminFollowUpQueue: adminFollowUpQueue,
+    adminMonthlyPayments: adminMonthlyPayments,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });

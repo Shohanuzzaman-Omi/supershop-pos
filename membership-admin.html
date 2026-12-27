@@ -105,6 +105,8 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
       <button type="button" class="ghost" id="export-filtered-payments" data-bn="⬇ ফিল্টার করা পেমেন্ট CSV" data-en="⬇ Filtered payments CSV">⬇ ফিল্টার করা পেমেন্ট CSV</button>
     </div>
     <p class="muted" id="backup-status"></p>
+    <h2 style="margin-top:16px" data-bn="🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)" data-en="🎯 Today's follow-up (who needs what)">🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)</h2>
+    <div id="followup-wrap"></div>
     <div class="toolbar">
       <label><span data-bn="🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)" data-en="🔍 Search (code / shop / owner / mobile)">🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)</span>
         <input id="shop-search" type="search" autocomplete="off"></label>
@@ -133,13 +135,14 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
         <select id="pay-method"><option value="all" data-bn="সব মাধ্যম" data-en="All methods">সব মাধ্যম</option><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
       <button type="button" class="ghost" id="pay-clear" data-bn="মাস/মাধ্যম মুছুন" data-en="Clear month/method">মাস/মাধ্যম মুছুন</button>
     </div>
+    <div id="monthly-chips" class="chips"></div>
     <p class="muted" id="payments-summary"></p>
     <div id="payments-wrap"></div>
     <h2 style="margin-top:20px" data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 অডিট (কে কখন কী বদলেছেন)</h2>
     <div id="audit-wrap"></div>
   </section>
 </main>
-<script src="membership.js?v=4"></script>
+<script src="membership.js?v=5"></script>
 <script>
 'use strict';
 var lang='bn', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null;
@@ -176,6 +179,7 @@ function lock(manual){
   token='';lastList=null;lastView=null;lastPayments=null;sessionEnds=0;
   ['owner-pin','sub-txn','sub-amount','shop-search'].forEach(function(id){$(id).value='';});
   $('list-wrap').innerHTML='';$('payments-wrap').innerHTML='';$('audit-wrap').innerHTML='';
+  $('followup-wrap').innerHTML='';$('monthly-chips').innerHTML='';
   $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;
   if(sessionTimer)clearInterval(sessionTimer);
   ['shop-card','sub-card','list-card'].forEach(function(id){$(id).hidden=true;});
@@ -299,6 +303,28 @@ function renderList(){
     ' · '+(lang==='bn'?'এই মাসে ৳':'This month ৳')+c.monthPaid+'</span>';
   $('renewal-summary').querySelectorAll('[data-chip]').forEach(function(b){
     b.onclick=function(){$('renewal-filter').value=b.dataset.chip;renderList();};});
+  var todayStr=new Date().toISOString().slice(0,10);
+  var fq=PosMembership.adminFollowUpQueue(lastList,todayStr);
+  $('followup-wrap').innerHTML=fq.rows.length
+    ?'<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'দোকান':'Shop')+'</th><th>'+(lang==='bn'?'কী করতে হবে':'Action')+'</th><th>'+(lang==='bn'?'মেয়াদ':'Expiry')+'</th><th></th></tr>'+
+      fq.rows.map(function(r){return '<tr><td><strong>'+esc(r.shopCode)+'</strong><br>'+esc(r.shopName)+
+        (r.phone?'<br><span class="muted">'+esc(r.phone)+'</span>':'')+'</td>'+
+        '<td><span class="pill '+esc(r.status)+'">'+esc(statusLabel(r.status))+'</span><br>'+esc(lang==='bn'?r.actionBn:r.actionEn)+
+        (r.canWhatsApp?'':'<br><span class="muted">⚠️ '+(lang==='bn'?'WhatsApp নম্বর নেই/ভুল':'No valid WhatsApp number')+'</span>')+'</td>'+
+        '<td>'+(r.expiresAt?esc(r.expiresAt)+'<br><strong>'+esc(daysText(r))+'</strong>':'—')+'</td>'+
+        '<td><div class="row"><button type="button" data-fu-renew="'+esc(r.shopCode)+'" data-plan="'+esc(r.planMonths||12)+'">🔄 '+(lang==='bn'?'রিনিউ':'Renew')+'</button>'+
+        (r.canWhatsApp?'<a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+r.waPhone+'?text='+
+          encodeURIComponent(PosMembership.renewalWhatsAppText(r,lang))+'">💬 WhatsApp</a>':'')+
+        '</div></td></tr>';}).join('')+'</table></div>'+
+      '<p class="muted">'+(lang==='bn'?'মোট ফলো-আপ ':'Follow-ups ')+fq.counts.total+
+      (fq.counts.noPhone?' · ⚠️ '+(lang==='bn'?'WhatsApp ছাড়া ':'No WhatsApp ')+fq.counts.noPhone:'')+'</p>'
+    :'<p class="muted">✅ '+(lang==='bn'?'আজ কোনো ফলো-আপ নেই — সব দোকান ঠিক আছে।':'No follow-up today — every shop is fine.')+'</p>';
+  $('followup-wrap').querySelectorAll('[data-fu-renew]').forEach(function(btn){btn.onclick=function(){
+    $('sub-shop').value=btn.dataset.fuRenew;
+    if(['1','3','6','12','24'].indexOf(btn.dataset.plan)>=0)$('sub-months').value=btn.dataset.plan;
+    $('sub-start').value=todayStr;updatePreview();updateDupWarning();
+    $('sub-card').scrollIntoView({behavior:'smooth'});
+    msg((lang==='bn'?'🔄 রিনিউ: ':'🔄 Renew: ')+btn.dataset.fuRenew+(lang==='bn'?' — টাকা বসিয়ে “মেয়াদ বাড়ান” চাপুন':' — enter amount, then Extend'),true);};});
   var shops={};(lastList.shops||[]).forEach(function(sh){shops[sh.shopCode]=sh;});
   var rows=view.rows.map(function(r){
     var toggle=r.subId?(r.subStatus==='suspended'
@@ -333,6 +359,12 @@ function renderList(){
   var payView=PosMembership.adminPaymentsView(lastList,
     {query:$('shop-search').value,month:$('pay-month').value,method:$('pay-method').value});
   lastPayments=payView;
+  var monthly=PosMembership.adminMonthlyPayments(lastList.payments||[],todayStr,6);
+  $('monthly-chips').innerHTML=monthly.map(function(mo){
+    return '<button type="button" class="chip money" data-month-chip="'+mo.month+'">📅 '+mo.month+
+      ' · ৳'+mo.total+' ('+mo.count+')</button>';}).join('');
+  $('monthly-chips').querySelectorAll('[data-month-chip]').forEach(function(b){
+    b.onclick=function(){$('pay-month').value=b.dataset.monthChip;renderList();};});
   var pays=payView.rows.slice(0,100);
   $('payments-summary').textContent=(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+pays.length+' / '+payView.count+
     ' · '+(lang==='bn'?'ফিল্টার করা মোট ৳':'Filtered total ৳')+payView.total;

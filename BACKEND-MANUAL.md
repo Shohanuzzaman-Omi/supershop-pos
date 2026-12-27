@@ -1988,3 +1988,18 @@ cashier-12h unchanged, nothing removed, no secrets in repo.
   never stored. CSP + no-referrer added; lock/logout clears lists,
   search, PIN and payment fields from the screen.
 - Client POS untouched (index/app/styles unchanged; membership.js?v=4).
+
+## Backend admin: follow-up queue + monthly summary (2026-12-27)
+- "🎯 আজকের ফলো-আপ" at the top of the shop list: every shop needing
+  action today, most urgent first (expired → grace → no subscription →
+  suspended → expiring ≤7d → expiring in 8–14d "soon"), each with one
+  plain BN/EN action line, expiry/days-left, one-tap Renew and WhatsApp
+  reminder. Shops without a valid BD mobile are flagged (no WhatsApp
+  button) so the number can be fixed in Edit. Empty queue = all fine.
+- Payments: last-6-months collection chips (month · ৳total · count,
+  empty months shown as 0); tapping a chip filters payments to that
+  month. Works with the existing search/method filter + filtered CSV.
+- Pure PosMembership.adminFollowUpQueue / adminMonthlyPayments — no
+  Membership.gs change or redeploy needed. Admin key/token still never
+  stored; lock/logout clears the new sections too. BN/EN, mobile
+  table scroll. Client POS untouched (membership.js?v=5 in admin only).
