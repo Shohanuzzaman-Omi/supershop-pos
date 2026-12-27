@@ -154,6 +154,24 @@ tbody tr:nth-child(even) td{background:#f8fbf8}
 .chip.urgent{border-color:#efb3ae}.chip.money{border-color:#e8cf9a}
 button.busy{opacity:.55;pointer-events:none}
 @media(max-width:860px){#msg{top:118px}#shop-card,#sub-card,.reduce-box{padding:14px}}
+/* ===== Backend simplify 2/3 2026-12-27: readable money, calm tables, clean print ===== */
+td,th{font-variant-numeric:tabular-nums}
+tbody tr{transition:background .15s ease}
+tbody tr:hover td{background:#eef6f0}
+tbody tr:hover td:first-child{background:#eef6f0}
+.nav-btn[aria-current="true"]{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
+#sub-preview{font-weight:700;color:var(--brand2);background:#eef6f0;border-radius:10px;padding:10px 12px}
+#sub-preview:empty{display:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{
+  header,#admin-nav,#login-card,#msg,#sec-dashboard,#sec-shops,#sec-renew,#sec-payments,
+  #more-tools,#sec-audit,#sec-export,#sec-health,#sec-help,.row{display:none!important}
+  body{background:#fff}main{max-width:none;padding:0}
+  .layout{grid-template-columns:minmax(0,1fr)}
+  #sec-reports{border:0;box-shadow:none;background:#fff}
+  .table-wrap{overflow:visible}.table-wrap table{min-width:0}
+  td:first-child{position:static;box-shadow:none}
+}
 </style>
 </head>
 <body>
@@ -161,7 +179,7 @@ button.busy{opacity:.55;pointer-events:none}
   <h1 data-bn="🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)" data-en="🔐 POS Membership Admin (Omi only)">🔐 POS Membership Admin (Omi only)</h1>
   <span id="session" hidden></span>
   <button type="button" class="ghost" id="logout-btn" hidden data-bn="লগআউট" data-en="Log out">Log out</button>
-  <button type="button" class="ghost" id="help-jump">❓ Help</button>
+  <button type="button" class="ghost" id="help-jump" data-bn="❓ সাহায্য" data-en="❓ Help">❓ Help</button>
   <button type="button" class="ghost" id="lang-btn" title="Language">বাংলা</button>
 </header>
 <main>
@@ -182,11 +200,11 @@ button.busy{opacity:.55;pointer-events:none}
 
 <div class="layout">
   <nav id="admin-nav" aria-label="Admin sections" hidden>
-    <button type="button" class="nav-btn" data-target="sec-dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></button>
-    <button type="button" class="nav-btn" data-target="sec-shops"><span class="nav-ico">🏪</span><span>Shops</span></button>
-    <button type="button" class="nav-btn" data-target="sec-renew"><span class="nav-ico">➕</span><span>Add / Renew</span></button>
-    <button type="button" class="nav-btn" data-target="sec-payments"><span class="nav-ico">📊</span><span>Reports</span></button>
-    <button type="button" class="nav-btn" data-target="sec-help"><span class="nav-ico">❓</span><span>Help</span></button>
+    <button type="button" class="nav-btn" data-target="sec-dashboard"><span class="nav-ico">🏠</span><span data-bn="ড্যাশবোর্ড" data-en="Dashboard">Dashboard</span></button>
+    <button type="button" class="nav-btn" data-target="sec-shops"><span class="nav-ico">🏪</span><span data-bn="দোকান" data-en="Shops">Shops</span></button>
+    <button type="button" class="nav-btn" data-target="sec-renew"><span class="nav-ico">➕</span><span data-bn="যোগ / রিনিউ" data-en="Add / Renew">Add / Renew</span></button>
+    <button type="button" class="nav-btn" data-target="sec-payments"><span class="nav-ico">📊</span><span data-bn="রিপোর্ট" data-en="Reports">Reports</span></button>
+    <button type="button" class="nav-btn" data-target="sec-help"><span class="nav-ico">❓</span><span data-bn="সাহায্য" data-en="Help">Help</span></button>
   </nav>
 <div class="content">
   <section class="card admin-sec" id="sec-dashboard" hidden>
@@ -215,7 +233,7 @@ button.busy{opacity:.55;pointer-events:none}
           <option value="active" data-bn="চালু" data-en="Active">Active</option>
         </select></label>
       <label><span data-bn="প্ল্যান" data-en="Plan">Plan</span>
-        <select id="plan-filter"><option value="all" data-bn="সব প্ল্যান" data-en="All plans">All plans</option><option value="1">1</option><option value="3">3</option><option value="6">6</option><option value="12">12</option><option value="24">24</option><option value="0" data-bn="নেই" data-en="None">None</option></select></label>
+        <select id="plan-filter"><option value="all" data-bn="সব প্ল্যান" data-en="All plans">All plans</option><option value="1" data-bn="১ মাস" data-en="1 month">1 month</option><option value="3" data-bn="৩ মাস" data-en="3 months">3 months</option><option value="6" data-bn="৬ মাস" data-en="6 months">6 months</option><option value="12" data-bn="১২ মাস" data-en="12 months">12 months</option><option value="24" data-bn="২৪ মাস" data-en="24 months">24 months</option><option value="0" data-bn="নেই" data-en="None">None</option></select></label>
       <button type="button" class="ghost" id="clear-filter" data-bn="মুছুন" data-en="Clear">Clear</button>
     </div>
     <p class="muted" data-bn="জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।" data-en="Urgent shops first — expired, no subscription, grace, suspended, then expiring.">Urgent shops first — expired, no subscription, grace, suspended, then expiring.</p>
@@ -249,7 +267,7 @@ button.busy{opacity:.55;pointer-events:none}
         <select id="sub-shop-pick" class="shop-pick" aria-label="Saved shop"></select>
         <span class="muted shop-hint" id="sub-shop-hint"></span></div>
       <label><span data-bn="প্ল্যান (মাস)" data-en="Plan (months)">Plan (months)</span>
-        <select id="sub-months"><option>1</option><option>3</option><option>6</option><option selected>12</option><option>24</option></select></label>
+        <select id="sub-months"><option value="1" data-bn="১ মাস" data-en="1 month">1 month</option><option value="3" data-bn="৩ মাস" data-en="3 months">3 months</option><option value="6" data-bn="৬ মাস" data-en="6 months">6 months</option><option value="12" selected data-bn="১২ মাস" data-en="12 months">12 months</option><option value="24" data-bn="২৪ মাস" data-en="24 months">24 months</option></select></label>
       <label><span data-bn="শুরুর তারিখ" data-en="Start date">Start date</span><input id="sub-start" type="date"></label>
       <label><span data-bn="টাকা (৳)" data-en="Amount (BDT)">Amount (BDT)</span><input id="sub-amount" type="number" min="0" step="1"></label>
       <label><span data-bn="মাধ্যম" data-en="Method">Method</span>
@@ -279,9 +297,10 @@ button.busy{opacity:.55;pointer-events:none}
     </div>
   </section>
   <section class="card admin-sec" id="sec-payments" hidden>
-    <h2>📊 Reports &amp; payment records</h2>
-    <p class="sec-sub">Subscription money you received from shops (bKash / Nagad / Bank / Cash records). This is <b>not</b> an online payment gateway — record a payment in <b>Add / Renew</b>, see records and monthly/yearly reports here.</p>
-    <h2 style="font-size:18px">💳 Payment records</h2>
+    <h2 data-bn="📊 রিপোর্ট ও পেমেন্ট রেকর্ড" data-en="📊 Reports &amp; payment records">📊 Reports &amp; payment records</h2>
+    <p class="sec-sub" data-bn="দোকান থেকে পাওয়া সাবস্ক্রিপশনের টাকার রেকর্ড (bKash / Nagad / Bank / Cash)। এটি অনলাইন পেমেন্ট গেটওয়ে নয় — পেমেন্ট রেকর্ড করুন Add / Renew-তে, রেকর্ড ও মাসিক/বার্ষিক রিপোর্ট দেখুন এখানে।" data-en="Subscription money you received from shops (bKash / Nagad / Bank / Cash records). This is not an online payment gateway — record a payment in Add / Renew, see records and monthly/yearly reports here.">Subscription money you received from shops (bKash / Nagad / Bank / Cash records). This is <b>not</b> an online payment gateway — record a payment in <b>Add / Renew</b>, see records and monthly/yearly reports here.</p>
+    <p class="muted" data-bn="টিপ: Shops-এর খোঁজ এখানকার পেমেন্ট ও অডিটও ফিল্টার করে — সব দেখতে খোঁজ মুছে দিন।" data-en="Tip: the Shops search also filters payments and audit here — clear it to see everything.">Tip: the Shops search also filters payments and audit here — clear it to see everything.</p>
+    <h2 style="font-size:18px" data-bn="💳 পেমেন্ট রেকর্ড" data-en="💳 Payment records">💳 Payment records</h2>
     <div class="toolbar">
       <label><span data-bn="মাস" data-en="Month">Month</span><input id="pay-month" type="month"></label>
       <label><span data-bn="মাধ্যম" data-en="Method">Method</span>
@@ -307,7 +326,7 @@ button.busy{opacity:.55;pointer-events:none}
     </div>
     <div id="report-wrap"></div>
   </section>
-  <div class="more-tools" id="more-tools" hidden><h2>🛠 More tools</h2><p>Audit, backup and data check — use only when needed.</p></div>
+  <div class="more-tools" id="more-tools" hidden><h2 data-bn="🛠 আরও টুল" data-en="🛠 More tools">🛠 More tools</h2><p data-bn="অডিট, ব্যাকআপ ও ডেটা যাচাই — দরকার হলেই ব্যবহার করুন।" data-en="Audit, backup and data check — use only when needed.">Audit, backup and data check — use only when needed.</p></div>
   <section class="card admin-sec" id="sec-audit" hidden>
     <h2 data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 Audit (what changed, when)</h2>
     <div id="audit-wrap"></div>
@@ -329,8 +348,8 @@ button.busy{opacity:.55;pointer-events:none}
     <div id="health-wrap"></div>
   </section>
   <section class="card admin-sec" id="sec-help">
-    <h2>❓ Help — how to use this admin</h2>
-    <p class="sec-sub">Tap a topic. Everything here is only for Omi — clients never see this page.</p>
+    <h2 data-bn="❓ সাহায্য — এই অ্যাডমিন কীভাবে ব্যবহার করবেন" data-en="❓ Help — how to use this admin">❓ Help — how to use this admin</h2>
+    <p class="sec-sub" data-bn="একটি বিষয়ে চাপ দিন। সবকিছু শুধু Omi-র জন্য — client এই পেজ কখনো দেখে না।" data-en="Tap a topic. Everything here is only for Omi — clients never see this page.">Tap a topic. Everything here is only for Omi — clients never see this page.</p>
     <details class="help-item"><summary>🔐 1. Sign in</summary><ol>
       <li>Keep the Apps Script URL as it is (it ends with <b>/exec</b>).</li>
       <li>Type your <b>Admin key</b> and tap <b>Sign in</b>.</li>
@@ -373,17 +392,19 @@ document.getElementById('help-jump').onclick=function(){document.getElementById(
 var ADMIN_SECTIONS=['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-reports','sec-audit','sec-export','sec-health'];
 var lang='en', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null, detailCode='';
 try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
-document.getElementById('api-url').addEventListener('input',function(e){try{localStorage.setItem('posMembershipApiUrl',e.target.value.trim());}catch(err){}});
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'err';}
+function fmt(n){var v=Number(n);if(!isFinite(v))return String(n==null?'':n);
+  try{return v.toLocaleString('en-IN');}catch(e){return String(v);}}
 /* One write at a time: a slow server + double-tap must not double-record. */
 var writeBusy=false;
-function busy(ids,promise){
+function busy(ids,fn){
   if(writeBusy)return Promise.resolve();
   writeBusy=true;
   var btns=ids.map(function(id){return $(id);}).filter(Boolean);
   btns.forEach(function(b){b.disabled=true;b.classList.add('busy');});
+  var promise;try{promise=(typeof fn==='function')?fn():fn;}catch(e){promise=Promise.reject(e);}
   return Promise.resolve(promise).then(function(v){return v;},function(e){throw e;})
     .then(function(v){writeBusy=false;btns.forEach(function(b){b.disabled=false;b.classList.remove('busy');});return v;},
           function(e){writeBusy=false;btns.forEach(function(b){b.disabled=false;b.classList.remove('busy');});throw e;});
@@ -459,7 +480,9 @@ function api(action,extra){
     throw e;});
 }
 $('login-btn').onclick=function(){
-  var btn=$('login-btn');if(btn.disabled)return;btn.disabled=true;
+  var btn=$('login-btn');if(btn.disabled)return;
+  if(!$('admin-key').value){msg(lang==='bn'?'❌ আগে Admin key লিখুন':'❌ Type your Admin key first',false);$('admin-key').focus();return;}
+  btn.disabled=true;
   msg(lang==='bn'?'⏳ সাইন ইন হচ্ছে… (সার্ভার ধীর হলে একটু সময় লাগতে পারে)':'⏳ Signing in… (the server can be slow)',true);
   api('adminLogin',{adminKey:$('admin-key').value}).then(function(j){
     token=j.token||j.adminToken||'';$('admin-key').value='';
@@ -487,7 +510,11 @@ function lock(manual){
   $('list-wrap').innerHTML='';$('payments-wrap').innerHTML='';$('audit-wrap').innerHTML='';
   $('followup-wrap').innerHTML='';$('monthly-chips').innerHTML='';$('health-wrap').innerHTML='';
   $('calendar-wrap').innerHTML='';$('detail-wrap').innerHTML='';detailCode='';$('report-wrap').innerHTML='';
-  $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;
+  $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;$('dup-warning').textContent='';
+  $('payments-summary').textContent='';$('sub-preview').textContent='';$('backup-status').textContent='';
+  $('report-type').value='month';writeBusy=false;
+  ['shop-save','sub-add','sub-extend','pay-add','sub-reduce','sub-set-expiry','refresh-btn',
+   'export-json','export-csv'].forEach(function(id){if($(id)){$(id).disabled=false;$(id).classList.remove('busy');}});
   if(sessionTimer)clearInterval(sessionTimer);
   ADMIN_SECTIONS.forEach(function(id){$(id).hidden=true;});$('admin-nav').hidden=true;$('more-tools').hidden=true;
   $('logout-btn').hidden=true;$('session').hidden=true;$('admin-key').value='';
@@ -508,7 +535,8 @@ $('logout-btn').onclick=function(){lock(true);};
 $('admin-key').addEventListener('keydown',function(e){if(e.key==='Enter')$('login-btn').click();});
 /* Side menu (desktop) / bottom nav (mobile): jump + active highlight */
 function setActiveNav(id){document.querySelectorAll('.nav-btn').forEach(function(b){
-  b.classList.toggle('active',b.dataset.target===id);});}
+  var on=b.dataset.target===id;b.classList.toggle('active',on);
+  if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});}
 document.querySelectorAll('.nav-btn').forEach(function(b){b.onclick=function(){
   setActiveNav(b.dataset.target);
   $(b.dataset.target).scrollIntoView({behavior:'smooth',block:'start'});};});
@@ -575,7 +603,7 @@ $('shop-code-pick').addEventListener('change',function(){
   $('shop-phone').value=opt.phone||'';$('shop-address').value=opt.address||'';
   $('owner-pin').value='';
   msg((lang==='bn'?'✏️ Saved দোকান: ':'✏️ Saved shop: ')+opt.label,true);});
-$('sub-shop').addEventListener('input',function(){syncShopPicker('sub-shop');});
+$('sub-shop').addEventListener('input',function(){syncShopPicker('sub-shop');updatePreview();});
 $('shop-code').addEventListener('input',function(){syncShopPicker('shop-code');});
 function updateBackupStatus(){
   var el=$('backup-status');if(!el)return;
@@ -597,11 +625,18 @@ $('pay-clear').onclick=function(){$('pay-month').value='';$('pay-method').value=
 function updatePreview(){
   var start=$('sub-start').value, months=Number($('sub-months').value);
   var until=(window.PosMembership&&start)?PosMembership.addMonths(start,months):'';
-  $('sub-preview').textContent=until?((lang==='bn'?'📅 এই প্ল্যানে মেয়াদ হবে: ':'📅 This plan runs until: ')+until+' ('+months+(lang==='bn'?' মাস':' months')+')'):'';
+  if(!until){$('sub-preview').textContent='';return;}
+  var opt=savedShop($('sub-shop').value);
+  var text=(lang==='bn'?'📅 নতুন সাবস্ক্রিপশন: মেয়াদ ':'📅 Add subscription: runs until ')+until+
+    ' ('+months+(lang==='bn'?' মাস':' months')+')';
+  if(opt&&opt.expiresAt&&window.PosMembership)
+    text+='  ·  '+(lang==='bn'?'মেয়াদ বাড়ালে: ':'Extend: ')+opt.expiresAt+' → '+
+      PosMembership.addMonths(opt.expiresAt,months);
+  $('sub-preview').textContent=text;
 }
 $('sub-start').addEventListener('change',updatePreview);
 $('sub-months').addEventListener('change',updatePreview);
-$('refresh-btn').onclick=function(){refresh().catch(function(e){msg('❌ '+e.message,false);});};
+$('refresh-btn').onclick=function(){busy(['refresh-btn'],function(){return refresh();}).catch(function(e){msg('❌ '+e.message,false);});};
 /* Pre-save guard: errors block, warnings confirm once (combined). */
 function entryGuard(kind,payload,extraWarnings){
   if(!window.PosMembership||!PosMembership.adminEntryCheck)return true;
@@ -621,10 +656,12 @@ $('shop-save').onclick=function(){
     ownerName:$('owner-name').value,phone:$('shop-phone').value,
     address:$('shop-address').value,ownerPin:$('owner-pin').value};
   if(!entryGuard('shop',payload))return;
-  busy(['shop-save'],api('adminUpsertShop',payload)
+  busy(['shop-save'],function(){return api('adminUpsertShop',payload)
   .then(function(){ $('owner-pin').value='';
-    msg(lang==='bn'?'✅ দোকান সেভ হয়েছে':'✅ Shop saved',true);return refresh();})
-  .catch(function(e){msg('❌ '+e.message,false);}));
+    setShopCode('sub-shop',String(payload.shopCode||'').trim().toUpperCase());updatePreview();
+    msg(lang==='bn'?'✅ দোকান সেভ হয়েছে — এবার Add / Renew-তে মেম্বারশিপ যোগ করুন'
+      :'✅ Shop saved — now add its membership in Add / Renew',true);return refresh();})
+  .catch(function(e){msg('❌ '+e.message,false);});});
 };
 function subPayload(){return {shopCode:$('sub-shop').value,planMonths:Number($('sub-months').value),
   startsAt:$('sub-start').value,amount:Number($('sub-amount').value)||0,
@@ -642,10 +679,10 @@ function updateDupWarning(){
   box.hidden=false;box.className='warnbox'+(d.level==='txn'?' bad':'');
   box.textContent=d.level==='txn'
     ?(lang==='bn'?'⛔ এই Txn ID-র পেমেন্ট আগেই আছে: ':'⛔ This Txn ID is already recorded: ')+
-      m.shopCode+' ৳'+m.amount+' · '+String(m.paidAt||m.createdAt||'').slice(0,10)+
+      m.shopCode+' ৳'+fmt(m.amount)+' · '+String(m.paidAt||m.createdAt||'').slice(0,10)+
       (lang==='bn'?' — আবার দিলে ডাবল এন্ট্রি হবে।':' — saving again would double-record it.')
     :(lang==='bn'?'⚠️ আজই এই দোকানের একই টাকার (৳':'⚠️ Same shop already paid the same amount today (৳')+
-      m.amount+(lang==='bn'?') পেমেন্ট আছে — ডাবল এন্ট্রি কিনা যাচাই করুন।':') — check it is not a double entry.');
+      fmt(m.amount)+(lang==='bn'?') পেমেন্ট আছে — ডাবল এন্ট্রি কিনা যাচাই করুন।':') — check it is not a double entry.');
   return d;
 }
 ['sub-shop','sub-amount','sub-txn'].forEach(function(id){
@@ -659,37 +696,38 @@ function subAction(action,okBn,okEn){
     :(lang==='bn'?'⚠️ আজই একই দোকান+টাকার পেমেন্ট আছে। তবুও সেভ করবেন?':'⚠️ Same shop+amount already paid today. Save anyway?'));
   if(!entryGuard(kind,payload,extra))return;
   if(d.level!=='ok')payload.allowDuplicate=true; /* only after Omi confirms the warning */
-  busy(['sub-add','sub-extend','pay-add'],api(action,payload).then(function(j){
+  busy(['sub-add','sub-extend','pay-add'],function(){return api(action,payload).then(function(j){
     var until=(j.subscription&&j.subscription.expiresAt)||String(j.expiresAt||'').slice(0,10);
     msg('✅ '+(lang==='bn'?okBn:okEn)+(until?' — '+(lang==='bn'?'মেয়াদ ':'until ')+until:''),true);
+    $('sub-amount').value='';$('sub-txn').value='';updateDupWarning();
     return refresh();
-  }).catch(function(e){msg('❌ '+e.message,false);})); 
+  }).catch(function(e){msg('❌ '+e.message,false);});});
 }
 $('sub-add').onclick=function(){subAction('adminAddSubscription','সাবস্ক্রিপশন যোগ হয়েছে','Subscription added');};
 $('sub-extend').onclick=function(){subAction('adminExtend','মেয়াদ বেড়েছে','Extended');};
 $('pay-add').onclick=function(){subAction('adminRecordPayment','পেমেন্ট রেকর্ড হয়েছে','Payment recorded');};
 function reduceAction(setDate){
   var code=String($('sub-shop').value||'').trim().toUpperCase();
-  if(!code){msg('❌ Pick or type the shop code first',false);return;}
+  if(!code){msg(lang==='bn'?'❌ আগে shop code বেছে নিন বা লিখুন':'❌ Pick or type the shop code first',false);return;}
   var payload={shopCode:code},what='';
   if(setDate){
-    if(!$('reduce-date').value){msg('❌ Pick the new expiry date first',false);return;}
+    if(!$('reduce-date').value){msg(lang==='bn'?'❌ আগে নতুন মেয়াদের তারিখ বেছে নিন':'❌ Pick the new expiry date first',false);return;}
     payload.setExpiresAt=$('reduce-date').value;payload.expiresAt=$('reduce-date').value;
     what='set expiry of '+code+' to '+$('reduce-date').value;
   }else{
     var n=Number($('reduce-amount').value);
-    if(!(n>0)){msg('❌ Enter how many days/months to reduce',false);return;}
+    if(!(n>0)){msg(lang==='bn'?'❌ কত দিন/মাস কমাবেন লিখুন':'❌ Enter how many days/months to reduce',false);return;}
     if($('reduce-unit').value==='months')payload.reduceMonths=n;else payload.reduceDays=n;
     what='reduce '+code+' by '+n+' '+$('reduce-unit').value;
   }
-  if(!confirm('Are you sure? This will '+what+'. The shop may expire sooner.'))return;
-  busy(['sub-reduce','sub-set-expiry'],api(setDate?'adminSetExpiry':'adminReduceSubscription',payload).then(function(j){
-    msg('✅ Expiry updated — '+(j.oldExpiresAt||'')+' → '+String(j.expiresAt||'').slice(0,10),true);
+  if(!confirm((lang==='bn'?'নিশ্চিত? এতে ':'Are you sure? This will ')+what+(lang==='bn'?' হবে। দোকানের মেয়াদ আগেই শেষ হতে পারে।':'. The shop may expire sooner.')))return;
+  busy(['sub-reduce','sub-set-expiry'],function(){return api(setDate?'adminSetExpiry':'adminReduceSubscription',payload).then(function(j){
+    msg((lang==='bn'?'✅ মেয়াদ আপডেট হয়েছে — ':'✅ Expiry updated — ')+(j.oldExpiresAt||'')+' → '+String(j.expiresAt||'').slice(0,10),true);
     return refresh();
   }).catch(function(e){
     msg('❌ '+( /unknown-action|Unknown admin action/i.test(e.message)
-      ?'Backend needs the new Membership.gs redeploy before Reduce works.'
-      :e.message),false);}));
+      ?(lang==='bn'?'Reduce চালু করতে নতুন Membership.gs redeploy লাগবে।':'Backend needs the new Membership.gs redeploy before Reduce works.')
+      :e.message),false);});});
 }
 $('sub-reduce').onclick=function(){reduceAction(false);};
 $('sub-set-expiry').onclick=function(){reduceAction(true);};
@@ -719,8 +757,8 @@ function renderList(){
     chip('grace','','⏳ '+(lang==='bn'?'গ্রেস ':'Grace ')+c.grace)+
     chip('expired','','⛔ '+(lang==='bn'?'মেয়াদ শেষ ':'Expired ')+c.expired)+
     chip('none','','⚪ '+(lang==='bn'?'সাবস্ক্রিপশন নেই ':'No sub ')+c.none)+
-    '<span class="chip money">💰 '+(lang==='bn'?'মোট পেয়েছেন ৳':'Collected ৳')+c.totalPaid+
-    ' · '+(lang==='bn'?'এই মাসে ৳':'This month ৳')+c.monthPaid+'</span>';
+    '<span class="chip money">💰 '+(lang==='bn'?'মোট পেয়েছেন ৳':'Collected ৳')+fmt(c.totalPaid)+
+    ' · '+(lang==='bn'?'এই মাসে ৳':'This month ৳')+fmt(c.monthPaid)+'</span>';
   $('renewal-summary').querySelectorAll('[data-chip]').forEach(function(b){
     b.onclick=function(){$('renewal-filter').value=b.dataset.chip;renderList();};});
   var todayStr=new Date().toISOString().slice(0,10);
@@ -775,8 +813,8 @@ function renderList(){
       '<td>'+(r.planMonths?esc(r.planMonths)+' '+(lang==='bn'?'মাস':'mo'):'—')+
       (r.staffCount?'<br><span class="muted">'+(lang==='bn'?'স্টাফ ':'Staff ')+r.staffCount+'</span>':'')+'</td>'+
       '<td>'+(r.expiresAt?esc(r.startsAt)+' → '+esc(r.expiresAt)+'<br><strong>'+esc(daysText(r))+'</strong>':'—')+'</td>'+
-      '<td>'+(lang==='bn'?'মোট ৳':'Paid ৳')+esc(r.totalPaid)+
-      (r.lastPayment?'<br><span class="muted">'+(lang==='bn'?'শেষ ':'Last ')+'৳'+esc(r.lastPayment.amount)+' · '+
+      '<td>'+(lang==='bn'?'মোট ৳':'Paid ৳')+esc(fmt(r.totalPaid))+
+      (r.lastPayment?'<br><span class="muted">'+(lang==='bn'?'শেষ ':'Last ')+'৳'+esc(fmt(r.lastPayment.amount))+' · '+
         esc(String(r.lastPayment.paidAt||r.lastPayment.createdAt||'').slice(0,10))+'</span>':'')+'</td>'+
       '<td><span class="pill '+esc(r.status)+'">'+esc(statusLabel(r.status))+'</span></td>'+
       '<td><div class="row"><button type="button" data-renew="'+esc(r.shopCode)+'" data-plan="'+esc(r.planMonths||12)+'">🔄 '+(lang==='bn'?'রিনিউ':'Renew')+'</button>'+
@@ -809,7 +847,7 @@ function renderList(){
     $('detail-wrap').innerHTML=d?'<div class="card" style="margin-top:12px"><h2>👁 '+esc(d.shopCode)+' — '+esc(d.shopName)+
       ' <span class="pill '+esc(d.status)+'">'+esc(statusLabel(d.status))+'</span></h2>'+
       '<p class="muted">'+(d.ownerName?esc(d.ownerName)+' · ':'')+(d.phone?esc(d.phone)+' · ':'')+esc(d.address)+
-      '<br>'+(lang==='bn'?'মোট পেয়েছেন ৳':'Collected ৳')+d.totalPaid+' ('+d.paymentCount+(lang==='bn'?' পেমেন্ট':' payments')+')'+
+      '<br>'+(lang==='bn'?'মোট পেয়েছেন ৳':'Collected ৳') +fmt(d.totalPaid)+' ('+d.paymentCount+(lang==='bn'?' পেমেন্ট':' payments')+')'+
       (d.expiresAt?' · '+(lang==='bn'?'মেয়াদ ':'Until ')+esc(d.expiresAt)+' · '+esc(daysText(d)):'')+
       (d.hasOwner?'':' · ⚠️ '+(lang==='bn'?'Owner নেই':'No Owner'))+'</p>'+
       '<div class="row"><button type="button" data-detail-renew="'+esc(d.shopCode)+'" data-plan="'+esc(d.planMonths||12)+'">🔄 '+(lang==='bn'?'রিনিউ':'Renew')+'</button>'+
@@ -818,11 +856,11 @@ function renderList(){
       '<button type="button" class="ghost" id="detail-close">'+(lang==='bn'?'বন্ধ করুন':'Close')+'</button></div>'+
       '<h2 style="margin-top:14px">'+(lang==='bn'?'সাবস্ক্রিপশনের ইতিহাস':'Subscription history')+'</h2>'+
       (d.subscriptions.length?'<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'প্ল্যান':'Plan')+'</th><th>'+(lang==='bn'?'মেয়াদ':'Period')+'</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th><th>'+(lang==='bn'?'অবস্থা':'Status')+'</th></tr>'+
-        d.subscriptions.map(function(x){return '<tr><td>'+x.planMonths+' '+(lang==='bn'?'মাস':'mo')+'</td><td>'+esc(x.startsAt)+' → '+esc(x.expiresAt)+'</td><td>৳'+x.amount+(x.method?' · '+esc(x.method):'')+(x.txnId?' · '+esc(x.txnId):'')+'</td><td><span class="pill '+esc(x.status)+'">'+esc(statusLabel(x.status))+'</span></td></tr>';}).join('')+'</table></div>'
+        d.subscriptions.map(function(x){return '<tr><td>'+x.planMonths+' '+(lang==='bn'?'মাস':'mo')+'</td><td>'+esc(x.startsAt)+' → '+esc(x.expiresAt)+'</td><td>৳'+fmt(x.amount)+(x.method?' · '+esc(x.method):'')+(x.txnId?' · '+esc(x.txnId):'')+'</td><td><span class="pill '+esc(x.status)+'">'+esc(statusLabel(x.status))+'</span></td></tr>';}).join('')+'</table></div>'
         :'<p class="muted">'+(lang==='bn'?'কোনো সাবস্ক্রিপশন নেই':'No subscription yet')+'</p>')+
       '<h2 style="margin-top:14px">'+(lang==='bn'?'পেমেন্ট':'Payments')+'</h2>'+
       (d.payments.length?'<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'তারিখ':'Date')+'</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th><th>'+(lang==='bn'?'মাধ্যম / Txn':'Method / Txn')+'</th></tr>'+
-        d.payments.map(function(x){return '<tr><td>'+esc(x.paidAt)+'</td><td>৳'+x.amount+'</td><td>'+esc(x.method)+' '+esc(x.txnId)+'</td></tr>';}).join('')+'</table></div>'
+        d.payments.map(function(x){return '<tr><td>'+esc(x.paidAt)+'</td><td>৳'+fmt(x.amount)+'</td><td>'+esc(x.method)+' '+esc(x.txnId)+'</td></tr>';}).join('')+'</table></div>'
         :'<p class="muted">'+(lang==='bn'?'কোনো পেমেন্ট নেই':'No payments yet')+'</p>')+
       '<h2 style="margin-top:14px">'+(lang==='bn'?'স্টাফ (PIN দেখানো হয় না)':'Staff (PINs never shown)')+'</h2>'+
       (d.staff.length?'<p class="muted">'+d.staff.map(function(x){return esc(x.name)+' ('+esc(x.role)+(x.active?'':', '+(lang==='bn'?'বন্ধ':'inactive'))+')';}).join(' · ')+'</p>'
@@ -843,15 +881,15 @@ function renderList(){
   var monthly=PosMembership.adminMonthlyPayments(lastList.payments||[],todayStr,6);
   $('monthly-chips').innerHTML=monthly.map(function(mo){
     return '<button type="button" class="chip money" data-month-chip="'+mo.month+'">📅 '+mo.month+
-      ' · ৳'+mo.total+' ('+mo.count+')</button>';}).join('');
+      ' · ৳'+fmt(mo.total)+' ('+mo.count+')</button>';}).join('');
   $('monthly-chips').querySelectorAll('[data-month-chip]').forEach(function(b){
     b.onclick=function(){$('pay-month').value=b.dataset.monthChip;renderList();};});
   var pays=payView.rows.slice(0,100);
   $('payments-summary').textContent=(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+pays.length+' / '+payView.count+
-    ' · '+(lang==='bn'?'ফিল্টার করা মোট ৳':'Filtered total ৳')+payView.total;
+    ' · '+(lang==='bn'?'ফিল্টার করা মোট ৳':'Filtered total ৳')+fmt(payView.total);
   $('payments-wrap').innerHTML='<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'তারিখ':'Date')+'</th><th>Shop</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th><th>'+(lang==='bn'?'মাধ্যম / Txn':'Method / Txn')+'</th><th></th></tr>'+
     (pays.map(function(pay,i){var wa=PosMembership.normalizeBdPhone((shops[pay.shopCode]||{}).phone);
-      return '<tr><td>'+esc(String(pay.paidAt||pay.createdAt||'').slice(0,10))+'</td><td><strong>'+esc(pay.shopCode)+'</strong><br>'+esc((shops[pay.shopCode]||{}).shopName||'')+'</td><td>৳'+esc(pay.amount)+'</td><td>'+esc(pay.method)+' '+esc(pay.txnId)+'</td><td><div class="row"><button type="button" class="ghost" data-receipt="'+i+'">📋 '+(lang==='bn'?'রসিদ কপি':'Copy receipt')+'</button>'+
+      return '<tr><td>'+esc(String(pay.paidAt||pay.createdAt||'').slice(0,10))+'</td><td><strong>'+esc(pay.shopCode)+'</strong><br>'+esc((shops[pay.shopCode]||{}).shopName||'')+'</td><td>৳'+esc(fmt(pay.amount))+'</td><td>'+esc(pay.method)+' '+esc(pay.txnId)+'</td><td><div class="row"><button type="button" class="ghost" data-receipt="'+i+'">📋 '+(lang==='bn'?'রসিদ কপি':'Copy receipt')+'</button>'+
       (wa?'<a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+wa+'?text='+
         encodeURIComponent(PosMembership.paymentReceiptText(pay,shops[pay.shopCode]||{},lang))+'">💬 '+(lang==='bn'?'রসিদ পাঠান':'Send receipt')+'</a>':'')+
       '</div></td></tr>';}).join('')||
@@ -922,15 +960,15 @@ function renderReport(){
   if(!$('report-year').value)$('report-year').value=new Date().getFullYear();
   var r=currentReport();if(!r){wrap.innerHTML='';return;}
   function list(codes){return codes.length?esc(codes.join(', ')):'—';}
-  wrap.innerHTML='<div class="chips"><span class="chip money">💰 '+(lang==='bn'?'কালেকশন ৳':'Collection ৳')+r.collection+' ('+r.paymentCount+')</span>'+
+  wrap.innerHTML='<div class="chips"><span class="chip money">💰 '+(lang==='bn'?'কালেকশন ৳':'Collection ৳')+fmt(r.collection)+' ('+r.paymentCount+')</span>'+
     '<span class="chip">🆕 '+(lang==='bn'?'নতুন দোকান ':'New shops ')+r.newShops.length+'</span>'+
     '<span class="chip">🔄 '+(lang==='bn'?'রিনিউ ':'Renewed ')+r.renewedShops.length+'</span>'+
     '<span class="chip urgent">⛔ '+(lang==='bn'?'মেয়াদ শেষ ':'Expired ')+r.expiredShops.length+'</span></div>'+
     '<p class="muted"><strong>'+esc(r.period)+'</strong><br>🆕 '+list(r.newShops)+'<br>🔄 '+list(r.renewedShops)+'<br>⛔ '+list(r.expiredShops)+'</p>'+
     '<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'প্ল্যান':'Plan')+'</th><th>'+(lang==='bn'?'সংখ্যা':'Count')+'</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th></tr>'+
-    (r.plans.map(function(x){return '<tr><td>'+x.planMonths+' '+(lang==='bn'?'মাস':'mo')+'</td><td>'+x.count+'</td><td>৳'+x.amount+'</td></tr>';}).join('')||'<tr><td colspan="3" class="muted">—</td></tr>')+'</table></div>'+
+    (r.plans.map(function(x){return '<tr><td>'+x.planMonths+' '+(lang==='bn'?'মাস':'mo')+'</td><td>'+x.count+'</td><td>৳'+fmt(x.amount)+'</td></tr>';}).join('')||'<tr><td colspan="3" class="muted">—</td></tr>')+'</table></div>'+
     '<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'মাধ্যম':'Method')+'</th><th>'+(lang==='bn'?'সংখ্যা':'Count')+'</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th></tr>'+
-    (r.methods.map(function(x){return '<tr><td>'+esc(x.method)+'</td><td>'+x.count+'</td><td>৳'+x.amount+'</td></tr>';}).join('')||'<tr><td colspan="3" class="muted">—</td></tr>')+'</table></div>';
+    (r.methods.map(function(x){return '<tr><td>'+esc(x.method)+'</td><td>'+x.count+'</td><td>৳'+fmt(x.amount)+'</td></tr>';}).join('')||'<tr><td colspan="3" class="muted">—</td></tr>')+'</table></div>';
 }
 ['report-type','report-month','report-year'].forEach(function(id){
   $(id).addEventListener('change',renderReport);$(id).addEventListener('input',renderReport);});
@@ -957,19 +995,19 @@ $('export-filtered-shops').onclick=function(){
 $('export-filtered-payments').onclick=function(){
   if(!lastPayments||!lastList)return;
   download('payments-filtered.csv',csvOf(PosMembership.adminPaymentsCsvRows(lastPayments.rows,lastList.shops)),'text/csv;charset=utf-8');
-  msg((lang==='bn'?'✅ ফিল্টার করা পেমেন্ট CSV: ':'✅ Filtered payments CSV: ')+lastPayments.count+' · ৳'+lastPayments.total,true);};
+  msg((lang==='bn'?'✅ ফিল্টার করা পেমেন্ট CSV: ':'✅ Filtered payments CSV: ')+lastPayments.count+' · ৳'+fmt(lastPayments.total),true);};
 $('export-json').onclick=function(){
-  api('adminExport').then(function(j){markExported();
+  busy(['export-json','export-csv'],function(){return api('adminExport').then(function(j){markExported();
     download('membership-exit-export.json',JSON.stringify(j.export,null,2),'application/json');
     msg(lang==='bn'?'✅ JSON export ডাউনলোড হয়েছে (PIN/hash নেই)':'✅ JSON export downloaded (no PINs/hashes)',true);
-  }).catch(function(e){msg('❌ '+e.message,false);});
+  }).catch(function(e){msg('❌ '+e.message,false);});});
 };
 $('export-csv').onclick=function(){
-  api('adminExport').then(function(j){markExported();
+  busy(['export-json','export-csv'],function(){return api('adminExport').then(function(j){markExported();
     Object.keys(j.export.tables).forEach(function(name){
       download(name+'.csv',csvOf(j.export.tables[name]),'text/csv;charset=utf-8');});
     msg(lang==='bn'?'✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে':'✅ Per-table CSVs downloaded',true);
-  }).catch(function(e){msg('❌ '+e.message,false);});
+  }).catch(function(e){msg('❌ '+e.message,false);});});
 };
 </script>
 </body>
