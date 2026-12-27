@@ -265,7 +265,9 @@ function api(action,extra){
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))
     return Promise.reject(new Error(lang==='bn'?'সঠিক Apps Script URL দিন (শেষে /exec থাকবে)':'Enter a valid Apps Script URL (ending in /exec)'));
   try{localStorage.setItem('posMembershipApiUrl',url);}catch(e){} /* URL only — never the key/token */
-  var body=Object.assign({action:action,token:token},extra||{});
+  /* Send both token field names: deployed Membership.gs builds have used
+     `token` and `adminToken` — either backend accepts this UI. */
+  var body=Object.assign({action:action,token:token,adminToken:token},extra||{});
   /* Apps Script answers via a 302 to script.googleusercontent.com and is
      slow/flaky on mobile data (cold start can take 10s+): text/plain avoids
      a CORS preflight, redirect follow + credentials omit keeps it simple,
@@ -306,7 +308,7 @@ $('login-btn').onclick=function(){
   var btn=$('login-btn');if(btn.disabled)return;btn.disabled=true;
   msg(lang==='bn'?'⏳ সাইন ইন হচ্ছে… (সার্ভার ধীর হলে একটু সময় লাগতে পারে)':'⏳ Signing in… (the server can be slow)',true);
   api('adminLogin',{adminKey:$('admin-key').value}).then(function(j){
-    token=j.token;$('admin-key').value='';
+    token=j.token||j.adminToken||'';$('admin-key').value='';
     sessionEnds=Date.now()+30*60000;startSession();
     if(!$('sub-start').value)$('sub-start').value=new Date().toISOString().slice(0,10);
     updatePreview();
@@ -706,7 +708,9 @@ function renderList(){
     if(!confirm((lang==='bn'?'⚠️ এই দোকান, সাবস্ক্রিপশন, পেমেন্ট ও স্টাফ সব মুছে যাবে: ':'⚠️ Delete this shop, subscriptions, payments and staff: ')+code))return;
     var typed=prompt((lang==='bn'?'নিশ্চিত করতে shop code হুবহু লিখুন: ':'Type the exact shop code to confirm: ')+code);
     if(String(typed||'').trim().toUpperCase()!==code){msg(lang==='bn'?'❌ Code মেলেনি — মোছা হয়নি':'❌ Code did not match — not deleted',false);return;}
-    api('adminDeleteShop',{shopCode:code,confirmCode:code}).then(function(){
+    /* Both confirm field names — deployed backend expects confirmShopCode,
+       older builds confirmCode. */
+    api('adminDeleteShop',{shopCode:code,confirmCode:code,confirmShopCode:code}).then(function(){
       if(detailCode===code)detailCode='';
       msg((lang==='bn'?'🗑 মুছে গেছে: ':'🗑 Deleted: ')+code,true);return refresh();
     }).catch(function(e){msg('❌ '+e.message+(lang==='bn'?' — Membership.gs redeploy লাগতে পারে':' — Membership.gs may need redeploy'),false);});
