@@ -245,6 +245,17 @@ tbody tr:nth-child(even) td{background:#f8fbf8}
       <button type="button" class="ghost" id="sub-extend" data-bn="মেয়াদ বাড়ান (extend)" data-en="Extend">মেয়াদ বাড়ান (extend)</button>
       <button type="button" class="ghost" id="pay-add" data-bn="শুধু পেমেন্ট রেকর্ড" data-en="Record payment only">শুধু পেমেন্ট রেকর্ড</button>
     </div>
+    <h3 style="margin:18px 0 6px">➖ Reduce subscription</h3>
+    <p class="muted">Shorten the selected shop's expiry, or set an exact expiry date. No payment is recorded.</p>
+    <div class="grid">
+      <label><span>Reduce by</span><input id="reduce-amount" type="number" min="1" step="1" placeholder="e.g. 7"></label>
+      <label><span>Unit</span><select id="reduce-unit"><option value="days">Days</option><option value="months">Months</option></select></label>
+      <label><span>Or set expiry date</span><input id="reduce-date" type="date"></label>
+    </div>
+    <div class="row">
+      <button type="button" class="ghost" id="sub-reduce">➖ Reduce expiry</button>
+      <button type="button" class="ghost" id="sub-set-expiry">Set expiry date</button>
+    </div>
     </div>
   </section>
   <section class="card admin-sec" id="sec-payments" hidden>
@@ -320,7 +331,7 @@ tbody tr:nth-child(even) td{background:#f8fbf8}
       <li>Go to <b>Reports</b>, choose <b>Monthly</b> or <b>Yearly</b>, pick the month/year.</li>
       <li>You see collection, payment count, new shops, renewed shops, expired shops, plan and method breakdown.</li>
       <li><b>Report CSV</b> downloads the report. <b>Print</b> prints / saves PDF.</li></ol></details>
-    <details class="help-item"><summary>🎯 6. Follow-up (who needs what)</summary><p>Dashboard shows urgent shops first: expired, no subscription, grace, suspended, expiring soon — with the next action and a WhatsApp button. The expiry calendar shows who ends in the next 60 days. Message the shop, renew, done.</p></details>
+    <details class="help-item"><summary>🎯 6. Follow-up (who needs what)</summary><p>Dashboard shows urgent shops first: expired, no subscription, grace, suspended, expiring soon — with the next action and a WhatsApp button. The expiry calendar shows who ends in the next 60 days. Message the shop, renew, done. To shorten a subscription use <b>Add / Renew → Reduce subscription</b> (days/months or an exact expiry date, with confirmation).</p></details>
     <details class="help-item"><summary>🗑 7. Delete a shop</summary><p>In <b>Shops</b>, tap <b>Delete</b> on the shop row, confirm, and type the exact shop code. Shop, subscriptions, payments and staff are removed. <b>DEMO cannot be deleted</b> (it is not a real shop). Export a backup first if unsure.</p></details>
     <details class="help-item"><summary>⬇️ 8. Backup</summary><p><b>More tools → Export / Backup</b>: download the full JSON or CSV at least once a week and keep it safe. It never contains PINs or the admin key.</p></details>
     <details class="help-item"><summary>🛠 9. Problems: “Failed to fetch” / token / data not loading</summary><ul>
@@ -621,6 +632,31 @@ function subAction(action,okBn,okEn){
 $('sub-add').onclick=function(){subAction('adminAddSubscription','সাবস্ক্রিপশন যোগ হয়েছে','Subscription added');};
 $('sub-extend').onclick=function(){subAction('adminExtend','মেয়াদ বেড়েছে','Extended');};
 $('pay-add').onclick=function(){subAction('adminRecordPayment','পেমেন্ট রেকর্ড হয়েছে','Payment recorded');};
+function reduceAction(setDate){
+  var code=String($('sub-shop').value||'').trim().toUpperCase();
+  if(!code){msg('❌ Pick or type the shop code first',false);return;}
+  var payload={shopCode:code},what='';
+  if(setDate){
+    if(!$('reduce-date').value){msg('❌ Pick the new expiry date first',false);return;}
+    payload.setExpiresAt=$('reduce-date').value;payload.expiresAt=$('reduce-date').value;
+    what='set expiry of '+code+' to '+$('reduce-date').value;
+  }else{
+    var n=Number($('reduce-amount').value);
+    if(!(n>0)){msg('❌ Enter how many days/months to reduce',false);return;}
+    if($('reduce-unit').value==='months')payload.reduceMonths=n;else payload.reduceDays=n;
+    what='reduce '+code+' by '+n+' '+$('reduce-unit').value;
+  }
+  if(!confirm('Are you sure? This will '+what+'. The shop may expire sooner.'))return;
+  api(setDate?'adminSetExpiry':'adminReduceSubscription',payload).then(function(j){
+    msg('✅ Expiry updated — '+(j.oldExpiresAt||'')+' → '+String(j.expiresAt||'').slice(0,10),true);
+    return refresh();
+  }).catch(function(e){
+    msg('❌ '+( /unknown-action|Unknown admin action/i.test(e.message)
+      ?'Backend needs the new Membership.gs redeploy before Reduce works.'
+      :e.message),false);});
+}
+$('sub-reduce').onclick=function(){reduceAction(false);};
+$('sub-set-expiry').onclick=function(){reduceAction(true);};
 function statusLabel(code){
   var bn={active:'চালু',expiring:'মেয়াদ শেষের পথে',grace:'গ্রেস (শুধু দেখা)',expired:'মেয়াদ শেষ',suspended:'স্থগিত',none:'নেই'};
   var en={active:'Active',expiring:'Expiring',grace:'Grace (read-only)',expired:'Expired',suspended:'Suspended',none:'None'};
