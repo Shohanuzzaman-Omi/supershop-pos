@@ -105,7 +105,7 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=6'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=7'), 'admin renewal UI wired');
 
 
 /* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
@@ -191,7 +191,7 @@ eq(monthly[0].total,0,'empty month kept as 0');
 eq(M.adminMonthlyPayments([],'2026-01-15',3).map(x=>x.month),
   ['2025-11','2025-12','2026-01'],'year boundary');
 ok(adminHtml.includes('id="followup-wrap"')&&adminHtml.includes('id="monthly-chips"')&&
-   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=6'),
+   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=7'),
   'follow-up + monthly UI wired');
 
 /* Data-health check + pre-save entry guard (backend admin run 4) */
@@ -240,8 +240,42 @@ eq(M.adminEntryCheck('payment',{shopCode:'DHK-001',amount:0,method:'Cash'},healt
 eq(M.adminEntryCheck('subscription',{shopCode:'DHK-001',planMonths:12,startsAt:'2026-12-27',amount:9999,method:'bKash',txnId:'NEW1'},healthInput,'2026-12-27'),
   {ok:true,errors:[],warnings:[]},'clean entry passes silently');
 ok(adminHtml.includes('id="health-wrap"')&&adminHtml.includes('entryGuard')&&
-   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=6'),
+   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=7'),
   'health + guard UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'guard run: still no key/token stored');
+
+/* Shop detail + expiry calendar (backend admin run 5) */
+const detailInput={shops:[...adminInput.shops],
+  subscriptions:[...adminInput.subscriptions,
+    {id:'S0',shopCode:'DHK-001',planMonths:3,startsAt:'2025-10-01',expiresAt:'2026-01-01',amount:2999,status:'active'}],
+  payments:[...adminInput.payments,
+    {shopCode:'DHK-001',amount:2999,method:'Cash',txnId:'',paidAt:'2025-10-01'}],
+  staff:[{shopCode:'DHK-001',name:'Sales Guy',role:'salesman',active:true,pinHash:'SECRET'},
+         {shopCode:'DHK-001',name:'Rahim',role:'owner',active:true},
+         {shopCode:'DHK-002',name:'Other',role:'owner',active:true}],
+  audit:[{at:'2026-12-27T10:00:00Z',action:'recordPayment',shopCode:'DHK-001',detail:'9999 bKash'},
+         {at:'2026-12-26T10:00:00Z',action:'upsertShop',shopCode:'DHK-002',detail:'Beta'}]};
+const beforeDetail=JSON.stringify(detailInput);
+const detail=M.adminShopDetail(detailInput,' dhk-001 ','2026-12-27');
+eq(detail.shopName,'Alpha Store'); eq(detail.subscriptions.length,3,'full sub history');
+eq(detail.subscriptions[0].id,'S1','latest sub first'); eq(detail.totalPaid,12998);
+eq(detail.paymentCount,2); eq(detail.firstPayment,'2025-10-01');
+eq(detail.staff.map(x=>x.role),['owner','salesman'],'owner first');
+ok(detail.hasOwner); eq(detail.audit.length,1,'audit only this shop');
+ok(!JSON.stringify(detail).includes('SECRET'),'detail never carries PIN/hash');
+eq(M.adminShopDetail(detailInput,'DHK-999','2026-12-27'),null,'unknown shop = null');
+eq(JSON.stringify(detailInput),beforeDetail,'detail never mutates input');
+const cal=M.adminExpiryCalendar(fuInput,'2026-12-27');
+eq(cal.buckets.map(b=>b.key),['ended','d7','d30','d60']);
+eq(cal.buckets[0].rows.map(r=>r.shopCode),['DHK-002','DHK-003'],'ended/none bucket');
+ok(cal.buckets[1].rows.some(r=>r.shopCode==='DHK-001'),'expiring in 7d bucket');
+ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-004'),'10d in 8-30 bucket');
+ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-005'),'24d in 8-30 bucket');
+eq(cal.due60,3); eq(cal.later,0); eq(cal.total,5);
+ok(adminHtml.includes('id="calendar-wrap"')&&adminHtml.includes('id="detail-wrap"')&&
+   adminHtml.includes('data-detail')&&adminHtml.includes('membership.js?v=7'),
+  'detail + calendar UI wired');
+ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'detail run: still no key/token stored');
+
 
 console.log('membership tests: ' + n + ' passed');
