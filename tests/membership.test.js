@@ -105,7 +105,7 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=9'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=10'), 'admin renewal UI wired');
 
 
 /* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
@@ -191,7 +191,7 @@ eq(monthly[0].total,0,'empty month kept as 0');
 eq(M.adminMonthlyPayments([],'2026-01-15',3).map(x=>x.month),
   ['2025-11','2025-12','2026-01'],'year boundary');
 ok(adminHtml.includes('id="followup-wrap"')&&adminHtml.includes('id="monthly-chips"')&&
-   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=9'),
+   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=10'),
   'follow-up + monthly UI wired');
 
 /* Data-health check + pre-save entry guard (backend admin run 4) */
@@ -240,7 +240,7 @@ eq(M.adminEntryCheck('payment',{shopCode:'DHK-001',amount:0,method:'Cash'},healt
 eq(M.adminEntryCheck('subscription',{shopCode:'DHK-001',planMonths:12,startsAt:'2026-12-27',amount:9999,method:'bKash',txnId:'NEW1'},healthInput,'2026-12-27'),
   {ok:true,errors:[],warnings:[]},'clean entry passes silently');
 ok(adminHtml.includes('id="health-wrap"')&&adminHtml.includes('entryGuard')&&
-   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=9'),
+   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=10'),
   'health + guard UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'guard run: still no key/token stored');
 
@@ -273,7 +273,7 @@ ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-004'),'10d in 8-30 bucket');
 ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-005'),'24d in 8-30 bucket');
 eq(cal.due60,3); eq(cal.later,0); eq(cal.total,5);
 ok(adminHtml.includes('id="calendar-wrap"')&&adminHtml.includes('id="detail-wrap"')&&
-   adminHtml.includes('data-detail')&&adminHtml.includes('membership.js?v=9'),
+   adminHtml.includes('data-detail')&&adminHtml.includes('membership.js?v=10'),
   'detail + calendar UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'detail run: still no key/token stored');
 
@@ -360,9 +360,23 @@ ok(adminHtml.includes('Signed in, but data did not load'),
 ok(adminHtml.includes('id="sec-reports"')&&adminHtml.includes('data-target="sec-reports"')&&
    adminHtml.includes('report-csv')&&adminHtml.includes('report-print'),'reports section nav/csv/print');
 ok(adminHtml.includes('data-delete-shop')&&adminHtml.includes('adminDeleteShop')&&
-   adminHtml.includes('membership.js?v=9'),'delete shop UI wired');
+   adminHtml.includes('membership.js?v=10'),'delete shop UI wired');
 ok(adminHtml.includes('confirmCode:code,confirmShopCode:code')&&
    adminHtml.includes('token:token,adminToken:token')&&
    adminHtml.includes('j.token||j.adminToken'),
    'delete/auth send both field names (confirmCode+confirmShopCode, token+adminToken)');
+
+/* QA 2026-12-27: deployed v3 backend flat shapes + action fallback */
+(function(){
+  var M=(typeof PosMembership!=='undefined')?PosMembership:require('../membership.js');
+  var flat=M.normalizeVerifyShop({ok:true,shopCode:'QA-1',shopName:'QA Shop',ownerName:'QA Owner',status:'active',expiresAt:'2027-01-27T12:00:00Z',daysLeft:31},'QA-1');
+  ok(flat.shopName==='QA Shop'&&flat.subscription.code==='active'&&flat.subscription.expiresAt==='2027-01-27'&&flat.staff.length===1&&flat.staff[0].role==='owner','flat verifyShop normalised with owner option');
+  var susp=M.normalizeVerifyShop({shopName:'S',status:'suspended',expiresAt:'2027-01-27',daysLeft:0},'S-1');
+  ok(susp.subscription.code==='suspended'&&!susp.subscription.canRead,'flat suspended normalised');
+  var nested=M.normalizeVerifyShop({shop:{shopName:'N'},subscription:{code:'grace',expiresAt:'2026-12-20'},staff:[{id:'1',name:'A',role:'manager'}]},'N-1');
+  ok(nested.shopName==='N'&&nested.subscription.code==='grace'&&nested.staff[0].name==='A','nested verifyShop unchanged');
+  var pin=M.normalizeVerifyPin({staffId:'x1',name:'QA Owner',role:'owner',shop:{shopCode:'QA-1',status:'active',expiresAt:'2027-01-27T00:00:00Z',daysLeft:31}});
+  ok(pin.staff.id==='x1'&&pin.subscription.expiresAt==='2027-01-27','flat verifyPin normalised');
+})();
+ok(adminHtml.includes("api('adminCreateShop'")&&adminHtml.includes("api('adminRecordPayment',ex)")&&adminHtml.includes('shopCode:btn.dataset.code'),'admin UI deployed-backend action fallback + setStatus shopCode');
 console.log('membership tests: ' + n + ' passed');
