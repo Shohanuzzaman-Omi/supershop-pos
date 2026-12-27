@@ -109,6 +109,15 @@ function latestSub_(ss, shopCode) {
   subs.sort(function (a, b) { return String(b.expiresAt).localeCompare(String(a.expiresAt)); });
   return subs[0] || null;
 }
+function normTxn_(v) { return String(v || '').trim().toUpperCase().replace(/\s+/g, ''); }
+/* Duplicate payment guard (server side): a non-blank Txn ID already in
+   Payments blocks the write unless admin confirmed (allowDuplicate).
+   Checked BEFORE any subscription/payment row is written. */
+function duplicateTxn_(ss, txnId) {
+  var txn = normTxn_(txnId); if (!txn) return null;
+  return mRows_(ss, 'Payments').filter(function (pay) {
+    return normTxn_(pay.txnId) === txn; })[0] || null;
+}
 function audit_(ss, action, shopCode, detail) {
   mWrite_(ss, 'AdminAudit', { at: new Date().toISOString(), action: action,
     shopCode: shopCode || '', detail: String(detail || '').slice(0, 300) });
@@ -214,7 +223,8 @@ function doPost(e) {
           payments: mRows_(ss, 'Payments').map(stripRow_),
           staff: mRows_(ss, 'Staff').map(function (s) {
             return { id: String(s.id), shopCode: normCode_(s.shopCode), name: String(s.name),
-              role: String(s.role), active: String(s.active) !== 'false' && s.active !== false }; }) });
+              role: String(s.role), active: String(s.active) !== 'false' && s.active !== false }; }),
+          audit: mRows_(ss, 'AdminAudit').map(stripRow_).slice(-200) });
       }
       if (action === 'adminUpsertShop') {
         if (!shopCode || !String(body.shopName || '').trim())
@@ -241,6 +251,9 @@ function doPost(e) {
         var months = Number(body.planMonths);
         if (!shopCode || PLAN_MONTHS_.indexOf(months) < 0)
           return jsonOut_({ ok: false, error: 'Shop code and plan (1/3/6/12/24 months) required' });
+        if (body.allowDuplicate !== true && duplicateTxn_(ss, body.txnId))
+          return jsonOut_({ ok: false, code: 'duplicate-txn',
+            error: 'Duplicate Txn ID — this payment is already recorded / এই Txn ID-র পেমেন্ট আগেই আছে' });
         var prev = latestSub_(ss, shopCode);
         var startsAt = String(body.startsAt || today).slice(0, 10);
         if (action === 'adminExtend' && prev && String(prev.expiresAt).slice(0, 10) >= today)
@@ -261,6 +274,9 @@ function doPost(e) {
       if (action === 'adminRecordPayment') {
         if (!shopCode || !(Number(body.amount) > 0))
           return jsonOut_({ ok: false, error: 'Shop code and amount required' });
+        if (body.allowDuplicate !== true && duplicateTxn_(ss, body.txnId))
+          return jsonOut_({ ok: false, code: 'duplicate-txn',
+            error: 'Duplicate Txn ID — this payment is already recorded / এই Txn ID-র পেমেন্ট আগেই আছে' });
         var pay = { id: 'PAY-' + Utilities.getUuid().slice(0, 8), shopCode: shopCode,
           subscriptionId: String(body.subscriptionId || ''), amount: Number(body.amount),
           method: String(body.method || ''), txnId: String(body.txnId || ''),
@@ -285,6 +301,7 @@ function doPost(e) {
             shops: mRows_(ss, 'Shops').map(stripRow_),
             subscriptions: mRows_(ss, 'Subscriptions').map(stripRow_),
             payments: mRows_(ss, 'Payments').map(stripRow_),
+            audit: mRows_(ss, 'AdminAudit').map(stripRow_),
             staff: mRows_(ss, 'Staff').map(function (s) {
               return { id: String(s.id), shopCode: normCode_(s.shopCode), name: String(s.name),
                 role: String(s.role), active: String(s.active) !== 'false' && s.active !== false,
