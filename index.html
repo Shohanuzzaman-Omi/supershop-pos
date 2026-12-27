@@ -1156,6 +1156,26 @@
           <button id="device-camera-test" class="btn btn-ghost" type="button"><span data-bn="📷 ক্যামেরা টেস্ট" data-en="📷 Camera test">📷 ক্যামেরা টেস্ট</span></button>
         </div>
       </div>
+
+      <div class="panel" id="support-panel">
+        <h3><span data-bn="🛟 সমস্যার রিপোর্ট" data-en="🛟 Problem report">🛟 সমস্যার রিপোর্ট</span></h3>
+        <p class="muted"><span data-bn="কিছু কাজ না করলে সমস্যাটা লিখুন — দোকানের নাম, ধরন আর ডিভাইসের তথ্যসহ রিপোর্ট তৈরি হয়ে WhatsApp-এ পাঠানো বা কপি করা যাবে। PIN, কাস্টমার বা বিক্রির তথ্য কখনো যায় না।" data-en="If something does not work, write the problem — a report with shop name, type and device facts can be sent on WhatsApp or copied. PIN, customer or sales data never goes.">কিছু কাজ না করলে সমস্যাটা লিখুন — দোকানের নাম, ধরন আর ডিভাইসের তথ্যসহ রিপোর্ট তৈরি হয়ে WhatsApp-এ পাঠানো বা কপি করা যাবে। PIN, কাস্টমার বা বিক্রির তথ্য কখনো যায় না।</span></p>
+        <label><span data-bn="সমস্যার ধরন" data-en="Problem type">সমস্যার ধরন</span>
+          <select id="support-category">
+            <option value="printer" data-bn="প্রিন্টার" data-en="Printer">প্রিন্টার</option>
+            <option value="sync" data-bn="সিঙ্ক / ইন্টারনেট" data-en="Sync / internet">সিঙ্ক / ইন্টারনেট</option>
+            <option value="sale" data-bn="বিক্রি / কার্ট" data-en="Sale / cart">বিক্রি / কার্ট</option>
+            <option value="stock" data-bn="স্টক / পণ্য" data-en="Stock / product">স্টক / পণ্য</option>
+            <option value="login" data-bn="লগইন / PIN" data-en="Login / PIN">লগইন / PIN</option>
+            <option value="other" data-bn="অন্য সমস্যা" data-en="Other problem">অন্য সমস্যা</option>
+          </select></label>
+        <label><span data-bn="কী হয়েছে লিখুন *" data-en="Write what happened *">কী হয়েছে লিখুন *</span>
+          <textarea id="support-issue" rows="3" maxlength="500"></textarea></label>
+        <div class="btn-row">
+          <button id="support-wa" class="btn btn-primary" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
+          <button id="support-copy" class="btn btn-ghost" type="button"><span data-bn="📋 কপি করুন" data-en="📋 Copy">📋 কপি করুন</span></button>
+        </div>
+      </div>
       <div class="grid-2">
         <div class="panel">
           <h3 data-i18n="shift">শিফট</h3>
@@ -1407,6 +1427,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=113"></script>
+<script src="app.js?v=114"></script>
 </body>
 </html>
