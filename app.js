@@ -9570,9 +9570,9 @@ function requirePin(reason){
   // supervisor (manager/owner) PIN typed in — standard POS override.
   if(currentUser&&canDo(currentUser.role,'override')){
     audit('manager_pin_ok',reason+' — authorised by role');save();return true;}
-  var pin=window.prompt('Manager/Owner PIN required — '+reason);
+  var pin=window.prompt(LB('ম্যানেজার/মালিক PIN লাগবে — ','Manager/Owner PIN required — ')+reason);
   if(pin&&supervisorPinOk(state.users,pin)){audit('manager_pin_ok',reason+' — supervisor PIN');save();return true;}
-  audit('manager_pin_fail',reason);save();toast('Wrong PIN — action cancelled');return false;
+  audit('manager_pin_fail',reason);save();toast(LB('ভুল PIN — কাজ বাতিল','Wrong PIN — action cancelled'));return false;
 }
 
 function guardClosedDate(date,action,opts){
@@ -9580,7 +9580,7 @@ function guardClosedDate(date,action,opts){
   var lock=closedDateLock(state.dayClosings,date);
   if(!lock.locked)return true;
   var reason=window.prompt(lock.labelBn+'\nকারণ লিখুন (manager PIN লাগবে, পরে '+lock.date+' আবার বন্ধ করতে হবে) — '+action);
-  if(reason===null){toast('বন্ধ তারিখে লেনদেন বাতিল — '+lock.date);return false;}
+  if(reason===null){toast(LB('বন্ধ তারিখে লেনদেন বাতিল — ','Transaction cancelled — that date is closed: ')+lock.date);return false;}
   var r=makeLockOverride(state.dayClosings,{date:date,action:action,reason:reason,
     branchId:state.settings.branchId,nowMs:Date.now(),
     by:currentUser?currentUser.name+' ('+currentUser.role+')':''});
@@ -9590,7 +9590,7 @@ function guardClosedDate(date,action,opts){
   state.lockOverrides.unshift(r.record);
   emitEvent('LOCK_OVERRIDE',r.record.id,r.record);
   audit('lock_override',r.record.id+' '+lock.date+' '+action+' — '+r.record.reason);
-  toast('🔓 Override লেখা হয়েছে — কাজ শেষে Reports থেকে '+lock.date+' আবার বন্ধ (re-close) করুন');
+  toast(LB('🔓 ওভাররাইড লেখা হয়েছে — কাজ শেষে রিপোর্ট থেকে '+lock.date+' আবার বন্ধ করুন','🔓 Override recorded — re-close '+lock.date+' from Reports when done'));
   return true;
 }
 
@@ -9598,7 +9598,7 @@ function guardClosedDate(date,action,opts){
 function showScreen(name){
   if(!currentUser){lockApp(lastLockReason?lastLockReason.bn:null,lastLockReason?lastLockReason.en:null);return;}
   if(!canAccess(currentUser.role,name)){
-    toast('এই screen-এ আপনার access নেই — '+currentUser.role+' role');
+    toast(LB('এই স্ক্রিনে আপনার অ্যাক্সেস নেই — ','You do not have access to this screen — ')+roleLabel(currentUser.role));
     name=defaultScreenFor(currentUser.role);}
   document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='screen-'+name);});
   document.querySelectorAll('[data-nav]').forEach(function(b){b.classList.toggle('active',b.dataset.nav===name);});
@@ -10228,19 +10228,19 @@ function renderUsers(){
     }).join('')+'</tbody></table>';
   box.querySelectorAll('[data-user-toggle]').forEach(function(b){b.onclick=function(){
     var u=state.users.find(function(x){return x.id===b.dataset.userToggle;});if(!u)return;
-    if(u.active&&u.id===currentUser.id){toast('নিজের account deactivate করা যাবে না');return;}
+    if(u.active&&u.id===currentUser.id){toast(LB('নিজের অ্যাকাউন্ট বন্ধ করা যাবে না','You cannot deactivate your own account'));return;}
     if(u.active&&u.role==='owner'&&state.users.filter(function(x){return x.active&&x.role==='owner';}).length<=1){
-      toast('শেষ active Owner deactivate করা যাবে না');return;}
+      toast(LB('শেষ সক্রিয় মালিককে বন্ধ করা যাবে না','The last active Owner cannot be deactivated'));return;}
     u.active=!u.active;u.fails=0;u.lockedUntil=0;
     audit(u.active?'user_activated':'user_deactivated',u.name+' ('+u.role+')');save();renderUsers();};});
   box.querySelectorAll('[data-user-reset]').forEach(function(b){b.onclick=function(){
     var u=state.users.find(function(x){return x.id===b.dataset.userReset;});if(!u)return;
     var pin=window.prompt('New PIN for '+u.name+' (4–6 digits)');
     if(pin===null)return;
-    if(!/^\d{4,6}$/.test(pin)){toast('PIN must be 4–6 digits');return;}
+    if(!/^\d{4,6}$/.test(pin)){toast(LB('PIN ৪–৬ সংখ্যার হতে হবে','PIN must be 4–6 digits'));return;}
     u.salt='salt-'+u.id+'-'+Date.now().toString(36);u.pinHash=pinHash(pin,u.salt);
     u.fails=0;u.lockedUntil=0;audit('user_pin_reset',u.name+' ('+u.role+')');save();renderUsers();
-    toast('PIN reset for '+u.name);};});
+    toast(LB('PIN রিসেট হয়েছে: ','PIN reset for ')+pickName(u.name));};});
 }
 
 /* dashboard */
@@ -10676,7 +10676,7 @@ function recallHold(id,mode){
     state.holds.splice(idx,1);
     audit('hold_merged',h.id+' "'+h.name+'" merged into current cart '+money(h.total));
     save();renderCart();
-    toast('➕ Merged held cart: '+h.name+(chk.warnings.length?' · ⚠ '+chk.warnings[0]:''));
+    toast(LB('➕ হেল্ড কার্ট মেলানো হয়েছে: ','➕ Merged held cart: ')+h.name+(chk.warnings.length?' · ⚠ '+chk.warnings[0]:''));
     return;
   }
   var swapped='';
@@ -10693,8 +10693,8 @@ function recallHold(id,mode){
   applyHold(h);
   audit('hold_recalled',h.id+' "'+h.name+'" '+money(h.total)+(swapped?' · swapped with "'+swapped+'"':''));
   save();renderCart();
-  toast('▶ Recalled: '+h.name+' · '+money(h.total)+
-    (swapped?' · আগের cart "'+swapped+'" নামে held':'')+
+  toast(LB('▶ ফিরিয়ে আনা হয়েছে: ','▶ Recalled: ')+h.name+' · '+money(h.total)+
+    (swapped?LB(' · আগের কার্ট "'+swapped+'" নামে হোল্ডে আছে',' · previous cart held as "'+swapped+'"'):'')+
     (chk.warnings.length?' · ⚠ '+chk.warnings.join(' · '):''));
 }
 function deleteHold(id){
@@ -10704,7 +10704,7 @@ function deleteHold(id){
   if(!requirePin('delete held cart '+h.id+' "'+h.name+'" '+money(h.total)))return;
   state.holds.splice(idx,1);
   audit('hold_deleted',h.id+' "'+h.name+'" '+money(h.total));
-  save();renderCart();toast('Held cart deleted: '+h.name);
+  save();renderCart();toast(LB('হেল্ড কার্ট মুছে ফেলা হয়েছে: ','Held cart deleted: ')+h.name);
 }
 function renderHolds(){
   var box=$('hold-list');if(!box)return;
@@ -10739,7 +10739,7 @@ function editCartLine(i,field,value){
   if(r.qty>0){var vq=validateQtyForUnit(r.qty,l.unit);
     if(!vq.ok){toast(vq.errors.join('; ')+' ('+l.nameBn+')');renderCart();return;}}
   var p=productById(l.productId);
-  if(!isQuotation&&p&&r.qty>p.stock){toast('Stock মাত্র '+fmtQty(p.stock,p.unit)+' — এর বেশি বিক্রি করা যাবে না ('+l.nameBn+')');renderCart();return;}
+  if(!isQuotation&&p&&r.qty>p.stock){toast(LB('স্টক মাত্র ','Only ')+fmtQty(p.stock,p.unit)+LB(' — এর বেশি বিক্রি করা যাবে না (',' in stock — cannot sell more (')+(state.lang==='en'?l.nameEn:l.nameBn)+')');renderCart();return;}
   if(r.price<(Number(l.cost)||0)&&r.price!==l.price&&!requirePin('price below cost '+money(r.price)+' < cost '+money(l.cost)+' ('+l.nameEn+')')){renderCart();return;}
   if(field!=='qty'&&r.price!==l.price)audit('price_override',l.nameEn+' '+money(l.price)+' -> '+money(r.price)+' (qty '+r.qty+', line '+money(r.total)+')');
   l.qty=r.qty;l.price=r.price;
@@ -10781,7 +10781,7 @@ function setPosMode(quote,announce){
 }
 function openCheckout(){
   if(!guardMembershipWrite('checkout'))return;
-  if(!cart.length){toast('Cart is empty');return;}
+  if(!cart.length){toast(LB('কার্ট খালি','Cart is empty'));return;}
   var disc=Number($('pos-discount').value)||0;
   if(disc>10&&!requirePin('discount '+disc+'% > 10%'))return;
   var tot=cartTotals();
@@ -11028,7 +11028,7 @@ function processReturn(){
   emitEvent('SALE_RETURNED',rec.invoice,{id:rec.id,invoice:rec.invoice,customerId:rec.customerId||'',items:rec.items,refundTotal:rec.refundTotal,method:method,reason:rec.reason||''});
   audit('sales_return',rec.id+' vs '+rec.invoice+' refund '+money(rec.refundTotal)+' via '+method+(rec.reason?' — '+rec.reason:''));
   save();returnSale=null;$('return-invoice').value='';$('return-box').innerHTML='';
-  renderPOS();toast('Return '+rec.id+' saved · Refund '+money(rec.refundTotal)+' ('+method+')'+(giftCode?' · 🎁 '+giftCode:''));
+  renderPOS();toast(LB('ফেরত ','Return ')+rec.id+LB(' সেভ হয়েছে · ফেরত টাকা ',' saved · Refund ')+money(rec.refundTotal)+' ('+method+')'+(giftCode?' · 🎁 '+giftCode:''));
 }
 
 /* print */
@@ -11061,7 +11061,7 @@ function printReceipt(sale,format){
     (a4?'<div class="sig"><div class="line">ক্রেতার স্বাক্ষর / Buyer signature</div><div class="line">বিক্রেতার স্বাক্ষর / Seller signature</div></div>'+
       '<p style="font-size:10px;color:#555">Mushak 6.3-style layout for demo — verify current NBR/EFD compliance before legal use.</p>':'<p class="c">ধন্যবাদ! আবার আসবেন।</p>')+
     '<script>window.onload=function(){window.print();}<\/script></body></html>';
-  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  var w=window.open('','_blank');if(!w){toast(LB('পপআপ আটকে গেছে — ছাপাতে পপআপ অনুমতি দিন','Popup blocked — allow popups to print'));return;}
   w.document.write(html);w.document.close();
 }
 
@@ -11125,7 +11125,7 @@ function renderHistory(){
     var q=findDoc(b.dataset.hcancel);if(!q)return;
     if(!requirePin('cancel quotation '+q.invoice))return;
     q.status='cancelled';emitEvent('QUOTATION_CANCELLED',q.invoice,{quotation:q.invoice});
-    audit('quotation_cancelled',q.invoice);save();renderHistory();toast('Quotation '+q.invoice+' cancelled');};});
+    audit('quotation_cancelled',q.invoice);save();renderHistory();toast(LB('কোটেশন ','Quotation ')+q.invoice+LB(' বাতিল হয়েছে',' cancelled'));};});
   renderStatus();
 }
 function viewDocument(d){
@@ -11155,9 +11155,9 @@ function convertQuotation(q){
   if(!q)return;
   var chk=quotationConversionCheck(q,state.products);
   if(!chk.ok){
-    toast('Stock কম: '+chk.shortages.map(function(l){
-      return (state.lang==='bn'?l.nameBn:l.nameEn)+' need '+l.qty+', have '+l.stock;}).join('; ')+
-      ' — purchase first, then convert');
+    toast(LB('স্টক কম: ','Low stock: ')+chk.shortages.map(function(l){
+      return (state.lang==='bn'?l.nameBn:l.nameEn)+LB(' লাগবে ',' need ')+l.qty+LB(', আছে ',', have ')+l.stock;}).join('; ')+
+      LB(' — আগে ক্রয় করুন, তারপর বিক্রিতে নিন',' — purchase first, then convert'));
     viewDocument(q);return;
   }
   cart=JSON.parse(JSON.stringify(q.items));
@@ -11182,7 +11182,7 @@ function duplicateQuotation(q){
   state.quotations.unshift(copy);
   emitEvent('QUOTATION_CREATED',copy.invoice,copy);
   audit('quotation_duplicated',q.invoice+' -> '+copy.invoice);
-  save();renderHistory();toast('Duplicated as '+copy.invoice+' (valid till '+copy.validUntil+')');
+  save();renderHistory();toast(LB('কপি তৈরি: ','Duplicated as ')+copy.invoice+LB(' (মেয়াদ ',' (valid till ')+copy.validUntil+')');
 }
 
 /* inventory */
@@ -11314,7 +11314,7 @@ function renderStockAdjust(){
     :'<tr><td colspan="8">এখনো কোনো stock count / write-off হয়নি</td></tr>';
 }
 function applyStockAdjust(){
-  var p=productById($('adj-product').value); if(!p){toast('Select a product');return;}
+  var p=productById($('adj-product').value); if(!p){toast(LB('আগে পণ্য বেছে দিন','Select a product first'));return;}
   var mode=$('adj-mode').value;
   var r=makeStockAdjustment({mode:mode,qty:$('adj-qty').value,
     countedQty:$('adj-counted').value,reason:$('adj-reason').value,
@@ -11722,7 +11722,7 @@ function renderLabels(){
     labelQueue.splice(Number(b.dataset.lblRemove),1);renderLabels();};});
 }
 function addLabelToQueue(){
-  var p=productById($('lbl-product').value); if(!p){toast('Select a product');return;}
+  var p=productById($('lbl-product').value); if(!p){toast(LB('আগে পণ্য বেছে দিন','Select a product first'));return;}
   if(!String(p.barcode||'').trim()){toast(LB('আগে এই পণ্যের বারকোড তৈরি করুন','Create a barcode for this product first'));return;}
   var qty=Math.floor(Number($('lbl-qty').value)||0);
   var existing=labelQueue.find(function(it){return it.productId===p.id;});
@@ -11734,7 +11734,7 @@ function addLabelToQueue(){
   labelQueue=next;renderLabels();toast(LB('সারিতে যোগ হয়েছে: ','Added to queue: ')+p.nameBn+' × '+bnDigits(qty));
 }
 function generateBarcodeForSelected(){
-  var p=productById($('lbl-product').value); if(!p){toast('Select a product');return;}
+  var p=productById($('lbl-product').value); if(!p){toast(LB('আগে পণ্য বেছে দিন','Select a product first'));return;}
   if(String(p.barcode||'').trim()&&duplicateBarcodes(state.products).indexOf(String(p.barcode))<0){
     toast(LB('বারকোড আগেই আছে: ','Barcode already exists: ')+p.barcode);return;}
   var codes=state.products.filter(function(x){return x.id!==p.id;}).map(function(x){return x.barcode;});
@@ -11876,7 +11876,7 @@ function sendTransfer(){
     fromBranch:r.transfer.fromBranch,toBranch:r.transfer.toBranch,items:r.transfer.items,note:r.transfer.note});
   audit('transfer_out',r.transfer.transferId+' → '+r.transfer.toBranch+' · '+p.nameEn+' ×'+input.qty);
   save();renderInventory();renderStatus();
-  toast('Transfer পাঠানো হয়েছে: '+r.transfer.transferId+' — এই ID গ্রহণকারী branch-কে দিন');
+  toast(LB('স্থানান্তর পাঠানো হয়েছে: ','Transfer sent: ')+r.transfer.transferId+LB(' — এই নম্বর গ্রহণকারী শাখাকে দিন',' — give this ID to the receiving branch'));
 }
 function receiveTransfer(){
   var input={direction:'in',productId:$('trf-product').value,qty:Number($('trf-qty').value)||0,
@@ -11893,7 +11893,7 @@ function receiveTransfer(){
     fromBranch:r.transfer.fromBranch,toBranch:r.transfer.toBranch,items:r.transfer.items,note:r.transfer.note});
   audit('transfer_in',r.transfer.transferId+' ← '+r.transfer.fromBranch+' · '+p.nameEn+' ×'+input.qty);
   save();renderInventory();renderStatus();
-  toast('Transfer গ্রহণ হয়েছে: '+r.transfer.transferId+' · stock +'+input.qty);
+  toast(LB('স্থানান্তর গ্রহণ হয়েছে: ','Transfer received: ')+r.transfer.transferId+LB(' · স্টক +',' · stock +')+input.qty);
 }
 
 /* purchase */
@@ -11964,7 +11964,7 @@ function renderPurchase(){
   document.querySelectorAll('[data-supstmtcsv]').forEach(function(b){b.onclick=function(){
     var st=supplierStatementFromUi(b.dataset.supstmtcsv);
     downloadTextFile('supplier-statement-'+st.partyId+'.csv',statementCsv(st));
-    audit('statement_csv','supplier '+st.partyName);save();toast('CSV download হয়েছে: '+st.partyName);};});
+    audit('statement_csv','supplier '+st.partyName);save();toast(LB('CSV ডাউনলোড হয়েছে: ','CSV downloaded: ')+st.partyName);};});
   renderPurchaseOrders(); renderSupplierPayments(); renderReorder(); renderPurchaseReturns(); renderSupplierPriceList(); renderSupplierPriceWatch();
 }
 var poLines=[];
@@ -12116,7 +12116,7 @@ var SPL_STATUS={ready:'✅ মিলেছে / Ready',unmatched:'❌ পণ্�
   ambiguous:'⚠️ একই নামে একাধিক / Ambiguous'};
 function previewSupplierPriceList(){
   var supId=($('spl-supplier')||{}).value||'';
-  if(!supId){toast('আগে supplier বেছে দিন / Select a supplier first');return;}
+  if(!supId){toast(LB('আগে সাপ্লায়ার বেছে দিন','Select a supplier first'));return;}
   var parsed=parseSupplierPriceList($('spl-text').value);
   if(!parsed.ok){invalidateSplPreview();
     $('spl-summary').textContent='⚠️ '+parsed.errors.join('; ');
@@ -12149,9 +12149,9 @@ function previewSupplierPriceList(){
 function applySupplierPriceListFromUi(){
   if(!splPlan||splPlanKey!==splCurrentKey()){
     invalidateSplPreview('লেখা/supplier বদলেছে — আবার Preview চাপুন / Changed since preview, preview again');
-    toast('আগে আবার Preview দেখুন / Preview again before applying');return;}
+    toast(LB('আগে আবার প্রিভিউ দেখুন','Preview again before applying'));return;}
   var sup=state.suppliers.find(function(x){return x.id===$('spl-supplier').value;});
-  if(!sup){toast('আগে supplier বেছে দিন / Select a supplier first');return;}
+  if(!sup){toast(LB('আগে সাপ্লায়ার বেছে দিন','Select a supplier first'));return;}
   if(!splPlan.summary.ready){toast('Apply করার মতো লাইন নেই');return;}
   if(splPlan.summary.requiresPin&&
      !requirePin('supplier price list import with large/margin-risk changes'))return;
@@ -12641,7 +12641,7 @@ function renderCustomers(){
   document.querySelectorAll('[data-custstmtcsv]').forEach(function(b){b.onclick=function(){
     var st=customerStatementFromUi(b.dataset.custstmtcsv);
     downloadTextFile('customer-statement-'+st.partyId+'.csv',statementCsv(st));
-    audit('statement_csv','customer '+st.partyName);save();toast('CSV download হয়েছে: '+st.partyName);};});
+    audit('statement_csv','customer '+st.partyName);save();toast(LB('CSV ডাউনলোড হয়েছে: ','CSV downloaded: ')+st.partyName);};});
   document.querySelectorAll('[data-custpay]').forEach(function(b){b.onclick=function(){
     var c=state.customers.find(function(x){return x.id===b.dataset.custpay;});
     var amt=Number($('paycust-'+c.id).value)||0;if(amt<=0){toast('Enter amount');return;}
@@ -12782,7 +12782,7 @@ function printGiftCard(g){
     '<div>মেয়াদ: '+esc(g.expiryDate)+' পর্যন্ত</div>'+
     '<p style="font-size:10px">কেনাকাটার সময় এই code-টি কাউন্টারে বলুন। আংশিক ব্যবহার করা যাবে, বাকি টাকা কার্ডেই থাকবে। নগদ ফেরত দেওয়া হয় না। কার্ড হারালে code ছাড়া balance পাওয়া যাবে না।</p>'+
     '<script>window.onload=function(){window.print();}<\/script></body></html>';
-  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  var w=window.open('','_blank');if(!w){toast(LB('পপআপ আটকে গেছে — ছাপাতে পপআপ অনুমতি দিন','Popup blocked — allow popups to print'));return;}
   w.document.write(html);w.document.close();
   audit('gift_printed',g.code+' '+money(g.balance));save();
 }
@@ -12826,7 +12826,7 @@ function printStatement(stmt){
     '<div class="sig"><div class="line">'+(isCust?'কাস্টমারের স্বাক্ষর / Customer signature':'সাপ্লায়ারের স্বাক্ষর / Supplier signature')+
     '</div><div class="line">দোকানের পক্ষে / For the shop</div></div>'+
     '<script>window.onload=function(){window.print();}<\/script></body></html>';
-  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  var w=window.open('','_blank');if(!w){toast(LB('পপআপ আটকে গেছে — ছাপাতে পপআপ অনুমতি দিন','Popup blocked — allow popups to print'));return;}
   w.document.write(html);w.document.close();
   audit('statement_printed',stmt.kind+' '+stmt.partyName+' closing '+money(stmt.closing));save();
 }
@@ -13151,7 +13151,7 @@ function printPayslip(pay){
     '<tr><td class="net">হাতে পাবেন / Net pay</td><td class="net" style="text-align:right">'+money(pay.net)+'</td></tr>'+
     '</table><p style="margin-top:28px">কর্মীর স্বাক্ষর: ______________&nbsp;&nbsp;&nbsp;মালিক/ম্যানেজার: ______________</p>'+
     '<script>window.onload=function(){window.print();}<\/script></body></html>';
-  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  var w=window.open('','_blank');if(!w){toast(LB('পপআপ আটকে গেছে — ছাপাতে পপআপ অনুমতি দিন','Popup blocked — allow popups to print'));return;}
   w.document.write(html);w.document.close();
   audit('payslip_printed',pay.id+' '+pay.employee+' '+money(pay.net));save();
 }
@@ -14238,7 +14238,7 @@ function printPeriodReport(kind){
     '<p><small>নিট লাভ = মূসক বাদে নিট বিক্রি − পণ্যের ক্রয়দাম − খরচ − স্টক ক্ষতি। এখনকার স্টক ছাপার সময়ের হিসাব। / Net profit = net sales excl. VAT − COGS − expenses − stock loss. Closing stock is as at print time.</small></p>'+
     '<div class="sig"><div class="line">প্রস্তুতকারীর স্বাক্ষর / Prepared by</div><div class="line">মালিকের স্বাক্ষর / Owner</div></div>'+
     '<script>window.onload=function(){window.print();}<\/script></body></html>';
-  var w=window.open('','_blank');if(!w){toast('Popup blocked — allow popups to print');return;}
+  var w=window.open('','_blank');if(!w){toast(LB('পপআপ আটকে গেছে — ছাপাতে পপআপ অনুমতি দিন','Popup blocked — allow popups to print'));return;}
   w.document.write(html);w.document.close();
   audit(kind+'_report_printed',period+' sales '+money(rep.salesTotal)+' net profit '+money(rep.netProfit));save();
 }
@@ -14483,16 +14483,16 @@ function renderSnapshots(){
       snapGet(b.dataset.snapRestore).then(function(json){
         if(!json){toast(LB('ব্যাকআপটা পাওয়া গেল না','Snapshot not found'));return;}
         var res=DataLayer.importBackup(json);
-        if(!res.ok){toast('Restore blocked: '+res.errors.join('; '));return;}
+        if(!res.ok){toast(LB('রিস্টোর আটকে গেছে: ','Restore blocked: ')+res.errors.join('; '));return;}
         var c=res.counts;
         if(!window.confirm(LB('এই দিনের ব্যাকআপ ফেরত আনবেন? বর্তমান হিসাব বদলে যাবে।','Restore this day’s backup? Current data will be REPLACED.')+'\n'+
           b.dataset.snapRestore+' · '+c.products+' products · '+c.customers+' customers · '+c.sales+' sales'))return;
         if(!guardMembershipWrite('backup snapshot restore'))return;
         if(!requirePin('backup snapshot restore (replaces all data)'))return;
-        if(res.state&&res.state.settings&&normalizeShopCodeKey(res.state.settings.shopCode)!==currentShopCode()){toast('Restore blocked: backup belongs to another shop');return;}
+        if(res.state&&res.state.settings&&normalizeShopCodeKey(res.state.settings.shopCode)!==currentShopCode()){toast(LB('রিস্টোর আটকে গেছে: ব্যাকআপ অন্য দোকানের','Restore blocked: backup belongs to another shop'));return;}
         state=res.state;
         audit('backup_snapshot_restore',b.dataset.snapRestore+' '+c.products+' products, '+c.sales+' sales');
-        if(!save()){toast('Could not save restored data — browser storage full');return;}
+        if(!save()){toast(LB('রিস্টোর করা ডেটা সেভ হয়নি — ব্রাউজারের জায়গা শেষ','Could not save restored data — browser storage full'));return;}
         clearStoredSession();
         toast(LB('ব্যাকআপ ফেরত এসেছে — আবার PIN দিয়ে লগইন করুন','Backup restored — sign in again with your PIN'));
         setTimeout(function(){location.reload();},600);});};});
@@ -14721,7 +14721,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v129',
+    mode:state.settings.membershipMode,appVersion:'v130',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -16036,19 +16036,19 @@ document.addEventListener('DOMContentLoaded',function(){
     var reader=new FileReader();
     reader.onload=function(){
       var res=DataLayer.importBackup(String(reader.result||''));
-      if(!res.ok){toast('Restore blocked: '+res.errors.join('; '));return;}
+      if(!res.ok){toast(LB('রিস্টোর আটকে গেছে: ','Restore blocked: ')+res.errors.join('; '));return;}
       var c=res.counts;
-      if(!window.confirm('Restore backup? Current data will be REPLACED.\n'+
-        c.products+' products · '+c.customers+' customers · '+c.sales+' sales · '+c.users+' staff\n'+
-        'আগে current data-র একটা backup export করে নেওয়া ভালো।'))return;
+      if(!window.confirm(LB('ব্যাকআপ রিস্টোর করবেন? বর্তমান ডেটা বদলে যাবে।\n','Restore backup? Current data will be REPLACED.\n')+
+        c.products+LB('টি পণ্য · ',' products · ')+c.customers+LB(' জন কাস্টমার · ',' customers · ')+c.sales+LB('টি বিক্রি · ',' sales · ')+c.users+LB(' জন কর্মী\n',' staff\n')+
+        LB('আগে বর্তমান ডেটার একটা ব্যাকআপ এক্সপোর্ট করে নেওয়া ভালো।','Export a backup of the current data first.')))return;
       if(!guardMembershipWrite('backup restore'))return;
       if(!requirePin('backup restore (replaces all data)'))return;
-      if(res.state&&res.state.settings&&normalizeShopCodeKey(res.state.settings.shopCode)!==currentShopCode()){toast('Restore blocked: backup belongs to another shop');return;}
+      if(res.state&&res.state.settings&&normalizeShopCodeKey(res.state.settings.shopCode)!==currentShopCode()){toast(LB('রিস্টোর আটকে গেছে: ব্যাকআপ অন্য দোকানের','Restore blocked: backup belongs to another shop'));return;}
         state=res.state;
       audit('backup_restore',c.products+' products, '+c.sales+' sales, '+c.customers+' customers restored');
-      if(!save()){toast('Could not save restored data — browser storage full');return;}
+      if(!save()){toast(LB('রিস্টোর করা ডেটা সেভ হয়নি — ব্রাউজারের জায়গা শেষ','Could not save restored data — browser storage full'));return;}
       clearStoredSession();
-      toast('Backup restored — reloading, PIN দিয়ে login করুন');
+      toast(LB('ব্যাকআপ রিস্টোর হয়েছে — আবার লোড হচ্ছে, PIN দিয়ে লগইন করুন','Backup restored — reloading, log in with your PIN'));
       setTimeout(function(){location.reload();},600);};
     reader.readAsText(f);};
   if($('plan-save'))$('plan-save').onclick=function(){
@@ -16067,7 +16067,7 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('plan_csv',state.plan.tier);save();};
   $('sync-btn').onclick=syncNow;
   if($('pull-btn'))$('pull-btn').onclick=pullNow;
-  $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(shopStorageKey('DEMO'));try{localStorage.setItem(ACTIVE_SHOP_KEY,'DEMO');}catch(e){}
+  $('reset-demo').onclick=function(){if(window.confirm(LB('ডেমো ডেটা রিসেট করবেন?','Reset demo data?'))){localStorage.removeItem(shopStorageKey('DEMO'));try{localStorage.setItem(ACTIVE_SHOP_KEY,'DEMO');}catch(e){}
     clearStoredSession();location.reload();}};
   if($('mem-save'))$('mem-save').onclick=function(){
     if(!currentUser||currentUser.role!=='owner'){toast(LB('শুধু Owner মেম্বারশিপ সেটিং বদলাতে পারেন','Only the Owner can change membership settings'));return;}

@@ -2223,3 +2223,19 @@ details>summary:hover{background:#f2f7f2}
   .form-grid input,.form-grid select{min-height:46px}
   .btn-row .btn{min-height:46px}
 }
+
+/* ===== Run119 simplify/beautify 3 of 3: calm finish, no new options =====
+   Core toasts/prompts/confirms now follow the BN/EN toggle (app.js LB).
+   Here: softer toast/modal, sticky table heads, gentle selection and
+   scrollbars, clearer empty states. Layout/options unchanged. */
+#toast{border-radius:14px;box-shadow:0 10px 28px rgba(10,30,18,.28);line-height:1.45}
+.modal{backdrop-filter:blur(3px)}
+.modal-box{border-radius:16px;box-shadow:0 18px 44px rgba(10,30,18,.22)}
+.table-wrap{scrollbar-width:thin;scrollbar-color:#b9cdbd transparent}
+.table-wrap::-webkit-scrollbar{height:8px;width:8px}
+.table-wrap::-webkit-scrollbar-thumb{background:#b9cdbd;border-radius:8px}
+.table thead th{position:sticky;top:0;z-index:1}
+::selection{background:#cfe8d4}
+.empty,.help-none{text-align:center;padding:18px 10px}
+details>summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+@media print{#toast,.modal{display:none!important}}
