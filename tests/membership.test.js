@@ -105,7 +105,7 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=3'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=4'), 'admin renewal UI wired');
 
 
 /* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
@@ -138,5 +138,32 @@ ok(adminHtml.includes('id="shop-search"') && adminHtml.includes('id="plan-filter
    adminHtml.includes('id="logout-btn"') && adminHtml.includes('id="sub-preview"') &&
    adminHtml.includes('data-renew') && adminHtml.includes('data-edit'), 'admin organised UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml), 'admin key/token never stored');
+
+
+/* Duplicate payment warning + filtered payments/CSV + audit view */
+const dupPays=[{shopCode:'DHK-001',amount:9999,method:'bKash',txnId:'T1',paidAt:'2026-12-27'},
+               {shopCode:'DHK-002',amount:500,method:'Cash',txnId:'',paidAt:'2026-12-27'}];
+eq(M.duplicatePaymentCheck(dupPays,{shopCode:'DHK-009',amount:1,txnId:' t1 '}).level,'txn','txn dup any shop, case/space-insensitive');
+eq(M.duplicatePaymentCheck(dupPays,{shopCode:'DHK-001',amount:9999,txnId:'NEW',paidAt:'2026-12-27'}).level,'same-day');
+eq(M.duplicatePaymentCheck(dupPays,{shopCode:'DHK-002',amount:500,txnId:'',paidAt:'2026-12-26'}).level,'ok','blank txn + other day ok');
+eq(M.duplicatePaymentCheck(dupPays,{shopCode:'DHK-001',amount:100,txnId:''}).level,'ok');
+const payView=M.adminPaymentsView(adminInput,{month:'2026-12',method:'bKash'});
+eq(payView.count,1); eq(payView.total,9999);
+eq(M.adminPaymentsView(adminInput,{query:'alpha'}).count,1,'payment search by shop name');
+eq(M.adminPaymentsView(adminInput,{month:'2026-09'}).total,2999);
+const shopCsv=M.adminShopsCsvRows(view.rows);
+eq(shopCsv.length,3); ok(!JSON.stringify(shopCsv).match(/pin|hash|salt|token/i),'filtered shop CSV no secrets');
+const payCsv=M.adminPaymentsCsvRows(payView.rows,adminInput.shops);
+eq(payCsv[0].shopName,'Alpha Store'); eq(payCsv[0].txnId,'T1');
+ok(M.tableCsv(payCsv).includes('Alpha Store'));
+const audit=M.adminAuditView([{at:'2026-12-26T10:00:00Z',action:'upsertShop',shopCode:'DHK-001',detail:'Alpha'},
+                              {at:'2026-12-27T10:00:00Z',action:'recordPayment',shopCode:'DHK-002',detail:'500 bKash'}],{});
+eq(audit.rows[0].action,'recordPayment','audit newest first');
+eq(M.adminAuditView([{at:'2026-12-27',action:'x',shopCode:'DHK-001',detail:'y'}],{query:'dhk-002'}).count,0);
+ok(adminHtml.includes('id="dup-warning"') && adminHtml.includes('id="pay-month"') &&
+   adminHtml.includes('id="export-filtered-payments"') && adminHtml.includes('id="audit-wrap"') &&
+   adminHtml.includes('allowDuplicate') && adminHtml.includes('Content-Security-Policy') &&
+   adminHtml.includes('no-referrer'),'admin dup/filter/audit/security UI wired');
+ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'still no key/token stored');
 
 console.log('membership tests: ' + n + ' passed');

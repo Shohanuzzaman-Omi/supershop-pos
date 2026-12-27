@@ -159,4 +159,20 @@ test('Sheets Date cells: expiry still reads yyyy-MM-dd (live bug run84)', () => 
   const list = call({ action: 'adminList', token });
   assert.ok(list.subscriptions.every(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x.expiresAt).slice(0,10))));
 });
+
+test('duplicate Txn ID blocked server-side, audit in list+export', () => {
+  const dup = call({ action: 'adminRecordPayment', token, shopCode: 'DHK-001',
+    amount: 12000, method: 'bKash', txnId: 'txn1' });
+  assert.strictEqual(dup.ok, false); assert.strictEqual(dup.code, 'duplicate-txn');
+  const dupSub = call({ action: 'adminAddSubscription', token, shopCode: 'DHK-001',
+    planMonths: 1, amount: 100, method: 'bKash', txnId: 'TXN2' });
+  assert.strictEqual(dupSub.ok, false, 'sub not written when txn duplicate');
+  assert.strictEqual(call({ action: 'adminRecordPayment', token, shopCode: 'DHK-001',
+    amount: 12000, method: 'bKash', txnId: 'TXN1', allowDuplicate: true }).ok, true,
+    'confirmed duplicate allowed');
+  const list = call({ action: 'adminList', token });
+  assert.ok(Array.isArray(list.audit) && list.audit.some(a => a.action === 'recordPayment'));
+  const exp = call({ action: 'adminExport', token });
+  assert.ok(Array.isArray(exp.export.tables.audit) && exp.export.tables.audit.length >= 3);
+});
 console.log('\nAll ' + passed + ' membership Apps Script tests passed.');
