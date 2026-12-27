@@ -206,6 +206,7 @@
         <button class="inv-task" type="button" data-invpanel="price" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">💲</span><span class="inv-task-text"><strong data-bn="দাম বদলান" data-en="Change prices">দাম বদলান</strong><small data-bn="একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ" data-en="One product or a whole category, with history">একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="reorder" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🔁</span><span class="inv-task-text"><strong data-bn="অর্ডার সেটিং" data-en="Reorder settings">অর্ডার সেটিং</strong><small data-bn="সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ" data-en="Supplier, target stock, pack size">সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="demand" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">📝</span><span class="inv-task-text"><strong data-bn="কাস্টমার চেয়েছে কিন্তু পায়নি" data-en="Customers asked, not stocked">কাস্টমার চেয়েছে কিন্তু পায়নি</strong><small data-bn="চাহিদা লিখে রাখুন — কেনার আগে দেখুন" data-en="Log demand — check before buying">চাহিদা লিখে রাখুন — কেনার আগে দেখুন</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="pricelist" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🏷️</span><span class="inv-task-text"><strong data-bn="আজকের দাম তালিকা" data-en="Today's price list">আজকের দাম তালিকা</strong><small data-bn="WhatsApp/Facebook-এ পাঠানোর মতো দাম" data-en="Shareable prices for WhatsApp/Facebook">WhatsApp/Facebook-এ পাঠানোর মতো দাম</small></span></button>
         <button class="inv-task" type="button" data-invpanel="transfer" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🚚</span><span class="inv-task-text"><strong data-bn="শাখায় পাঠান / নিন" data-en="Branch transfer">শাখায় পাঠান / নিন</strong><small data-bn="অন্য শাখায় মাল পাঠানো ও গ্রহণ" data-en="Send stock to, or receive from, another branch">অন্য শাখায় মাল পাঠানো ও গ্রহণ</small></span></button>
       </div>
       <div class="panel inv-panel" id="demand-panel" data-invpanel-body="demand" hidden>
@@ -229,6 +230,16 @@
           <button class="btn btn-ghost" id="demand-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
         </div>
         <div id="demand-box"></div>
+      </div>
+      <div class="panel inv-panel" id="pricelist-panel" data-invpanel-body="pricelist" hidden>
+        <h3><span data-bn="🏷️ আজকের দাম তালিকা" data-en="🏷️ Today's price list">🏷️ আজকের দাম তালিকা</span></h3>
+        <p class="muted"><span data-bn="স্টকে থাকা পণ্যের বিক্রির দাম ক্যাটাগরি অনুযায়ী সাজিয়ে দেয়। 📋 কপি করে Facebook-এ বসান বা 💬 WhatsApp-এ কাস্টমারকে পাঠান। খরচের দাম কখনো তালিকায় যায় না।" data-en="Selling prices of in-stock items, grouped by category. Copy it for Facebook or send it on WhatsApp. Cost price never appears in the list.">স্টকে থাকা পণ্যের বিক্রির দাম ক্যাটাগরি অনুযায়ী সাজিয়ে দেয়। 📋 কপি করে Facebook-এ বসান বা 💬 WhatsApp-এ কাস্টমারকে পাঠান। খরচের দাম কখনো তালিকায় যায় না।</span></p>
+        <label><input id="pricelist-out" type="checkbox"> <span data-bn="স্টক শেষ পণ্যও দেখান" data-en="Also show out-of-stock items">স্টক শেষ পণ্যও দেখান</span></label>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="pricelist-copy" type="button"><span data-bn="📋 দাম তালিকা কপি করুন" data-en="📋 Copy price list">📋 দাম তালিকা কপি করুন</span></button>
+          <button class="btn btn-ghost" id="pricelist-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
+        </div>
+        <div id="pricelist-box"></div>
       </div>
       <form id="add-product-form" class="panel form-grid inv-panel" data-invpanel-body="add" hidden>
         <h3 data-i18n="addProduct">পণ্য যোগ করুন</h3>
@@ -1443,6 +1454,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=118"></script>
+<script src="app.js?v=119"></script>
 </body>
 </html>
