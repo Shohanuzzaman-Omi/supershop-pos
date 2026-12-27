@@ -659,6 +659,98 @@
     return { ok: !errors.length, errors: errors, warnings: warnings };
   }
 
+  /* One-shop detail (admin): everything about ONE shop in one place —
+     shop, current status, full subscription history, payments, staff
+     (name/role only, never PIN), audit for this shop, money totals.
+     Pure/read-only; secrets stripped by construction. */
+  function adminShopDetail(input, shopCode, today) {
+    input = input || {}; today = isoDate(today);
+    var code = normalizeShopCode(shopCode);
+    var shop = null;
+    rows(input.shops).forEach(function (sh) {
+      if (sh && normalizeShopCode(sh.shopCode) === code) shop = sh; });
+    if (!shop) return null;
+    var subs = rows(input.subscriptions).filter(function (x) {
+      return x && normalizeShopCode(x.shopCode) === code; })
+      .map(function (x) {
+        var st = (x.statusNow && x.statusNow.code) ? x.statusNow
+          : subscriptionStatus(x, today);
+        return { id: String(x.id || ''), planMonths: Number(x.planMonths) || 0,
+          startsAt: isoDate(x.startsAt), expiresAt: isoDate(x.expiresAt),
+          amount: Number(x.amount) || 0, method: String(x.method || ''),
+          txnId: String(x.txnId || ''), subStatus: String(x.status || 'active'),
+          status: st.code, daysLeft: typeof st.daysLeft === 'number' ? st.daysLeft
+            : dayDiff(today, x.expiresAt) };
+      }).sort(function (a, b) {
+        return String(b.expiresAt || '').localeCompare(String(a.expiresAt || '')); });
+    var pays = rows(input.payments).filter(function (x) {
+      return x && normalizeShopCode(x.shopCode) === code; })
+      .map(function (x) {
+        return { amount: Number(x.amount) || 0, method: String(x.method || ''),
+          txnId: String(x.txnId || ''),
+          paidAt: String(x.paidAt || x.createdAt || '').slice(0, 10) };
+      }).sort(function (a, b) { return b.paidAt.localeCompare(a.paidAt); });
+    var staff = rows(input.staff).filter(function (x) {
+      return x && normalizeShopCode(x.shopCode) === code; })
+      .map(function (x) {
+        return { name: String(x.name || ''), role: String(x.role || ''),
+          active: x.active !== false && String(x.active) !== 'false' };
+      }).sort(function (a, b) {
+        var rank = { owner: 0, manager: 1, salesman: 2 };
+        return ((rank[a.role] == null ? 9 : rank[a.role]) -
+                (rank[b.role] == null ? 9 : rank[b.role])) ||
+               a.name.localeCompare(b.name); });
+    var audit = adminAuditView(rows(input.audit).filter(function (x) {
+      return x && normalizeShopCode(x.shopCode) === code; }), { limit: 20 }).rows;
+    var latest = subs[0] || null;
+    return { shopCode: code, shopName: String(shop.shopName || ''),
+      ownerName: String(shop.ownerName || ''), phone: String(shop.phone || ''),
+      address: String(shop.address || ''), waPhone: normalizeBdPhone(shop.phone),
+      status: latest ? latest.status : 'none',
+      planMonths: latest ? latest.planMonths : 0,
+      expiresAt: latest ? latest.expiresAt : '',
+      daysLeft: latest ? latest.daysLeft : null,
+      subscriptions: subs, payments: pays, staff: staff, audit: audit,
+      totalPaid: pays.reduce(function (t, x) { return t + x.amount; }, 0),
+      paymentCount: pays.length,
+      firstPayment: pays.length ? pays[pays.length - 1].paidAt : '',
+      lastPayment: pays.length ? pays[0] : null,
+      hasOwner: staff.some(function (x) { return x.role === 'owner' && x.active; }) };
+  }
+
+  /* Expiry calendar (admin): latest subscription per shop bucketed by
+     when it ends — already ended / next 7 / 8-30 / 31-60 days — so Omi
+     can plan renewals ahead, not only react. Pure/read-only. */
+  function adminExpiryCalendar(input, today) {
+    var view = adminShopView(input, today, {});
+    var buckets = [
+      { key: 'ended', bn: 'মেয়াদ শেষ / নেই', en: 'Ended / none', rows: [] },
+      { key: 'd7', bn: 'আগামী ৭ দিনে', en: 'Next 7 days', rows: [] },
+      { key: 'd30', bn: '৮–৩০ দিনে', en: 'In 8-30 days', rows: [] },
+      { key: 'd60', bn: '৩১–৬০ দিনে', en: 'In 31-60 days', rows: [] }];
+    var later = 0;
+    view.allRows.forEach(function (r) {
+      var row = { shopCode: r.shopCode, shopName: r.shopName,
+        ownerName: r.ownerName, phone: r.phone, waPhone: r.waPhone,
+        status: r.status, planMonths: r.planMonths,
+        expiresAt: r.expiresAt, daysLeft: r.daysLeft };
+      if (r.daysLeft == null || r.daysLeft < 0) buckets[0].rows.push(row);
+      else if (r.daysLeft <= 7) buckets[1].rows.push(row);
+      else if (r.daysLeft <= 30) buckets[2].rows.push(row);
+      else if (r.daysLeft <= 60) buckets[3].rows.push(row);
+      else later++;
+    });
+    buckets.forEach(function (b) {
+      b.rows.sort(function (a, c) {
+        return String(a.expiresAt || '9999').localeCompare(String(c.expiresAt || '9999')) ||
+          a.shopCode.localeCompare(c.shopCode); });
+      b.count = b.rows.length;
+    });
+    return { buckets: buckets, later: later,
+      total: view.counts.total,
+      due60: buckets[1].count + buckets[2].count + buckets[3].count };
+  }
+
   function renewalWhatsAppText(row, lang) {
     row = row || {}; var name = row.shopName || row.shopCode || '';
     if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
@@ -700,5 +792,6 @@
     adminAuditView: adminAuditView, adminFollowUpQueue: adminFollowUpQueue,
     adminMonthlyPayments: adminMonthlyPayments,
     adminDataHealth: adminDataHealth, adminEntryCheck: adminEntryCheck,
+    adminShopDetail: adminShopDetail, adminExpiryCalendar: adminExpiryCalendar,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });

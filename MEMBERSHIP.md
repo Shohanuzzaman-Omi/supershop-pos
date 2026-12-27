@@ -126,3 +126,12 @@ Pure logic: `adminShopView` / `adminFollowUpQueue` /
 (unknown-shop, bad PIN, negative amount, bad start date) take effect on
 the next Membership.gs redeploy; the admin page guards work immediately.
 Admin key/token are never stored; client POS is untouched by admin runs.
+
+## Admin organisation run 5 (2026-12-27)
+Per-shop 👁 Detail view (shop/owner/phone/address, status, money collected,
+full subscription + payment history, staff name/role only — PINs never
+shown, this shop's audit, one-tap Renew + WhatsApp) and a 📅 expiry
+calendar bucketing every shop by ended/none, next 7 days, 8–30 days,
+31–60 days, later — so renewals can be planned ahead. Pure logic:
+`adminShopDetail` / `adminExpiryCalendar` in `membership.js` (admin page
+loads `membership.js?v=7`; client POS unchanged).
