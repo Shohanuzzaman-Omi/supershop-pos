@@ -207,6 +207,7 @@
         <button class="inv-task" type="button" data-invpanel="reorder" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🔁</span><span class="inv-task-text"><strong data-bn="অর্ডার সেটিং" data-en="Reorder settings">অর্ডার সেটিং</strong><small data-bn="সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ" data-en="Supplier, target stock, pack size">সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="demand" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">📝</span><span class="inv-task-text"><strong data-bn="কাস্টমার চেয়েছে কিন্তু পায়নি" data-en="Customers asked, not stocked">কাস্টমার চেয়েছে কিন্তু পায়নি</strong><small data-bn="চাহিদা লিখে রাখুন — কেনার আগে দেখুন" data-en="Log demand — check before buying">চাহিদা লিখে রাখুন — কেনার আগে দেখুন</small></span></button>
         <button class="inv-task" type="button" data-invpanel="pricelist" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🏷️</span><span class="inv-task-text"><strong data-bn="আজকের দাম তালিকা" data-en="Today's price list">আজকের দাম তালিকা</strong><small data-bn="WhatsApp/Facebook-এ পাঠানোর মতো দাম" data-en="Shareable prices for WhatsApp/Facebook">WhatsApp/Facebook-এ পাঠানোর মতো দাম</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="pairs" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🧺</span><span class="inv-task-text"><strong data-bn="একসাথে কেনা পণ্য" data-en="Bought together">একসাথে কেনা পণ্য</strong><small data-bn="কোন জুটি পাশাপাশি তাকে রাখবেন" data-en="Which pairs to shelf side by side">কোন জুটি পাশাপাশি তাকে রাখবেন</small></span></button>
         <button class="inv-task" type="button" data-invpanel="transfer" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🚚</span><span class="inv-task-text"><strong data-bn="শাখায় পাঠান / নিন" data-en="Branch transfer">শাখায় পাঠান / নিন</strong><small data-bn="অন্য শাখায় মাল পাঠানো ও গ্রহণ" data-en="Send stock to, or receive from, another branch">অন্য শাখায় মাল পাঠানো ও গ্রহণ</small></span></button>
       </div>
       <div class="panel inv-panel" id="demand-panel" data-invpanel-body="demand" hidden>
@@ -240,6 +241,15 @@
           <button class="btn btn-ghost" id="pricelist-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
         </div>
         <div id="pricelist-box"></div>
+      </div>
+      <div class="panel inv-panel" id="pairs-panel" data-invpanel-body="pairs" hidden>
+        <h3><span data-bn="🧺 একসাথে কেনা পণ্যের জুটি" data-en="🧺 Products bought together">🧺 একসাথে কেনা পণ্যের জুটি</span></h3>
+        <p class="muted"><span data-bn="গত ৯০ দিনে কোন দুই পণ্য বারবার একই বিলে গেছে — সেই জুটি দুটো পাশাপাশি তাকে রাখুন বা কম্বো অফার দিন, কাস্টমার ভুলে যাওয়া জিনিসটাও নেবে। অ্যাপ শুধু তথ্য দেখায়, দাম বা স্টক বদলায় না।" data-en="Which two products kept landing on the same bill over the last 90 days — shelf each pair side by side or offer a combo, so customers pick up the forgotten item too. The app only shows information; it changes no price or stock.">গত ৯০ দিনে কোন দুই পণ্য বারবার একই বিলে গেছে — সেই জুটি দুটো পাশাপাশি তাকে রাখুন বা কম্বো অফার দিন, কাস্টমার ভুলে যাওয়া জিনিসটাও নেবে। অ্যাপ শুধু তথ্য দেখায়, দাম বা স্টক বদলায় না।</span></p>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="pairs-copy" type="button"><span data-bn="📋 জুটির তালিকা কপি করুন" data-en="📋 Copy pair list">📋 জুটির তালিকা কপি করুন</span></button>
+          <button class="btn btn-ghost" id="pairs-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
+        </div>
+        <div id="pairs-box"></div>
       </div>
       <form id="add-product-form" class="panel form-grid inv-panel" data-invpanel-body="add" hidden>
         <h3 data-i18n="addProduct">পণ্য যোগ করুন</h3>
@@ -1454,6 +1464,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=119"></script>
+<script src="app.js?v=120"></script>
 </body>
 </html>
