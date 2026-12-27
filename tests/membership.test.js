@@ -304,7 +304,7 @@ ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'dropdown r
 /* Organised sections + side menu + mobile bottom nav (backend admin run 7) */
 ['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-audit','sec-export','sec-health']
   .forEach(function(id){
-    ok(adminHtml.includes('id="'+id+'"')&&adminHtml.includes('data-target="'+id+'"'),
+    ok(adminHtml.includes('id="'+id+'"'),
       'nav section wired: '+id);});
 ok(adminHtml.indexOf('id="sec-dashboard"')<adminHtml.indexOf('id="sec-shops"')&&
    adminHtml.indexOf('id="sec-shops"')<adminHtml.indexOf('id="sec-renew"')&&
@@ -379,4 +379,13 @@ ok(adminHtml.includes('confirmCode:code,confirmShopCode:code')&&
   ok(pin.staff.id==='x1'&&pin.subscription.expiresAt==='2027-01-27','flat verifyPin normalised');
 })();
 ok(adminHtml.includes("api('adminCreateShop'")&&adminHtml.includes("api('adminRecordPayment',ex)")&&adminHtml.includes('shopCode:btn.dataset.code'),'admin UI deployed-backend action fallback + setStatus shopCode');
+/* Launch 2026-12-27: simple English-first admin + help manual */
+ok(adminHtml.includes('<html lang="en">')&&adminHtml.includes("var lang='en'")&&adminHtml.includes("setLang('en')"),'admin English-first default');
+['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-help'].forEach(function(id){
+  ok(adminHtml.includes('data-target="'+id+'"'),'simple nav: '+id);});
+ok(adminHtml.includes('not</b> an online payment gateway')&&adminHtml.includes('Reports &amp; payment records'),'payments merged into Reports, not gateway');
+ok(!adminHtml.includes('data-target="sec-audit"')&&!adminHtml.includes('data-target="sec-export"')&&!adminHtml.includes('data-target="sec-health"'),'audit/export/health grouped under More tools, not main nav');
+ok(adminHtml.includes('id="more-tools"')&&adminHtml.includes('More tools'),'more tools grouping');
+ok(adminHtml.includes('id="sec-help"')&&adminHtml.includes('Help — how to use this admin')&&adminHtml.includes('Failed to fetch')&&adminHtml.includes('Monthly / yearly reports')&&adminHtml.includes('Delete a shop')&&adminHtml.includes('Follow-up'),'help manual topics');
+ok(adminHtml.includes('border-top:10px')&&adminHtml.includes('#sec-reports{border-top-color')&&adminHtml.includes('min-height:64px'),'big colour-separated sections + mobile nav');
 console.log('membership tests: ' + n + ' passed');
