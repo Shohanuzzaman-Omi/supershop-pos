@@ -5502,3 +5502,5 @@ test('quotation edit: same number/status, items change, memo not editable', () =
   assert.ok(js.includes('data-hedit')&&js.includes('function editQuotation')&&js.includes('QUOTATION_UPDATED'));
   assert.ok(html.includes('app.js?v=134'));
 });
+
+test('admin PWA separate manifest install shell no key storage',()=>{const fs=require('fs'),path=require('path');const m=JSON.parse(fs.readFileSync(path.join(__dirname,'..','admin-manifest.webmanifest'),'utf8'));assert.equal(m.start_url,'membership-admin.html');assert.equal(m.display,'standalone');const h=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');assert.ok(h.includes('admin-manifest.webmanifest')&&h.includes('install-btn')&&h.includes('beforeinstallprompt'));assert.ok(!/localStorage[^\n]*admin-key|sessionStorage[^\n]*admin-key/.test(h));const sw=fs.readFileSync(path.join(__dirname,'..','admin-sw.js'),'utf8');assert.ok(sw.includes('pos-admin-v1')&&sw.includes('u.origin!==self.location.origin'));});
