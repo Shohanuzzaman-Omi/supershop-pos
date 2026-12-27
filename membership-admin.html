@@ -107,6 +107,8 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
     <p class="muted" id="backup-status"></p>
     <h2 style="margin-top:16px" data-bn="🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)" data-en="🎯 Today's follow-up (who needs what)">🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)</h2>
     <div id="followup-wrap"></div>
+    <h2 style="margin-top:16px" data-bn="🩺 ডেটা যাচাই (ভুল থাকলে এখানে দেখাবে)" data-en="🩺 Data check (problems show here)">🩺 ডেটা যাচাই (ভুল থাকলে এখানে দেখাবে)</h2>
+    <div id="health-wrap"></div>
     <div class="toolbar">
       <label><span data-bn="🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)" data-en="🔍 Search (code / shop / owner / mobile)">🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)</span>
         <input id="shop-search" type="search" autocomplete="off"></label>
@@ -142,7 +144,7 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
     <div id="audit-wrap"></div>
   </section>
 </main>
-<script src="membership.js?v=5"></script>
+<script src="membership.js?v=6"></script>
 <script>
 'use strict';
 var lang='bn', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null;
@@ -179,7 +181,7 @@ function lock(manual){
   token='';lastList=null;lastView=null;lastPayments=null;sessionEnds=0;
   ['owner-pin','sub-txn','sub-amount','shop-search'].forEach(function(id){$(id).value='';});
   $('list-wrap').innerHTML='';$('payments-wrap').innerHTML='';$('audit-wrap').innerHTML='';
-  $('followup-wrap').innerHTML='';$('monthly-chips').innerHTML='';
+  $('followup-wrap').innerHTML='';$('monthly-chips').innerHTML='';$('health-wrap').innerHTML='';
   $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;
   if(sessionTimer)clearInterval(sessionTimer);
   ['shop-card','sub-card','list-card'].forEach(function(id){$(id).hidden=true;});
@@ -224,10 +226,26 @@ function updatePreview(){
 $('sub-start').addEventListener('change',updatePreview);
 $('sub-months').addEventListener('change',updatePreview);
 $('refresh-btn').onclick=function(){refresh().catch(function(e){msg('❌ '+e.message,false);});};
+/* Pre-save guard: errors block, warnings confirm once (combined). */
+function entryGuard(kind,payload,extraWarnings){
+  if(!window.PosMembership||!PosMembership.adminEntryCheck)return true;
+  var chk=PosMembership.adminEntryCheck(kind,payload,lastList||{},
+    new Date().toISOString().slice(0,10));
+  if(chk.errors.length){
+    msg('⛔ '+chk.errors.map(function(e){return lang==='bn'?e.bn:e.en;}).join('\n⛔ '),false);
+    return false;
+  }
+  var warns=chk.warnings.map(function(w){return lang==='bn'?w.bn:w.en;})
+    .concat(extraWarnings||[]);
+  if(warns.length&&!confirm('⚠️ '+warns.join('\n\n⚠️ ')))return false;
+  return true;
+}
 $('shop-save').onclick=function(){
-  api('adminUpsertShop',{shopCode:$('shop-code').value,shopName:$('shop-name').value,
+  var payload={shopCode:$('shop-code').value,shopName:$('shop-name').value,
     ownerName:$('owner-name').value,phone:$('shop-phone').value,
-    address:$('shop-address').value,ownerPin:$('owner-pin').value})
+    address:$('shop-address').value,ownerPin:$('owner-pin').value};
+  if(!entryGuard('shop',payload))return;
+  api('adminUpsertShop',payload)
   .then(function(){ $('owner-pin').value='';
     msg(lang==='bn'?'✅ দোকান সেভ হয়েছে':'✅ Shop saved',true);return refresh();})
   .catch(function(e){msg('❌ '+e.message,false);});
@@ -258,13 +276,13 @@ function updateDupWarning(){
   $(id).addEventListener('input',updateDupWarning);});
 function subAction(action,okBn,okEn){
   var d=updateDupWarning(),payload=subPayload();
-  if(d.level!=='ok'){
-    var ask=d.level==='txn'
-      ?(lang==='bn'?'⛔ এই Txn ID আগেই রেকর্ড আছে। তবুও আবার সেভ করবেন?':'⛔ This Txn ID is already recorded. Save again anyway?')
-      :(lang==='bn'?'⚠️ আজই একই দোকান+টাকার পেমেন্ট আছে। তবুও সেভ করবেন?':'⚠️ Same shop+amount already paid today. Save anyway?');
-    if(!confirm(ask))return;
-    payload.allowDuplicate=true; /* only after Omi confirms the warning */
-  }
+  var kind=action==='adminExtend'?'extend':(action==='adminRecordPayment'?'payment':'subscription');
+  var extra=[];
+  if(d.level!=='ok')extra.push(d.level==='txn'
+    ?(lang==='bn'?'⛔ এই Txn ID আগেই রেকর্ড আছে। তবুও আবার সেভ করবেন?':'⛔ This Txn ID is already recorded. Save again anyway?')
+    :(lang==='bn'?'⚠️ আজই একই দোকান+টাকার পেমেন্ট আছে। তবুও সেভ করবেন?':'⚠️ Same shop+amount already paid today. Save anyway?'));
+  if(!entryGuard(kind,payload,extra))return;
+  if(d.level!=='ok')payload.allowDuplicate=true; /* only after Omi confirms the warning */
   api(action,payload).then(function(j){
     var until=j.subscription&&j.subscription.expiresAt;
     msg('✅ '+(lang==='bn'?okBn:okEn)+(until?' — '+(lang==='bn'?'মেয়াদ ':'until ')+until:''),true);
@@ -326,6 +344,25 @@ function renderList(){
     $('sub-card').scrollIntoView({behavior:'smooth'});
     msg((lang==='bn'?'🔄 রিনিউ: ':'🔄 Renew: ')+btn.dataset.fuRenew+(lang==='bn'?' — টাকা বসিয়ে “মেয়াদ বাড়ান” চাপুন':' — enter amount, then Extend'),true);};});
   var shops={};(lastList.shops||[]).forEach(function(sh){shops[sh.shopCode]=sh;});
+  var health=PosMembership.adminDataHealth(lastList,todayStr);
+  $('health-wrap').innerHTML=health.counts.total
+    ?'<p class="muted">'+(lang==='bn'?'মোট সমস্যা ':'Problems ')+health.counts.total+
+      ' · 🔴 '+(lang==='bn'?'জরুরি ':'Serious ')+health.counts.high+
+      ' · 🟠 '+(lang==='bn'?'শীঘ্রই ঠিক করুন ':'Fix soon ')+health.counts.med+'</p>'+
+      '<div class="table-wrap"><table><tr><th></th><th>Shop</th><th>'+(lang==='bn'?'সমস্যা':'Problem')+'</th><th></th></tr>'+
+      health.issues.slice(0,30).map(function(i){return '<tr><td>'+(i.severity==='high'?'🔴':'🟠')+'</td>'+
+        '<td><strong>'+esc(i.shopCode)+'</strong>'+(shops[i.shopCode]?'<br>'+esc(shops[i.shopCode].shopName||''):'')+'</td>'+
+        '<td>'+esc(lang==='bn'?i.bn:i.en)+'</td>'+
+        '<td>'+(shops[i.shopCode]?'<button type="button" class="ghost" data-health-edit="'+esc(i.shopCode)+'">✏️ '+(lang==='bn'?'ঠিক করুন':'Fix')+'</button>':'')+'</td></tr>';}).join('')+
+      '</table></div>'+(health.counts.total>30?'<p class="muted">'+(lang==='bn'?'আরও ':'+')+(health.counts.total-30)+(lang==='bn'?'টি আছে — আগে এগুলো ঠিক করুন':' more — fix these first')+'</p>':'')
+    :'<p class="muted">✅ '+(lang==='bn'?'কোনো সমস্যা নেই — সব দোকান, পেমেন্ট ও স্টাফ ঠিক আছে।':'No problems — every shop, payment and staff record looks fine.')+'</p>';
+  $('health-wrap').querySelectorAll('[data-health-edit]').forEach(function(btn){btn.onclick=function(){
+    var sh=shops[btn.dataset.healthEdit]||{};
+    $('shop-code').value=sh.shopCode||btn.dataset.healthEdit;$('shop-name').value=sh.shopName||'';
+    $('owner-name').value=sh.ownerName||'';$('shop-phone').value=sh.phone||'';
+    $('shop-address').value=sh.address||'';$('owner-pin').value='';
+    $('shop-card').scrollIntoView({behavior:'smooth'});
+    msg((lang==='bn'?'✏️ ঠিক করুন: ':'✏️ Fix: ')+btn.dataset.healthEdit,true);};});
   var rows=view.rows.map(function(r){
     var toggle=r.subId?(r.subStatus==='suspended'
       ?'<button type="button" class="ghost" data-status="active" data-id="'+esc(r.subId)+'">'+(lang==='bn'?'চালু করুন':'Activate')+'</button>'
@@ -369,7 +406,11 @@ function renderList(){
   $('payments-summary').textContent=(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+pays.length+' / '+payView.count+
     ' · '+(lang==='bn'?'ফিল্টার করা মোট ৳':'Filtered total ৳')+payView.total;
   $('payments-wrap').innerHTML='<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'তারিখ':'Date')+'</th><th>Shop</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th><th>'+(lang==='bn'?'মাধ্যম / Txn':'Method / Txn')+'</th><th></th></tr>'+
-    (pays.map(function(pay,i){return '<tr><td>'+esc(String(pay.paidAt||pay.createdAt||'').slice(0,10))+'</td><td><strong>'+esc(pay.shopCode)+'</strong><br>'+esc((shops[pay.shopCode]||{}).shopName||'')+'</td><td>৳'+esc(pay.amount)+'</td><td>'+esc(pay.method)+' '+esc(pay.txnId)+'</td><td><button type="button" class="ghost" data-receipt="'+i+'">📋 '+(lang==='bn'?'রসিদ কপি':'Copy receipt')+'</button></td></tr>';}).join('')||
+    (pays.map(function(pay,i){var wa=PosMembership.normalizeBdPhone((shops[pay.shopCode]||{}).phone);
+      return '<tr><td>'+esc(String(pay.paidAt||pay.createdAt||'').slice(0,10))+'</td><td><strong>'+esc(pay.shopCode)+'</strong><br>'+esc((shops[pay.shopCode]||{}).shopName||'')+'</td><td>৳'+esc(pay.amount)+'</td><td>'+esc(pay.method)+' '+esc(pay.txnId)+'</td><td><div class="row"><button type="button" class="ghost" data-receipt="'+i+'">📋 '+(lang==='bn'?'রসিদ কপি':'Copy receipt')+'</button>'+
+      (wa?'<a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+wa+'?text='+
+        encodeURIComponent(PosMembership.paymentReceiptText(pay,shops[pay.shopCode]||{},lang))+'">💬 '+(lang==='bn'?'রসিদ পাঠান':'Send receipt')+'</a>':'')+
+      '</div></td></tr>';}).join('')||
     '<tr><td colspan="5" class="muted">'+(lang==='bn'?'কোনো পেমেন্ট নেই':'No payments')+'</td></tr>')+'</table></div>';
   $('payments-wrap').querySelectorAll('[data-receipt]').forEach(function(btn){btn.onclick=function(){
     var pay=pays[Number(btn.dataset.receipt)];

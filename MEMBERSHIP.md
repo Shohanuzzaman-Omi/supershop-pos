@@ -106,3 +106,23 @@ a per-shop WhatsApp renewal reminder (BD mobile normalised, message prefilled,
 sending stays in Omi's hands), and lists recent payments with a copyable
 BN/EN receipt. Pure logic: `renewalCentre` / `renewalWhatsAppText` /
 `paymentReceiptText` in `membership.js`.
+
+## Admin organisation (2026-12-27, runs 1–4)
+Urgent-first shop list with search/status/plan filter; today's follow-up
+queue (expired → grace → none → suspended → expiring ≤7d → soon 8–14d)
+with one-tap Renew + WhatsApp; duplicate-payment warning (same Txn ID =
+strong, same shop+amount+day = soft; server blocks a duplicate Txn unless
+Omi confirms); filtered shops/payments CSV; last-6-months collection
+chips; audit view; backup-due status; payment receipt copy + WhatsApp send.
+Run 4 adds a 🩺 data-health check (orphan subscription/payment/staff,
+shop with no Owner, duplicate shop code/phone/Txn, bad dates/plan,
+missing Txn, unpaid active, suspended-latest) and pre-save entry guards:
+a typo'd shop code cannot create an orphan subscription/payment, an
+invalid Owner PIN fails loudly instead of silently creating no Owner,
+and free/future-start/missing-Txn entries ask Omi to confirm first.
+Pure logic: `adminShopView` / `adminFollowUpQueue` /
+`adminMonthlyPayments` / `adminDataHealth` / `adminEntryCheck` in
+`membership.js`. The matching server guards in `apps-script/Membership.gs`
+(unknown-shop, bad PIN, negative amount, bad start date) take effect on
+the next Membership.gs redeploy; the admin page guards work immediately.
+Admin key/token are never stored; client POS is untouched by admin runs.

@@ -462,6 +462,203 @@
     return out;
   }
 
+  /* Data-health check for Omi: problems that quietly break a shop or
+     the money record, most serious first. Pure/read-only, no backend
+     change. 'high' = shop cannot log in / record is orphaned or wrong;
+     'med' = fix soon (no WhatsApp, missing Txn, unpaid active, ...). */
+  function adminDataHealth(input, today) {
+    input = input || {}; today = isoDate(today);
+    var issues = [];
+    function add(severity, code, shopCode, bn, en) {
+      issues.push({ severity: severity, code: code,
+        shopCode: normalizeShopCode(shopCode), bn: bn, en: en });
+    }
+    var shopRows = rows(input.shops), subRows = rows(input.subscriptions),
+      payRows = rows(input.payments), staffRows = rows(input.staff);
+    var shops = {}, shopCount = {}, phoneOwners = {};
+    shopRows.forEach(function (sh) {
+      if (!sh) return; var c = normalizeShopCode(sh.shopCode);
+      shops[c] = sh; shopCount[c] = (shopCount[c] || 0) + 1;
+      var wa = normalizeBdPhone(sh.phone);
+      if (wa) (phoneOwners[wa] = phoneOwners[wa] || []).push(c);
+    });
+    Object.keys(shopCount).forEach(function (c) {
+      if (shopCount[c] > 1) add('high', 'duplicate-shop', c,
+        'একই shop code-এর ' + shopCount[c] + 'টি সারি আছে — Sheet-এ একটি রাখুন',
+        shopCount[c] + ' rows share this shop code — keep one in the Sheet');
+    });
+    Object.keys(phoneOwners).forEach(function (wa) {
+      if (phoneOwners[wa].length > 1) add('med', 'duplicate-phone', phoneOwners[wa][0],
+        'একই মোবাইল নম্বর একাধিক দোকানে: ' + phoneOwners[wa].join(', '),
+        'Same mobile on several shops: ' + phoneOwners[wa].join(', '));
+    });
+    var activeStaff = {}, ownerCount = {};
+    staffRows.forEach(function (st) {
+      if (!st) return; var c = normalizeShopCode(st.shopCode);
+      if (!shops[c]) { add('high', 'orphan-staff', c,
+        'স্টাফ আছে কিন্তু এই code-এর দোকান নেই', 'Staff exist but no shop with this code'); return; }
+      if (st.active === false || String(st.active) === 'false') return;
+      activeStaff[c] = (activeStaff[c] || 0) + 1;
+      if (st.role === 'owner') ownerCount[c] = (ownerCount[c] || 0) + 1;
+    });
+    var subsByShop = {}, paysByShop = {}, txnOwners = {};
+    subRows.forEach(function (sub) {
+      if (!sub) return; var c = normalizeShopCode(sub.shopCode);
+      (subsByShop[c] = subsByShop[c] || []).push(sub);
+      if (!shops[c]) add('high', 'orphan-subscription', c,
+        'সাবস্ক্রিপশন আছে কিন্তু এই code-এর দোকান নেই (code-এ ভুল?)',
+        'Subscription exists but no shop with this code (typo?)');
+      if (PLAN_MONTHS.indexOf(Number(sub.planMonths)) < 0)
+        add('high', 'bad-plan', c, 'প্ল্যান 1/3/6/12/24 মাসের মধ্যে নয়: ' + sub.planMonths,
+          'Plan is not 1/3/6/12/24 months: ' + sub.planMonths);
+      var s = isoDate(sub.startsAt), e = isoDate(sub.expiresAt);
+      if (!s || !e || e < s) add('high', 'bad-dates', c,
+        'সাবস্ক্রিপশনের তারিখ ভুল: ' + (sub.startsAt || '?') + ' → ' + (sub.expiresAt || '?'),
+        'Subscription dates look wrong: ' + (sub.startsAt || '?') + ' → ' + (sub.expiresAt || '?'));
+      if (Number(sub.amount) < 0) add('high', 'negative-amount', c,
+        'সাবস্ক্রিপশনের টাকা ঋণাত্মক', 'Subscription amount is negative');
+    });
+    payRows.forEach(function (pay) {
+      if (!pay) return; var c = normalizeShopCode(pay.shopCode);
+      (paysByShop[c] = paysByShop[c] || []).push(pay);
+      if (!shops[c]) add('high', 'orphan-payment', c,
+        'পেমেন্ট আছে কিন্তু এই code-এর দোকান নেই (code-এ ভুল?)',
+        'Payment exists but no shop with this code (typo?)');
+      if (!(Number(pay.amount) > 0)) add('high', 'bad-payment-amount', c,
+        'পেমেন্টের টাকা ০ বা ভুল: ৳' + pay.amount, 'Payment amount is 0 or wrong: BDT ' + pay.amount);
+      if (['bKash', 'Nagad', 'Bank'].indexOf(String(pay.method || '')) >= 0 && !normTxn(pay.txnId))
+        add('med', 'missing-txn', c,
+          pay.method + ' পেমেন্টে Txn ID নেই (৳' + pay.amount + ') — যাচাই কঠিন',
+          pay.method + ' payment has no Txn ID (BDT ' + pay.amount + ') — hard to verify');
+      var txn = normTxn(pay.txnId);
+      if (txn) (txnOwners[txn] = txnOwners[txn] || []).push(c);
+    });
+    Object.keys(txnOwners).forEach(function (txn) {
+      if (txnOwners[txn].length > 1) add('high', 'duplicate-txn', txnOwners[txn][0],
+        'একই Txn ID ' + txnOwners[txn].length + 'বার রেকর্ড: ' + txn + ' (' + txnOwners[txn].join(', ') + ')',
+        'Txn ID recorded ' + txnOwners[txn].length + ' times: ' + txn + ' (' + txnOwners[txn].join(', ') + ')');
+    });
+    shopRows.forEach(function (sh) {
+      if (!sh) return; var c = normalizeShopCode(sh.shopCode);
+      if (!String(sh.shopName || '').trim()) add('high', 'no-shop-name', c,
+        'দোকানের নাম নেই', 'Shop name is missing');
+      if (!normalizeBdPhone(sh.phone)) add('med', 'no-whatsapp', c,
+        sh.phone ? 'মোবাইল নম্বর ঠিক নয় — WhatsApp যাবে না: ' + sh.phone
+          : 'মোবাইল নম্বর নেই — WhatsApp রিনিউ বার্তা যাবে না',
+        sh.phone ? 'Mobile number looks wrong — WhatsApp will not work: ' + sh.phone
+          : 'No mobile number — no WhatsApp renewal message');
+      if (!String(sh.ownerName || '').trim()) add('med', 'no-owner-name', c,
+        'মালিকের নাম নেই', 'Owner name is missing');
+      if (!ownerCount[c]) add('high', 'no-owner', c,
+        activeStaff[c] ? 'Owner অ্যাকাউন্ট নেই — মালিক ঢুকতে পারবেন না'
+          : 'কোনো স্টাফ/Owner নেই — এই দোকান POS-এ ঢুকতে পারবে না',
+        activeStaff[c] ? 'No Owner account — the owner cannot sign in'
+          : 'No staff/Owner — this shop cannot sign in to the POS');
+      var subs = (subsByShop[c] || []).slice().sort(function (a, b) {
+        return String(b.expiresAt || '').localeCompare(String(a.expiresAt || '')); });
+      var latest = subs[0] || null;
+      if (latest && latest.status === 'suspended' &&
+          subs.some(function (x) { return x.status !== 'suspended'; }))
+        add('med', 'suspended-latest', c,
+          'সর্বশেষ সাবস্ক্রিপশন স্থগিত — চালু সাবস্ক্রিপশন থাকলেও দোকান বন্ধ দেখাবে, আগে Activate করুন',
+          'Latest subscription is suspended — shop stays blocked despite an active one; Activate first');
+      var paid = (paysByShop[c] || []).reduce(function (t, x) {
+        return t + (Number(x.amount) || 0); }, 0);
+      if (latest && latest.status !== 'suspended' && today &&
+          isoDate(latest.expiresAt) >= today && paid <= 0)
+        add('med', 'unpaid-active', c,
+          'মেয়াদ চালু কিন্তু কোনো পেমেন্ট রেকর্ড নেই (ফ্রি পাইলট হলে ঠিক আছে)',
+          'Subscription is running but no payment recorded (fine if a free pilot)');
+      if ((paysByShop[c] || []).length && !subs.length)
+        add('med', 'payment-no-subscription', c,
+          'পেমেন্ট আছে কিন্তু সাবস্ক্রিপশন নেই', 'Payment recorded but no subscription');
+    });
+    var rank = { high: 0, med: 1 };
+    issues.sort(function (a, b) {
+      return (rank[a.severity] - rank[b.severity]) ||
+        a.code.localeCompare(b.code) || a.shopCode.localeCompare(b.shopCode);
+    });
+    var counts = { total: issues.length, high: 0, med: 0, shopsAffected: 0 };
+    var affected = {};
+    issues.forEach(function (i) { counts[i.severity]++; affected[i.shopCode] = 1; });
+    counts.shopsAffected = Object.keys(affected).length;
+    return { issues: issues, counts: counts };
+  }
+
+  /* Pre-save guard for the admin forms: errors block the save,
+     warnings ask Omi to confirm. Stops the silent failures: a typo'd
+     shop code creating an orphan subscription/payment, and an invalid
+     Owner PIN being quietly ignored so no Owner account is created. */
+  function adminEntryCheck(kind, payload, input, today) {
+    payload = payload || {}; input = input || {}; today = isoDate(today);
+    var errors = [], warnings = [];
+    function err(code, bn, en) { errors.push({ code: code, bn: bn, en: en }); }
+    function warn(code, bn, en) { warnings.push({ code: code, bn: bn, en: en }); }
+    var code = normalizeShopCode(payload.shopCode);
+    if (!validShopCode(code)) err('shop-code',
+      'Shop code ঠিক নয় (3–24 অক্ষর, A-Z 0-9 -)', 'Shop code is not valid (3–24 chars, A-Z 0-9 -)');
+    var shop = null, staffHere = 0, subsHere = [];
+    rows(input.shops).forEach(function (sh) {
+      if (sh && normalizeShopCode(sh.shopCode) === code) shop = sh; });
+    rows(input.staff).forEach(function (st) {
+      if (st && normalizeShopCode(st.shopCode) === code) staffHere++; });
+    rows(input.subscriptions).forEach(function (sub) {
+      if (sub && normalizeShopCode(sub.shopCode) === code) subsHere.push(sub); });
+    if (kind === 'shop') {
+      if (!String(payload.shopName || '').trim()) err('shop-name',
+        'দোকানের নাম দিন', 'Enter the shop name');
+      if (String(payload.phone || '').trim() && !normalizeBdPhone(payload.phone))
+        err('phone', 'মোবাইল নম্বর ঠিক নয় (01XXXXXXXXX) — WhatsApp-এর জন্য ঠিক নম্বর দিন',
+          'Mobile number looks wrong (01XXXXXXXXX) — needed for WhatsApp');
+      var pin = String(payload.ownerPin || '');
+      if (pin && !/^\d{4,6}$/.test(pin)) err('owner-pin',
+        'Owner PIN 4–6 সংখ্যার হতে হবে — ভুল PIN দিলে Owner অ্যাকাউন্ট তৈরি হবে না',
+        'Owner PIN must be 4–6 digits — a wrong PIN creates no Owner account');
+      if (!shop && !pin) warn('no-owner-pin',
+        'নতুন দোকান কিন্তু Owner PIN দেননি — মালিক POS-এ ঢুকতে পারবেন না। তবুও সেভ করবেন?',
+        'New shop with no Owner PIN — the owner cannot sign in. Save anyway?');
+      if (shop && staffHere && pin) warn('pin-ignored',
+        'এই দোকানের স্টাফ আগেই আছে — এখন PIN দিলে তা কাজ করবে না (PIN বদল Owner করবেন)। তবুও সেভ করবেন?',
+        'This shop already has staff — this PIN will be ignored (Owner changes PINs). Save anyway?');
+    } else {
+      if (rows(input.shops).length && !shop) err('unknown-shop',
+        'এই code-এর দোকান নেই: ' + code + ' — আগে দোকান যোগ করুন বা code ঠিক করুন (নাহলে রেকর্ড হারিয়ে যাবে)',
+        'No shop with code ' + code + ' — add the shop first or fix the code (else the record is orphaned)');
+      var amount = Number(payload.amount);
+      if (isNaN(amount) || amount < 0) err('amount',
+        'টাকার পরিমাণ ঠিক নয়', 'Amount is not valid');
+      if (kind === 'payment' && !(amount > 0)) err('amount',
+        'পেমেন্টের টাকা ০-এর বেশি হতে হবে', 'Payment amount must be above 0');
+      if (kind !== 'payment') {
+        if (PLAN_MONTHS.indexOf(Number(payload.planMonths)) < 0) err('plan',
+          'প্ল্যান 1/3/6/12/24 মাসের একটি হতে হবে', 'Plan must be 1/3/6/12/24 months');
+        var start = isoDate(payload.startsAt);
+        if (!start) err('start-date', 'শুরুর তারিখ দিন', 'Enter the start date');
+        else if (today && start > today) warn('future-start',
+          'শুরুর তারিখ ভবিষ্যতে (' + start + ') — তবুও সেভ করবেন?',
+          'Start date is in the future (' + start + ') — save anyway?');
+        if (amount === 0) warn('free-subscription',
+          'টাকা ৳০ — ফ্রি/পাইলট সাবস্ক্রিপশন হিসেবে সেভ হবে। তবুও সেভ করবেন?',
+          'Amount is BDT 0 — this saves as a free/pilot subscription. Save anyway?');
+      }
+      if (kind === 'extend' && !subsHere.length) warn('extend-no-sub',
+        'এই দোকানের আগের সাবস্ক্রিপশন নেই — Extend নতুন সাবস্ক্রিপশন তৈরি করবে। তবুও সেভ করবেন?',
+        'This shop has no previous subscription — Extend will create a new one. Save anyway?');
+      if (kind === 'extend' && subsHere.length) {
+        var latest = subsHere.slice().sort(function (a, b) {
+          return String(b.expiresAt || '').localeCompare(String(a.expiresAt || '')); })[0];
+        if (latest && latest.status === 'suspended') warn('extend-suspended',
+          'সর্বশেষ সাবস্ক্রিপশন স্থগিত — আগে তালিকা থেকে Activate করুন, নাহলে দোকান বন্ধই দেখাতে পারে। তবুও Extend করবেন?',
+          'Latest subscription is suspended — Activate it in the list first, else the shop may stay blocked. Extend anyway?');
+      }
+      if (amount > 0 && ['bKash', 'Nagad', 'Bank'].indexOf(String(payload.method || '')) >= 0 &&
+          !normTxn(payload.txnId)) warn('missing-txn',
+        payload.method + ' পেমেন্টে Txn ID দেননি — পরে যাচাই কঠিন হবে। তবুও সেভ করবেন?',
+        'No Txn ID for this ' + payload.method + ' payment — hard to verify later. Save anyway?');
+    }
+    return { ok: !errors.length, errors: errors, warnings: warnings };
+  }
+
   function renewalWhatsAppText(row, lang) {
     row = row || {}; var name = row.shopName || row.shopCode || '';
     if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
@@ -502,5 +699,6 @@
     adminShopsCsvRows: adminShopsCsvRows, adminPaymentsCsvRows: adminPaymentsCsvRows,
     adminAuditView: adminAuditView, adminFollowUpQueue: adminFollowUpQueue,
     adminMonthlyPayments: adminMonthlyPayments,
+    adminDataHealth: adminDataHealth, adminEntryCheck: adminEntryCheck,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });
