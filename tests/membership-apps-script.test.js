@@ -16,6 +16,7 @@ function makeSheet() {
     getLastRow() { return this.rows.length; },
     appendRow(r) { this.rows.push(r.slice()); },
     setFrozenRows() {},
+    deleteRow(r) { this.rows.splice(r - 1, 1); },
     getRange(row, col, numRows, numCols) {
       const sheet = this;
       return {
@@ -192,5 +193,16 @@ test('entry guards: unknown shop / bad PIN / negative amount blocked server-side
   assert.strictEqual(after.shops.length, before.shops.length, 'no shop written on guard fail');
   assert.strictEqual(after.subscriptions.length, before.subscriptions.length);
   assert.strictEqual(after.payments.length, before.payments.length);
+});
+test('adminDeleteShop: confirm required, DEMO protected, rows gone, audit kept', () => {
+  assert.strictEqual(call({ action: 'adminDeleteShop', token, shopCode: 'DHK-001' }).ok, false);
+  assert.strictEqual(call({ action: 'adminDeleteShop', token, shopCode: 'DEMO', confirmCode: 'DEMO' }).ok, false);
+  const del = call({ action: 'adminDeleteShop', token, shopCode: 'DHK-001', confirmCode: 'DHK-001' });
+  assert.strictEqual(del.ok, true); assert.strictEqual(del.deleted.shops, 1);
+  const list = call({ action: 'adminList', token });
+  assert.strictEqual(list.shops.length, 0); assert.strictEqual(list.subscriptions.length, 0);
+  assert.strictEqual(list.payments.length, 0); assert.strictEqual(list.staff.length, 0);
+  assert.ok(list.audit.some(a => a.action === 'deleteShop'));
+  assert.strictEqual(call({ action: 'verifyShop', shopCode: 'DHK-001' }).ok, false);
 });
 console.log('\nAll ' + passed + ' membership Apps Script tests passed.');
