@@ -1941,3 +1941,17 @@ cashier-12h unchanged, nothing removed, no secrets in repo.
 - Plans 1/3/6/12/24 months; early renewal keeps paid days. Expiry day active, then 7-day read-only grace, then blocked; suspended blocks immediately.
 - Sync: demo separate, toggle default OFF; real shop always auto-sync, toggle hidden.
 - EXIT POINT: Settings full exit export JSON + per-table CSV (schemaVersion 1, see MEMBERSHIP.md) plus admin export; staff metadata only, no PIN/hash/salt/token anywhere. Regular backup prompted when >=24h old.
+
+## Backend-only setup/plan + expired blank page (run106, 2026-12-27)
+- Client Settings no longer shows: Google Sheet/Apps Script sync URL,
+  branch sync token, membership setup (mode/shop code/Membership Apps
+  Script URL), or membership plan selection. Plan per shop is selected
+  backend-side in membership-admin.html; device setup values
+  (settings.sheetUrl/branchToken/membershipMode/shopCode/
+  membershipApiUrl) are configured by us at install time in state and
+  are preserved untouched by client Settings saves.
+- Subscription ended (expired after 7-day grace, none, or suspended):
+  login becomes a blank page — "আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে।
+  রিনিউ করুন" + WhatsApp renew button to 01323579979
+  (wa.me/8801323579979, prefilled with shop name + shop code).
+  Grace period unchanged: 7 read-only days first.

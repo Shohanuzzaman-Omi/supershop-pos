@@ -2239,6 +2239,33 @@ function deviceCheckSummary(o){
    in one tap. Pure + whitelist-only: issue text, category, shop name,
    demo/real mode, app version, time, online/screen/app facts. PINs,
    customer data, sales and prices are never read or included. */
+
+/* Run106 (Omi urgent): backend-only setup/plan. Client Settings shows no
+   Apps Script URL/token, no membership setup and no plan selection — we
+   configure those backend-side (membership-admin + install-time state);
+   saved values in settings keep working untouched. When the subscription
+   has ended (expiry + grace over, none, or suspended) login becomes a
+   blank page: one line + WhatsApp renew button to the provider number. */
+var RENEW_WHATSAPP='8801323579979';
+function subscriptionExpiredView(sub,shop){
+  sub=sub||{}; shop=shop||{};
+  var code=String(sub.code||'');
+  if(['expired','none','suspended'].indexOf(code)<0)
+    return {show:false,code:code};
+  var suspended=code==='suspended';
+  var name=String(shop.shopName||'').trim(),sc=String(shop.shopCode||'').trim();
+  var msgBn='আসসালামু আলাইকুম, আমার Super Shop POS সাবস্ক্রিপশন রিনিউ করতে চাই।'
+    +(name?' দোকান: '+name+'.':'')+(sc?' Shop code: '+sc+'.':'');
+  var msgEn='Hello, I want to renew my Super Shop POS subscription.'
+    +(name?' Shop: '+name+'.':'')+(sc?' Shop code: '+sc+'.':'');
+  return {show:true,code:code,suspended:suspended,
+    textBn:suspended?'আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন'
+      :'আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন',
+    textEn:suspended?'Your subscription is suspended. Please renew.'
+      :'Your subscription has expired. Please renew.',
+    whatsappBn:'https://wa.me/'+RENEW_WHATSAPP+'?text='+encodeURIComponent(msgBn),
+    whatsappEn:'https://wa.me/'+RENEW_WHATSAPP+'?text='+encodeURIComponent(msgEn)};
+}
 function supportIssueMessage(o){
   o=o||{};
   var cats={printer:['প্রিন্টার','Printer'],sync:['সিঙ্ক / ইন্টারনেট','Sync / internet'],
@@ -2431,7 +2458,7 @@ var HELP_TOPICS=[
  steps:[
  ['মেয়াদের শেষ দিন পর্যন্ত সব স্বাভাবিক চলবে।','Everything works normally up to and including the expiry day.'],
  ['মেয়াদ শেষের পর ৭ দিন শুধু দেখা যাবে (read-only): হিসাব দেখা, ছাপা ও রপ্তানি চলবে, কিন্তু নতুন বিক্রি/সেটিং বদল হবে না। উপরে সতর্কবার্তা দেখাবে।','For 7 days after expiry it is read-only: viewing, printing and exporting work, but new sales/settings changes do not. A banner warns you.'],
- ['৭ দিন পার হলে বা সাবস্ক্রিপশন বন্ধ থাকলে লগইন হবে না। তখন রিনিউ করতে provider-এর সঙ্গে যোগাযোগ করুন।','After those 7 days, or if suspended, login stops. Contact your provider to renew.'],
+ ['৭ দিন পার হলে লগইন পেজ ফাঁকা হয়ে শুধু লেখা থাকবে “আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন” আর WhatsApp বোতাম — ওই বোতামে চাপ দিলেই রিনিউর মেসেজ যাবে। প্ল্যান ও সেটআপ provider-ই backend থেকে ঠিক করে দেন, দোকানকে কিছু বাছতে হয় না।','After those 7 days the login page goes blank with only “Your subscription has expired. Please renew.” and a WhatsApp button — tap it to send the renewal message. Your provider sets the plan and setup from the backend; the shop chooses nothing.'],
  ['রিনিউ আগেভাগে করলে বাকি দিন নষ্ট হয় না — নতুন মেয়াদ শেষ তারিখের পর থেকে যোগ হয়।','Renewing early loses nothing — the new period adds after the current expiry date.'],
  ['আপনার সব হিসাব আপনারই: সেটিংস থেকে যেকোনো সময় পুরো হিসাব রপ্তানি (export) করে নিতে পারবেন, PIN ছাড়া।','Your data is yours: export everything from Settings at any time, with no PINs inside the file.']],
  tipBn:'মেয়াদ শেষের আগেই রিনিউ করুন, তাহলে একদিনও বিক্রি আটকাবে না।',
@@ -7161,6 +7188,10 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+["আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন","আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন","Your subscription has expired. Please renew."],
+["আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন","আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন","Your subscription is suspended. Please renew."],
+["💬 WhatsApp-এ রিনিউ করুন","💬 WhatsApp-এ রিনিউ করুন","💬 Renew on WhatsApp"],
+["হিসাব এই ডিভাইসেই নিরাপদে থাকে।","হিসাব এই ডিভাইসেই নিরাপদে থাকে।","Your accounts stay safely on this device."],
 ["Voice search","ভয়েস সার্চ","Voice search"],
 ["লাল | Red | 8901001 | 5 | 1350","লাল | লাল | 8901001 | 5 | 1350","Red | Red | 8901001 | 5 | 1350"],
 ["সাহায্য","সাহায্য","Help"],
@@ -8470,7 +8501,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -8883,6 +8914,7 @@ function applyLang(){
     var le=$('login-error');
     if(le&&lastLockReason)le.textContent=LB(lastLockReason.bn,lastLockReason.en);}
   applyRoleUI();renderStatus();
+  if(typeof renderSubscriptionExpired==='function')renderSubscriptionExpired();
   if(state.products&&$('lbl-product'))renderLabels();
   if(state.products&&$('ph-product'))renderProductPhoto();
   document.querySelectorAll('[data-prod-search]').forEach(function(box){
@@ -8998,7 +9030,18 @@ function guardMembershipWrite(what){
   toast(LB('⛔ মেয়াদ শেষ — গ্রেসে শুধু দেখা যাবে, নতুন বিক্রি/এন্ট্রি বন্ধ। রিনিউ করুন।',
     '⛔ Expired — read-only grace; new sales/entries are blocked. Please renew.'));
   return false;}
+
+function renderSubscriptionExpired(){
+  var el=$('subscription-expired'); if(!el)return false;
+  var v=subscriptionExpiredView(membershipMode()==='real'?membershipSub():null,
+    {shopName:state.settings.shopName,shopCode:state.settings.shopCode});
+  if(!v.show){el.hidden=true;return false;}
+  var t=$('subscription-expired-text'),a=$('subscription-renew-wa');
+  if(t)t.textContent=state.lang==='en'?v.textEn:v.textBn;
+  if(a)a.href=state.lang==='en'?v.whatsappEn:v.whatsappBn;
+  el.hidden=false; return true;}
 function renderMembershipBanner(){
+  renderSubscriptionExpired();
   var el=$('membership-banner'); if(!el)return;
   var s=membershipSub();
   if(membershipMode()!=='real'||!s||s.code==='active'){el.hidden=true;el.textContent='';return;}
@@ -9014,8 +9057,8 @@ function renderMembershipBanner(){
 function membershipFetch(action,extra){
   var url=membershipApiUrl();
   if(!/^https:\/\/script\.google\.com\//.test(url))
-    return Promise.reject(new Error(LB('Membership Apps Script URL সেট করা নেই (Settings → মেম্বারশিপ)',
-      'Membership Apps Script URL is not set (Settings → Membership)')));
+    return Promise.reject(new Error(LB('সাবস্ক্রিপশন যাচাই করা যাচ্ছে না — provider-এর সঙ্গে যোগাযোগ করুন',
+      'Subscription could not be verified — please contact your provider')));
   var body=Object.assign({action:action},extra||{});
   return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
     body:JSON.stringify(body)}).then(function(r){return r.json();})
@@ -9062,9 +9105,7 @@ function verifyShopCode(){
     fillLoginStaffOptions(membershipVerified.staff);
     var s=j.subscription||{};
     if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
-      setLoginShopStatus(s.code==='suspended'
-        ?LBP('⛔ সাবস্ক্রিপশন স্থগিত — provider-এর সঙ্গে যোগাযোগ করুন','⛔ Subscription suspended — contact the provider')
-        :LBP('⛔ মেয়াদ ও গ্রেস শেষ — রিনিউ ছাড়া ঢোকা যাবে না','⛔ Subscription and grace ended — renewal required'),false);}
+      setLoginShopStatus(null,null);renderSubscriptionExpired();}
     else setLoginShopStatus(LBP(
       '✅ '+membershipVerified.shopName+' · '+(j.firstLogin?'প্রথম লগইন — শুধু Owner':'দোকান যাচাই হয়েছে')+
         (s.code==='grace'?' · ⏳ গ্রেসে শুধু দেখা যাবে':s.expiresAt?' · মেয়াদ '+s.expiresAt:''),
@@ -9099,8 +9140,7 @@ function doRealLogin(){
     var sc=$('login-shop-code'); if(sc)sc.focus(); return;}
   var s=membershipVerified.subscription||{};
   if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
-    $('login-error').textContent=LB('সাবস্ক্রিপশন চালু নেই — রিনিউ/provider-এর সঙ্গে যোগাযোগ করুন',
-      'No active subscription — please renew / contact the provider');return;}
+    renderSubscriptionExpired();return;}
   if(!pinEl||pinEl.value.length<4){
     $('login-error').textContent=LB('PIN কমপক্ষে ৪ সংখ্যার দিন','Enter a PIN of at least 4 digits');return;}
   var staffId=sel?sel.value:'',pin=pinEl.value;
@@ -13577,11 +13617,10 @@ function copySupportReport(){
 function renderSettings(){
   $('set-shop').value=state.settings.shopName;$('set-shop-en').value=state.settings.shopNameEn;
   $('set-address').value=state.settings.address;$('set-bin').value=state.settings.bin;
-  $('set-vat').value=state.settings.vatDefault;$('set-sheet').value=state.settings.sheetUrl||'';
+  $('set-vat').value=state.settings.vatDefault;/* sheetUrl: backend-only, not shown to client */
   var lc=loyaltyCfg(state.settings);if($('set-loyalty-earn')){$('set-loyalty-earn').value=lc.earnPer100;$('set-loyalty-value').value=lc.pointValue;$('set-loyalty-min').value=lc.minRedeem;$('set-loyalty-max').value=lc.maxPct;}
   $('set-branch-id').value=state.settings.branchId||'MAIN';
   $('set-branch-name').value=state.settings.branchName||'';
-  $('set-branch-token').value=state.settings.branchToken||'';
   $('device-id').textContent=state.settings.deviceId+' · event seq '+state.deviceSeq;
   $('set-lang').value=state.lang;
   $('shift-status').textContent=state.shift.open?('Open since '+state.shift.openedAt+' · float '+money(state.shift.float)):'Closed';
@@ -14659,11 +14698,11 @@ document.addEventListener('DOMContentLoaded',function(){
     if(!guardMembershipWrite('settings'))return;
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
     state.settings.address=$('set-address').value;state.settings.bin=$('set-bin').value;
-    state.settings.vatDefault=Number($('set-vat').value)||0;state.settings.sheetUrl=$('set-sheet').value.trim();
+    state.settings.vatDefault=Number($('set-vat').value)||0;/* sheetUrl preserved: backend-configured */
     if($('set-loyalty-earn')){state.settings.loyaltyEarnPer100=Math.max(0,Number($('set-loyalty-earn').value)||0);state.settings.loyaltyPointValue=Math.max(0.01,Number($('set-loyalty-value').value)||1);state.settings.loyaltyMinRedeem=Math.max(0,Math.floor(Number($('set-loyalty-min').value)||0));state.settings.loyaltyMaxPct=Math.max(0,Math.min(100,Number($('set-loyalty-max').value)||0));audit('loyalty_settings','earn '+state.settings.loyaltyEarnPer100+'/100 value '+state.settings.loyaltyPointValue+' min '+state.settings.loyaltyMinRedeem+' max '+state.settings.loyaltyMaxPct+'%');}
     state.settings.branchId=sanitizeBranchId($('set-branch-id').value);
     state.settings.branchName=$('set-branch-name').value.trim();
-    state.settings.branchToken=$('set-branch-token').value.trim();
+    /* branchToken preserved: backend-configured */
     state.lang=$('set-lang').value;
     if(logoDirty){
       var previousLogo=state.settings.logo||'';

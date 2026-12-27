@@ -2145,3 +2145,10 @@ tr.inv-exact td{background:#eaf5ec}
 
 /* run100 device check */
 #device-check-list p{margin:4px 0}
+
+/* Run106: subscription-expired blank page — one line + WhatsApp renew. */
+.subscription-expired{position:fixed;inset:0;z-index:200;background:#fff;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+.subscription-expired[hidden]{display:none}
+.subscription-expired-box{display:flex;flex-direction:column;align-items:center;gap:22px;max-width:420px}
+.subscription-expired-box p{font-size:1.35rem;font-weight:700;color:#123;margin:0;line-height:1.5}
+.subscription-renew-btn{background:#25d366;color:#fff;font-size:1.05rem;font-weight:700;padding:14px 26px;border-radius:999px;text-decoration:none}

@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=83">
+<link rel="stylesheet" href="styles.css?v=84">
 </head>
 <body>
 <div class="layout">
@@ -57,7 +57,7 @@
       <button id="lang-toggle" class="lang-btn">EN</button>
       <span id="user-chip" class="chip"></span>
       <button id="lock-btn" class="lang-btn" type="button"><span aria-hidden="true">🔒</span> <span class="side-foot-label" data-bn="লক করুন" data-en="Lock">লক করুন</span></button>
-      <small class="side-note"><span data-bn="স্থানীয় ডেমোই মূল রেকর্ড।" data-en="Local demo system of record.">Local demo system of record.</span><br><span data-bn="Google Sheet = ঐচ্ছিক সিঙ্ক/মিরর।" data-en="Google Sheet = optional sync/mirror.">Google Sheet = optional sync/mirror.</span></small>
+      <small class="side-note"><span data-bn="হিসাব এই ডিভাইসেই নিরাপদে থাকে।" data-en="Your accounts stay safely on this device.">হিসাব এই ডিভাইসেই নিরাপদে থাকে।</span></small>
     </div>
   </aside>
 
@@ -1032,10 +1032,7 @@
           <select id="set-lang"><option value="bn">বাংলা</option><option value="en">English</option></select></label>
         <label>Branch ID (শাখা) <input id="set-branch-id" placeholder="e.g. MIRPUR-01" maxlength="12"></label>
         <label>Branch name <input id="set-branch-name" placeholder="e.g. Mirpur 10 Branch"></label>
-        <label>Branch sync token <input id="set-branch-token" type="password" placeholder="from HQ (Apps Script BRANCH_TOKENS)"></label>
         <label>Device <span id="device-id" class="muted"></span></label>
-        <label class="span-2"><span data-bn="Google Sheet সিঙ্কের ঠিকানা (অ্যাপস স্ক্রিপ্ট ওয়েব অ্যাপ — বহু শাখার ইভেন্ট লগ, SETUP-SHEET.md দেখুন)" data-en="Google Sheet sync URL (Apps Script Web App — multi-branch event log, see SETUP-SHEET.md)">Google Sheet sync URL (Apps Script Web App — multi-branch event log, see SETUP-SHEET.md)</span>
-          <input id="set-sheet" placeholder="https://script.google.com/macros/s/…/exec"></label>
         <button class="btn btn-primary" type="submit">Save settings</button>
       </form>
       <div class="panel" id="users-panel">
@@ -1065,33 +1062,6 @@
           <label>Per-customer limit <input id="cp-per-customer" type="number" step="1" min="0" placeholder="0 = unlimited"></label>
           <button class="btn btn-primary" type="submit">+ কুপন তৈরি করুন</button>
         </form>
-      </div>
-      <div class="panel" id="plan-panel">
-        <h3>💎 মেম্বারশিপ প্ল্যান / Membership plan</h3>
-        <p class="muted">প্রস্তাবিত প্যাকেজ (চূড়ান্ত দাম মালিক ঠিক করবেন): <b>বেসিক ৳500/মাস</b> · <b>প্রো ৳1,200/মাস</b> · <b>এন্টারপ্রাইজ ৳2,500/মাস</b> — বছরে নিলে ২ মাস ফ্রি (১০ মাসের দাম)। এখন এটা demo/preview: enforcement বন্ধ থাকলে কোনো ফিচার আটকাবে না; server/database এলে এই একই প্ল্যান-তথ্য দিয়ে login, bKash/Nagad পেমেন্ট ও আসল gating চালু হবে, frontend বদলাতে হবে না।</p>
-        <div id="plan-summary"></div>
-        <form id="plan-form" class="form-grid" onsubmit="return false">
-          <label>প্ল্যান / Plan <select id="plan-tier"><option value="basic">বেসিক / Basic — ৳500</option><option value="pro">প্রো / Pro — ৳1,200</option><option value="enterprise">এন্টারপ্রাইজ / Enterprise — ৳2,500</option></select></label>
-          <label>স্ট্যাটাস / Status <select id="plan-status"><option value="trial">Trial</option><option value="active">Active</option><option value="past_due">Past due</option><option value="cancelled">Cancelled</option></select></label>
-          <label>বিলিং / Billing <select id="plan-cycle"><option value="monthly">মাসিক / Monthly</option><option value="yearly">বাৎসরিক / Yearly (২ মাস ফ্রি)</option></select></label>
-          <label>Renew তারিখ <input id="plan-renews" type="date"></label>
-          <label><input id="plan-enforcement" type="checkbox"> Enforcement preview চালু (server এলে আসল gating; এখন শুধু সতর্কতা)</label>
-        </form>
-        <div class="btn-row">
-          <button id="plan-save" class="btn btn-primary" type="button">প্ল্যান save করুন (PIN লাগবে)</button>
-          <button id="plan-csv" class="btn btn-ghost" type="button">⬇ Plan CSV</button>
-        </div>
-      </div>
-      <div class="panel" id="membership-panel">
-        <h3 data-bn="🔐 মেম্বারশিপ (আসল দোকান)" data-en="🔐 Membership (real shop)">🔐 মেম্বারশিপ (আসল দোকান)</h3>
-        <p class="muted"><span data-bn="ডেমো আলাদা থাকে: অটো সিঙ্ক নিজে চালু না করলে বন্ধ। আসল (পেইড) দোকানে shop code দিয়ে Verify করে Owner/Manager/Salesman বেছে PIN দিতে হয়, অটো সিঙ্ক সবসময় চালু থাকে (টগল দেখায় না), মেয়াদ শেষে ৭ দিন শুধু দেখা যাবে। সাবস্ক্রিপশন পরিচালনা client POS-এ নয় — আলাদা membership-admin.html পেজে, শুধু provider-এর জন্য।" data-en="Demo stays separate: auto-sync is OFF unless switched on manually. A real (paid) shop verifies its shop code, picks Owner/Manager/Salesman and enters a PIN; auto-sync is always on (no toggle) and expiry gives 7 read-only grace days. Subscriptions are managed on the separate membership-admin.html page (provider only), never inside the client POS.">ডেমো আলাদা থাকে: অটো সিঙ্ক নিজে চালু না করলে বন্ধ। আসল (পেইড) দোকানে shop code দিয়ে Verify করে Owner/Manager/Salesman বেছে PIN দিতে হয়, অটো সিঙ্ক সবসময় চালু থাকে (টগল দেখায় না), মেয়াদ শেষে ৭ দিন শুধু দেখা যাবে। সাবস্ক্রিপশন পরিচালনা client POS-এ নয় — আলাদা membership-admin.html পেজে, শুধু provider-এর জন্য।</span></p>
-        <div class="form-grid">
-          <label><span data-bn="মোড" data-en="Mode">মোড</span> <select id="mem-mode"><option value="demo">Demo</option><option value="real">Real / আসল</option></select></label>
-          <label>Shop code <input id="mem-shop-code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off"></label>
-          <label class="span-2">Membership Apps Script URL <input id="mem-api-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-        </div>
-        <p id="mem-status" class="muted" role="status"></p>
-        <div class="btn-row"><button id="mem-save" class="btn btn-primary" type="button"><span data-bn="মেম্বারশিপ সেটিং সেভ করুন (Owner PIN লাগবে)" data-en="Save membership settings (Owner PIN)">মেম্বারশিপ সেটিং সেভ করুন (Owner PIN লাগবে)</span></button></div>
       </div>
       <div class="panel" id="pwa-panel">
         <h3><span data-bn="📲 ফোনে অ্যাপ বসান (PWA)" data-en="📲 Install as app (PWA)">📲 ফোনে অ্যাপ বসান (PWA)</span></h3>
@@ -1210,7 +1180,6 @@
           <button id="pull-btn" class="btn btn-ghost" type="button">HQ থেকে Catalog Pull করুন</button>
           <p id="pull-status" class="muted"></p>
           <div id="inbound-list"></div>
-          <p class="muted"><span data-bn="প্রতিটি বিক্রি, ফেরত, কেনাকাটা ও নগদ চলাচল এই শাখার আউটবক্সে শুধু-যোগ-হওয়া ইভেন্ট হয় (অনলাইন বা অফলাইন)। সিঙ্ক ইভেন্টগুলো এই শাখার নিজের Sheet অংশে পাঠায় (" data-en="Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition (">Every sale, return, purchase and cash movement becomes an append-only event in this branch's outbox (online or offline). Sync sends events to this branch's own Sheet partition (</span><code>Events_&lt;BRANCH&gt;</code><span data-bn="); কোনো ইভেন্ট তখনই শেষ হবে যখন Sheet সেটি গ্রহণ নিশ্চিত করবে, UUID দিয়ে ডুপ্লিকেট উপেক্ষা করা হয়, এবং দ্বন্দ্বগুলো প্রধান কার্যালয়ের পর্যালোচনার জন্য নিচের ডেড-লেটারে যাবে — বিলিং কখনো আটকায় না। কাঠামো: " data-en="); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture: ">); an event clears only when the Sheet acks it, duplicates are ignored by UUID, and conflicts land in the dead-letter below for HQ review — billing never blocks. Architecture: </span><code>ARCHITECTURE.md</code>.</p>
           <div id="dead-letter"></div>
           <p class="warn">⚠ EFD / Mushak compliance: the A4 print is Mushak 6.3-<em>style</em> only. Verify current NBR EFD/VAT requirements before legal/commercial use.</p>
           <button id="reset-demo" class="btn btn-ghost">Reset demo data</button>
@@ -1415,6 +1384,13 @@
   </div>
 </div>
 
+<div id="subscription-expired" class="subscription-expired" role="alertdialog" aria-modal="true" aria-labelledby="subscription-expired-text" hidden>
+  <div class="subscription-expired-box">
+    <p id="subscription-expired-text">আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন</p>
+    <a id="subscription-renew-wa" class="btn subscription-renew-btn" href="https://wa.me/8801323579979" target="_blank" rel="noopener"><span data-bn="💬 WhatsApp-এ রিনিউ করুন" data-en="💬 Renew on WhatsApp">💬 WhatsApp-এ রিনিউ করুন</span></a>
+  </div>
+</div>
+
 <nav class="bottom-nav">
   <button data-nav="dashboard"><span data-i18n="dashboard">ড্যাশবোর্ড</span></button>
   <button data-nav="pos"><span data-i18n="pos">POS</span></button>
@@ -1427,6 +1403,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=114"></script>
+<script src="app.js?v=115"></script>
 </body>
 </html>
