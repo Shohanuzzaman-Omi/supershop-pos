@@ -396,8 +396,33 @@ ok(adminHtml.includes('Who needs what today')&&adminHtml.includes('Every shop in
    adminHtml.includes('Pick a shop, set plan and amount'),'one-line guidance per main section');
 ok(adminHtml.includes('class="reduce-box"')&&adminHtml.includes('#shop-card{margin-top:22px')&&
    adminHtml.includes('#sub-card{border'),'colour-separated shop/renew/reduce panels');
-ok(adminHtml.includes('function busy(ids,promise)')&&adminHtml.includes("busy(['sub-add','sub-extend','pay-add']")&&
+ok(adminHtml.includes('function busy(ids,fn)')&&adminHtml.includes("busy(['sub-add','sub-extend','pay-add']")&&
    adminHtml.includes("busy(['shop-save']"),'write buttons locked while saving (no double-record)');
 ok(adminHtml.includes('navMap')&&adminHtml.includes("'sec-reports':'sec-payments'"),'scroll-spy maps report/tools sections to Reports nav');
 ok(adminHtml.includes('#msg{position:sticky')&&adminHtml.includes("e.key==='Enter'"),'sticky status message + Enter to sign in');
+/* Backend simplify 2/3 2026-12-27: readable money, clear preview, clean print, bugfixes */
+ok(adminHtml.includes("function fmt(n)")&&adminHtml.includes("toLocaleString('en-IN')")&&
+   adminHtml.includes('fmt(c.totalPaid)')&&adminHtml.includes('fmt(r.collection)'),
+  'money shown with lakh grouping everywhere in admin');
+ok(adminHtml.includes('Add subscription: runs until')&&adminHtml.includes("'Extend: '")&&
+   adminHtml.includes('PosMembership.addMonths(opt.expiresAt,months)'),
+  'preview separates Add expiry from Extend expiry');
+ok(adminHtml.includes('>1 month</option>')&&adminHtml.includes('>12 months</option>')&&
+   adminHtml.includes('data-en="24 months"'),'plan options labelled in months, English first');
+ok(adminHtml.includes('@media print')&&adminHtml.includes('#sec-reports{border:0')&&
+   adminHtml.includes('prefers-reduced-motion'),'print shows report only; reduced motion respected');
+ok(adminHtml.includes("setShopCode('sub-shop',String(payload.shopCode")&&
+   adminHtml.includes("$('sub-amount').value='';$('sub-txn').value=''"),
+  'shop save carries code to Add/Renew; amount/Txn cleared after save');
+ok(!adminHtml.includes("api-url').addEventListener('input'")&&
+   adminHtml.includes('Type your Admin key first'),
+  'partial API URL no longer saved while typing; empty key guarded');
+ok(adminHtml.includes("$('payments-summary').textContent=''")&&adminHtml.includes('writeBusy=false;')&&
+   adminHtml.includes("busy(['export-json','export-csv']"),
+  'lock clears summaries and write lock; export double-tap guarded');
+ok(adminHtml.includes("typeof fn==='function'")&&adminHtml.includes("busy(['shop-save'],function()"),
+  'busy guard is lazy: blocked tap never starts the API call');
+ok(adminHtml.includes('data-en="📊 Reports &amp; payment records"')&&
+   adminHtml.includes('data-en="Dashboard"')&&adminHtml.includes('aria-current'),
+  'nav/reports bilingual with English primary; aria-current on active nav');
 console.log('membership tests: ' + n + ' passed');

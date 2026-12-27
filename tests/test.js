@@ -4072,7 +4072,7 @@ test('run82 membership integrated: admin separate, shop-code login, grace, exit 
   assert.ok(js.includes('function verifyShopCode') && js.includes('function doRealLogin'));
   assert.ok(js.includes("membershipMode()==='real'||state.settings.autoSync===true"));
   assert.ok(js.includes('guardMembershipWrite') && js.includes("membershipFetch('addStaff'"));
-  assert.ok(admin.includes('noindex') && admin.includes('adminLogin') && admin.includes('1</option>'));
+  assert.ok(admin.includes('noindex') && admin.includes('adminLogin') && admin.includes('>1 month</option>'));
   assert.ok(gs.includes('ADMIN_KEY_HASH') && gs.includes('dailyBackup') && gs.includes('adminExport'));
   assert.ok(!/ADMIN_SIGNING_SECRET\s*=\s*['"][^'"]+['"]/.test(gs), 'no secret value in repo');
   assert.ok(doc.includes('schemaVersion') && doc.includes('EXIT POINT'));
