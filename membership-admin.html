@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -82,6 +82,62 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   .admin-sec{scroll-margin-top:10px}
 }
+
+/* ===== Launch redesign 2026-12-27: simple, big, colour-separated ===== */
+body{background:linear-gradient(180deg,#e8f3ea 0,#f4f7f4 320px)}
+header{position:sticky;top:0;z-index:60;box-shadow:0 4px 18px rgba(8,77,41,.35);padding:18px 22px}
+header h1{font-size:22px;letter-spacing:.01em}
+header button{min-height:48px;border-radius:12px;font-size:15px}
+main{max-width:1180px;padding:20px 16px 28px;gap:20px}
+.card{border-radius:20px;padding:24px;border:1px solid var(--line);box-shadow:0 8px 26px rgba(20,35,27,.09)}
+.card h2{font-size:22px;margin:0 0 8px}
+.sec-sub{color:var(--muted);font-size:15px;margin:0 0 14px}
+.admin-sec{border-top:10px solid var(--brand);scroll-margin-top:92px}
+#sec-dashboard{border-top-color:#0b6b3a;background:linear-gradient(180deg,#f0f9f2,#fff 180px)}
+#sec-shops{border-top-color:#d98a00;background:linear-gradient(180deg,#fff8ea,#fff 180px)}
+#sec-renew{border-top-color:#1d6fb8;background:linear-gradient(180deg,#eef6fd,#fff 180px)}
+#sec-payments{border-top-color:#7b3fb8;background:linear-gradient(180deg,#f7f1fd,#fff 180px)}
+#sec-reports{border-top-color:#b83a5e;background:linear-gradient(180deg,#fdf1f5,#fff 180px)}
+#sec-help{border-top-color:#128c4a;background:linear-gradient(180deg,#ecf8f0,#fff 180px);scroll-margin-top:92px}
+#sec-audit{border-top-color:#52606d}#sec-export{border-top-color:#0e7a6d}#sec-health{border-top-color:#c0392b}
+#login-card{border-top:10px solid #f5b921;max-width:760px;margin:0 auto;width:100%}
+#login-card h2{font-size:26px}
+#login-btn{min-height:60px;font-size:18px;padding:14px 34px;border-radius:14px;background:linear-gradient(120deg,#084d29,#12824a);box-shadow:0 6px 18px rgba(14,107,58,.4)}
+input,select{min-height:52px;font-size:16px;border:2px solid #c9d8cc;border-radius:12px;padding:12px 14px}
+input:focus,select:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px rgba(11,107,58,.18)}
+label,.field{font-size:14px;gap:6px}
+button{min-height:52px;border-radius:12px;font-size:15px;padding:12px 20px}
+button.ghost{background:#eef4ef;border:1.5px solid #c9d8cc}
+.grid{gap:14px}
+.chip{min-height:44px;font-size:14px;padding:10px 16px}
+table{font-size:14px}th{background:#eef4ef;padding:11px}td{padding:11px}
+tbody tr:nth-child(even) td{background:#f8fbf8}
+.more-tools{padding:6px 4px 0}.more-tools h2{font-size:20px;margin:0}.more-tools p{color:var(--muted);margin:4px 0 0;font-size:14px}
+.help-item{border:1.5px solid #cfe3d4;border-radius:14px;padding:6px 16px;margin-top:10px;background:#fff}
+.help-item summary{cursor:pointer;font-weight:800;font-size:16px;padding:12px 0;min-height:48px}
+.help-item ol,.help-item ul{margin:0 0 14px;padding-left:22px;line-height:1.75;font-size:15px}
+.help-item p{line-height:1.7;font-size:15px}
+#admin-nav{border-radius:18px;padding:12px;gap:8px;box-shadow:0 8px 26px rgba(20,35,27,.10);top:92px}
+.nav-btn{min-height:58px;font-size:15.5px;font-weight:700;border-radius:14px;padding:12px 14px;border-left:6px solid transparent}
+.nav-btn[data-target="sec-dashboard"]{border-left-color:#0b6b3a}
+.nav-btn[data-target="sec-shops"]{border-left-color:#d98a00}
+.nav-btn[data-target="sec-renew"]{border-left-color:#1d6fb8}
+.nav-btn[data-target="sec-payments"]{border-left-color:#7b3fb8}
+.nav-btn[data-target="sec-reports"]{border-left-color:#b83a5e}
+.nav-btn[data-target="sec-help"]{border-left-color:#128c4a}
+.nav-ico{font-size:22px}
+.nav-btn.active{background:linear-gradient(120deg,#084d29,#12824a);box-shadow:0 5px 14px rgba(14,107,58,.35)}
+@media(max-width:860px){
+  header{padding:14px}header h1{font-size:18px}
+  main{padding:12px 10px calc(104px + env(safe-area-inset-bottom))}
+  .card{padding:18px 15px;border-radius:18px}.card h2{font-size:20px}
+  .admin-sec,#sec-help{scroll-margin-top:118px}
+  #admin-nav{border-radius:20px 20px 0 0;padding:8px 6px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -6px 22px rgba(0,0,0,.18)}
+  .nav-btn{flex:1 0 62px;min-height:64px;font-size:11.5px;border-left:0;border-top:5px solid transparent;border-radius:14px}
+  .nav-btn.active{border-top-color:#f5b921}
+  .nav-ico{font-size:23px}
+  input,select,button{min-height:54px}
+}
 </style>
 </head>
 <body>
@@ -89,7 +145,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   <h1 data-bn="🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)" data-en="🔐 POS Membership Admin (Omi only)">🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)</h1>
   <span id="session" hidden></span>
   <button type="button" class="ghost" id="logout-btn" hidden data-bn="লগআউট" data-en="Log out">লগআউট</button>
-  <button type="button" class="ghost" id="lang-btn">EN</button>
+  <button type="button" class="ghost" id="help-jump">❓ Help</button>
+  <button type="button" class="ghost" id="lang-btn" title="Language">বাংলা</button>
 </header>
 <main>
   <section class="card" id="login-card">
@@ -109,14 +166,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 
 <div class="layout">
   <nav id="admin-nav" aria-label="Admin sections" hidden>
-    <button type="button" class="nav-btn" data-target="sec-dashboard"><span class="nav-ico">🏠</span><span data-bn="হোম / ফলো-আপ" data-en="Home / Follow-up">হোম / ফলো-আপ</span></button>
-    <button type="button" class="nav-btn" data-target="sec-shops"><span class="nav-ico">🏪</span><span data-bn="দোকান" data-en="Shops">দোকান</span></button>
-    <button type="button" class="nav-btn" data-target="sec-renew"><span class="nav-ico">🔄</span><span data-bn="রিনিউ / মেম্বারশিপ" data-en="Renew / Membership">রিনিউ / মেম্বারশিপ</span></button>
-    <button type="button" class="nav-btn" data-target="sec-payments"><span class="nav-ico">💳</span><span data-bn="পেমেন্ট" data-en="Payments">পেমেন্ট</span></button>
-    <button type="button" class="nav-btn" data-target="sec-reports"><span class="nav-ico">📊</span><span data-bn="রিপোর্ট" data-en="Reports">রিপোর্ট</span></button>
-    <button type="button" class="nav-btn" data-target="sec-audit"><span class="nav-ico">🕘</span><span data-bn="অডিট" data-en="Audit">অডিট</span></button>
-    <button type="button" class="nav-btn" data-target="sec-export"><span class="nav-ico">⬇️</span><span data-bn="এক্সপোর্ট / ব্যাকআপ" data-en="Export / Backup">এক্সপোর্ট / ব্যাকআপ</span></button>
-    <button type="button" class="nav-btn" data-target="sec-health"><span class="nav-ico">🩺</span><span data-bn="ডেটা যাচাই" data-en="Data check">ডেটা যাচাই</span></button>
+    <button type="button" class="nav-btn" data-target="sec-dashboard"><span class="nav-ico">🏠</span><span>Dashboard</span></button>
+    <button type="button" class="nav-btn" data-target="sec-shops"><span class="nav-ico">🏪</span><span>Shops</span></button>
+    <button type="button" class="nav-btn" data-target="sec-renew"><span class="nav-ico">➕</span><span>Add / Renew</span></button>
+    <button type="button" class="nav-btn" data-target="sec-payments"><span class="nav-ico">📊</span><span>Reports</span></button>
+    <button type="button" class="nav-btn" data-target="sec-help"><span class="nav-ico">❓</span><span>Help</span></button>
   </nav>
 <div class="content">
   <section class="card admin-sec" id="sec-dashboard" hidden>
@@ -194,7 +248,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     </div>
   </section>
   <section class="card admin-sec" id="sec-payments" hidden>
-    <h2 data-bn="💳 পেমেন্ট" data-en="💳 Payments">💳 পেমেন্ট</h2>
+    <h2>📊 Reports &amp; payment records</h2>
+    <p class="sec-sub">Subscription money you received from shops (bKash / Nagad / Bank / Cash records). This is <b>not</b> an online payment gateway — record a payment in <b>Add / Renew</b>, see records and monthly/yearly reports here.</p>
+    <h2 style="font-size:18px">💳 Payment records</h2>
     <div class="toolbar">
       <label><span data-bn="মাস" data-en="Month">মাস</span><input id="pay-month" type="month"></label>
       <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
@@ -219,6 +275,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     </div>
     <div id="report-wrap"></div>
   </section>
+  <div class="more-tools" id="more-tools" hidden><h2>🛠 More tools</h2><p>Audit, backup and data check — use only when needed.</p></div>
   <section class="card admin-sec" id="sec-audit" hidden>
     <h2 data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 অডিট (কে কখন কী বদলেছেন)</h2>
     <div id="audit-wrap"></div>
@@ -239,14 +296,50 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     <p class="muted" data-bn="ভুল থাকলে এখানে দেখাবে।" data-en="Problems show here.">ভুল থাকলে এখানে দেখাবে।</p>
     <div id="health-wrap"></div>
   </section>
+  <section class="card admin-sec" id="sec-help">
+    <h2>❓ Help — how to use this admin</h2>
+    <p class="sec-sub">Tap a topic. Everything here is only for Omi — clients never see this page.</p>
+    <details class="help-item"><summary>🔐 1. Sign in</summary><ol>
+      <li>Keep the Apps Script URL as it is (it ends with <b>/exec</b>).</li>
+      <li>Type your <b>Admin key</b> and tap <b>Sign in</b>.</li>
+      <li>Wait a few seconds — the server can be slow the first time. Do not tap twice.</li>
+      <li>You stay signed in for 30 minutes in this tab. The key is never saved.</li></ol></details>
+    <details class="help-item"><summary>🏪 2. Add a new shop</summary><ol>
+      <li>Go to <b>Shops → Add / update shop</b>.</li>
+      <li>Type a new shop code (example: <b>DHK-001</b>), shop name, owner name, mobile, address.</li>
+      <li>Set the first <b>Owner PIN</b> (4–6 digits) and tap <b>Save shop</b>.</li>
+      <li>Give the shopkeeper the shop code + PIN. Their POS starts <b>blank</b> — no demo products. They fill their own shop info with the setup wizard.</li>
+      <li>Only the Owner exists at first. The Owner adds Manager / Salesman inside the POS.</li></ol></details>
+    <details class="help-item"><summary>➕ 3. Membership / renew</summary><ol>
+      <li>Go to <b>Add / Renew</b>, pick the shop from the dropdown (or type the code).</li>
+      <li>Choose plan months (1 / 3 / 6 / 12 / 24), start date, amount, method, Txn ID.</li>
+      <li><b>Add subscription</b> = new plan. <b>Extend</b> = add months to the current plan. <b>Record payment only</b> = money received, no date change.</li>
+      <li>Check the preview line before saving. A red warning means the same Txn ID was already saved — do not save twice.</li></ol></details>
+    <details class="help-item"><summary>💳 4. Payment records (inside Reports)</summary><p>These are subscription payment records only — not a payment gateway. See every payment in Reports. Filter by month or method (bKash / Nagad / Bank / Cash). Tap a month chip to jump to that month. Copy a receipt from the payment row and send it on WhatsApp yourself.</p></details>
+    <details class="help-item"><summary>📊 5. Monthly / yearly reports</summary><ol>
+      <li>Go to <b>Reports</b>, choose <b>Monthly</b> or <b>Yearly</b>, pick the month/year.</li>
+      <li>You see collection, payment count, new shops, renewed shops, expired shops, plan and method breakdown.</li>
+      <li><b>Report CSV</b> downloads the report. <b>Print</b> prints / saves PDF.</li></ol></details>
+    <details class="help-item"><summary>🎯 6. Follow-up (who needs what)</summary><p>Dashboard shows urgent shops first: expired, no subscription, grace, suspended, expiring soon — with the next action and a WhatsApp button. The expiry calendar shows who ends in the next 60 days. Message the shop, renew, done.</p></details>
+    <details class="help-item"><summary>🗑 7. Delete a shop</summary><p>In <b>Shops</b>, tap <b>Delete</b> on the shop row, confirm, and type the exact shop code. Shop, subscriptions, payments and staff are removed. <b>DEMO cannot be deleted</b> (it is not a real shop). Export a backup first if unsure.</p></details>
+    <details class="help-item"><summary>⬇️ 8. Backup</summary><p><b>More tools → Export / Backup</b>: download the full JSON or CSV at least once a week and keep it safe. It never contains PINs or the admin key.</p></details>
+    <details class="help-item"><summary>🛠 9. Problems: “Failed to fetch” / token / data not loading</summary><ul>
+      <li><b>Failed to fetch:</b> slow server or weak net. Wait, check internet, tap Sign in / Refresh again. The page now retries by itself 3 times for login and data loading.</li>
+      <li><b>“Signed in, but data did not load”:</b> your key was correct. Just tap <b>Refresh</b> — do not sign in again and again.</li>
+      <li><b>Token / session ended:</b> after 30 minutes you are signed out for safety. Sign in again.</li>
+      <li><b>Wrong shop code in POS:</b> check the exact code in Shops (capital letters and dash). The shop must have an active membership.</li>
+      <li><b>Subscription expired page in POS:</b> renew here in Add / Renew, then the shopkeeper signs in again.</li>
+      <li>Never share the Admin key or a shop PIN on Facebook/WhatsApp groups.</li></ul></details>
+  </section>
 </div>
 </div>
 </main>
 <script src="membership.js?v=10"></script>
 <script>
 'use strict';
+document.getElementById('help-jump').onclick=function(){document.getElementById('sec-help').scrollIntoView({behavior:'smooth'});};
 var ADMIN_SECTIONS=['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-reports','sec-audit','sec-export','sec-health'];
-var lang='bn', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null, detailCode='';
+var lang='en', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null, detailCode='';
 try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
 document.getElementById('api-url').addEventListener('input',function(e){try{localStorage.setItem('posMembershipApiUrl',e.target.value.trim());}catch(err){}});
 var $=function(id){return document.getElementById(id);};
@@ -255,7 +348,7 @@ function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'e
 function setLang(next){lang=next;document.documentElement.lang=next;
   document.querySelectorAll('[data-bn]').forEach(function(el){el.textContent=el.dataset[next];});
   $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateShopPickers();updateDupWarning();updateBackupStatus();}
-$('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};
+$('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};setLang('en');
 function api(action,extra){
   /* Normalise pasted URL: strip spaces/quotes, force the /exec web-app path. */
   var url=$('api-url').value.trim().replace(/\s+/g,'').replace(/^["']|["']$/g,'');
@@ -330,7 +423,7 @@ $('login-btn').onclick=function(){
     sessionEnds=Date.now()+30*60000;startSession();
     if(!$('sub-start').value)$('sub-start').value=new Date().toISOString().slice(0,10);
     updatePreview();
-    ADMIN_SECTIONS.forEach(function(id){$(id).hidden=false;});$('admin-nav').hidden=false;
+    ADMIN_SECTIONS.forEach(function(id){$(id).hidden=false;});$('admin-nav').hidden=false;$('more-tools').hidden=false;
     msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট) — ডেটা লোড হচ্ছে…':'✅ Signed in (30 minutes) — loading data…',true);
     return refresh().then(function(){
       msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট)':'✅ Signed in (30 minutes)',true);
@@ -351,7 +444,7 @@ function lock(manual){
   $('calendar-wrap').innerHTML='';$('detail-wrap').innerHTML='';detailCode='';$('report-wrap').innerHTML='';
   $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;
   if(sessionTimer)clearInterval(sessionTimer);
-  ADMIN_SECTIONS.forEach(function(id){$(id).hidden=true;});$('admin-nav').hidden=true;
+  ADMIN_SECTIONS.forEach(function(id){$(id).hidden=true;});$('admin-nav').hidden=true;$('more-tools').hidden=true;
   $('logout-btn').hidden=true;$('session').hidden=true;$('admin-key').value='';
   msg(manual?(lang==='bn'?'🔒 লগআউট হয়েছে':'🔒 Logged out')
     :(lang==='bn'?'⏰ ৩০ মিনিট শেষ — আবার লগইন করুন':'⏰ 30 minutes over — sign in again'),!!manual);
@@ -377,7 +470,7 @@ if('IntersectionObserver' in window){
   var navSpy=new IntersectionObserver(function(entries){entries.forEach(function(e){
     if(e.isIntersecting&&!e.target.hidden)setActiveNav(e.target.id);});},
     {rootMargin:'-20% 0px -65% 0px'});
-  ADMIN_SECTIONS.forEach(function(id){navSpy.observe($(id));});
+  ADMIN_SECTIONS.concat(['sec-help']).forEach(function(id){navSpy.observe($(id));});
 }
 setActiveNav('sec-dashboard');
 

@@ -2161,3 +2161,22 @@ tr.inv-exact td{background:#eaf5ec}
 .tag-price{font-size:1.45em;font-weight:800;line-height:1.3}
 .tag-price small{font-size:.55em;font-weight:600}
 .tag-cat{font-size:.8em;opacity:.7}
+
+/* ===== Launch fix 2026-12-27: checkout payment modal must scroll =====
+   Bug: .pay-box{overflow:hidden} killed .modal-box overflow:auto, so on
+   short screens lower payment options were cut off with no scroll.
+   Now: header fixed, middle (.pay-scroll) scrolls vertically, action
+   buttons sticky at the bottom — every option reachable, mobile+desktop. */
+.modal-box{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.pay-box{display:flex;flex-direction:column;max-height:calc(100dvh - 24px);overflow:hidden}
+.pay-head{flex:0 0 auto;position:sticky;top:0;z-index:2}
+.pay-scroll-hint{flex:1 1 100%;font-size:12.5px;font-weight:700;color:#cdeeda}
+.pay-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:6px;scrollbar-width:thin}
+.pay-scroll:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
+.pay-box>.pay-actions{flex:0 0 auto;position:sticky;bottom:0;z-index:2;background:#fff;margin:0;padding:12px 20px calc(12px + env(safe-area-inset-bottom));border-top:1.5px solid var(--line);box-shadow:0 -6px 18px rgba(23,33,26,.12)}
+@media(max-width:900px){
+  .modal{padding:8px}
+  .pay-box{max-height:calc(100dvh - 16px)}
+  .pay-box>.pay-actions{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  .pay-box #pay-cancel,.pay-box #pay-confirm{min-height:58px}
+}

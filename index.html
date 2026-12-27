@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=85">
+<link rel="stylesheet" href="styles.css?v=86">
 </head>
 <body>
 <div class="layout">
@@ -1372,9 +1372,10 @@
 </div>
 
 <!-- Split payment modal -->
-<div id="pay-modal" class="modal">
+<div id="pay-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="pay-title">
   <div class="modal-box pay-box">
-    <h3 class="pay-head"><span id="pay-title">Split payment</span> — <span id="pay-total"></span></h3>
+    <h3 class="pay-head"><span id="pay-title">Split payment</span> — <span id="pay-total"></span><small class="pay-scroll-hint" data-bn="↕ নিচে স্ক্রল করে সব পেমেন্ট অপশন দেখুন" data-en="↕ Scroll down for all payment options">↕ নিচে স্ক্রল করে সব পেমেন্ট অপশন দেখুন</small></h3>
+    <div class="pay-scroll" id="pay-scroll" tabindex="0">
     <div id="quote-terms" class="warn" hidden>
       <p data-bn="এটা কোটেশন — এখন কোনো পেমেন্ট নেওয়া হবে না, স্টকও কমবে না। দাম ও স্টক কোটেশনের তারিখ থেকে ৭ দিন পর্যন্ত প্রযোজ্য (স্টক থাকা সাপেক্ষে); পরে বিক্রিতে রূপান্তর করলে তখনকার দাম/স্টক যাচাই হবে।" data-en="This is a quotation — no payment is taken now and stock does not change. Prices and stock hold for 7 days from the quotation date (subject to availability); converting to a sale later re-checks price and stock.">এটা কোটেশন — এখন কোনো পেমেন্ট নেওয়া হবে না, স্টকও কমবে না। দাম ও স্টক কোটেশনের তারিখ থেকে ৭ দিন পর্যন্ত প্রযোজ্য (স্টক থাকা সাপেক্ষে); পরে বিক্রিতে রূপান্তর করলে তখনকার দাম/স্টক যাচাই হবে।</p>
     </div>
@@ -1402,7 +1403,8 @@
     </div>
     <p id="pay-balance"></p>
     <p id="pay-error" class="danger"></p>
-    <div class="btn-row">
+    </div>
+    <div class="btn-row pay-actions">
       <button id="pay-cancel" class="btn btn-ghost">Cancel</button>
       <button id="pay-confirm" class="btn btn-primary">Confirm sale</button>
     </div>
