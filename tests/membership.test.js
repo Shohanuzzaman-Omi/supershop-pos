@@ -325,4 +325,21 @@ ok(adminHtml.includes("ADMIN_SECTIONS.forEach")&&adminHtml.includes("$('admin-na
   'nav/sections hidden on lock, saved-shop dropdown kept');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'nav run: still no key/token stored');
 
+/* Backend sign-in "Failed to fetch" fix (2026-12-27 screenshot) */
+ok(adminHtml.includes("script-src 'self' 'unsafe-inline'"),
+  'CSP allows same-origin membership.js (was blocked: unsafe-inline only)');
+ok(adminHtml.includes("credentials:'omit'") && adminHtml.includes("redirect:'follow'") &&
+   adminHtml.includes("'Content-Type':'text/plain;charset=utf-8'"),
+  'Apps Script fetch: text/plain (no preflight), follow redirect, no credentials');
+ok(adminHtml.includes("action==='adminLogin'||action==='adminList'") &&
+   adminHtml.includes('attempts=retryable?3:1'),
+  'network retry only for login/read actions, never writes');
+ok(adminHtml.includes('r.text()') && !adminHtml.includes('return r.json();'),
+  'response parsed from text so HTML error pages give a clear message');
+ok(!adminHtml.includes("msg('❌ '+e.message,false);});\n};") ||
+   adminHtml.includes('btn.disabled=true'),
+  'login button disabled while signing in (no double-tap lock queue)');
+ok(adminHtml.includes('Signed in, but data did not load'),
+  'data-load failure after login no longer looks like sign-in failure');
+
 console.log('membership tests: ' + n + ' passed');
