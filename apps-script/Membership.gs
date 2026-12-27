@@ -136,11 +136,14 @@ function adminLogin_(body) {
   cache.remove('adminFails');
   var exp = Date.now() + 30 * 60000;
   var payload = 'admin.' + exp;
-  return { ok: true, token: payload + '.' + hmacHex_(payload, secret), expiresAt: exp };
+  var signed = payload + '.' + hmacHex_(payload, secret);
+  return { ok: true, token: signed, adminToken: signed, expiresAt: exp };
 }
 function adminOk_(body) {
   var secret = prop_('ADMIN_SIGNING_SECRET'); if (!secret) return false;
-  var parts = String((body && body.token) || '').split('.');
+  /* Accept both field names (token / adminToken) so UI and backend
+     versions can be deployed in any order. */
+  var parts = String((body && (body.token || body.adminToken)) || '').split('.');
   if (parts.length !== 3 || parts[0] !== 'admin') return false;
   if (Number(parts[1]) < Date.now()) return false;
   return slowEq_(hmacHex_('admin.' + parts[1], secret), parts[2]);
@@ -315,7 +318,10 @@ function doPost(e) {
            and protected. Deletes shop+subscriptions+payments+staff rows;
            audit entry is kept. */
         if (shopCode === 'DEMO') return jsonOut_({ ok: false, error: 'DEMO cannot be deleted' });
-        if (!shopCode || normCode_(body.confirmCode) !== shopCode)
+        /* Accept confirmCode or confirmShopCode (field name differed
+           between UI/backend builds); either must match exactly. */
+        if (!shopCode || (normCode_(body.confirmCode) !== shopCode &&
+            normCode_(body.confirmShopCode) !== shopCode))
           return jsonOut_({ ok: false, error: 'Type the exact shop code to confirm delete' });
         var deleted = {};
         ['Staff','Payments','Subscriptions','Shops'].forEach(function (name) {
