@@ -1,5 +1,5 @@
 /* Private admin PWA shell. Network-first; API/cross-origin never cached. */
-var CACHE='pos-admin-v2';
+var CACHE='pos-admin-v3';
 var SHELL=['membership-admin.html','membership.js?v=10','admin-manifest.webmanifest','admin-icon-192.png','admin-icon-512.png'];
 self.addEventListener('install',function(e){e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(SHELL)}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k.indexOf('pos-admin-')===0&&k!==CACHE}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
