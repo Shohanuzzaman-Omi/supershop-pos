@@ -138,27 +138,43 @@ tbody tr:nth-child(even) td{background:#f8fbf8}
   .nav-ico{font-size:23px}
   input,select,button{min-height:54px}
 }
+/* ===== Backend simplify 1/3 2026-12-27: English-first, easy manage ===== */
+#msg{position:sticky;top:92px;z-index:55;margin:0;padding:0;border-radius:14px;font-weight:700}
+#msg:not(:empty){padding:13px 16px;box-shadow:0 8px 22px rgba(20,35,27,.16)}
+#msg.good{background:#e2f2e7;border:1.5px solid #9fd3ae}
+#msg.err{background:#fbe3e1;border:1.5px solid #efb3ae}
+.subhead{font-size:17px;margin:20px 0 8px}
+#shop-card{margin-top:22px;border:1.5px solid #f0d9a8;background:#fffaf0;border-radius:16px;padding:18px}
+#sub-card{border:1.5px solid #bfd9ef;background:#f4f9fd;border-radius:16px;padding:18px}
+.reduce-box{margin-top:20px;border:1.5px solid #f0c4c0;background:#fff6f5;border-radius:16px;padding:16px 18px}
+.reduce-box h3{margin:0 0 6px;font-size:17px;color:var(--bad)}
+#detail-wrap .card{border:1.5px solid #f0d9a8;background:#fffdf6;box-shadow:none}
+#detail-wrap .card h2{font-size:18px}
+.chip{border:1.5px solid #c9d8cc}
+.chip.urgent{border-color:#efb3ae}.chip.money{border-color:#e8cf9a}
+button.busy{opacity:.55;pointer-events:none}
+@media(max-width:860px){#msg{top:118px}#shop-card,#sub-card,.reduce-box{padding:14px}}
 </style>
 </head>
 <body>
 <header>
-  <h1 data-bn="🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)" data-en="🔐 POS Membership Admin (Omi only)">🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)</h1>
+  <h1 data-bn="🔐 POS মেম্বারশিপ অ্যাডমিন (শুধু Omi)" data-en="🔐 POS Membership Admin (Omi only)">🔐 POS Membership Admin (Omi only)</h1>
   <span id="session" hidden></span>
-  <button type="button" class="ghost" id="logout-btn" hidden data-bn="লগআউট" data-en="Log out">লগআউট</button>
+  <button type="button" class="ghost" id="logout-btn" hidden data-bn="লগআউট" data-en="Log out">Log out</button>
   <button type="button" class="ghost" id="help-jump">❓ Help</button>
   <button type="button" class="ghost" id="lang-btn" title="Language">বাংলা</button>
 </header>
 <main>
   <section class="card" id="login-card">
-    <h2 data-bn="অ্যাডমিন লগইন" data-en="Admin sign-in">অ্যাডমিন লগইন</h2>
-    <p class="muted" data-bn="এই পেজ client POS-এর অংশ নয়। শুধু Apps Script URL-টা এই ব্রাউজারে মনে থাকে; Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।" data-en="This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory.">এই পেজ client POS-এর অংশ নয়। শুধু Apps Script URL-টা এই ব্রাউজারে মনে থাকে; Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।</p>
+    <h2 data-bn="অ্যাডমিন লগইন" data-en="Admin sign-in">Admin sign-in</h2>
+    <p class="muted" data-bn="এই পেজ client POS-এর অংশ নয়। শুধু Apps Script URL-টা এই ব্রাউজারে মনে থাকে; Admin key কোথাও সেভ হয় না — শুধু এই ট্যাবের মেমোরিতে ৩০ মিনিটের টোকেন থাকে।" data-en="This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory.">This page is not part of the client POS. Only the Apps Script URL is remembered in this browser; the admin key is never saved — only a 30-minute token in this tab's memory.</p>
     <div class="grid">
       <label><span data-bn="Membership Apps Script URL" data-en="Membership Apps Script URL">Membership Apps Script URL</span>
         <input id="api-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
       <label><span data-bn="Admin key" data-en="Admin key">Admin key</span>
         <input id="admin-key" type="password" autocomplete="off" placeholder="••••••••"></label>
     </div>
-    <div class="row"><button type="button" id="login-btn" data-bn="ঢুকুন" data-en="Sign in">ঢুকুন</button></div>
+    <div class="row"><button type="button" id="login-btn" data-bn="ঢুকুন" data-en="Sign in">Sign in</button></div>
   </section>
 
   <datalist id="saved-shops-list"></datalist>
@@ -174,87 +190,91 @@ tbody tr:nth-child(even) td{background:#f8fbf8}
   </nav>
 <div class="content">
   <section class="card admin-sec" id="sec-dashboard" hidden>
-    <h2 data-bn="🏠 ড্যাশবোর্ড / ফলো-আপ" data-en="🏠 Dashboard / Follow-up">🏠 ড্যাশবোর্ড / ফলো-আপ</h2>
-    <h2 style="margin-top:16px" data-bn="🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)" data-en="🎯 Today's follow-up (who needs what)">🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)</h2>
+    <h2 data-bn="🏠 ড্যাশবোর্ড" data-en="🏠 Dashboard">🏠 Dashboard</h2>
+    <p class="sec-sub" data-bn="আজ কার কাছে কী করতে হবে — জরুরি দোকান সবার আগে।" data-en="Who needs what today — urgent shops first.">Who needs what today — urgent shops first.</p>
+    <h3 class="subhead" data-bn="🎯 আজকের ফলো-আপ" data-en="🎯 Today's follow-up">🎯 Today's follow-up</h3>
     <div id="followup-wrap"></div>
-    <h2 style="margin-top:16px" data-bn="📅 মেয়াদ ক্যালেন্ডার (আগামী ৬০ দিনে কার মেয়াদ শেষ)" data-en="📅 Expiry calendar (who ends in the next 60 days)">📅 মেয়াদ ক্যালেন্ডার (আগামী ৬০ দিনে কার মেয়াদ শেষ)</h2>
+    <h3 class="subhead" data-bn="📅 মেয়াদ ক্যালেন্ডার (আগামী ৬০ দিন)" data-en="📅 Expiry calendar (next 60 days)">📅 Expiry calendar (next 60 days)</h3>
     <div id="calendar-wrap"></div>
   </section>
   <section class="card admin-sec" id="sec-shops" hidden>
-    <h2 data-bn="🏪 দোকান" data-en="🏪 Shops">🏪 দোকান</h2>
+    <h2 data-bn="🏪 দোকান" data-en="🏪 Shops">🏪 Shops</h2>
+    <p class="sec-sub" data-bn="সব দোকান এক জায়গায় — খুঁজুন, অবস্থা দেখুন, নিচে নতুন দোকান যোগ করুন।" data-en="Every shop in one place — search, check status, add a new shop below.">Every shop in one place — search, check status, add a new shop below.</p>
     <div class="toolbar">
-      <label><span data-bn="🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)" data-en="🔍 Search (code / shop / owner / mobile)">🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)</span>
+      <label><span data-bn="🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)" data-en="🔍 Search (code / shop / owner / mobile)">🔍 Search (code / shop / owner / mobile)</span>
         <input id="shop-search" type="search" autocomplete="off"></label>
-      <label><span data-bn="অবস্থা" data-en="Status">অবস্থা</span>
+      <label><span data-bn="অবস্থা" data-en="Status">Status</span>
         <select id="renewal-filter">
-          <option value="all" data-bn="সব দোকান" data-en="All shops">সব দোকান</option>
-          <option value="urgent" data-bn="🔴 শুধু জরুরি" data-en="🔴 Urgent only">🔴 শুধু জরুরি</option>
-          <option value="expired" data-bn="মেয়াদ শেষ" data-en="Expired">মেয়াদ শেষ</option>
-          <option value="none" data-bn="সাবস্ক্রিপশন নেই" data-en="No subscription">সাবস্ক্রিপশন নেই</option>
-          <option value="grace" data-bn="গ্রেস" data-en="Grace">গ্রেস</option>
-          <option value="suspended" data-bn="স্থগিত" data-en="Suspended">স্থগিত</option>
-          <option value="expiring" data-bn="মেয়াদ শেষের পথে" data-en="Expiring">মেয়াদ শেষের পথে</option>
-          <option value="active" data-bn="চালু" data-en="Active">চালু</option>
+          <option value="all" data-bn="সব দোকান" data-en="All shops">All shops</option>
+          <option value="urgent" data-bn="🔴 শুধু জরুরি" data-en="🔴 Urgent only">🔴 Urgent only</option>
+          <option value="expired" data-bn="মেয়াদ শেষ" data-en="Expired">Expired</option>
+          <option value="none" data-bn="সাবস্ক্রিপশন নেই" data-en="No subscription">No subscription</option>
+          <option value="grace" data-bn="গ্রেস" data-en="Grace">Grace</option>
+          <option value="suspended" data-bn="স্থগিত" data-en="Suspended">Suspended</option>
+          <option value="expiring" data-bn="মেয়াদ শেষের পথে" data-en="Expiring">Expiring</option>
+          <option value="active" data-bn="চালু" data-en="Active">Active</option>
         </select></label>
-      <label><span data-bn="প্ল্যান" data-en="Plan">প্ল্যান</span>
-        <select id="plan-filter"><option value="all" data-bn="সব প্ল্যান" data-en="All plans">সব প্ল্যান</option><option value="1">1</option><option value="3">3</option><option value="6">6</option><option value="12">12</option><option value="24">24</option><option value="0" data-bn="নেই" data-en="None">নেই</option></select></label>
-      <button type="button" class="ghost" id="clear-filter" data-bn="মুছুন" data-en="Clear">মুছুন</button>
+      <label><span data-bn="প্ল্যান" data-en="Plan">Plan</span>
+        <select id="plan-filter"><option value="all" data-bn="সব প্ল্যান" data-en="All plans">All plans</option><option value="1">1</option><option value="3">3</option><option value="6">6</option><option value="12">12</option><option value="24">24</option><option value="0" data-bn="নেই" data-en="None">None</option></select></label>
+      <button type="button" class="ghost" id="clear-filter" data-bn="মুছুন" data-en="Clear">Clear</button>
     </div>
-    <p class="muted" data-bn="জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।" data-en="Urgent shops first — expired, no subscription, grace, suspended, then expiring.">জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।</p>
+    <p class="muted" data-bn="জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।" data-en="Urgent shops first — expired, no subscription, grace, suspended, then expiring.">Urgent shops first — expired, no subscription, grace, suspended, then expiring.</p>
     <div id="renewal-summary" class="chips"></div>
     <div id="list-wrap"></div>
     <div id="detail-wrap"></div>
     <div id="shop-card">
-    <h2 data-bn="দোকান যোগ / আপডেট" data-en="Add / update shop">দোকান যোগ / আপডেট</h2>
-    <p class="muted" data-bn="প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।" data-en="On first save, the Owner PIN creates only the Owner account; the Owner adds Manager/Salesman later.">প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।</p>
+    <h2 data-bn="দোকান যোগ / আপডেট" data-en="Add / update shop">Add / update shop</h2>
+    <p class="muted" data-bn="প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।" data-en="On first save, the Owner PIN creates only the Owner account; the Owner adds Manager/Salesman later.">On first save, the Owner PIN creates only the Owner account; the Owner adds Manager/Salesman later.</p>
     <div class="grid">
-      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)" data-en="Shop code (pick a saved shop, or type a new code)">Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)</span>
+      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)" data-en="Shop code (pick a saved shop, or type a new code)">Shop code (pick a saved shop, or type a new code)</span>
         <input id="shop-code" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
         <select id="shop-code-pick" class="shop-pick" aria-label="Saved shop"></select>
         <span class="muted shop-hint" id="shop-code-hint"></span></div>
-      <label><span data-bn="দোকানের নাম" data-en="Shop name">দোকানের নাম</span><input id="shop-name"></label>
-      <label><span data-bn="মালিকের নাম" data-en="Owner name">মালিকের নাম</span><input id="owner-name"></label>
-      <label><span data-bn="মোবাইল" data-en="Mobile">মোবাইল</span><input id="shop-phone" inputmode="tel"></label>
-      <label><span data-bn="ঠিকানা" data-en="Address">ঠিকানা</span><input id="shop-address"></label>
-      <label><span data-bn="প্রথম Owner PIN (4–6 সংখ্যা)" data-en="First Owner PIN (4–6 digits)">প্রথম Owner PIN (4–6 সংখ্যা)</span><input id="owner-pin" type="password" inputmode="numeric" maxlength="6"></label>
+      <label><span data-bn="দোকানের নাম" data-en="Shop name">Shop name</span><input id="shop-name"></label>
+      <label><span data-bn="মালিকের নাম" data-en="Owner name">Owner name</span><input id="owner-name"></label>
+      <label><span data-bn="মোবাইল" data-en="Mobile">Mobile</span><input id="shop-phone" inputmode="tel"></label>
+      <label><span data-bn="ঠিকানা" data-en="Address">Address</span><input id="shop-address"></label>
+      <label><span data-bn="প্রথম Owner PIN (4–6 সংখ্যা)" data-en="First Owner PIN (4–6 digits)">First Owner PIN (4–6 digits)</span><input id="owner-pin" type="password" inputmode="numeric" maxlength="6"></label>
     </div>
-    <div class="row"><button type="button" id="shop-save" data-bn="দোকান সেভ করুন" data-en="Save shop">দোকান সেভ করুন</button></div>
+    <div class="row"><button type="button" id="shop-save" data-bn="দোকান সেভ করুন" data-en="Save shop">Save shop</button></div>
     </div>
   </section>
   <section class="card admin-sec" id="sec-renew" hidden>
-    <h2 data-bn="🔄 মেম্বারশিপ / রিনিউ" data-en="🔄 Membership / Renew">🔄 মেম্বারশিপ / রিনিউ</h2>
+    <h2 data-bn="➕ মেম্বারশিপ যোগ / রিনিউ" data-en="➕ Add / Renew membership">➕ Add / Renew membership</h2>
+    <p class="sec-sub" data-bn="দোকান বেছে প্ল্যান ও টাকা বসান — সেভের আগে মেয়াদের তারিখ দেখে নিন।" data-en="Pick a shop, set plan and amount — check the expiry date before saving.">Pick a shop, set plan and amount — check the expiry date before saving.</p>
     <div id="sub-card">
-    <h2 data-bn="সাবস্ক্রিপশন / রিনিউ / পেমেন্ট" data-en="Subscription / renew / payment">সাবস্ক্রিপশন / রিনিউ / পেমেন্ট</h2>
     <div class="grid">
-      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)" data-en="Shop code (pick a saved shop, or type the code)">Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)</span>
+      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)" data-en="Shop code (pick a saved shop, or type the code)">Shop code (pick a saved shop, or type the code)</span>
         <input id="sub-shop" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
         <select id="sub-shop-pick" class="shop-pick" aria-label="Saved shop"></select>
         <span class="muted shop-hint" id="sub-shop-hint"></span></div>
-      <label><span data-bn="প্ল্যান (মাস)" data-en="Plan (months)">প্ল্যান (মাস)</span>
+      <label><span data-bn="প্ল্যান (মাস)" data-en="Plan (months)">Plan (months)</span>
         <select id="sub-months"><option>1</option><option>3</option><option>6</option><option selected>12</option><option>24</option></select></label>
-      <label><span data-bn="শুরুর তারিখ" data-en="Start date">শুরুর তারিখ</span><input id="sub-start" type="date"></label>
-      <label><span data-bn="টাকা (৳)" data-en="Amount (BDT)">টাকা (৳)</span><input id="sub-amount" type="number" min="0" step="1"></label>
-      <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
+      <label><span data-bn="শুরুর তারিখ" data-en="Start date">Start date</span><input id="sub-start" type="date"></label>
+      <label><span data-bn="টাকা (৳)" data-en="Amount (BDT)">Amount (BDT)</span><input id="sub-amount" type="number" min="0" step="1"></label>
+      <label><span data-bn="মাধ্যম" data-en="Method">Method</span>
         <select id="sub-method"><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
       <label><span>Txn ID</span><input id="sub-txn" autocomplete="off"></label>
     </div>
     <p class="muted" id="sub-preview"></p>
     <p class="warnbox" id="dup-warning" hidden></p>
     <div class="row">
-      <button type="button" id="sub-add" data-bn="সাবস্ক্রিপশন যোগ" data-en="Add subscription">সাবস্ক্রিপশন যোগ</button>
-      <button type="button" class="ghost" id="sub-extend" data-bn="মেয়াদ বাড়ান (extend)" data-en="Extend">মেয়াদ বাড়ান (extend)</button>
-      <button type="button" class="ghost" id="pay-add" data-bn="শুধু পেমেন্ট রেকর্ড" data-en="Record payment only">শুধু পেমেন্ট রেকর্ড</button>
+      <button type="button" id="sub-add" data-bn="সাবস্ক্রিপশন যোগ" data-en="Add subscription">Add subscription</button>
+      <button type="button" class="ghost" id="sub-extend" data-bn="মেয়াদ বাড়ান (extend)" data-en="Extend">Extend</button>
+      <button type="button" class="ghost" id="pay-add" data-bn="শুধু পেমেন্ট রেকর্ড" data-en="Record payment only">Record payment only</button>
     </div>
-    <h3 style="margin:18px 0 6px">➖ Reduce subscription</h3>
-    <p class="muted">Shorten the selected shop's expiry, or set an exact expiry date. No payment is recorded.</p>
+    <div class="reduce-box">
+    <h3 data-bn="➖ মেয়াদ কমান" data-en="➖ Reduce subscription">➖ Reduce subscription</h3>
+    <p class="muted" data-bn="বেছে নেওয়া দোকানের মেয়াদ কমান, অথবা নির্দিষ্ট তারিখ বসান। পেমেন্ট রেকর্ড হবে না।" data-en="Shorten the selected shop's expiry, or set an exact expiry date. No payment is recorded.">Shorten the selected shop's expiry, or set an exact expiry date. No payment is recorded.</p>
     <div class="grid">
-      <label><span>Reduce by</span><input id="reduce-amount" type="number" min="1" step="1" placeholder="e.g. 7"></label>
-      <label><span>Unit</span><select id="reduce-unit"><option value="days">Days</option><option value="months">Months</option></select></label>
-      <label><span>Or set expiry date</span><input id="reduce-date" type="date"></label>
+      <label><span data-bn="কত কমাবেন" data-en="Reduce by">Reduce by</span><input id="reduce-amount" type="number" min="1" step="1" placeholder="e.g. 7"></label>
+      <label><span data-bn="একক" data-en="Unit">Unit</span><select id="reduce-unit"><option value="days" data-bn="দিন" data-en="Days">Days</option><option value="months" data-bn="মাস" data-en="Months">Months</option></select></label>
+      <label><span data-bn="অথবা মেয়াদের তারিখ" data-en="Or set expiry date">Or set expiry date</span><input id="reduce-date" type="date"></label>
     </div>
     <div class="row">
-      <button type="button" class="ghost" id="sub-reduce">➖ Reduce expiry</button>
-      <button type="button" class="ghost" id="sub-set-expiry">Set expiry date</button>
+      <button type="button" class="ghost" id="sub-reduce" data-bn="➖ মেয়াদ কমান" data-en="➖ Reduce expiry">➖ Reduce expiry</button>
+      <button type="button" class="ghost" id="sub-set-expiry" data-bn="তারিখ বসান" data-en="Set expiry date">Set expiry date</button>
+    </div>
     </div>
     </div>
   </section>
@@ -263,48 +283,49 @@ tbody tr:nth-child(even) td{background:#f8fbf8}
     <p class="sec-sub">Subscription money you received from shops (bKash / Nagad / Bank / Cash records). This is <b>not</b> an online payment gateway — record a payment in <b>Add / Renew</b>, see records and monthly/yearly reports here.</p>
     <h2 style="font-size:18px">💳 Payment records</h2>
     <div class="toolbar">
-      <label><span data-bn="মাস" data-en="Month">মাস</span><input id="pay-month" type="month"></label>
-      <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
-        <select id="pay-method"><option value="all" data-bn="সব মাধ্যম" data-en="All methods">সব মাধ্যম</option><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
-      <button type="button" class="ghost" id="pay-clear" data-bn="মাস/মাধ্যম মুছুন" data-en="Clear month/method">মাস/মাধ্যম মুছুন</button>
+      <label><span data-bn="মাস" data-en="Month">Month</span><input id="pay-month" type="month"></label>
+      <label><span data-bn="মাধ্যম" data-en="Method">Method</span>
+        <select id="pay-method"><option value="all" data-bn="সব মাধ্যম" data-en="All methods">All methods</option><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
+      <button type="button" class="ghost" id="pay-clear" data-bn="মাস/মাধ্যম মুছুন" data-en="Clear month/method">Clear month/method</button>
     </div>
     <div id="monthly-chips" class="chips"></div>
     <p class="muted" id="payments-summary"></p>
     <div id="payments-wrap"></div>
   </section>
   <section class="card admin-sec" id="sec-reports" hidden>
-    <h2 data-bn="📊 রিপোর্ট (মাসিক / বার্ষিক)" data-en="📊 Reports (monthly / yearly)">📊 রিপোর্ট (মাসিক / বার্ষিক)</h2>
+    <h2 data-bn="📊 মাসিক / বার্ষিক রিপোর্ট" data-en="📊 Monthly / yearly report">📊 Monthly / yearly report</h2>
+    <p class="sec-sub" data-bn="মাস বা বছর বেছে কালেকশন দেখুন, CSV নিন বা প্রিন্ট করুন।" data-en="Pick a month or year to see collection, download CSV or print.">Pick a month or year to see collection, download CSV or print.</p>
     <div class="toolbar">
-      <label><span data-bn="ধরন" data-en="Type">ধরন</span>
-        <select id="report-type"><option value="month" data-bn="মাসিক" data-en="Monthly">মাসিক</option><option value="year" data-bn="বার্ষিক" data-en="Yearly">বার্ষিক</option></select></label>
-      <label><span data-bn="মাস" data-en="Month">মাস</span><input id="report-month" type="month"></label>
-      <label><span data-bn="বছর" data-en="Year">বছর</span><input id="report-year" type="number" min="2020" max="2100" step="1"></label>
+      <label><span data-bn="ধরন" data-en="Type">Type</span>
+        <select id="report-type"><option value="month" data-bn="মাসিক" data-en="Monthly">Monthly</option><option value="year" data-bn="বার্ষিক" data-en="Yearly">Yearly</option></select></label>
+      <label><span data-bn="মাস" data-en="Month">Month</span><input id="report-month" type="month"></label>
+      <label><span data-bn="বছর" data-en="Year">Year</span><input id="report-year" type="number" min="2020" max="2100" step="1"></label>
     </div>
     <div class="row">
-      <button type="button" class="ghost" id="report-csv" data-bn="⬇ রিপোর্ট CSV" data-en="⬇ Report CSV">⬇ রিপোর্ট CSV</button>
-      <button type="button" class="ghost" id="report-print" data-bn="🖨 প্রিন্ট" data-en="🖨 Print">🖨 প্রিন্ট</button>
+      <button type="button" class="ghost" id="report-csv" data-bn="⬇ রিপোর্ট CSV" data-en="⬇ Report CSV">⬇ Report CSV</button>
+      <button type="button" class="ghost" id="report-print" data-bn="🖨 প্রিন্ট" data-en="🖨 Print">🖨 Print</button>
     </div>
     <div id="report-wrap"></div>
   </section>
   <div class="more-tools" id="more-tools" hidden><h2>🛠 More tools</h2><p>Audit, backup and data check — use only when needed.</p></div>
   <section class="card admin-sec" id="sec-audit" hidden>
-    <h2 data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 অডিট (কে কখন কী বদলেছেন)</h2>
+    <h2 data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 Audit (what changed, when)</h2>
     <div id="audit-wrap"></div>
   </section>
   <section class="card admin-sec" id="sec-export" hidden>
-    <h2 data-bn="⬇️ এক্সপোর্ট / ব্যাকআপ" data-en="⬇️ Export / Backup">⬇️ এক্সপোর্ট / ব্যাকআপ</h2>
+    <h2 data-bn="⬇️ এক্সপোর্ট / ব্যাকআপ" data-en="⬇️ Export / Backup">⬇️ Export / Backup</h2>
     <div class="row">
-      <button type="button" class="ghost" id="refresh-btn" data-bn="রিফ্রেশ" data-en="Refresh">রিফ্রেশ</button>
+      <button type="button" class="ghost" id="refresh-btn" data-bn="রিফ্রেশ" data-en="Refresh">Refresh</button>
       <button type="button" class="ghost" id="export-json" data-bn="⬇ Full export JSON" data-en="⬇ Full export JSON">⬇ Full export JSON</button>
-      <button type="button" class="ghost" id="export-csv" data-bn="⬇ CSV (প্রতি টেবিল)" data-en="⬇ CSV (per table)">⬇ CSV (প্রতি টেবিল)</button>
-      <button type="button" class="ghost" id="export-filtered-shops" data-bn="⬇ ফিল্টার করা দোকান CSV" data-en="⬇ Filtered shops CSV">⬇ ফিল্টার করা দোকান CSV</button>
-      <button type="button" class="ghost" id="export-filtered-payments" data-bn="⬇ ফিল্টার করা পেমেন্ট CSV" data-en="⬇ Filtered payments CSV">⬇ ফিল্টার করা পেমেন্ট CSV</button>
+      <button type="button" class="ghost" id="export-csv" data-bn="⬇ CSV (প্রতি টেবিল)" data-en="⬇ CSV (per table)">⬇ CSV (per table)</button>
+      <button type="button" class="ghost" id="export-filtered-shops" data-bn="⬇ ফিল্টার করা দোকান CSV" data-en="⬇ Filtered shops CSV">⬇ Filtered shops CSV</button>
+      <button type="button" class="ghost" id="export-filtered-payments" data-bn="⬇ ফিল্টার করা পেমেন্ট CSV" data-en="⬇ Filtered payments CSV">⬇ Filtered payments CSV</button>
     </div>
     <p class="muted" id="backup-status"></p>
   </section>
   <section class="card admin-sec" id="sec-health" hidden>
-    <h2 data-bn="🩺 ডেটা যাচাই" data-en="🩺 Data check">🩺 ডেটা যাচাই</h2>
-    <p class="muted" data-bn="ভুল থাকলে এখানে দেখাবে।" data-en="Problems show here.">ভুল থাকলে এখানে দেখাবে।</p>
+    <h2 data-bn="🩺 ডেটা যাচাই" data-en="🩺 Data check">🩺 Data check</h2>
+    <p class="muted" data-bn="ভুল থাকলে এখানে দেখাবে।" data-en="Problems show here.">Problems show here.</p>
     <div id="health-wrap"></div>
   </section>
   <section class="card admin-sec" id="sec-help">
@@ -356,6 +377,17 @@ document.getElementById('api-url').addEventListener('input',function(e){try{loca
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'err';}
+/* One write at a time: a slow server + double-tap must not double-record. */
+var writeBusy=false;
+function busy(ids,promise){
+  if(writeBusy)return Promise.resolve();
+  writeBusy=true;
+  var btns=ids.map(function(id){return $(id);}).filter(Boolean);
+  btns.forEach(function(b){b.disabled=true;b.classList.add('busy');});
+  return Promise.resolve(promise).then(function(v){return v;},function(e){throw e;})
+    .then(function(v){writeBusy=false;btns.forEach(function(b){b.disabled=false;b.classList.remove('busy');});return v;},
+          function(e){writeBusy=false;btns.forEach(function(b){b.disabled=false;b.classList.remove('busy');});throw e;});
+}
 function setLang(next){lang=next;document.documentElement.lang=next;
   document.querySelectorAll('[data-bn]').forEach(function(el){el.textContent=el.dataset[next];});
   $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateShopPickers();updateDupWarning();updateBackupStatus();}
@@ -448,7 +480,9 @@ $('login-btn').onclick=function(){
 function lock(manual){
   token='';lastList=null;lastView=null;lastPayments=null;sessionEnds=0;
   ['owner-pin','sub-txn','sub-amount','shop-search','shop-code','shop-name','owner-name',
-   'shop-phone','shop-address','sub-shop'].forEach(function(id){$(id).value='';});
+   'shop-phone','shop-address','sub-shop','reduce-amount','reduce-date','pay-month',
+   'report-month','report-year'].forEach(function(id){if($(id))$(id).value='';});
+  $('pay-method').value='all';$('renewal-filter').value='all';$('plan-filter').value='all';
   shopOptions=[];updateShopPickers();
   $('list-wrap').innerHTML='';$('payments-wrap').innerHTML='';$('audit-wrap').innerHTML='';
   $('followup-wrap').innerHTML='';$('monthly-chips').innerHTML='';$('health-wrap').innerHTML='';
@@ -471,6 +505,7 @@ function startSession(){
   tick();sessionTimer=setInterval(tick,1000);
 }
 $('logout-btn').onclick=function(){lock(true);};
+$('admin-key').addEventListener('keydown',function(e){if(e.key==='Enter')$('login-btn').click();});
 /* Side menu (desktop) / bottom nav (mobile): jump + active highlight */
 function setActiveNav(id){document.querySelectorAll('.nav-btn').forEach(function(b){
   b.classList.toggle('active',b.dataset.target===id);});}
@@ -478,8 +513,9 @@ document.querySelectorAll('.nav-btn').forEach(function(b){b.onclick=function(){
   setActiveNav(b.dataset.target);
   $(b.dataset.target).scrollIntoView({behavior:'smooth',block:'start'});};});
 if('IntersectionObserver' in window){
+  var navMap={'sec-reports':'sec-payments','sec-audit':'sec-payments','sec-export':'sec-payments','sec-health':'sec-payments'};
   var navSpy=new IntersectionObserver(function(entries){entries.forEach(function(e){
-    if(e.isIntersecting&&!e.target.hidden)setActiveNav(e.target.id);});},
+    if(e.isIntersecting&&!e.target.hidden)setActiveNav(navMap[e.target.id]||e.target.id);});},
     {rootMargin:'-20% 0px -65% 0px'});
   ADMIN_SECTIONS.concat(['sec-help']).forEach(function(id){navSpy.observe($(id));});
 }
@@ -585,10 +621,10 @@ $('shop-save').onclick=function(){
     ownerName:$('owner-name').value,phone:$('shop-phone').value,
     address:$('shop-address').value,ownerPin:$('owner-pin').value};
   if(!entryGuard('shop',payload))return;
-  api('adminUpsertShop',payload)
+  busy(['shop-save'],api('adminUpsertShop',payload)
   .then(function(){ $('owner-pin').value='';
     msg(lang==='bn'?'✅ দোকান সেভ হয়েছে':'✅ Shop saved',true);return refresh();})
-  .catch(function(e){msg('❌ '+e.message,false);});
+  .catch(function(e){msg('❌ '+e.message,false);}));
 };
 function subPayload(){return {shopCode:$('sub-shop').value,planMonths:Number($('sub-months').value),
   startsAt:$('sub-start').value,amount:Number($('sub-amount').value)||0,
@@ -623,11 +659,11 @@ function subAction(action,okBn,okEn){
     :(lang==='bn'?'⚠️ আজই একই দোকান+টাকার পেমেন্ট আছে। তবুও সেভ করবেন?':'⚠️ Same shop+amount already paid today. Save anyway?'));
   if(!entryGuard(kind,payload,extra))return;
   if(d.level!=='ok')payload.allowDuplicate=true; /* only after Omi confirms the warning */
-  api(action,payload).then(function(j){
+  busy(['sub-add','sub-extend','pay-add'],api(action,payload).then(function(j){
     var until=(j.subscription&&j.subscription.expiresAt)||String(j.expiresAt||'').slice(0,10);
     msg('✅ '+(lang==='bn'?okBn:okEn)+(until?' — '+(lang==='bn'?'মেয়াদ ':'until ')+until:''),true);
     return refresh();
-  }).catch(function(e){msg('❌ '+e.message,false);});
+  }).catch(function(e){msg('❌ '+e.message,false);})); 
 }
 $('sub-add').onclick=function(){subAction('adminAddSubscription','সাবস্ক্রিপশন যোগ হয়েছে','Subscription added');};
 $('sub-extend').onclick=function(){subAction('adminExtend','মেয়াদ বেড়েছে','Extended');};
@@ -647,13 +683,13 @@ function reduceAction(setDate){
     what='reduce '+code+' by '+n+' '+$('reduce-unit').value;
   }
   if(!confirm('Are you sure? This will '+what+'. The shop may expire sooner.'))return;
-  api(setDate?'adminSetExpiry':'adminReduceSubscription',payload).then(function(j){
+  busy(['sub-reduce','sub-set-expiry'],api(setDate?'adminSetExpiry':'adminReduceSubscription',payload).then(function(j){
     msg('✅ Expiry updated — '+(j.oldExpiresAt||'')+' → '+String(j.expiresAt||'').slice(0,10),true);
     return refresh();
   }).catch(function(e){
     msg('❌ '+( /unknown-action|Unknown admin action/i.test(e.message)
       ?'Backend needs the new Membership.gs redeploy before Reduce works.'
-      :e.message),false);});
+      :e.message),false);}));
 }
 $('sub-reduce').onclick=function(){reduceAction(false);};
 $('sub-set-expiry').onclick=function(){reduceAction(true);};
@@ -845,9 +881,10 @@ function renderList(){
     btn.onclick=function(){
       var suspend=btn.dataset.status==='suspended';
       if(suspend&&!confirm(lang==='bn'?'এই দোকান স্থগিত করবেন? তারা POS-এ ঢুকতে পারবে না।':'Suspend this shop? They will not be able to sign in to the POS.'))return;
+      btn.disabled=true;
       api('adminSetStatus',{subscriptionId:btn.dataset.id,shopCode:btn.dataset.code,status:btn.dataset.status})
         .then(function(){msg(lang==='bn'?'✅ অবস্থা বদলেছে':'✅ Status updated',true);return refresh();})
-        .catch(function(e){msg('❌ '+e.message,false);});
+        .catch(function(e){btn.disabled=false;msg('❌ '+e.message,false);});
     };
   });
   wrap.querySelectorAll('[data-delete-shop]').forEach(function(btn){btn.onclick=function(){
@@ -857,10 +894,11 @@ function renderList(){
     if(String(typed||'').trim().toUpperCase()!==code){msg(lang==='bn'?'❌ Code মেলেনি — মোছা হয়নি':'❌ Code did not match — not deleted',false);return;}
     /* Both confirm field names — deployed backend expects confirmShopCode,
        older builds confirmCode. */
+    btn.disabled=true;
     api('adminDeleteShop',{shopCode:code,confirmCode:code,confirmShopCode:code}).then(function(){
       if(detailCode===code)detailCode='';
       msg((lang==='bn'?'🗑 মুছে গেছে: ':'🗑 Deleted: ')+code,true);return refresh();
-    }).catch(function(e){msg('❌ '+e.message+(lang==='bn'?' — Membership.gs redeploy লাগতে পারে':' — Membership.gs may need redeploy'),false);});
+    }).catch(function(e){btn.disabled=false;msg('❌ '+e.message+(lang==='bn'?' — Membership.gs redeploy লাগতে পারে':' — Membership.gs may need redeploy'),false);});
   };});
   var audit=PosMembership.adminAuditView(lastList.audit||[],{query:$('shop-search').value.trim(),limit:50});
   $('audit-wrap').innerHTML=(lastList.audit==null)
