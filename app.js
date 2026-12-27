@@ -9539,8 +9539,12 @@ function updateLogoPreview(){
    Pure rules live in membership.js (window.PosMembership). */
 var membershipVerified=null; /* {shopCode,shopName,subscription,staff,firstLogin} */
 function memCore(){return (typeof window!=='undefined'&&window.PosMembership)||null;}
+/* Built-in membership backend (public endpoint, no secret): a shop added
+   in the backend admin verifies on any fresh device with no client setup. */
+var DEFAULT_MEMBERSHIP_API_URL='https://script.google.com/macros/s/AKfycbw6PfJNjmgHaXtsCbwR76qZibexmDzn7N4WiOD33GCPEokENcq34p6kitI2dJ_b0GeP/exec';
 function membershipMode(){return state.settings.membershipMode==='real'?'real':'demo';}
-function membershipApiUrl(){return String(state.settings.membershipApiUrl||'').trim();}
+function membershipApiUrl(){var u=String(state.settings.membershipApiUrl||'').trim();
+  return /^https:\/\/script\.google\.com\//.test(u)?u:DEFAULT_MEMBERSHIP_API_URL;}
 function memRoleToPos(role){return role==='salesman'?'cashier':role;}
 function memRoleLabel(role){
   return {owner:LB('মালিক (Owner)','Owner'),manager:LB('ম্যানেজার (Manager)','Manager'),
@@ -9584,9 +9588,23 @@ function membershipFetch(action,extra){
     return Promise.reject(new Error(LB('সাবস্ক্রিপশন যাচাই করা যাচ্ছে না — provider-এর সঙ্গে যোগাযোগ করুন',
       'Subscription could not be verified — please contact your provider')));
   var body=Object.assign({action:action},extra||{});
-  return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-    body:JSON.stringify(body)}).then(function(r){return r.json();})
-    .then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||'Membership server error');return j;});}
+  var attempt=function(n){
+    return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      redirect:'follow',credentials:'omit',cache:'no-store',
+      body:JSON.stringify(body)}).then(function(r){return r.text();})
+      .then(function(t){var j;try{j=JSON.parse(t);}catch(e){
+          throw new Error(LB('সার্ভার থেকে ঠিক উত্তর আসেনি — আবার চেষ্টা করুন',
+            'Server gave an unreadable reply — please try again'));}
+        if(!j||!j.ok)throw new Error((j&&j.error)||'Membership server error');return j;})
+      .catch(function(e){
+        /* Read-only verify may retry on network hiccup; writes never auto-retry. */
+        if(action==='verifyShop'&&n<3&&/fetch|network|unreadable|ঠিক উত্তর/i.test(e.message))
+          return new Promise(function(res){setTimeout(res,800*n);}).then(function(){return attempt(n+1);});
+        if(/failed to fetch|networkerror|load failed/i.test(e.message))
+          throw new Error(LB('ইন্টারনেট/সার্ভারে পৌঁছানো যায়নি — নেট চেক করে আবার Verify চাপুন',
+            'Could not reach the server — check internet and press Verify again'));
+        throw e;});};
+  return attempt(1);}
 var lastLoginShopStatus=null;
 function LBP(bn,en){return {bn:bn,en:en};}
 function setLoginShopStatus(text,ok){
@@ -9606,11 +9624,10 @@ function verifyShopCode(){
   var M=memCore(),input=$('login-shop-code');
   var code=M?M.normalizeShopCode(input?input.value:''):String(input?input.value:'').toUpperCase().trim();
   if(input)input.value=code;
-  if(membershipMode()==='demo'){
-    if(code&&code!=='DEMO'&&code!==M.normalizeShopCode(state.settings.shopCode||'DEMO')){
-      setLoginShopStatus(LBP('❌ সঠিক দোকানের কোড দিন',
-        '❌ Enter the correct shop code'),false);
-      return Promise.resolve(false);}
+  if(!code||code==='DEMO'){
+    /* Demo path only for blank/DEMO. Any real shop code added in the
+       backend admin verifies against the built-in backend below, even
+       on a fresh device still in demo mode — no client setup needed. */
     membershipVerified={shopCode:'DEMO',shopName:state.settings.shopName,subscription:null,
       firstLogin:false,staff:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})};
     fillLoginStaffOptions(membershipVerified.staff);
@@ -9625,7 +9642,10 @@ function verifyShopCode(){
   return membershipFetch('verifyShop',{shopCode:code}).then(function(j){
     membershipVerified={shopCode:code,shopName:(j.shop&&j.shop.shopName)||'',
       subscription:j.subscription||null,firstLogin:!!j.firstLogin,staff:j.staff||[]};
-    state.settings.shopCode=code;state.settings.subscription=j.subscription||null;save();
+    state.settings.membershipMode='real';state.settings.shopCode=code;
+    state.settings.subscription=j.subscription||null;
+    if(j.shop&&j.shop.shopName)state.settings.shopName=j.shop.shopName;
+    save();renderStatus();
     fillLoginStaffOptions(membershipVerified.staff);
     var s=j.subscription||{};
     if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
@@ -9879,7 +9899,8 @@ function lockApp(reasonBn,reasonEn){
   if(pin&&!pin.disabled)pin.focus(); else if(sel)sel.focus();
 }
 function doLogin(){
-  if(membershipMode()==='real'){doRealLogin();return;}
+  if(membershipMode()==='real'||(membershipVerified&&membershipVerified.shopCode&&
+    membershipVerified.shopCode!=='DEMO')){doRealLogin();return;}
   var user=state.users.find(function(u){return u.id===$('login-user').value;});
   if(user&&(Number(user.lockedUntil)||0)>Date.now()){updateLoginIdentity();return;}
   if(!$('login-pin')||$('login-pin').value.length<4){
@@ -14379,7 +14400,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v122',
+    mode:state.settings.membershipMode,appVersion:'v123',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
