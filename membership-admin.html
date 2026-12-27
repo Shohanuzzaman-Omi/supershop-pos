@@ -133,6 +133,7 @@ tbody tr:nth-child(even) td{background:#f8fbf8}
 .nav-btn[data-target="sec-payments"]{border-left-color:#7b3fb8}
 .nav-btn[data-target="sec-reports"]{border-left-color:#b83a5e}
 .nav-btn[data-target="sec-help"]{border-left-color:#128c4a}
+.nav-btn[data-target="sec-more"]{border-left-color:#5b6b60}
 .nav-ico{font-size:22px}
 .nav-btn.active{background:linear-gradient(120deg,#084d29,#12824a);box-shadow:0 5px 14px rgba(14,107,58,.35)}
 @media(max-width:860px){
@@ -172,7 +173,7 @@ tbody tr:hover td:first-child{background:#eef6f0}
 #sub-preview:empty{display:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 /* ===== Backend simplify 3/3 2026-12-27: clear state, calm finish ===== */
-label[hidden],.field[hidden]{display:none!important}
+label[hidden],.field[hidden],#login-card[hidden],.admin-sec[hidden],#more-tools[hidden]{display:none!important}
 .chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 .chip.money.on{background:#7a4d00;color:#fff;border-color:#7a4d00}
 .empty-state{background:#f4f8f5;border:1.5px dashed #c9d8cc;border-radius:12px;padding:16px;text-align:center}
@@ -270,6 +271,63 @@ button:active{transform:scale(.98)}
  main{width:100%!important;padding:10px 10px 104px!important}
  header{padding:10px!important}
 }
+/* ===== Premium app design 2026-12-28: mobile app + desktop ===== */
+:root{--ink:#10231a;--muted:#5d7265;--line:#dce8de;--brand:#0b7a42;--brand2:#063d22;--gold:#f5b921;--radius:24px}
+body{background:
+ radial-gradient(900px 420px at 110% -10%,rgba(245,185,33,.20),transparent 60%),
+ radial-gradient(800px 500px at -10% 0,rgba(11,122,66,.16),transparent 55%),
+ linear-gradient(180deg,#e9f4ec,#f5f8f5 340px);min-height:100vh}
+header{background:linear-gradient(115deg,#052f1b,#0b6b3a 58%,#0e8a4d);padding:16px 22px;gap:10px}
+header h1{font-size:21px;font-weight:850;letter-spacing:.01em}
+header button.ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(8px)}
+header button.ghost:hover{background:rgba(255,255,255,.24)}
+#session{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);padding:8px 12px;border-radius:999px}
+main{max-width:1280px}
+.card{border-radius:var(--radius);border:1px solid rgba(220,232,222,.9);box-shadow:0 14px 38px rgba(16,55,34,.10),0 2px 8px rgba(16,55,34,.05)}
+.card h2{font-weight:850;letter-spacing:-.01em}
+.admin-sec{animation:screenIn .28s ease both}
+@keyframes screenIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.admin-sec{animation:none}}
+#login-card{border-radius:28px;padding:34px;box-shadow:0 24px 60px rgba(16,55,34,.16)}
+#login-card h2{font-size:30px}
+button{background:linear-gradient(120deg,#0b6b3a,#0e9452);border-radius:14px;box-shadow:0 8px 20px rgba(11,107,58,.25);font-weight:800}
+button:hover{filter:brightness(1.05)}
+button.ghost{background:#eef5ef;color:var(--brand2);box-shadow:none}
+button.danger{background:linear-gradient(120deg,#a51f18,#c93a30)}
+a.wa{border-radius:12px;box-shadow:0 8px 18px rgba(18,140,74,.28)}
+input,select{background:#fbfdfb;border:1.5px solid #cfdfd2;border-radius:14px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus{border-color:var(--brand);box-shadow:0 0 0 4px rgba(11,122,66,.14)}
+.chip{border-radius:999px;box-shadow:0 3px 10px rgba(16,55,34,.06)}
+.pill{padding:4px 11px;letter-spacing:.01em}
+.table-wrap{border:1px solid var(--line);border-radius:16px;background:#fff}
+table{margin-top:0}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:#40604d;background:#edf5ee}
+td{border-bottom:1px solid #e6efe7}
+.help-item{border-radius:18px;box-shadow:0 6px 18px rgba(16,55,34,.05)}
+#shop-card,#sub-card,.reduce-box{border-radius:20px}
+.more-tools h2{font-size:24px;font-weight:850}
+@media(min-width:901px){
+ .layout{grid-template-columns:248px minmax(0,1fr);gap:22px}
+ #admin-nav{top:96px;border-radius:24px;padding:14px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);box-shadow:0 16px 40px rgba(16,55,34,.12)}
+ .nav-btn{min-height:60px;border-radius:16px;font-size:15.5px}
+ .nav-btn:hover{background:#e8f3ea;transform:translateX(2px)}
+ .nav-btn.active{background:linear-gradient(120deg,#063d22,#0e9452);color:#fff;box-shadow:0 10px 24px rgba(11,107,58,.32)}
+ .card{padding:30px}
+}
+@media(max-width:900px){
+ header{padding:12px 14px!important;border-radius:0 0 22px 22px}
+ header h1{font-size:16.5px}
+ main{padding:14px 12px 112px!important}
+ .card{border-radius:24px;padding:20px 16px}
+ #login-card{padding:24px 18px;border-radius:26px}
+ #login-card h2{font-size:26px}
+ #admin-nav{background:rgba(6,61,34,.94)!important;border:1px solid rgba(255,255,255,.16)!important;border-radius:24px!important;box-shadow:0 18px 42px rgba(5,47,27,.42)!important;backdrop-filter:blur(16px)}
+ .nav-btn{color:#dcefe2!important;border-radius:18px!important;font-weight:750}
+ .nav-btn.active{background:linear-gradient(140deg,#f5b921,#ffd35c)!important;color:#063d22!important;box-shadow:0 8px 20px rgba(245,185,33,.4)}
+ .nav-ico{font-size:21px}
+ button{min-height:54px}
+ .row>button,.row>a.wa{border-radius:14px}
+}
 </style>
 </head>
 <body>
@@ -304,6 +362,7 @@ button:active{transform:scale(.98)}
     <button type="button" class="nav-btn" data-target="sec-shops"><span class="nav-ico">🏪</span><span data-bn="দোকান" data-en="Shops">Shops</span></button>
     <button type="button" class="nav-btn" data-target="sec-renew"><span class="nav-ico">➕</span><span data-bn="যোগ / রিনিউ" data-en="Add / Renew">Add / Renew</span></button>
     <button type="button" class="nav-btn" data-target="sec-payments"><span class="nav-ico">📊</span><span data-bn="রিপোর্ট" data-en="Reports">Reports</span></button>
+    <button type="button" class="nav-btn" data-target="sec-more"><span class="nav-ico">🛠</span><span data-bn="আরও" data-en="More">More</span></button>
     <button type="button" class="nav-btn" data-target="sec-help"><span class="nav-ico">❓</span><span data-bn="সাহায্য" data-en="Help">Help</span></button>
   </nav>
 <div class="content">
@@ -494,7 +553,7 @@ button:active{transform:scale(.98)}
 <script src="membership.js?v=10"></script>
 <script>
 'use strict';
-document.getElementById('help-jump').onclick=function(){document.getElementById('sec-help').scrollIntoView({behavior:'smooth'});};
+document.getElementById('help-jump').onclick=function(){if(token)showScreen('sec-help');else{document.getElementById('sec-help').hidden=false;document.getElementById('sec-help').scrollIntoView({behavior:'smooth'});}};
 var ADMIN_SECTIONS=['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-reports','sec-audit','sec-export','sec-health'];
 var lang='en', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null, detailCode='';
 try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
@@ -597,7 +656,7 @@ $('login-btn').onclick=function(){
     sessionEnds=Date.now()+30*60000;startSession();
     if(!$('sub-start').value)$('sub-start').value=localToday();
     updatePreview();
-    ADMIN_SECTIONS.forEach(function(id){$(id).hidden=false;});$('admin-nav').hidden=false;$('more-tools').hidden=false;
+    $('login-card').hidden=true;$('admin-nav').hidden=false;showScreen('sec-dashboard');
     msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট) — ডেটা লোড হচ্ছে…':'✅ Signed in (30 minutes) — loading data…',true);
     return refresh().then(function(){
       msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট)':'✅ Signed in (30 minutes)',true);
@@ -626,7 +685,7 @@ function lock(manual){
   ['shop-save','sub-add','sub-extend','pay-add','sub-reduce','sub-set-expiry','refresh-btn',
    'export-json','export-csv'].forEach(function(id){if($(id)){$(id).disabled=false;$(id).classList.remove('busy');}});
   if(sessionTimer)clearInterval(sessionTimer);
-  ADMIN_SECTIONS.forEach(function(id){$(id).hidden=true;});$('admin-nav').hidden=true;$('more-tools').hidden=true;
+  ADMIN_SECTIONS.forEach(function(id){$(id).hidden=true;});$('sec-help').hidden=false;$('admin-nav').hidden=true;$('more-tools').hidden=true;$('login-card').hidden=false;
   $('logout-btn').hidden=true;$('session').hidden=true;$('admin-key').value='';
   msg(manual?(lang==='bn'?'🔒 লগআউট হয়েছে':'🔒 Logged out')
     :(lang==='bn'?'⏰ ৩০ মিনিট শেষ — আবার লগইন করুন':'⏰ 30 minutes over — sign in again'),!!manual);
@@ -643,20 +702,28 @@ function startSession(){
 }
 $('logout-btn').onclick=function(){lock(true);};
 $('admin-key').addEventListener('keydown',function(e){if(e.key==='Enter')$('login-btn').click();});
-/* Side menu (desktop) / bottom nav (mobile): jump + active highlight */
+/* Tab screens: one section on screen at a time (side menu desktop,
+   bottom nav mobile). No scroll-to-section. */
+var SCREEN_SECTIONS={
+  'sec-dashboard':['sec-dashboard'],
+  'sec-shops':['sec-shops'],
+  'sec-renew':['sec-renew'],
+  'sec-payments':['sec-payments','sec-reports'],
+  'sec-more':['sec-audit','sec-export','sec-health'],
+  'sec-help':['sec-help']};
 function setActiveNav(id){document.querySelectorAll('.nav-btn').forEach(function(b){
   var on=b.dataset.target===id;b.classList.toggle('active',on);
   if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});}
-document.querySelectorAll('.nav-btn').forEach(function(b){b.onclick=function(){
-  setActiveNav(b.dataset.target);
-  $(b.dataset.target).scrollIntoView({behavior:'smooth',block:'start'});};});
-if('IntersectionObserver' in window){
-  var navMap={'sec-reports':'sec-payments','sec-audit':'sec-payments','sec-export':'sec-payments','sec-health':'sec-payments'};
-  var navSpy=new IntersectionObserver(function(entries){entries.forEach(function(e){
-    if(e.isIntersecting&&!e.target.hidden)setActiveNav(navMap[e.target.id]||e.target.id);});},
-    {rootMargin:'-20% 0px -65% 0px'});
-  ADMIN_SECTIONS.concat(['sec-help']).forEach(function(id){navSpy.observe($(id));});
+function showScreen(id){
+  var show=SCREEN_SECTIONS[id]||['sec-dashboard'];
+  ADMIN_SECTIONS.concat(['sec-help']).forEach(function(sid){
+    $(sid).hidden=show.indexOf(sid)<0;});
+  $('more-tools').hidden=(id!=='sec-more');
+  setActiveNav(id);
+  window.scrollTo(0,0);
 }
+document.querySelectorAll('.nav-btn').forEach(function(b){b.onclick=function(){
+  showScreen(b.dataset.target);};});
 setActiveNav('sec-dashboard');
 
 updateShopPickers();
@@ -775,8 +842,7 @@ $('shop-save').onclick=function(){
     setShopCode('sub-shop',String(payload.shopCode||'').trim().toUpperCase());updatePreview();
     msg(lang==='bn'?'✅ দোকান সেভ হয়েছে — এবার Add / Renew-তে মেম্বারশিপ যোগ করুন'
       :'✅ Shop saved — now add its membership in Add / Renew',true);
-    return refresh().then(function(){setActiveNav('sec-renew');
-      $('sec-renew').scrollIntoView({behavior:'smooth'});});})
+    return refresh().then(function(){showScreen('sec-renew');});})
   .catch(function(e){msg('❌ '+e.message,false);});});
 };
 function subPayload(){return {shopCode:$('sub-shop').value,planMonths:Number($('sub-months').value),
@@ -851,14 +917,14 @@ function goRenew(code,plan){
   setShopCode('sub-shop',code);
   if(['1','3','6','12','24'].indexOf(String(plan))>=0)$('sub-months').value=String(plan);
   $('sub-start').value=localToday();updatePreview();updateDupWarning();
-  setActiveNav('sec-renew');$('sec-renew').scrollIntoView({behavior:'smooth'});
+  showScreen('sec-renew');
   msg((lang==='bn'?'🔄 রিনিউ: ':'🔄 Renew: ')+code+(lang==='bn'?' — টাকা বসিয়ে “মেয়াদ বাড়ান” চাপুন':' — enter amount, then Extend'),true);}
 function fillShopForm(code,verbBn,verbEn){
   var sh=((lastList&&lastList.shops)||[]).filter(function(x){return x.shopCode===code;})[0]||{};
   setShopCode('shop-code',sh.shopCode||code);$('shop-name').value=sh.shopName||'';
   $('owner-name').value=sh.ownerName||'';$('shop-phone').value=sh.phone||'';
   $('shop-address').value=sh.address||'';$('owner-pin').value='';
-  setActiveNav('sec-shops');$('shop-card').scrollIntoView({behavior:'smooth'});
+  showScreen('sec-shops');$('shop-card').scrollIntoView({behavior:'smooth'});
   msg((lang==='bn'?verbBn:verbEn)+code,true);}
 function statusLabel(code){
   var bn={active:'চালু',expiring:'মেয়াদ শেষের পথে',grace:'গ্রেস (শুধু দেখা)',expired:'মেয়াদ শেষ',suspended:'স্থগিত',none:'নেই'};
