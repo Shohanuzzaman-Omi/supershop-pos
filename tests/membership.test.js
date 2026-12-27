@@ -425,4 +425,31 @@ ok(adminHtml.includes("typeof fn==='function'")&&adminHtml.includes("busy(['shop
 ok(adminHtml.includes('data-en="📊 Reports &amp; payment records"')&&
    adminHtml.includes('data-en="Dashboard"')&&adminHtml.includes('aria-current'),
   'nav/reports bilingual with English primary; aria-current on active nav');
+/* Backend simplify 3/3 2026-12-27: clear state, local date, calm finish */
+ok(adminHtml.includes('function localToday()')&&
+   !adminHtml.includes('toISOString().slice(0,10)')&&
+   adminHtml.includes('localToday().slice(0,7)'),
+  'admin uses local (Dhaka) calendar date, not UTC yesterday');
+ok(adminHtml.includes('Do not change the URL unless')&&
+   adminHtml.includes('Txn ID (if any)')&&adminHtml.includes('placeholder="e.g. 6000"'),
+  'English-first plain hints on sign-in and payment fields');
+ok(adminHtml.includes("amt>0")&&adminHtml.includes("$('sub-amount').addEventListener('input',updatePreview)")&&
+   adminHtml.includes('preview line (expiry, amount and method)'),
+  'preview shows amount and method before saving');
+ok(adminHtml.includes('function goRenew(code,plan)')&&adminHtml.includes('function fillShopForm(code')&&
+   adminHtml.includes('goRenew(btn.dataset.fuRenew')&&adminHtml.includes('fillShopForm(btn.dataset.edit'),
+  'renew/edit actions share one helper each');
+ok(adminHtml.includes("aria-pressed")&&adminHtml.includes('.chip.on{')&&
+   adminHtml.includes('empty-state'),
+  'active filter/month chip is visible; calm empty states');
+ok(adminHtml.includes("busy([btn],function(){return api('adminSetStatus'")&&
+   adminHtml.includes("busy([btn],function(){return api('adminDeleteShop'")&&
+   adminHtml.includes('Please wait — the previous action'),
+  'suspend/delete double-tap guarded with please-wait message');
+ok(adminHtml.includes('report-month-label')&&adminHtml.includes("$('report-year-label').hidden=!yearly")&&
+   adminHtml.includes('Full backup')&&adminHtml.includes('Filtered lists'),
+  'report shows month or year only; export grouped full vs filtered');
+ok(adminHtml.includes("'\\ufeff'+[cols.map(cell)")&&
+   adminHtml.includes("'sub-shop','sub-start'")&&adminHtml.includes("$('sub-months').value='12'"),
+  'CSV BOM for Bangla in Excel; lock clears stale start date and resets choices');
 console.log('membership tests: ' + n + ' passed');
