@@ -4067,7 +4067,7 @@ test('run82 membership integrated: admin separate, shop-code login, grace, exit 
   const gs = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Membership.gs'), 'utf8');
   const doc = fs.readFileSync(path.join(__dirname, '..', 'MEMBERSHIP.md'), 'utf8');
   assert.ok(html.includes('id="login-shop-code"') && html.includes('id="login-verify"'));
-  assert.ok(html.includes('Owner/Manager/Salesman') && html.includes('membership.js?v=1'));
+  assert.ok(html.includes('Owner/Manager/Salesman') && html.includes('membership.js?v=2'));
   assert.ok(html.includes('id="membership-panel"') && html.includes('id="mem-mode"'));
   assert.ok(html.includes('id="exit-export-json"') && html.includes('id="exit-export-csv"'));
   assert.ok(html.includes('id="membership-banner"'));
@@ -4150,7 +4150,7 @@ test('run86 PWA: manifest, service worker shell, install decision, nothing remov
   assert.ok(man.icons.some(i=>i.sizes==='192x192') && man.icons.some(i=>i.sizes==='512x512'));
   const sw = fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
   assert.ok(sw.includes("req.method!=='GET'") && sw.includes('url.origin!==self.location.origin'));
-  assert.ok(sw.includes('app.js?v=109') && sw.includes('membership.js?v=1'));
+  assert.ok(sw.includes('app.js?v=109') && sw.includes('membership.js?v=2'));
   assert.ok(!sw.includes('script.google.com')); // sync/membership never cached
   const html = fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
   const js = fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
@@ -4400,7 +4400,7 @@ test('run92 login declutter: clean premium short, BN shop code, nothing removed'
   assert.ok(css.includes('backdrop-filter:blur(16px)'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
-  assert.ok(html.includes('styles.css?v=83') && sw.includes('supershop-pos-v110'));
+  assert.ok(html.includes('styles.css?v=83') && sw.includes('supershop-pos-v111'));
 });
 
 
@@ -4700,5 +4700,17 @@ test('run100 device check: summary states, printer test slip, nothing removed', 
   assert.strictEqual(L.HELP_TOPICS.length,23);
 });
 
+
+test('run101 renewal centre: admin urgent filter, WhatsApp, receipts, clean login kept', () => {
+  const fs=require('fs'),path=require('path');
+  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  const admin=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');
+  assert.ok(admin.includes('id="renewal-filter"') && admin.includes('id="renewal-summary"'));
+  assert.ok(admin.includes('id="payments-wrap"') && admin.includes('renewalWhatsAppText'));
+  assert.ok(html.includes('membership.js?v=2') && html.includes('app.js?v=109'));
+  assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
+  assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
+  assert.strictEqual(L.HELP_TOPICS.length,23);
+});
 
 console.log('\nAll ' + passed + ' tests passed.');

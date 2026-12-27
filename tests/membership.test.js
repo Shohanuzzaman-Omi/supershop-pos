@@ -82,4 +82,29 @@ ok(M.backupDue('', Date.now()).due);
 ok(!M.backupDue(new Date(Date.now() - 3600000).toISOString(), Date.now()).due);
 ok(M.backupDue(new Date(Date.now() - 25 * 3600000).toISOString(), Date.now()).due);
 
+
+/* Run101 renewal centre + WhatsApp reminder + receipt */
+eq(M.normalizeBdPhone('01711-000001'), '8801711000001');
+eq(M.normalizeBdPhone('+880 1711 000001'), '8801711000001');
+eq(M.normalizeBdPhone('123'), '');
+const centre = M.renewalCentre({
+  shops: [{shopCode:'DHK-001',shopName:'Alpha',ownerName:'Rahim',phone:'01711000001'},
+          {shopCode:'DHK-002',shopName:'Beta',phone:'bad'}],
+  subscriptions: [{shopCode:'DHK-002',planMonths:12,startsAt:'2026-01-01',expiresAt:'2027-01-01',amount:9999,status:'active'},
+                  {shopCode:'DHK-001',planMonths:1,startsAt:'2026-12-01',expiresAt:'2027-01-01',amount:999,status:'active'}],
+  payments: [{shopCode:'DHK-001',amount:999,method:'bKash',txnId:'T9',paidAt:'2026-12-01'},
+             {shopCode:'DHK-001',amount:500,method:'Cash',txnId:'',paidAt:'2026-12-20'}]
+}, '2026-12-27');
+eq(centre.counts.total, 2); eq(centre.counts.urgent, 2); eq(centre.counts.expiring, 2);
+eq(centre.rows[0].shopCode, 'DHK-001'); eq(centre.rows[0].totalPaid, 1499);
+eq(centre.rows[0].lastPayment.amount, 500); ok(centre.rows[0].waPhone);
+ok(!centre.rows[1].waPhone);
+ok(M.renewalWhatsAppText(centre.rows[0], 'bn').includes('রিনিউ'));
+ok(M.renewalWhatsAppText(centre.rows[0], 'en').includes('renew'));
+ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').includes('রসিদ'));
+ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
+const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
+ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
+   adminHtml.includes('membership.js?v=2'), 'admin renewal UI wired');
+
 console.log('membership tests: ' + n + ' passed');
