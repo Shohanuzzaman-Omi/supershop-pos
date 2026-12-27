@@ -2348,6 +2348,94 @@ function expiryMarkdownPlan(products,today,opts){
     whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
     whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
 }
+
+/* Run109 customer demand / lost-sale log (কাস্টমার চেয়েছে কিন্তু পায়নি):
+   a customer asks for something the shop does not have (or is out of,
+   or leaves over price) — one tap logs it, so the owner buys what
+   people actually ask for instead of guessing. Pure + validated;
+   resolving a group never deletes history. */
+var LOST_SALE_REASONS={
+  not_stocked:['দোকানে রাখি না','We do not stock it'],
+  out_of_stock:['স্টক শেষ ছিল','Out of stock'],
+  price:['দাম বেশি মনে হয়েছে','Price felt too high'],
+  other:['অন্য কারণ','Other reason']};
+function lostSaleKey(name){
+  return String(name||'').trim().toLowerCase().replace(/\s+/g,' ');}
+function makeLostSale(input,seq,branchId){
+  input=input||{};
+  var name=String(input.name||'').trim().slice(0,80);
+  var qty=Number(input.qty);
+  var estPrice=input.estPrice==null||input.estPrice===''?null:Number(input.estPrice);
+  var errors=[];
+  if(!name)errors.push('name-required');
+  if(!isFinite(qty)||qty<=0||qty>999)errors.push('qty-invalid');
+  if(estPrice!=null&&(!isFinite(estPrice)||estPrice<0||estPrice>10000000))errors.push('price-invalid');
+  if(errors.length)return {ok:false,errors:errors,record:null};
+  var reason=LOST_SALE_REASONS[input.reason]?input.reason:'not_stocked';
+  var n=Math.max(1,Math.floor(Number(seq)||1));
+  var branch=String(branchId||'MAIN').replace(/[^A-Za-z0-9-]/g,'')||'MAIN';
+  return {ok:true,errors:[],record:{
+    id:'DMND-'+branch+'-'+('000000'+n).slice(-6),
+    name:name,key:lostSaleKey(name),qty:round3(qty),
+    estPrice:estPrice==null?null:round2(estPrice),
+    estValue:estPrice==null?null:round2(qty*estPrice),
+    reason:reason,note:String(input.note||'').trim().slice(0,120),
+    date:String(input.date||'').slice(0,10),at:String(input.at||''),
+    by:String(input.by||'').slice(0,60),status:'open',resolvedAt:'',resolvedBy:''}};
+}
+function summarizeLostSales(list,today){
+  var groups={},order=[];
+  var open=0,resolved=0,todayCount=0,openValue=0;
+  (list||[]).forEach(function(r){
+    if(!r||!r.name)return;
+    if(r.status==='resolved'){resolved++;return;}
+    open++;
+    if(today&&r.date===today)todayCount++;
+    if(r.estValue!=null)openValue+=Number(r.estValue)||0;
+    var k=r.key||lostSaleKey(r.name);
+    if(!groups[k]){groups[k]={key:k,name:r.name,requests:0,qty:0,estValue:0,
+      pricedRequests:0,lastDate:'',reasons:{}};order.push(k);}
+    var g=groups[k];
+    g.requests++;g.qty=round3(g.qty+(Number(r.qty)||0));
+    if(r.estValue!=null){g.estValue=round2(g.estValue+Number(r.estValue));g.pricedRequests++;}
+    if(String(r.date||'')>g.lastDate)g.lastDate=String(r.date||'');
+    var reason=LOST_SALE_REASONS[r.reason]?r.reason:'other';
+    g.reasons[reason]=(g.reasons[reason]||0)+1;
+  });
+  var rows=order.map(function(k){return groups[k];});
+  rows.sort(function(a,b){return b.requests-a.requests||b.estValue-a.estValue||
+    (a.lastDate<b.lastDate?1:-1);});
+  function lineBn(g){return '• '+g.name+' — '+g.requests+' বার চেয়েছে · মোট '+g.qty+
+    (g.pricedRequests?' · আনুমানিক বিক্রি হতো ৳'+g.estValue:'')+
+    (g.lastDate?' · শেষবার '+g.lastDate:'');}
+  function lineEn(g){return '• '+g.name+' — asked '+g.requests+' time(s) · total qty '+g.qty+
+    (g.pricedRequests?' · estimated lost sale ৳'+g.estValue:'')+
+    (g.lastDate?' · last asked '+g.lastDate:'');}
+  var textBn='📝 কাস্টমার চেয়েছে কিন্তু পায়নি — কেনার তালিকা\n'+
+    (rows.length?rows.map(lineBn).join('\n'):'এখনো কিছু লেখা হয়নি।')+
+    '\nমোট খোলা চাহিদা: '+open+'টি'+(openValue?' · আনুমানিক হারানো বিক্রি ৳'+round2(openValue):'')+
+    '\n(যেটা বেশি বার চেয়েছে, সেটা আগে আনুন।)';
+  var textEn='📝 Customers asked but we did not have it — buying list\n'+
+    (rows.length?rows.map(lineEn).join('\n'):'Nothing logged yet.')+
+    '\nTotal open requests: '+open+(openValue?' · estimated lost sales ৳'+round2(openValue):'')+
+    '\n(Bring the most-asked items first.)';
+  return {rows:rows,open:open,resolved:resolved,todayCount:todayCount,
+    openValue:round2(openValue),textBn:textBn,textEn:textEn,
+    whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
+    whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
+}
+function resolveLostSaleGroup(list,key,by,at){
+  var count=0;
+  var next=(list||[]).map(function(r){
+    if(r&&(r.key||lostSaleKey(r.name))===key&&r.status!=='resolved'){
+      count++;
+      var c={};Object.keys(r).forEach(function(k){c[k]=r[k];});
+      c.status='resolved';c.resolvedBy=String(by||'').slice(0,60);
+      c.resolvedAt=String(at||'');return c;}
+    return r;});
+  return {list:next,resolved:count};
+}
+
 /* Printer test slip (run100): real memo size, clearly marked TEST, no sale. */
 function printerTestHtml(settings,lang,when){
   var s=settings||{},size=['58','80','a4'].indexOf(String(s.receiptSize||''))>=0?String(s.receiptSize):'80';
@@ -2706,14 +2794,25 @@ var HELP_TOPICS=[
  purposeBn:'কোন ব্যাচের মেয়াদ কবে শেষ, কত % ছাড় দিলে খরচের নিচে নামবে না, আর ছাড়ে বিক্রি হলে কত টাকা ফেরত আসতে পারে — এক তালিকায় দেখায়। মেয়াদ শেষ হয়ে গেলে ছাড় নয়, বাদ দেওয়ার কথা বলে।',
  purposeEn:'One list shows which batch expires when, what discount keeps the price at or above cost, and how much money could come back if sold at that price. Already-expired stock is flagged for write-off, never discount.',
  steps:[
- ['ইনভেন্টরি (Inventory) পর্দায় 🏷️ মেয়াদ ছাড় পরিকল্পনা ঘরে যান — আগামী ৩০ দিনে মেয়াদ শেষ হবে এমন ব্যাচগুলো আগে-পরে সাজানো থাকবে।','Go to Inventory → 🏷️ Expiry markdown plan — batches expiring in the next 30 days, soonest first.'],
+ ['ইনভেন্টরি (Inventory) → 🧮 স্টক গণনা / বাদ দিন প্যানেলের নিচে 🏷️ মেয়াদ ছাড় পরিকল্পনা ঘরে যান — আগামী ৩০ দিনে মেয়াদ শেষ হবে এমন ব্যাচগুলো আগে-পরে সাজানো থাকবে।','Go to Inventory → 🧮 Stock count / write-off panel, then 🏷️ Expiry markdown plan below it — batches expiring in the next 30 days, soonest first.'],
  ['দিন যত কম, ছাড় তত বেশি সাজেশন: ৩ দিনে ৪০%, ৭ দিনে ৩০%, ১৪ দিনে ২০%, ৩০ দিনে ১০% — তবে দাম কখনো খরচমূল্যের নিচে নামানো হয় না।','The fewer days left, the bigger the suggestion: 40% at 3 days, 30% at 7, 20% at 14, 10% at 30 — but never below cost price.'],
  ['তালিকা দেখে নিজে ঠিক করুন কোনটায় ছাড় দেবেন। POS-এ বিক্রির সময় ছাড় বসান, অথবা দাম বদলানোর ঘর থেকে দাম কমান। অ্যাপ নিজে থেকে দাম বদলায় না।','Decide yourself which ones to discount. Apply the discount at POS checkout, or lower the price in price control. The app never changes prices by itself.'],
  ['মেয়াদ শেষ লেখা থাকলে ওই মাল বিক্রি করবেন না — stock adjustment থেকে write-off করে বাদ দিন।','If a batch says expired, do not sell it — write it off from stock adjustment.'],
  ['📋 কপি বা 💬 WhatsApp দিয়ে তালিকাটা মালিক/কর্মীকে পাঠাতে পারেন।','Send the list to the owner or staff with 📋 Copy or 💬 WhatsApp.']],
  tipBn:'মেয়াদ শেষে পুরো খরচমূল্যই ক্ষতি। তার আগে খরচমূল্যে বিক্রি হলেও টাকাটা ফেরত আসে — এই তালিকা সেই হিসাবটাই দেখায়।',
  tipEn:'After expiry the whole cost value is lost. Selling even at cost before that brings the money back — this list shows exactly that maths.',
- kw:'expiry markdown discount batch writeoff মেয়াদ ছাড় ব্যাচ নষ্ট'}];
+ kw:'expiry markdown discount batch writeoff মেয়াদ ছাড় ব্যাচ নষ্ট'},
+{id:'customer-demand',icon:'📝',bn:'কাস্টমার চেয়েছে কিন্তু পায়নি',en:'Customers asked, we did not have it',
+ purposeBn:'কাস্টমার যে পণ্য চেয়ে ফিরে গেল, সেটা এক চাপে লিখে রাখুন। কোনটা কতবার চেয়েছে আর আনুমানিক কত টাকার বিক্রি হারালেন — তালিকায় দেখাবে, যাতে অনুমানে না কিনে আসল চাহিদা দেখে মাল আনতে পারেন।',
+ purposeEn:'Log in one tap what a customer asked for and left without. The list shows how often each item was asked and the estimated lost sale, so you buy from real demand instead of guessing.',
+ steps:[
+ ['POS-এ পণ্য খুঁজে না পেলে “📝 কাস্টমার চেয়েছে — লিখে রাখুন” বোতামে চাপ দিন — খোঁজা নামটাই লেখা হয়ে যাবে।','If a POS search finds nothing, tap “📝 Customer asked — log it” — the searched name is logged as-is.'],
+ ['অথবা ইনভেন্টরি (Inventory) → 📝 কাস্টমার চেয়েছে প্যানেলে নাম, পরিমাণ, আনুমানিক দাম (জানলে) আর কারণ লিখে সেভ করুন।','Or open Inventory → 📝 Customer demand and save the name, quantity, estimated price (if known) and reason.'],
+ ['তালিকায় বেশি বার চাওয়া পণ্য উপরে থাকবে। কেনার আগে এই তালিকা দেখুন, অথবা 📋 কপি / 💬 WhatsApp দিয়ে মালিককে পাঠান।','The most-asked items sit at the top. Check this list before buying, or send it to the owner with 📋 Copy / 💬 WhatsApp.'],
+ ['মাল আনা হয়ে গেলে ওই লাইনে “✅ আনা হয়েছে” চাপুন — চাহিদাটা বন্ধ হবে, ইতিহাস মুছবে না।','Once the item is in stock, tap “✅ Brought in” on that row — the request closes, history is kept.']],
+ tipBn:'দিনে মাত্র ২–৩টা লিখলেও এক মাসে বোঝা যাবে কোন মাল রাখলে বিক্রি বাড়বে — এটাই ছোট দোকানের সবচেয়ে সস্তা বাজার-গবেষণা।',
+ tipEn:'Even 2–3 entries a day show within a month which items would grow sales — the cheapest market research a small shop can do.',
+ kw:'demand lost sale customer asked not stocked out of stock চাহিদা কাস্টমার চেয়েছে পায়নি হারানো বিক্রি'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -7261,6 +7360,8 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+["যেমন: কোকা-কোলা ২ লিটার","যেমন: কোকা-কোলা ২ লিটার","e.g. Coca-Cola 2 litre"],
+["৳","৳","৳"],
 ["আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন","আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন","Your subscription has expired. Please renew."],
 ["আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন","আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন","Your subscription is suspended. Please renew."],
 ["💬 WhatsApp-এ রিনিউ করুন","💬 WhatsApp-এ রিনিউ করুন","💬 Renew on WhatsApp"],
@@ -8574,7 +8675,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -8705,7 +8806,7 @@ function seed(){
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
     coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
-    handovers:[],handoverSeq:0,fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
+    handovers:[],handoverSeq:0,lostSales:[{id:'DMND-MAIN-000001',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:2,estPrice:140,estValue:280,reason:'not_stocked',note:'demo',date:d(-2),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000002',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:1,estPrice:140,estValue:140,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000003',name:'ডায়াপার M সাইজ',key:'ডায়াপার m সাইজ',qty:1,estPrice:650,estValue:650,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000004',name:'চিনি ১ কেজি',key:'চিনি ১ কেজি',qty:3,estPrice:125,estValue:375,reason:'out_of_stock',note:'demo',date:d(0),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''}],lostSaleSeq:4,fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',receiptSize:'',setupDoneAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'bn',onlineOverride:true
@@ -8720,6 +8821,8 @@ state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p
 (function(){var pilot=ensureDemoPilotData(state.products,state.suppliers,state.settings);
   if(pilot.changed)state.products=pilot.products;})(); // run104 demo-only supplier backfill + saree demo
 state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];if(typeof c.points!=='number')c.points=0;if(!Array.isArray(c.loyaltyLedger))c.loyaltyLedger=[];if(!Array.isArray(c.reminders))c.reminders=[];});
+if(!Array.isArray(state.lostSales))state.lostSales=[]; // demand log starts empty, never invented for a real shop
+if(typeof state.lostSaleSeq!=='number'||state.lostSaleSeq<state.lostSales.length)state.lostSaleSeq=state.lostSales.length;
 if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
 if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
@@ -9679,8 +9782,15 @@ function renderPOS(){
       '<span class="tile-body"><span class="tile-cat">'+esc(p.category||'')+'</span>'+
       '<span class="tile-name">'+esc(state.lang==='bn'?p.nameBn:p.nameEn)+'</span>'+
       '<span class="tile-meta">'+(p.barcode?'▦ '+esc(p.barcode):'')+(p.vatRate?(p.barcode?' · ':'')+'VAT '+p.vatRate+'%':'')+(productVariants(p).length?((p.barcode||p.vatRate)?' · ':'')+'🥻 '+productVariants(p).length+LB('টি variant',' variants'):'')+'</span></span></button>';
-  }).join('')||'<div class="cart-empty"><span class="cart-empty-icon" aria-hidden="true">🔍</span><strong>'+LB('কোনো পণ্য পাওয়া যায়নি','No products found')+'</strong><span>'+LB('নাম বা বারকোড বদলে আবার খুঁজুন।','Try another name or barcode.')+'</span></div>';
+  }).join('')||'<div class="cart-empty"><span class="cart-empty-icon" aria-hidden="true">🔍</span><strong>'+LB('কোনো পণ্য পাওয়া যায়নি','No products found')+'</strong><span>'+LB('নাম বা বারকোড বদলে আবার খুঁজুন। কাস্টমার চেয়ে থাকলে লিখে রাখুন — মালিক কেনার সময় দেখবেন।','Try another name or barcode. If a customer asked for it, log it — the owner will see it before buying.')+'</span>'+(q?'<button type="button" class="btn btn-primary" id="pos-demand-log">📝 '+LB('কাস্টমার চেয়েছে — লিখে রাখুন','Customer asked — log it')+'</button>':'')+'</div>';
   document.querySelectorAll('[data-add]').forEach(function(b){b.onclick=function(){addToCart(b.dataset.add,1);};});
+  var dl=$('pos-demand-log');
+  if(dl)dl.onclick=function(){
+    var term=($('pos-search').value||'').trim();
+    if(addLostSale({name:term,qty:1,reason:'not_stocked'})){
+      toast('📝 '+LB('চাহিদা লেখা হয়েছে: ','Demand logged: ')+term);
+      $('pos-search').value='';renderPOS();}
+  };
   var pager=$('pos-pager');
   if(pager){
     if(pg.pages<=1){pager.innerHTML=pg.total?'<span class="pos-pager-info">'+
@@ -10453,7 +10563,7 @@ function duplicateQuotation(q){
 /* Inventory hub: one task open at a time, so the screen is never a
    wall of panels. Every feature stays — batch/expiry/FEFO stock table,
    add product, label wizard, count/write-off, price, reorder, transfer. */
-var INV_PANELS=['stock','label','add','import','count','price','reorder','transfer','photo'];
+var INV_PANELS=['stock','label','add','import','count','price','reorder','transfer','photo','demand'];
 function showInvPanel(key,scroll){
   if(INV_PANELS.indexOf(key)<0)key='stock';
   document.querySelectorAll('[data-invpanel-body]').forEach(function(el){
@@ -10473,7 +10583,7 @@ function filteredProductsFor(selectId){
   return labelSearch(state.products,box?box.value:'',99999);
 }
 function noProductOption(){return '<option value="" disabled>'+LB('কোনো পণ্য পাওয়া যায়নি — নাম বা বারকোড বদলে লিখুন','No product found — try another name or barcode')+'</option>';}
-function renderInventory(){renderTransfers();renderProductPhoto();renderLabels();renderStockAdjust();renderExpiryMarkdown();renderReorderSettings();renderPriceControl();
+function renderInventory(){renderLostSales();renderTransfers();renderProductPhoto();renderLabels();renderStockAdjust();renderExpiryMarkdown();renderReorderSettings();renderPriceControl();
   var nps=$('np-supplier');if(nps){var keepNps=nps.value;nps.innerHTML='<option value="">Supplier (reorder-এর জন্য)</option>'+state.suppliers.map(function(x){return '<option value="'+x.id+'">'+esc(x.name)+'</option>';}).join('');nps.value=keepNps;}
   /* Run80: View Stock search + category + sort over the filter chips */
   var issBox=$('inv-stock-search'),issCat=$('inv-stock-category'),issSort=$('inv-stock-sort');
@@ -10707,6 +10817,56 @@ function renderExpiryMarkdown(){
 function expiryMarkdownText(){
   var r=expiryMarkdownPlan(state.products,new Date().toISOString().slice(0,10));
   return state.lang==='en'?{text:r.textEn,url:r.whatsappUrlEn}:{text:r.textBn,url:r.whatsappUrlBn};
+}
+
+/* Run109 customer demand log UI: POS one-tap + Inventory panel. */
+function addLostSale(input){
+  var seq=(Number(state.lostSaleSeq)||0)+1;
+  var r=makeLostSale(Object.assign({},input,{
+    date:new Date().toISOString().slice(0,10),at:new Date().toISOString(),
+    by:currentUser?currentUser.name+' ('+currentUser.role+')':''}),
+    seq,state.settings&&state.settings.branchId);
+  if(!r.ok){toast(LB('পণ্যের নাম লিখুন, পরিমাণ ঠিক করুন','Write the item name and check the quantity'));return false;}
+  if(!Array.isArray(state.lostSales))state.lostSales=[];
+  state.lostSales.unshift(r.record);state.lostSaleSeq=seq;
+  audit('lost_sale_logged',r.record.id+' '+r.record.name+' x'+r.record.qty+' ('+r.record.reason+')');
+  save();renderLostSales();return true;
+}
+function renderLostSales(){
+  var box=$('demand-box');if(!box)return;
+  var s=summarizeLostSales(state.lostSales||[],new Date().toISOString().slice(0,10));
+  var head='<p role="status"><strong>'+LB('খোলা চাহিদা ','Open requests ')+bnDigits(s.open)+
+    LB('টি · আজ ',' · today ')+bnDigits(s.todayCount)+
+    (s.openValue?LB(' · আনুমানিক হারানো বিক্রি ',' · estimated lost sales ')+money(s.openValue):'')+
+    (s.resolved?LB(' · আনা হয়েছে ',' · brought in ')+bnDigits(s.resolved):'')+'</strong></p>';
+  if(!s.rows.length){box.innerHTML=head+'<p>✅ '+LB('এখনো কোনো চাহিদা লেখা হয়নি। কাস্টমার কিছু চেয়ে না পেলে POS-এর খোঁজা থেকে বা উপরের ঘর থেকে লিখে রাখুন।','No demand logged yet. When a customer asks and leaves empty-handed, log it from POS search or the form above.')+'</p>';return;}
+  var rows=s.rows.slice(0,30).map(function(g){
+    var reasons=Object.keys(g.reasons).map(function(k){
+      var lab=LOST_SALE_REASONS[k]||LOST_SALE_REASONS.other;
+      return LB(lab[0],lab[1])+(g.reasons[k]>1?' ×'+bnDigits(g.reasons[k]):'');}).join(', ');
+    return '<tr><td><strong>'+esc(g.name)+'</strong><br><small>'+esc(reasons)+'</small></td>'+
+      '<td>'+bnDigits(g.requests)+LB(' বার',' time(s)')+'</td><td>'+bnDigits(g.qty)+'</td>'+
+      '<td>'+(g.pricedRequests?money(g.estValue):'—')+'</td><td>'+esc(g.lastDate||'—')+'</td>'+
+      '<td><button type="button" class="btn btn-ghost" data-demand-done="'+esc(g.key)+'">✅ '+
+      LB('আনা হয়েছে','Brought in')+'</button></td></tr>';}).join('');
+  box.innerHTML=head+'<div class="table-wrap"><table class="table dense"><thead><tr><th>'+
+    LB('পণ্য / কারণ','Item / reason')+'</th><th>'+LB('কতবার চেয়েছে','Times asked')+'</th><th>'+
+    LB('মোট পরিমাণ','Total qty')+'</th><th>'+LB('আনুমানিক হারানো বিক্রি','Est. lost sale')+'</th><th>'+
+    LB('শেষবার','Last asked')+'</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    (s.rows.length>30?'<p class="muted">'+LB('প্রথম ৩০টি দেখানো হচ্ছে — মোট ','Showing first 30 of ')+bnDigits(s.rows.length)+'</p>':'');
+  box.querySelectorAll('[data-demand-done]').forEach(function(b){
+    b.onclick=function(){
+      var r=resolveLostSaleGroup(state.lostSales||[],b.dataset.demandDone,
+        currentUser?currentUser.name+' ('+currentUser.role+')':'',new Date().toISOString());
+      if(!r.resolved)return;
+      state.lostSales=r.list;
+      audit('lost_sale_resolved',b.dataset.demandDone+' x'+r.resolved);
+      save();renderLostSales();
+      toast('✅ '+LB('আনা হয়েছে বলে বন্ধ করা হলো','Closed as brought in'));};});
+}
+function lostSaleText(){
+  var s=summarizeLostSales(state.lostSales||[],new Date().toISOString().slice(0,10));
+  return state.lang==='en'?{text:s.textEn,url:s.whatsappUrlEn}:{text:s.textBn,url:s.whatsappUrlBn};
 }
 
 /* Barcode label print (Inventory): queue products, preview, print roll
@@ -13695,7 +13855,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v116',
+    mode:state.settings.membershipMode,appVersion:'v117',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -14231,6 +14391,23 @@ document.addEventListener('DOMContentLoaded',function(){
     else toast(r.text);};
   if($('expiry-markdown-wa'))$('expiry-markdown-wa').onclick=function(){
     var r=expiryMarkdownText();audit('expiry_markdown_whatsapp','plan shared');save();
+    window.open(r.url,'_blank','noopener');};
+  if($('demand-add'))$('demand-add').onclick=function(){
+    if(addLostSale({name:$('demand-name').value,qty:$('demand-qty').value,
+        estPrice:$('demand-price').value,reason:$('demand-reason').value,
+        note:$('demand-note').value})){
+      toast('📝 '+LB('চাহিদা লেখা হয়েছে','Demand logged'));
+      $('demand-name').value='';$('demand-price').value='';$('demand-note').value='';
+      $('demand-qty').value='1';}};
+  if($('demand-copy'))$('demand-copy').onclick=function(){
+    var r=lostSaleText();
+    var done=function(){audit('lost_sale_copy','demand list copied');save();
+      toast(LB('📋 চাহিদার তালিকা কপি হয়েছে','📋 Demand list copied'));};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(r.text).then(done,function(){toast(r.text);});
+    else toast(r.text);};
+  if($('demand-wa'))$('demand-wa').onclick=function(){
+    var r=lostSaleText();audit('lost_sale_whatsapp','demand list shared');save();
     window.open(r.url,'_blank','noopener');};
   if($('prc-apply'))$('prc-apply').onclick=applySinglePriceChange;
   if($('prc-product'))$('prc-product').addEventListener('change',fillPriceControl);

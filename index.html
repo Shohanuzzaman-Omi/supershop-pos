@@ -205,7 +205,30 @@
         <button class="inv-task" type="button" data-invpanel="count" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🧮</span><span class="inv-task-text"><strong data-bn="স্টক গণনা / বাদ দিন" data-en="Stock count / write-off">স্টক গণনা / বাদ দিন</strong><small data-bn="গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ" data-en="Count and reconcile, remove spoiled/expired">গুনে মেলান, নষ্ট/মেয়াদ শেষ বাদ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="price" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">💲</span><span class="inv-task-text"><strong data-bn="দাম বদলান" data-en="Change prices">দাম বদলান</strong><small data-bn="একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ" data-en="One product or a whole category, with history">একটা পণ্য বা পুরো ক্যাটাগরি, ইতিহাসসহ</small></span></button>
         <button class="inv-task" type="button" data-invpanel="reorder" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🔁</span><span class="inv-task-text"><strong data-bn="অর্ডার সেটিং" data-en="Reorder settings">অর্ডার সেটিং</strong><small data-bn="সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ" data-en="Supplier, target stock, pack size">সাপ্লায়ার, টার্গেট স্টক, প্যাক সাইজ</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="demand" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">📝</span><span class="inv-task-text"><strong data-bn="কাস্টমার চেয়েছে কিন্তু পায়নি" data-en="Customers asked, not stocked">কাস্টমার চেয়েছে কিন্তু পায়নি</strong><small data-bn="চাহিদা লিখে রাখুন — কেনার আগে দেখুন" data-en="Log demand — check before buying">চাহিদা লিখে রাখুন — কেনার আগে দেখুন</small></span></button>
         <button class="inv-task" type="button" data-invpanel="transfer" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🚚</span><span class="inv-task-text"><strong data-bn="শাখায় পাঠান / নিন" data-en="Branch transfer">শাখায় পাঠান / নিন</strong><small data-bn="অন্য শাখায় মাল পাঠানো ও গ্রহণ" data-en="Send stock to, or receive from, another branch">অন্য শাখায় মাল পাঠানো ও গ্রহণ</small></span></button>
+      </div>
+      <div class="panel inv-panel" id="demand-panel" data-invpanel-body="demand" hidden>
+        <h3><span data-bn="📝 কাস্টমার চেয়েছে কিন্তু পায়নি" data-en="📝 Customers asked, we did not have it">📝 কাস্টমার চেয়েছে কিন্তু পায়নি</span></h3>
+        <p class="muted"><span data-bn="কাস্টমার যে পণ্য চেয়ে ফিরে গেল, এখানে লিখে রাখুন। কোনটা কতবার চেয়েছে আর আনুমানিক কত টাকার বিক্রি হারালেন — তালিকায় দেখাবে। কেনার আগে এই তালিকা দেখলে অনুমানে মাল আনা কমবে। POS-এ খুঁজে না পেলেও এক চাপে লেখা যায়।" data-en="Log what a customer asked for and left without. The list shows how often each item was asked and the estimated lost sale. Checking it before buying cuts guesswork. A failed POS search can log it in one tap too.">কাস্টমার যে পণ্য চেয়ে ফিরে গেল, এখানে লিখে রাখুন। কোনটা কতবার চেয়েছে আর আনুমানিক কত টাকার বিক্রি হারালেন — তালিকায় দেখাবে। কেনার আগে এই তালিকা দেখলে অনুমানে মাল আনা কমবে। POS-এ খুঁজে না পেলেও এক চাপে লেখা যায়।</span></p>
+        <div class="form-grid">
+          <label><span data-bn="পণ্যের নাম *" data-en="Item name *">পণ্যের নাম *</span> <input id="demand-name" type="text" maxlength="80" placeholder="যেমন: কোকা-কোলা ২ লিটার"></label>
+          <label><span data-bn="পরিমাণ" data-en="Quantity">পরিমাণ</span> <input id="demand-qty" type="number" step="any" min="0" value="1"></label>
+          <label><span data-bn="আনুমানিক দাম (জানলে)" data-en="Estimated price (if known)">আনুমানিক দাম (জানলে)</span> <input id="demand-price" type="number" step="any" min="0" placeholder="৳"></label>
+          <label><span data-bn="কারণ" data-en="Reason">কারণ</span> <select id="demand-reason">
+            <option value="not_stocked" data-bn="দোকানে রাখি না" data-en="We do not stock it">দোকানে রাখি না</option>
+            <option value="out_of_stock" data-bn="স্টক শেষ ছিল" data-en="Out of stock">স্টক শেষ ছিল</option>
+            <option value="price" data-bn="দাম বেশি মনে হয়েছে" data-en="Price felt too high">দাম বেশি মনে হয়েছে</option>
+            <option value="other" data-bn="অন্য কারণ" data-en="Other reason">অন্য কারণ</option>
+          </select></label>
+          <label><span data-bn="নোট (ঐচ্ছিক)" data-en="Note (optional)">নোট (ঐচ্ছিক)</span> <input id="demand-note" type="text" maxlength="120"></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="demand-add" type="button"><span data-bn="📝 চাহিদা লিখে রাখুন" data-en="📝 Log demand">📝 চাহিদা লিখে রাখুন</span></button>
+          <button class="btn btn-ghost" id="demand-copy" type="button"><span data-bn="📋 তালিকা কপি করুন" data-en="📋 Copy list">📋 তালিকা কপি করুন</span></button>
+          <button class="btn btn-ghost" id="demand-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
+        </div>
+        <div id="demand-box"></div>
       </div>
       <form id="add-product-form" class="panel form-grid inv-panel" data-invpanel-body="add" hidden>
         <h3 data-i18n="addProduct">পণ্য যোগ করুন</h3>
@@ -1410,6 +1433,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=116"></script>
+<script src="app.js?v=117"></script>
 </body>
 </html>
