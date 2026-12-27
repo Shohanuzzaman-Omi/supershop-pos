@@ -555,6 +555,16 @@
         </div>
         <p id="reorder-summary"></p>
         <div id="reorder-groups"></div>
+        <h4><span data-bn="💰 টাকা অনুযায়ী কেনার তালিকা" data-en="💰 Buying list within your budget">💰 টাকা অনুযায়ী কেনার তালিকা</span></h4>
+        <p class="muted"><span data-bn="পুরো অর্ডারের টাকা হাতে না থাকলে এখানে বাজেট লিখুন — শেষ/জরুরি মাল আগে ধরে সেই টাকায় যা যা কেনা যাবে সাজিয়ে দেবে। পুরোটা না ধরলে যত প্যাক ধরে ততটাই বলবে। অর্ডার আগের মতোই নিজে দিতে হবে।" data-en="If you do not have cash for the full order, type your budget here — out and urgent items come first, and it lists what that money can buy. If a full quantity does not fit, it suggests as many whole packs as fit. You still place the order as usual.">পুরো অর্ডারের টাকা হাতে না থাকলে এখানে বাজেট লিখুন — শেষ/জরুরি মাল আগে ধরে সেই টাকায় যা যা কেনা যাবে সাজিয়ে দেবে। পুরোটা না ধরলে যত প্যাক ধরে ততটাই বলবে। অর্ডার আগের মতোই নিজে দিতে হবে।</span></p>
+        <div class="form-grid">
+          <label><span data-bn="হাতে টাকা ৳" data-en="Cash in hand ৳">হাতে টাকা ৳</span> <input id="budget-buy-amount" type="number" step="any" min="0" value="10000"></label>
+        </div>
+        <div id="budget-buy-box"></div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="budget-buy-copy" type="button"><span data-bn="📋 তালিকা কপি করুন" data-en="📋 Copy list">📋 তালিকা কপি করুন</span></button>
+          <button class="btn btn-ghost" id="budget-buy-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
+        </div>
         <div class="table-wrap"><table class="table dense">
           <thead><tr><th>Product</th><th>অবস্থা</th><th>স্টক</th><th>বিক্রির গতি</th><th>Reorder point</th><th>Target</th><th>অর্ডার সাজেশন</th><th>আনুমানিক খরচ</th></tr></thead>
           <tbody id="reorder-body"></tbody></table></div>
@@ -1433,6 +1443,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=117"></script>
+<script src="app.js?v=118"></script>
 </body>
 </html>
