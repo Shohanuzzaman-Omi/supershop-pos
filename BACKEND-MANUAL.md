@@ -2022,3 +2022,18 @@ cashier-12h unchanged, nothing removed, no secrets in repo.
 - Pure PosMembership.adminShopOptions — no Membership.gs change or
   redeploy needed. Admin key/token still never stored. BN/EN. Client
   POS untouched (membership.js?v=8 in admin only).
+
+## Backend admin: organised sections, side menu, mobile bottom nav (2026-12-27)
+- After sign-in the page is split into separate sections in this order:
+  Dashboard/Follow-up (follow-up queue + expiry calendar), Shops (search/
+  filter/list/detail + add/update shop form), Membership/Renew (subscription/
+  renew/payment form with saved-shop dropdown), Payments, Audit,
+  Export/Backup, Data check.
+- Desktop: sticky side menu on the left; tapping jumps to the section and
+  the current section stays highlighted while scrolling.
+- Mobile (≤860px): the same menu becomes an app-like bottom navigation bar
+  (fixed, icon + short BN/EN label, 58px tap targets, safe-area padding,
+  sideways scroll if needed); forms still stack in one column with big
+  tap targets. Nav and sections stay hidden until sign-in and hide again
+  on lock/logout. No Membership.gs change or redeploy; admin key/token
+  never stored; client POS untouched.

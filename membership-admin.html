@@ -12,7 +12,7 @@
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--ink)}
 header{background:linear-gradient(120deg,var(--brand2),var(--brand));color:#fff;padding:16px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 header h1{font-size:19px;margin:0;flex:1}header button{min-height:40px}
-main{max-width:1080px;margin:0 auto;padding:16px;display:grid;gap:16px}
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;gap:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
 .card h2{margin:0 0 6px;font-size:16px}.muted{color:var(--muted);font-size:13px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px}
@@ -61,6 +61,27 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   .card .card{padding:10px}
 }
 @media(max-width:380px){main{padding:8px}.card{padding:11px}.row>button,.row>a.wa{flex-basis:100%}}
+
+/* Organised sections: side menu (desktop) + app-like bottom nav (mobile) */
+.layout{display:grid;grid-template-columns:216px minmax(0,1fr);gap:16px;align-items:start}
+.layout:has(#admin-nav[hidden]){grid-template-columns:minmax(0,1fr)}
+.content{display:grid;gap:16px;min-width:0}
+#admin-nav{position:sticky;top:14px;display:grid;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+#admin-nav[hidden]{display:none}
+.nav-btn{display:flex;align-items:center;gap:9px;background:transparent;color:var(--ink);text-align:left;padding:11px 12px;border-radius:10px;min-height:48px;font-size:14px}
+.nav-btn:hover{background:#e7efe9}
+.nav-btn.active{background:var(--brand);color:#fff}
+.nav-ico{font-size:18px;line-height:1}
+.admin-sec{scroll-margin-top:14px}
+#shop-card{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:860px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  #admin-nav{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:50;display:flex;gap:2px;overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:16px 16px 0 0;border-bottom:0;padding:6px 6px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -3px 14px rgba(0,0,0,.14)}
+  .nav-btn{flex:1 0 74px;flex-direction:column;gap:2px;justify-content:center;text-align:center;padding:8px 4px;min-height:58px;font-size:11px;line-height:1.15;border-radius:12px}
+  .nav-ico{font-size:21px}
+  main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .admin-sec{scroll-margin-top:10px}
+}
 </style>
 </head>
 <body>
@@ -86,64 +107,26 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
   <datalist id="saved-shops-list"></datalist>
   <p id="msg" role="status" aria-live="polite"></p>
 
-  <section class="card" id="shop-card" hidden>
-    <h2 data-bn="দোকান যোগ / আপডেট" data-en="Add / update shop">দোকান যোগ / আপডেট</h2>
-    <p class="muted" data-bn="প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।" data-en="On first save, the Owner PIN creates only the Owner account; the Owner adds Manager/Salesman later.">প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।</p>
-    <div class="grid">
-      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)" data-en="Shop code (pick a saved shop, or type a new code)">Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)</span>
-        <input id="shop-code" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
-        <select id="shop-code-pick" class="shop-pick" aria-label="Saved shop"></select>
-        <span class="muted shop-hint" id="shop-code-hint"></span></div>
-      <label><span data-bn="দোকানের নাম" data-en="Shop name">দোকানের নাম</span><input id="shop-name"></label>
-      <label><span data-bn="মালিকের নাম" data-en="Owner name">মালিকের নাম</span><input id="owner-name"></label>
-      <label><span data-bn="মোবাইল" data-en="Mobile">মোবাইল</span><input id="shop-phone" inputmode="tel"></label>
-      <label><span data-bn="ঠিকানা" data-en="Address">ঠিকানা</span><input id="shop-address"></label>
-      <label><span data-bn="প্রথম Owner PIN (4–6 সংখ্যা)" data-en="First Owner PIN (4–6 digits)">প্রথম Owner PIN (4–6 সংখ্যা)</span><input id="owner-pin" type="password" inputmode="numeric" maxlength="6"></label>
-    </div>
-    <div class="row"><button type="button" id="shop-save" data-bn="দোকান সেভ করুন" data-en="Save shop">দোকান সেভ করুন</button></div>
-  </section>
-
-  <section class="card" id="sub-card" hidden>
-    <h2 data-bn="সাবস্ক্রিপশন / রিনিউ / পেমেন্ট" data-en="Subscription / renew / payment">সাবস্ক্রিপশন / রিনিউ / পেমেন্ট</h2>
-    <div class="grid">
-      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)" data-en="Shop code (pick a saved shop, or type the code)">Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)</span>
-        <input id="sub-shop" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
-        <select id="sub-shop-pick" class="shop-pick" aria-label="Saved shop"></select>
-        <span class="muted shop-hint" id="sub-shop-hint"></span></div>
-      <label><span data-bn="প্ল্যান (মাস)" data-en="Plan (months)">প্ল্যান (মাস)</span>
-        <select id="sub-months"><option>1</option><option>3</option><option>6</option><option selected>12</option><option>24</option></select></label>
-      <label><span data-bn="শুরুর তারিখ" data-en="Start date">শুরুর তারিখ</span><input id="sub-start" type="date"></label>
-      <label><span data-bn="টাকা (৳)" data-en="Amount (BDT)">টাকা (৳)</span><input id="sub-amount" type="number" min="0" step="1"></label>
-      <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
-        <select id="sub-method"><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
-      <label><span>Txn ID</span><input id="sub-txn" autocomplete="off"></label>
-    </div>
-    <p class="muted" id="sub-preview"></p>
-    <p class="warnbox" id="dup-warning" hidden></p>
-    <div class="row">
-      <button type="button" id="sub-add" data-bn="সাবস্ক্রিপশন যোগ" data-en="Add subscription">সাবস্ক্রিপশন যোগ</button>
-      <button type="button" class="ghost" id="sub-extend" data-bn="মেয়াদ বাড়ান (extend)" data-en="Extend">মেয়াদ বাড়ান (extend)</button>
-      <button type="button" class="ghost" id="pay-add" data-bn="শুধু পেমেন্ট রেকর্ড" data-en="Record payment only">শুধু পেমেন্ট রেকর্ড</button>
-    </div>
-  </section>
-
-  <section class="card" id="list-card" hidden>
-    <h2 data-bn="সব দোকান ও সাবস্ক্রিপশন" data-en="All shops &amp; subscriptions">সব দোকান ও সাবস্ক্রিপশন</h2>
-    <div class="row">
-      <button type="button" class="ghost" id="refresh-btn" data-bn="রিফ্রেশ" data-en="Refresh">রিফ্রেশ</button>
-      <button type="button" class="ghost" id="export-json" data-bn="⬇ Full export JSON" data-en="⬇ Full export JSON">⬇ Full export JSON</button>
-      <button type="button" class="ghost" id="export-csv" data-bn="⬇ CSV (প্রতি টেবিল)" data-en="⬇ CSV (per table)">⬇ CSV (প্রতি টেবিল)</button>
-      <button type="button" class="ghost" id="export-filtered-shops" data-bn="⬇ ফিল্টার করা দোকান CSV" data-en="⬇ Filtered shops CSV">⬇ ফিল্টার করা দোকান CSV</button>
-      <button type="button" class="ghost" id="export-filtered-payments" data-bn="⬇ ফিল্টার করা পেমেন্ট CSV" data-en="⬇ Filtered payments CSV">⬇ ফিল্টার করা পেমেন্ট CSV</button>
-    </div>
-    <p class="muted" id="backup-status"></p>
+<div class="layout">
+  <nav id="admin-nav" aria-label="Admin sections" hidden>
+    <button type="button" class="nav-btn" data-target="sec-dashboard"><span class="nav-ico">🏠</span><span data-bn="হোম / ফলো-আপ" data-en="Home / Follow-up">হোম / ফলো-আপ</span></button>
+    <button type="button" class="nav-btn" data-target="sec-shops"><span class="nav-ico">🏪</span><span data-bn="দোকান" data-en="Shops">দোকান</span></button>
+    <button type="button" class="nav-btn" data-target="sec-renew"><span class="nav-ico">🔄</span><span data-bn="রিনিউ / মেম্বারশিপ" data-en="Renew / Membership">রিনিউ / মেম্বারশিপ</span></button>
+    <button type="button" class="nav-btn" data-target="sec-payments"><span class="nav-ico">💳</span><span data-bn="পেমেন্ট" data-en="Payments">পেমেন্ট</span></button>
+    <button type="button" class="nav-btn" data-target="sec-audit"><span class="nav-ico">🕘</span><span data-bn="অডিট" data-en="Audit">অডিট</span></button>
+    <button type="button" class="nav-btn" data-target="sec-export"><span class="nav-ico">⬇️</span><span data-bn="এক্সপোর্ট / ব্যাকআপ" data-en="Export / Backup">এক্সপোর্ট / ব্যাকআপ</span></button>
+    <button type="button" class="nav-btn" data-target="sec-health"><span class="nav-ico">🩺</span><span data-bn="ডেটা যাচাই" data-en="Data check">ডেটা যাচাই</span></button>
+  </nav>
+<div class="content">
+  <section class="card admin-sec" id="sec-dashboard" hidden>
+    <h2 data-bn="🏠 ড্যাশবোর্ড / ফলো-আপ" data-en="🏠 Dashboard / Follow-up">🏠 ড্যাশবোর্ড / ফলো-আপ</h2>
     <h2 style="margin-top:16px" data-bn="🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)" data-en="🎯 Today's follow-up (who needs what)">🎯 আজকের ফলো-আপ (কার কাছে কী করতে হবে)</h2>
     <div id="followup-wrap"></div>
-    <h2 style="margin-top:16px" data-bn="🩺 ডেটা যাচাই (ভুল থাকলে এখানে দেখাবে)" data-en="🩺 Data check (problems show here)">🩺 ডেটা যাচাই (ভুল থাকলে এখানে দেখাবে)</h2>
-    <div id="health-wrap"></div>
     <h2 style="margin-top:16px" data-bn="📅 মেয়াদ ক্যালেন্ডার (আগামী ৬০ দিনে কার মেয়াদ শেষ)" data-en="📅 Expiry calendar (who ends in the next 60 days)">📅 মেয়াদ ক্যালেন্ডার (আগামী ৬০ দিনে কার মেয়াদ শেষ)</h2>
     <div id="calendar-wrap"></div>
-    <div id="detail-wrap"></div>
+  </section>
+  <section class="card admin-sec" id="sec-shops" hidden>
+    <h2 data-bn="🏪 দোকান" data-en="🏪 Shops">🏪 দোকান</h2>
     <div class="toolbar">
       <label><span data-bn="🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)" data-en="🔍 Search (code / shop / owner / mobile)">🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)</span>
         <input id="shop-search" type="search" autocomplete="off"></label>
@@ -165,7 +148,52 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     <p class="muted" data-bn="জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।" data-en="Urgent shops first — expired, no subscription, grace, suspended, then expiring.">জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।</p>
     <div id="renewal-summary" class="chips"></div>
     <div id="list-wrap"></div>
-    <h2 style="margin-top:20px" data-bn="পেমেন্ট" data-en="Payments">পেমেন্ট</h2>
+    <div id="detail-wrap"></div>
+    <div id="shop-card">
+    <h2 data-bn="দোকান যোগ / আপডেট" data-en="Add / update shop">দোকান যোগ / আপডেট</h2>
+    <p class="muted" data-bn="প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।" data-en="On first save, the Owner PIN creates only the Owner account; the Owner adds Manager/Salesman later.">প্রথমবার Owner PIN দিলে শুধু Owner অ্যাকাউন্ট তৈরি হয়; পরে Owner নিজে Manager/Salesman যোগ করবেন।</p>
+    <div class="grid">
+      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)" data-en="Shop code (pick a saved shop, or type a new code)">Shop code (saved দোকান বেছে নিন, অথবা নতুন code লিখুন)</span>
+        <input id="shop-code" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
+        <select id="shop-code-pick" class="shop-pick" aria-label="Saved shop"></select>
+        <span class="muted shop-hint" id="shop-code-hint"></span></div>
+      <label><span data-bn="দোকানের নাম" data-en="Shop name">দোকানের নাম</span><input id="shop-name"></label>
+      <label><span data-bn="মালিকের নাম" data-en="Owner name">মালিকের নাম</span><input id="owner-name"></label>
+      <label><span data-bn="মোবাইল" data-en="Mobile">মোবাইল</span><input id="shop-phone" inputmode="tel"></label>
+      <label><span data-bn="ঠিকানা" data-en="Address">ঠিকানা</span><input id="shop-address"></label>
+      <label><span data-bn="প্রথম Owner PIN (4–6 সংখ্যা)" data-en="First Owner PIN (4–6 digits)">প্রথম Owner PIN (4–6 সংখ্যা)</span><input id="owner-pin" type="password" inputmode="numeric" maxlength="6"></label>
+    </div>
+    <div class="row"><button type="button" id="shop-save" data-bn="দোকান সেভ করুন" data-en="Save shop">দোকান সেভ করুন</button></div>
+    </div>
+  </section>
+  <section class="card admin-sec" id="sec-renew" hidden>
+    <h2 data-bn="🔄 মেম্বারশিপ / রিনিউ" data-en="🔄 Membership / Renew">🔄 মেম্বারশিপ / রিনিউ</h2>
+    <div id="sub-card">
+    <h2 data-bn="সাবস্ক্রিপশন / রিনিউ / পেমেন্ট" data-en="Subscription / renew / payment">সাবস্ক্রিপশন / রিনিউ / পেমেন্ট</h2>
+    <div class="grid">
+      <div class="field"><span data-bn="Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)" data-en="Shop code (pick a saved shop, or type the code)">Shop code (saved দোকান বেছে নিন, অথবা code লিখুন)</span>
+        <input id="sub-shop" aria-label="Shop code" placeholder="DHK-001" autocapitalize="characters" autocomplete="off" list="saved-shops-list">
+        <select id="sub-shop-pick" class="shop-pick" aria-label="Saved shop"></select>
+        <span class="muted shop-hint" id="sub-shop-hint"></span></div>
+      <label><span data-bn="প্ল্যান (মাস)" data-en="Plan (months)">প্ল্যান (মাস)</span>
+        <select id="sub-months"><option>1</option><option>3</option><option>6</option><option selected>12</option><option>24</option></select></label>
+      <label><span data-bn="শুরুর তারিখ" data-en="Start date">শুরুর তারিখ</span><input id="sub-start" type="date"></label>
+      <label><span data-bn="টাকা (৳)" data-en="Amount (BDT)">টাকা (৳)</span><input id="sub-amount" type="number" min="0" step="1"></label>
+      <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
+        <select id="sub-method"><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
+      <label><span>Txn ID</span><input id="sub-txn" autocomplete="off"></label>
+    </div>
+    <p class="muted" id="sub-preview"></p>
+    <p class="warnbox" id="dup-warning" hidden></p>
+    <div class="row">
+      <button type="button" id="sub-add" data-bn="সাবস্ক্রিপশন যোগ" data-en="Add subscription">সাবস্ক্রিপশন যোগ</button>
+      <button type="button" class="ghost" id="sub-extend" data-bn="মেয়াদ বাড়ান (extend)" data-en="Extend">মেয়াদ বাড়ান (extend)</button>
+      <button type="button" class="ghost" id="pay-add" data-bn="শুধু পেমেন্ট রেকর্ড" data-en="Record payment only">শুধু পেমেন্ট রেকর্ড</button>
+    </div>
+    </div>
+  </section>
+  <section class="card admin-sec" id="sec-payments" hidden>
+    <h2 data-bn="💳 পেমেন্ট" data-en="💳 Payments">💳 পেমেন্ট</h2>
     <div class="toolbar">
       <label><span data-bn="মাস" data-en="Month">মাস</span><input id="pay-month" type="month"></label>
       <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
@@ -175,13 +203,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     <div id="monthly-chips" class="chips"></div>
     <p class="muted" id="payments-summary"></p>
     <div id="payments-wrap"></div>
-    <h2 style="margin-top:20px" data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 অডিট (কে কখন কী বদলেছেন)</h2>
+  </section>
+  <section class="card admin-sec" id="sec-audit" hidden>
+    <h2 data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 অডিট (কে কখন কী বদলেছেন)</h2>
     <div id="audit-wrap"></div>
   </section>
+  <section class="card admin-sec" id="sec-export" hidden>
+    <h2 data-bn="⬇️ এক্সপোর্ট / ব্যাকআপ" data-en="⬇️ Export / Backup">⬇️ এক্সপোর্ট / ব্যাকআপ</h2>
+    <div class="row">
+      <button type="button" class="ghost" id="refresh-btn" data-bn="রিফ্রেশ" data-en="Refresh">রিফ্রেশ</button>
+      <button type="button" class="ghost" id="export-json" data-bn="⬇ Full export JSON" data-en="⬇ Full export JSON">⬇ Full export JSON</button>
+      <button type="button" class="ghost" id="export-csv" data-bn="⬇ CSV (প্রতি টেবিল)" data-en="⬇ CSV (per table)">⬇ CSV (প্রতি টেবিল)</button>
+      <button type="button" class="ghost" id="export-filtered-shops" data-bn="⬇ ফিল্টার করা দোকান CSV" data-en="⬇ Filtered shops CSV">⬇ ফিল্টার করা দোকান CSV</button>
+      <button type="button" class="ghost" id="export-filtered-payments" data-bn="⬇ ফিল্টার করা পেমেন্ট CSV" data-en="⬇ Filtered payments CSV">⬇ ফিল্টার করা পেমেন্ট CSV</button>
+    </div>
+    <p class="muted" id="backup-status"></p>
+  </section>
+  <section class="card admin-sec" id="sec-health" hidden>
+    <h2 data-bn="🩺 ডেটা যাচাই" data-en="🩺 Data check">🩺 ডেটা যাচাই</h2>
+    <p class="muted" data-bn="ভুল থাকলে এখানে দেখাবে।" data-en="Problems show here.">ভুল থাকলে এখানে দেখাবে।</p>
+    <div id="health-wrap"></div>
+  </section>
+</div>
+</div>
 </main>
 <script src="membership.js?v=8"></script>
 <script>
 'use strict';
+var ADMIN_SECTIONS=['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-audit','sec-export','sec-health'];
 var lang='bn', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null, detailCode='';
 try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
 document.getElementById('api-url').addEventListener('input',function(e){try{localStorage.setItem('posMembershipApiUrl',e.target.value.trim());}catch(err){}});
@@ -207,7 +256,7 @@ $('login-btn').onclick=function(){
     sessionEnds=Date.now()+30*60000;startSession();
     if(!$('sub-start').value)$('sub-start').value=new Date().toISOString().slice(0,10);
     updatePreview();
-    ['shop-card','sub-card','list-card'].forEach(function(id){$(id).hidden=false;});
+    ADMIN_SECTIONS.forEach(function(id){$(id).hidden=false;});$('admin-nav').hidden=false;
     msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট)':'✅ Signed in (30 minutes)',true);
     return refresh();
   }).catch(function(e){msg('❌ '+e.message,false);});
@@ -222,7 +271,7 @@ function lock(manual){
   $('calendar-wrap').innerHTML='';$('detail-wrap').innerHTML='';detailCode='';
   $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;
   if(sessionTimer)clearInterval(sessionTimer);
-  ['shop-card','sub-card','list-card'].forEach(function(id){$(id).hidden=true;});
+  ADMIN_SECTIONS.forEach(function(id){$(id).hidden=true;});$('admin-nav').hidden=true;
   $('logout-btn').hidden=true;$('session').hidden=true;$('admin-key').value='';
   msg(manual?(lang==='bn'?'🔒 লগআউট হয়েছে':'🔒 Logged out')
     :(lang==='bn'?'⏰ ৩০ মিনিট শেষ — আবার লগইন করুন':'⏰ 30 minutes over — sign in again'),!!manual);
@@ -238,6 +287,20 @@ function startSession(){
   tick();sessionTimer=setInterval(tick,1000);
 }
 $('logout-btn').onclick=function(){lock(true);};
+/* Side menu (desktop) / bottom nav (mobile): jump + active highlight */
+function setActiveNav(id){document.querySelectorAll('.nav-btn').forEach(function(b){
+  b.classList.toggle('active',b.dataset.target===id);});}
+document.querySelectorAll('.nav-btn').forEach(function(b){b.onclick=function(){
+  setActiveNav(b.dataset.target);
+  $(b.dataset.target).scrollIntoView({behavior:'smooth',block:'start'});};});
+if('IntersectionObserver' in window){
+  var navSpy=new IntersectionObserver(function(entries){entries.forEach(function(e){
+    if(e.isIntersecting&&!e.target.hidden)setActiveNav(e.target.id);});},
+    {rootMargin:'-20% 0px -65% 0px'});
+  ADMIN_SECTIONS.forEach(function(id){navSpy.observe($(id));});
+}
+setActiveNav('sec-dashboard');
+
 updateShopPickers();
 function refresh(){return api('adminList').then(function(j){lastList=j;renderList();updateDupWarning();updateBackupStatus();});}
 /* Saved-shop dropdowns: pick fills the code (typing still allowed).
@@ -435,7 +498,7 @@ function renderList(){
     setShopCode('sub-shop',btn.dataset.fuRenew);
     if(['1','3','6','12','24'].indexOf(btn.dataset.plan)>=0)$('sub-months').value=btn.dataset.plan;
     $('sub-start').value=todayStr;updatePreview();updateDupWarning();
-    $('sub-card').scrollIntoView({behavior:'smooth'});
+    setActiveNav('sec-renew');$('sec-renew').scrollIntoView({behavior:'smooth'});
     msg((lang==='bn'?'🔄 রিনিউ: ':'🔄 Renew: ')+btn.dataset.fuRenew+(lang==='bn'?' — টাকা বসিয়ে “মেয়াদ বাড়ান” চাপুন':' — enter amount, then Extend'),true);};});
   var shops={};(lastList.shops||[]).forEach(function(sh){shops[sh.shopCode]=sh;});
   var health=PosMembership.adminDataHealth(lastList,todayStr);
@@ -455,7 +518,7 @@ function renderList(){
     setShopCode('shop-code',sh.shopCode||btn.dataset.healthEdit);$('shop-name').value=sh.shopName||'';
     $('owner-name').value=sh.ownerName||'';$('shop-phone').value=sh.phone||'';
     $('shop-address').value=sh.address||'';$('owner-pin').value='';
-    $('shop-card').scrollIntoView({behavior:'smooth'});
+    setActiveNav('sec-shops');$('shop-card').scrollIntoView({behavior:'smooth'});
     msg((lang==='bn'?'✏️ ঠিক করুন: ':'✏️ Fix: ')+btn.dataset.healthEdit,true);};});
   var rows=view.rows.map(function(r){
     var toggle=r.subId?(r.subStatus==='suspended'
@@ -526,7 +589,7 @@ function renderList(){
       setShopCode('sub-shop',btn.dataset.detailRenew);
       if(['1','3','6','12','24'].indexOf(btn.dataset.plan)>=0)$('sub-months').value=btn.dataset.plan;
       $('sub-start').value=todayStr;updatePreview();updateDupWarning();
-      $('sub-card').scrollIntoView({behavior:'smooth'});};});
+      setActiveNav('sec-renew');$('sec-renew').scrollIntoView({behavior:'smooth'});};});
   } else $('detail-wrap').innerHTML='';
   var payView=PosMembership.adminPaymentsView(lastList,
     {query:$('shop-search').value,month:$('pay-month').value,method:$('pay-method').value});
@@ -556,7 +619,7 @@ function renderList(){
     setShopCode('sub-shop',btn.dataset.renew);
     if(['1','3','6','12','24'].indexOf(btn.dataset.plan)>=0)$('sub-months').value=btn.dataset.plan;
     $('sub-start').value=new Date().toISOString().slice(0,10);updatePreview();
-    $('sub-card').scrollIntoView({behavior:'smooth'});
+    setActiveNav('sec-renew');$('sec-renew').scrollIntoView({behavior:'smooth'});
     msg((lang==='bn'?'🔄 রিনিউ: ':'🔄 Renew: ')+btn.dataset.renew+(lang==='bn'?' — টাকা বসিয়ে “মেয়াদ বাড়ান” চাপুন':' — enter amount, then Extend'),true);};});
   wrap.querySelectorAll('[data-detail]').forEach(function(btn){btn.onclick=function(){
     detailCode=btn.dataset.detail;renderList();
@@ -566,7 +629,7 @@ function renderList(){
     setShopCode('shop-code',sh.shopCode||btn.dataset.edit);$('shop-name').value=sh.shopName||'';
     $('owner-name').value=sh.ownerName||'';$('shop-phone').value=sh.phone||'';
     $('shop-address').value=sh.address||'';$('owner-pin').value='';
-    $('shop-card').scrollIntoView({behavior:'smooth'});
+    setActiveNav('sec-shops');$('shop-card').scrollIntoView({behavior:'smooth'});
     msg((lang==='bn'?'✏️ এডিট: ':'✏️ Edit: ')+btn.dataset.edit,true);};});
   wrap.querySelectorAll('[data-status]').forEach(function(btn){
     btn.onclick=function(){
