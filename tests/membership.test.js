@@ -105,7 +105,7 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=7'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=8'), 'admin renewal UI wired');
 
 
 /* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
@@ -191,7 +191,7 @@ eq(monthly[0].total,0,'empty month kept as 0');
 eq(M.adminMonthlyPayments([],'2026-01-15',3).map(x=>x.month),
   ['2025-11','2025-12','2026-01'],'year boundary');
 ok(adminHtml.includes('id="followup-wrap"')&&adminHtml.includes('id="monthly-chips"')&&
-   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=7'),
+   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=8'),
   'follow-up + monthly UI wired');
 
 /* Data-health check + pre-save entry guard (backend admin run 4) */
@@ -240,7 +240,7 @@ eq(M.adminEntryCheck('payment',{shopCode:'DHK-001',amount:0,method:'Cash'},healt
 eq(M.adminEntryCheck('subscription',{shopCode:'DHK-001',planMonths:12,startsAt:'2026-12-27',amount:9999,method:'bKash',txnId:'NEW1'},healthInput,'2026-12-27'),
   {ok:true,errors:[],warnings:[]},'clean entry passes silently');
 ok(adminHtml.includes('id="health-wrap"')&&adminHtml.includes('entryGuard')&&
-   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=7'),
+   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=8'),
   'health + guard UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'guard run: still no key/token stored');
 
@@ -273,9 +273,31 @@ ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-004'),'10d in 8-30 bucket');
 ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-005'),'24d in 8-30 bucket');
 eq(cal.due60,3); eq(cal.later,0); eq(cal.total,5);
 ok(adminHtml.includes('id="calendar-wrap"')&&adminHtml.includes('id="detail-wrap"')&&
-   adminHtml.includes('data-detail')&&adminHtml.includes('membership.js?v=7'),
+   adminHtml.includes('data-detail')&&adminHtml.includes('membership.js?v=8'),
   'detail + calendar UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'detail run: still no key/token stored');
 
+
+
+/* Saved-shop dropdown (backend admin run 6, Omi 13:37): renew/add/payment
+   shop-code picker lists saved shops, urgent first; typing still allowed */
+const shopOpts=M.adminShopOptions(adminInput,'2026-12-27');
+eq(shopOpts.map(o=>o.shopCode),['DHK-002','DHK-003','DHK-001'],'dropdown urgent first, no-sub shop included');
+eq(shopOpts[2].label,'DHK-001 \u2014 Alpha Store (Rahim)','dropdown label code + shop + owner');
+eq(shopOpts[2].planMonths,12); eq(shopOpts[1].status,'none'); eq(shopOpts[1].expiresAt,'');
+ok(shopOpts[0].urgent&&shopOpts[1].urgent,'urgent flag for dropdown');
+eq(M.adminShopOptions(null,'2026-12-27'),[],'no data = empty dropdown');
+eq(M.adminShopOptions({shops:[{shopCode:' dhk-009 ',shopName:'Solo'}]},'2026-12-27')[0].shopCode,'DHK-009','code normalised in dropdown');
+eq(JSON.stringify(adminInput),beforeAdmin,'dropdown options never mutate input');
+ok(!JSON.stringify(shopOpts).includes('pin'),'dropdown carries no PIN');
+ok(adminHtml.includes('id="sub-shop-pick"')&&adminHtml.includes('id="shop-code-pick"')&&
+   adminHtml.includes('id="saved-shops-list"')&&adminHtml.includes('list="saved-shops-list"')&&
+   adminHtml.includes('updateShopPickers')&&adminHtml.includes('adminShopOptions'),
+  'saved-shop dropdown wired on renew/payment + shop forms, typing via datalist');
+ok(adminHtml.includes('@media(max-width:720px)')&&adminHtml.includes('.grid{grid-template-columns:1fr}')&&
+   adminHtml.includes('.toolbar{grid-template-columns:1fr}')&&adminHtml.includes('min-height:50px')&&
+   adminHtml.includes('.table-wrap table{min-width:640px}'),
+  'mobile: forms stack, big tap targets, tables scroll not squeeze');
+ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'dropdown run: still no key/token stored');
 
 console.log('membership tests: ' + n + ' passed');
