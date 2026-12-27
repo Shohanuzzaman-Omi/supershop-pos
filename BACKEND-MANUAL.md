@@ -1942,6 +1942,18 @@ cashier-12h unchanged, nothing removed, no secrets in repo.
 - Sync: demo separate, toggle default OFF; real shop always auto-sync, toggle hidden.
 - EXIT POINT: Settings full exit export JSON + per-table CSV (schemaVersion 1, see MEMBERSHIP.md) plus admin export; staff metadata only, no PIN/hash/salt/token anywhere. Regular backup prompted when >=24h old.
 
+## Backend admin organised (2026-12-27)
+- membership-admin.html: one row per shop (latest subscription), shops with
+  no subscription shown, urgent first (expired > none > grace > suspended >
+  expiring > active). Search code/shop/owner/mobile (Bangla digits ok),
+  status + plan (1/3/6/12/24/none) filters, clickable summary chips with
+  total + this-month collected, days-left, total/last payment, staff count.
+- One-tap Renew (fills subscription form, plan kept, expiry preview) and
+  Edit (fills shop form, PIN blank); suspend asks confirm; WhatsApp renewal
+  per shop; payments list follows search; logout + 30-min countdown auto-lock.
+- Admin key/token still never stored (URL only); BN/EN; mobile table scrolls.
+  Client POS untouched (membership.js only gained a pure admin function).
+
 ## Backend-only setup/plan + expired blank page (run106, 2026-12-27)
 - Client Settings no longer shows: Google Sheet/Apps Script sync URL,
   branch sync token, membership setup (mode/shop code/Membership Apps

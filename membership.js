@@ -245,6 +245,81 @@
       if (counts[r.status] != null) counts[r.status]++; });
     return { rows: out, counts: counts };
   }
+
+  /* Admin organised view (Omi only): ONE row per shop (latest subscription),
+     shops with no subscription included, urgent first, search + status/plan
+     filter. Pure/read-only; input never mutated. */
+  function adminShopView(input, today, opts) {
+    input = input || {}; opts = opts || {}; today = isoDate(today);
+    var q = String(opts.query || '').trim().toLowerCase()
+      .replace(/[০-৯]/g, function (d) { return '০১২৩৪৫৬৭৮৯'.indexOf(d); });
+    var statusFilter = String(opts.status || 'all');
+    var planFilter = String(opts.plan == null ? 'all' : opts.plan);
+    var subs = {}, pays = {}, staffCount = {};
+    rows(input.subscriptions).forEach(function (sub) {
+      if (!sub) return; var c = normalizeShopCode(sub.shopCode);
+      var cur = subs[c];
+      if (!cur || String(sub.expiresAt || '') > String(cur.expiresAt || '') ||
+          (String(sub.expiresAt || '') === String(cur.expiresAt || '') && sub.status === 'suspended'))
+        subs[c] = sub;
+    });
+    rows(input.payments).forEach(function (pay) {
+      if (!pay) return; var c = normalizeShopCode(pay.shopCode);
+      (pays[c] = pays[c] || []).push(pay);
+    });
+    rows(input.staff).forEach(function (st) {
+      if (!st) return; var c = normalizeShopCode(st.shopCode);
+      staffCount[c] = (staffCount[c] || 0) + 1;
+    });
+    var shopMap = {};
+    rows(input.shops).forEach(function (sh) { if (sh) shopMap[normalizeShopCode(sh.shopCode)] = sh; });
+    Object.keys(subs).forEach(function (c) { if (!shopMap[c]) shopMap[c] = { shopCode: c }; });
+    var rank = { expired: 0, none: 1, grace: 2, suspended: 3, expiring: 4, unknown: 5, active: 6 };
+    var all = Object.keys(shopMap).map(function (code) {
+      var shop = shopMap[code] || {}, sub = subs[code] || null;
+      var st = sub ? ((sub.statusNow && sub.statusNow.code) ? sub.statusNow
+        : subscriptionStatus(sub, today)) : { code: 'none' };
+      var list = (pays[code] || []).slice().sort(function (a, b) {
+        return String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')); });
+      return { shopCode: code, shopName: String(shop.shopName || ''),
+        ownerName: String(shop.ownerName || ''), phone: String(shop.phone || ''),
+        address: String(shop.address || ''), waPhone: normalizeBdPhone(shop.phone),
+        subId: sub ? String(sub.id || '') : '', subStatus: sub ? String(sub.status || 'active') : '',
+        planMonths: sub ? (Number(sub.planMonths) || 0) : 0,
+        startsAt: sub ? isoDate(sub.startsAt) : '', expiresAt: sub ? isoDate(sub.expiresAt) : '',
+        status: st.code, daysLeft: sub ? (typeof st.daysLeft === 'number' ? st.daysLeft
+          : dayDiff(today, sub.expiresAt)) : null,
+        amount: sub ? (Number(sub.amount) || 0) : 0,
+        method: sub ? String(sub.method || '') : '', txnId: sub ? String(sub.txnId || '') : '',
+        totalPaid: list.reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0),
+        paymentCount: list.length, lastPayment: list[0] || null,
+        staffCount: staffCount[code] || 0,
+        urgent: ['expired', 'none', 'grace', 'suspended', 'expiring'].indexOf(st.code) >= 0 };
+    }).sort(function (a, b) {
+      return (rank[a.status] - rank[b.status]) ||
+        String(a.expiresAt || '9999').localeCompare(String(b.expiresAt || '9999')) ||
+        String(a.shopName || a.shopCode).localeCompare(String(b.shopName || b.shopCode));
+    });
+    var month = today ? today.slice(0, 7) : '';
+    var counts = { total: all.length, urgent: 0, active: 0, expiring: 0, grace: 0,
+      expired: 0, suspended: 0, none: 0, totalPaid: 0, monthPaid: 0 };
+    all.forEach(function (r) { if (r.urgent) counts.urgent++;
+      if (counts[r.status] != null) counts[r.status]++; counts.totalPaid += r.totalPaid; });
+    rows(input.payments).forEach(function (pay) {
+      if (pay && month && String(pay.paidAt || pay.createdAt || '').slice(0, 7) === month)
+        counts.monthPaid += Number(pay.amount) || 0;
+    });
+    var filtered = all.filter(function (r) {
+      if (statusFilter === 'urgent' && !r.urgent) return false;
+      if (statusFilter !== 'all' && statusFilter !== 'urgent' && r.status !== statusFilter) return false;
+      if (planFilter !== 'all' && String(r.planMonths) !== planFilter) return false;
+      if (!q) return true;
+      var hay = [r.shopCode, r.shopName, r.ownerName, r.phone, r.address,
+        String(r.phone).replace(/[^0-9]/g, '')].join(' ').toLowerCase();
+      return q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+    return { rows: filtered, allRows: all, counts: counts };
+  }
   function renewalWhatsAppText(row, lang) {
     row = row || {}; var name = row.shopName || row.shopCode || '';
     if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
@@ -280,6 +355,6 @@
     ownerCanAddStaff: ownerCanAddStaff, syncPolicy: syncPolicy,
     stripSecrets: stripSecrets, exportAll: exportAll,
     tableCsv: tableCsv, exportCsvBundle: exportCsvBundle, backupDue: backupDue,
-    normalizeBdPhone: normalizeBdPhone, renewalCentre: renewalCentre,
+    normalizeBdPhone: normalizeBdPhone, renewalCentre: renewalCentre, adminShopView: adminShopView,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });
