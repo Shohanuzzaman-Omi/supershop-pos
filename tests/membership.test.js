@@ -105,7 +105,7 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=4'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=5'), 'admin renewal UI wired');
 
 
 /* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
@@ -165,5 +165,33 @@ ok(adminHtml.includes('id="dup-warning"') && adminHtml.includes('id="pay-month"'
    adminHtml.includes('allowDuplicate') && adminHtml.includes('Content-Security-Policy') &&
    adminHtml.includes('no-referrer'),'admin dup/filter/audit/security UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'still no key/token stored');
+
+/* Follow-up queue + monthly payment summary (backend admin run 3) */
+const fuInput={shops:[...adminInput.shops,
+    {shopCode:'DHK-004',shopName:'Delta',ownerName:'Hasan',phone:''},
+    {shopCode:'DHK-005',shopName:'Echo',ownerName:'Iqbal',phone:'01511000005'}],
+  subscriptions:[...adminInput.subscriptions,
+    {id:'S4',shopCode:'DHK-004',planMonths:6,startsAt:'2026-07-10',expiresAt:'2027-01-06',amount:4999,status:'active'},
+    {id:'S5',shopCode:'DHK-005',planMonths:12,startsAt:'2026-01-20',expiresAt:'2027-01-20',amount:9999,status:'active'}],
+  payments:adminInput.payments,staff:[]};
+const beforeFu=JSON.stringify(fuInput);
+const fq=M.adminFollowUpQueue(fuInput,'2026-12-27');
+eq(fq.rows.map(r=>r.shopCode),['DHK-002','DHK-003','DHK-001','DHK-004'],
+  'follow-up: expired, none, expiring, soon(10d); active 24d excluded');
+eq(fq.rows[3].kind,'soon'); ok(fq.rows[3].actionBn.length>0&&fq.rows[3].actionEn.length>0);
+eq(fq.rows[3].canWhatsApp,false,'no phone flagged'); eq(fq.counts.noPhone,1);
+eq(fq.counts.total,4);
+eq(JSON.stringify(fuInput),beforeFu,'follow-up never mutates input');
+const monthly=M.adminMonthlyPayments(
+  [{amount:100,paidAt:'2026-12-01'},{amount:50,paidAt:'2026-12-20'},
+   {amount:200,paidAt:'2026-10-05'},{amount:999,paidAt:'2025-01-01'}],'2026-12-27',6);
+eq(monthly.map(x=>x.month),['2026-07','2026-08','2026-09','2026-10','2026-11','2026-12']);
+eq(monthly[5].total,150); eq(monthly[5].count,2); eq(monthly[3].total,200);
+eq(monthly[0].total,0,'empty month kept as 0');
+eq(M.adminMonthlyPayments([],'2026-01-15',3).map(x=>x.month),
+  ['2025-11','2025-12','2026-01'],'year boundary');
+ok(adminHtml.includes('id="followup-wrap"')&&adminHtml.includes('id="monthly-chips"')&&
+   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=5'),
+  'follow-up + monthly UI wired');
 
 console.log('membership tests: ' + n + ' passed');
