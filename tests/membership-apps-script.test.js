@@ -224,4 +224,23 @@ test('adminDeleteShop field aliases: adminToken + confirmShopCode (deployed name
   assert.strictEqual(login.ok, true);
   assert.strictEqual(login.adminToken, login.token, 'login returns both token names');
 });
+test('adminReduceSubscription / adminSetExpiry: shorten, past expiry, guards', () => {
+  assert.strictEqual(call({ action: 'adminUpsertShop', token, shopCode: 'QA-EXP1',
+    shopName: 'QA Expiry', ownerName: 'QA', ownerPin: '4321' }).ok, true);
+  const sub = call({ action: 'adminAddSubscription', token, shopCode: 'QA-EXP1',
+    planMonths: 1, amount: 0, method: '', startsAt: '2026-12-27' });
+  assert.strictEqual(sub.ok, true); assert.strictEqual(sub.subscription.expiresAt, '2027-01-27');
+  assert.strictEqual(call({ action: 'adminReduceSubscription', token, shopCode: 'QA-EXP1' }).ok, false, 'amount required');
+  assert.strictEqual(call({ action: 'adminReduceSubscription', token, shopCode: 'NOPE-1', reduceDays: 7 }).code, 'unknown-shop');
+  const r1 = call({ action: 'adminReduceSubscription', token, shopCode: 'QA-EXP1', reduceDays: 7 });
+  assert.strictEqual(r1.ok, true); assert.strictEqual(r1.expiresAt, '2027-01-20');
+  const r2 = call({ action: 'adminReduceSubscription', token, shopCode: 'QA-EXP1', reduceMonths: 1 });
+  assert.strictEqual(r2.ok, true); assert.strictEqual(r2.expiresAt, '2026-12-20');
+  const r3 = call({ action: 'adminSetExpiry', token, shopCode: 'QA-EXP1', setExpiresAt: '2026-12-01' });
+  assert.strictEqual(r3.ok, true); assert.strictEqual(r3.expiresAt, '2026-12-01');
+  const v = call({ action: 'verifyShop', shopCode: 'QA-EXP1' });
+  assert.strictEqual(v.subscription.code, 'expired', 'past grace = expired');
+  assert.strictEqual(call({ action: 'adminSetExpiry', token, shopCode: 'QA-EXP1', setExpiresAt: 'bad' }).ok, false);
+  assert.strictEqual(call({ action: 'adminDeleteShop', token, shopCode: 'QA-EXP1', confirmCode: 'QA-EXP1' }).ok, true);
+});
 console.log('\nAll ' + passed + ' membership Apps Script tests passed.');

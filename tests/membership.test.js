@@ -388,4 +388,5 @@ ok(!adminHtml.includes('data-target="sec-audit"')&&!adminHtml.includes('data-tar
 ok(adminHtml.includes('id="more-tools"')&&adminHtml.includes('More tools'),'more tools grouping');
 ok(adminHtml.includes('id="sec-help"')&&adminHtml.includes('Help — how to use this admin')&&adminHtml.includes('Failed to fetch')&&adminHtml.includes('Monthly / yearly reports')&&adminHtml.includes('Delete a shop')&&adminHtml.includes('Follow-up'),'help manual topics');
 ok(adminHtml.includes('border-top:10px')&&adminHtml.includes('#sec-reports{border-top-color')&&adminHtml.includes('min-height:64px'),'big colour-separated sections + mobile nav');
+ok(adminHtml.includes('id="sub-reduce"')&&adminHtml.includes('id="sub-set-expiry"')&&adminHtml.includes('adminReduceSubscription')&&adminHtml.includes('Reduce subscription'),'reduce subscription UI');
 console.log('membership tests: ' + n + ' passed');
