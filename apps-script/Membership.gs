@@ -287,6 +287,42 @@ function doPost(e) {
         audit_(ss, action, shopCode, months + 'm until ' + subRec.expiresAt);
         return jsonOut_({ ok: true, subscription: subRec, statusNow: subStatus_(subRec, today) });
       }
+      if (action === 'adminReduceSubscription' || action === 'adminSetExpiry') {
+        /* Reduce / set expiry (Omi 2026-12-27): shorten the latest
+           subscription by days/months, or set an exact expiry date
+           (may be in the past — that is how expiry is tested/ended).
+           No payment row is created; audit keeps the change. */
+        if (!shopCode || !mRows_(ss, 'Shops').some(function (x) { return normCode_(x.shopCode) === shopCode; }))
+          return jsonOut_({ ok: false, code: 'unknown-shop',
+            error: 'No shop with code ' + shopCode + ' — add the shop first' });
+        var target = latestSub_(ss, shopCode);
+        if (!target) return jsonOut_({ ok: false, error: 'This shop has no subscription to reduce' });
+        var oldExpiry = String(target.expiresAt).slice(0, 10), newExpiry = '';
+        var setDate = String(body.setExpiresAt || body.expiresAt || '').slice(0, 10);
+        if (setDate) {
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(setDate) || isNaN(Date.parse(setDate + 'T00:00:00Z')))
+            return jsonOut_({ ok: false, error: 'Expiry date must be yyyy-MM-dd' });
+          newExpiry = setDate;
+        } else {
+          var rd = Number(body.reduceDays) || 0, rm = Number(body.reduceMonths) || 0;
+          if ((rd <= 0 && rm <= 0) || rd > 3650 || rm > 120)
+            return jsonOut_({ ok: false, error: 'Enter how many days or months to reduce' });
+          newExpiry = rm > 0 ? addMonths_(oldExpiry, -rm) : oldExpiry;
+          if (rd > 0) {
+            var d = new Date(Date.parse(newExpiry + 'T00:00:00Z') - rd * 86400000);
+            newExpiry = d.toISOString().slice(0, 10);
+          }
+          if (newExpiry >= oldExpiry)
+            return jsonOut_({ ok: false, error: 'New expiry must be earlier than ' + oldExpiry });
+        }
+        target.expiresAt = newExpiry;
+        target.updatedAt = new Date().toISOString();
+        mWrite_(ss, 'Subscriptions', target, target._row);
+        audit_(ss, action, shopCode, oldExpiry + ' -> ' + newExpiry);
+        return jsonOut_({ ok: true, shopCode: shopCode, oldExpiresAt: oldExpiry,
+          expiresAt: newExpiry, subscription: stripRow_(target),
+          statusNow: subStatus_(target, today) });
+      }
       if (action === 'adminRecordPayment') {
         if (!shopCode || !(Number(body.amount) > 0))
           return jsonOut_({ ok: false, error: 'Shop code and amount required' });
