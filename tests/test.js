@@ -5503,6 +5503,24 @@ test('quotation edit: same number/status, items change, memo not editable', () =
   assert.ok(html.includes('app.js?v=134'));
 });
 
-test('admin PWA separate manifest install shell no key storage',()=>{const fs=require('fs'),path=require('path');const m=JSON.parse(fs.readFileSync(path.join(__dirname,'..','admin-manifest.webmanifest'),'utf8'));assert.equal(m.start_url,'membership-admin.html');assert.equal(m.display,'standalone');const h=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');assert.ok(h.includes('admin-manifest.webmanifest')&&h.includes('install-btn')&&h.includes('beforeinstallprompt'));assert.ok(!/localStorage[^\n]*admin-key|sessionStorage[^\n]*admin-key/.test(h));const sw=fs.readFileSync(path.join(__dirname,'..','admin-sw.js'),'utf8');assert.ok(sw.includes('pos-admin-v3')&&sw.includes('u.origin!==self.location.origin'));});
+test('admin PWA separate manifest install shell no key storage',()=>{const fs=require('fs'),path=require('path');const m=JSON.parse(fs.readFileSync(path.join(__dirname,'..','admin-manifest.webmanifest'),'utf8'));assert.equal(m.start_url,'membership-admin.html');assert.equal(m.display,'standalone');const h=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');assert.ok(h.includes('admin-manifest.webmanifest')&&h.includes('install-btn')&&h.includes('beforeinstallprompt'));assert.ok(!/localStorage[^\n]*admin-key|sessionStorage[^\n]*admin-key/.test(h));const sw=fs.readFileSync(path.join(__dirname,'..','admin-sw.js'),'utf8');assert.ok(sw.includes('pos-admin-v4')&&sw.includes('u.origin!==self.location.origin'));});
 
 test('admin responsive: grid blowout guard, floating mobile nav, desktop table scroll',()=>{const fs=require('fs'),path=require('path');const h=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');assert.ok(h.includes('overflow-x:clip'));assert.ok(h.includes('.layout>* ,.content>*,main>*{min-width:0}'));assert.ok(h.includes('minmax(min(190px,100%),1fr)'));assert.ok(h.includes('backdrop-filter:blur(14px)'));assert.ok(h.includes('@media(min-width:861px)'));assert.ok(h.includes('max-height:72vh'));assert.ok(h.includes('.nav-btn{flex:1 1 0;min-width:0'));});
+test('admin tab screens: login hidden after sign-in, one section at a time, no scroll-jump nav',()=>{const fs=require('fs'),path=require('path');const h=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');
+assert.ok(h.includes("$('login-card').hidden=true;$('admin-nav').hidden=false;showScreen('sec-dashboard')"),'login form hidden on sign-in');
+assert.ok(h.includes("$('login-card').hidden=false"),'login form back on lock');
+assert.ok(h.includes('#login-card[hidden],.admin-sec[hidden],#more-tools[hidden]{display:none!important}'));
+assert.ok(h.includes("function showScreen(id)"));
+assert.ok(h.includes("'sec-payments':['sec-payments','sec-reports']"),'Reports tab = payments+reports');
+assert.ok(h.includes("'sec-more':['sec-audit','sec-export','sec-health']"),'More tab = audit/export/health');
+assert.ok(h.includes('data-target="sec-more"'));
+assert.ok(h.includes('showScreen(b.dataset.target)'));
+assert.ok(!h.includes('IntersectionObserver'),'no scroll-spy');
+assert.ok(!/\$\(b\.dataset\.target\)\.scrollIntoView/.test(h),'nav does not scroll to section');
+const sw=fs.readFileSync(path.join(__dirname,'..','admin-sw.js'),'utf8');assert.ok(sw.includes('pos-admin-v4'));});
+test('admin premium app design layer mobile+desktop',()=>{const fs=require('fs'),path=require('path');const h=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');
+assert.ok(h.includes('Premium app design 2026-12-28'));
+assert.ok(h.includes('@media(min-width:901px)')&&h.includes('grid-template-columns:248px'));
+assert.ok(h.includes('rgba(6,61,34,.94)')&&h.includes('.nav-btn.active{background:linear-gradient(140deg,#f5b921'));
+assert.ok(h.includes('@keyframes screenIn')&&h.includes('prefers-reduced-motion'));
+assert.ok(h.includes('border-radius:var(--radius)'));});

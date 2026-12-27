@@ -314,8 +314,8 @@ ok(adminHtml.indexOf('id="sec-dashboard"')<adminHtml.indexOf('id="sec-shops"')&&
    adminHtml.indexOf('id="sec-export"')<adminHtml.indexOf('id="sec-health"'),
   'sections in organised order');
 ok(adminHtml.includes('id="admin-nav"')&&adminHtml.includes('position:sticky')&&
-   adminHtml.includes('IntersectionObserver')&&adminHtml.includes('setActiveNav'),
-  'desktop side menu sticky with active highlight');
+   adminHtml.includes('function showScreen')&&adminHtml.includes('setActiveNav')&&!adminHtml.includes('IntersectionObserver'),
+  'desktop side menu sticky, tab screens with active highlight');
 ok(adminHtml.includes('@media(max-width:860px)')&&adminHtml.includes('position:fixed')&&
    adminHtml.includes('bottom:0')&&adminHtml.includes('env(safe-area-inset-bottom)')&&
    adminHtml.includes('min-height:58px'),
@@ -398,7 +398,7 @@ ok(adminHtml.includes('class="reduce-box"')&&adminHtml.includes('#shop-card{marg
    adminHtml.includes('#sub-card{border'),'colour-separated shop/renew/reduce panels');
 ok(adminHtml.includes('function busy(ids,fn)')&&adminHtml.includes("busy(['sub-add','sub-extend','pay-add']")&&
    adminHtml.includes("busy(['shop-save']"),'write buttons locked while saving (no double-record)');
-ok(adminHtml.includes('navMap')&&adminHtml.includes("'sec-reports':'sec-payments'"),'scroll-spy maps report/tools sections to Reports nav');
+ok(adminHtml.includes("'sec-payments':['sec-payments','sec-reports']")&&adminHtml.includes("'sec-more':['sec-audit','sec-export','sec-health']")&&adminHtml.includes("$('login-card').hidden=true"),'tab screens map Reports/More, login hidden after sign-in');
 ok(adminHtml.includes('#msg{position:sticky')&&adminHtml.includes("e.key==='Enter'"),'sticky status message + Enter to sign in');
 /* Backend simplify 2/3 2026-12-27: readable money, clear preview, clean print, bugfixes */
 ok(adminHtml.includes("function fmt(n)")&&adminHtml.includes("toLocaleString('en-IN')")&&
