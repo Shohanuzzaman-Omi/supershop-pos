@@ -12787,17 +12787,18 @@ function initReportsNav(){
 /* settings + sync */
 function renderCoupons(){
   var box=$('coupons-list'); if(!box)return;
-  box.innerHTML=(state.coupons||[]).length?'<table class="table dense"><tr><th>Code</th><th>Offer</th><th>শর্ত</th><th>Used</th><th></th></tr>'+
+  var en=state.lang==='en';
+  box.innerHTML=(state.coupons||[]).length?'<table class="table dense"><tr><th>Code</th><th>Offer</th><th>'+(en?'Terms':'শর্ত')+'</th><th>Used</th><th></th></tr>'+
     state.coupons.map(function(c,i){return '<tr><td><b>'+esc(c.code)+'</b>'+(c.active===false?' <span class="chip chip-off">off</span>':'')+'</td>'+
       '<td>'+(c.type==='flat'?money(c.value)+' off':c.value+'% off'+(c.maxDiscount?' · max '+money(c.maxDiscount):''))+'</td>'+
-      '<td>min '+money(c.minBill)+(c.startDate||c.endDate?' · '+esc(c.startDate||'…')+' → '+esc(c.endDate||'…'):'')+(c.perCustomerLimit?' · per customer '+c.perCustomerLimit:'')+'</td>'+
+      '<td>min '+money(c.minBill)+(c.startDate||c.endDate?' · '+esc(c.startDate||'…')+' → '+esc(c.endDate||'…'):'')+(c.perCustomerLimit?' · '+(en?'per customer ':'প্রতি কাস্টমার ')+c.perCustomerLimit:'')+'</td>'+
       '<td>'+(c.usedCount||0)+(c.usageLimit?'/'+c.usageLimit:'')+'</td>'+
-      '<td><button class="mini-btn" type="button" data-coupon-toggle="'+i+'">'+(c.active===false?'চালু করুন':'বন্ধ করুন')+'</button></td></tr>';}).join('')+'</table>'
-    :'<p class="muted">এখনো কোনো কুপন নেই — নিচে বানান (demo: WELCOME10, FLAT50)।</p>';
+      '<td><button class="mini-btn" type="button" data-coupon-toggle="'+i+'">'+(c.active===false?(en?'Enable':'চালু করুন'):(en?'Disable':'বন্ধ করুন'))+'</button></td></tr>';}).join('')+'</table>'
+    :'<p class="muted">'+(en?'No coupons yet — create one below (demo: WELCOME10, FLAT50).':'এখনো কোনো কুপন নেই — নিচে বানান (demo: WELCOME10, FLAT50)।')+'</p>';
   box.querySelectorAll('[data-coupon-toggle]').forEach(function(b){b.onclick=function(){
     var c=state.coupons[+b.dataset.couponToggle];c.active=c.active===false;
     audit(c.active?'coupon_activated':'coupon_deactivated',c.code);save();renderCoupons();
-    toast(c.code+(c.active?' চালু হয়েছে':' বন্ধ হয়েছে'));};});
+    toast(c.code+(en?(c.active?' enabled':' disabled'):(c.active?' চালু হয়েছে':' বন্ধ হয়েছে')));};});
 }
 
 function renderPlan(){
