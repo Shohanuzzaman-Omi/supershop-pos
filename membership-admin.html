@@ -113,6 +113,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     <button type="button" class="nav-btn" data-target="sec-shops"><span class="nav-ico">🏪</span><span data-bn="দোকান" data-en="Shops">দোকান</span></button>
     <button type="button" class="nav-btn" data-target="sec-renew"><span class="nav-ico">🔄</span><span data-bn="রিনিউ / মেম্বারশিপ" data-en="Renew / Membership">রিনিউ / মেম্বারশিপ</span></button>
     <button type="button" class="nav-btn" data-target="sec-payments"><span class="nav-ico">💳</span><span data-bn="পেমেন্ট" data-en="Payments">পেমেন্ট</span></button>
+    <button type="button" class="nav-btn" data-target="sec-reports"><span class="nav-ico">📊</span><span data-bn="রিপোর্ট" data-en="Reports">রিপোর্ট</span></button>
     <button type="button" class="nav-btn" data-target="sec-audit"><span class="nav-ico">🕘</span><span data-bn="অডিট" data-en="Audit">অডিট</span></button>
     <button type="button" class="nav-btn" data-target="sec-export"><span class="nav-ico">⬇️</span><span data-bn="এক্সপোর্ট / ব্যাকআপ" data-en="Export / Backup">এক্সপোর্ট / ব্যাকআপ</span></button>
     <button type="button" class="nav-btn" data-target="sec-health"><span class="nav-ico">🩺</span><span data-bn="ডেটা যাচাই" data-en="Data check">ডেটা যাচাই</span></button>
@@ -204,6 +205,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
     <p class="muted" id="payments-summary"></p>
     <div id="payments-wrap"></div>
   </section>
+  <section class="card admin-sec" id="sec-reports" hidden>
+    <h2 data-bn="📊 রিপোর্ট (মাসিক / বার্ষিক)" data-en="📊 Reports (monthly / yearly)">📊 রিপোর্ট (মাসিক / বার্ষিক)</h2>
+    <div class="toolbar">
+      <label><span data-bn="ধরন" data-en="Type">ধরন</span>
+        <select id="report-type"><option value="month" data-bn="মাসিক" data-en="Monthly">মাসিক</option><option value="year" data-bn="বার্ষিক" data-en="Yearly">বার্ষিক</option></select></label>
+      <label><span data-bn="মাস" data-en="Month">মাস</span><input id="report-month" type="month"></label>
+      <label><span data-bn="বছর" data-en="Year">বছর</span><input id="report-year" type="number" min="2020" max="2100" step="1"></label>
+    </div>
+    <div class="row">
+      <button type="button" class="ghost" id="report-csv" data-bn="⬇ রিপোর্ট CSV" data-en="⬇ Report CSV">⬇ রিপোর্ট CSV</button>
+      <button type="button" class="ghost" id="report-print" data-bn="🖨 প্রিন্ট" data-en="🖨 Print">🖨 প্রিন্ট</button>
+    </div>
+    <div id="report-wrap"></div>
+  </section>
   <section class="card admin-sec" id="sec-audit" hidden>
     <h2 data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 অডিট (কে কখন কী বদলেছেন)</h2>
     <div id="audit-wrap"></div>
@@ -227,10 +242,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 </div>
 </div>
 </main>
-<script src="membership.js?v=8"></script>
+<script src="membership.js?v=9"></script>
 <script>
 'use strict';
-var ADMIN_SECTIONS=['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-audit','sec-export','sec-health'];
+var ADMIN_SECTIONS=['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-reports','sec-audit','sec-export','sec-health'];
 var lang='bn', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null, detailCode='';
 try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
 document.getElementById('api-url').addEventListener('input',function(e){try{localStorage.setItem('posMembershipApiUrl',e.target.value.trim());}catch(err){}});
@@ -313,7 +328,7 @@ function lock(manual){
   shopOptions=[];updateShopPickers();
   $('list-wrap').innerHTML='';$('payments-wrap').innerHTML='';$('audit-wrap').innerHTML='';
   $('followup-wrap').innerHTML='';$('monthly-chips').innerHTML='';$('health-wrap').innerHTML='';
-  $('calendar-wrap').innerHTML='';$('detail-wrap').innerHTML='';detailCode='';
+  $('calendar-wrap').innerHTML='';$('detail-wrap').innerHTML='';detailCode='';$('report-wrap').innerHTML='';
   $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;
   if(sessionTimer)clearInterval(sessionTimer);
   ADMIN_SECTIONS.forEach(function(id){$(id).hidden=true;});$('admin-nav').hidden=true;
@@ -581,7 +596,8 @@ function renderList(){
       '<td><span class="pill '+esc(r.status)+'">'+esc(statusLabel(r.status))+'</span></td>'+
       '<td><div class="row"><button type="button" data-renew="'+esc(r.shopCode)+'" data-plan="'+esc(r.planMonths||12)+'">🔄 '+(lang==='bn'?'রিনিউ':'Renew')+'</button>'+
       '<button type="button" class="ghost" data-detail="'+esc(r.shopCode)+'">👁 '+(lang==='bn'?'বিস্তারিত':'Detail')+'</button>'+
-      '<button type="button" class="ghost" data-edit="'+esc(r.shopCode)+'">✏️ '+(lang==='bn'?'এডিট':'Edit')+'</button>'+toggle+
+      '<button type="button" class="ghost" data-edit="'+esc(r.shopCode)+'">✏️ '+(lang==='bn'?'এডিট':'Edit')+'</button>'+
+      '<button type="button" class="danger" data-delete-shop="'+esc(r.shopCode)+'">🗑 '+(lang==='bn'?'মুছুন':'Delete')+'</button>'+toggle+
       (r.waPhone?'<a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+r.waPhone+'?text='+
         encodeURIComponent(PosMembership.renewalWhatsAppText(r,lang))+'">💬 WhatsApp</a>':'')+
       '</div></td></tr>';
@@ -685,6 +701,16 @@ function renderList(){
         .catch(function(e){msg('❌ '+e.message,false);});
     };
   });
+  wrap.querySelectorAll('[data-delete-shop]').forEach(function(btn){btn.onclick=function(){
+    var code=btn.dataset.deleteShop;
+    if(!confirm((lang==='bn'?'⚠️ এই দোকান, সাবস্ক্রিপশন, পেমেন্ট ও স্টাফ সব মুছে যাবে: ':'⚠️ Delete this shop, subscriptions, payments and staff: ')+code))return;
+    var typed=prompt((lang==='bn'?'নিশ্চিত করতে shop code হুবহু লিখুন: ':'Type the exact shop code to confirm: ')+code);
+    if(String(typed||'').trim().toUpperCase()!==code){msg(lang==='bn'?'❌ Code মেলেনি — মোছা হয়নি':'❌ Code did not match — not deleted',false);return;}
+    api('adminDeleteShop',{shopCode:code,confirmCode:code}).then(function(){
+      if(detailCode===code)detailCode='';
+      msg((lang==='bn'?'🗑 মুছে গেছে: ':'🗑 Deleted: ')+code,true);return refresh();
+    }).catch(function(e){msg('❌ '+e.message+(lang==='bn'?' — Membership.gs redeploy লাগতে পারে':' — Membership.gs may need redeploy'),false);});
+  };});
   var audit=PosMembership.adminAuditView(lastList.audit||[],{query:$('shop-search').value.trim(),limit:50});
   $('audit-wrap').innerHTML=(lastList.audit==null)
     ?'<p class="muted">'+(lang==='bn'?'অডিট দেখতে Membership.gs-এর নতুন সংস্করণ redeploy করুন (adminList এখন audit পাঠায়)। বাকি সব আগের মতোই চলবে।'
@@ -693,7 +719,35 @@ function renderList(){
       (audit.rows.map(function(a){return '<tr><td>'+esc(String(a.at||'').replace('T',' ').slice(0,16))+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.shopCode)+'</td><td>'+esc(a.detail)+'</td></tr>';}).join('')||
       '<tr><td colspan="4" class="muted">'+(lang==='bn'?'কোনো অডিট এন্ট্রি নেই':'No audit entries')+'</td></tr>')+'</table></div>'+
       '<p class="muted">'+(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+audit.rows.length+' / '+audit.count+'</p>';
+  renderReport();
 }
+
+function currentReport(){
+  if(!lastList||!PosMembership.adminPeriodReport)return null;
+  var period=$('report-type').value==='year'?String($('report-year').value||''):String($('report-month').value||'');
+  return PosMembership.adminPeriodReport(lastList,period);
+}
+function renderReport(){
+  var wrap=$('report-wrap');if(!wrap)return;
+  if(!$('report-month').value)$('report-month').value=new Date().toISOString().slice(0,7);
+  if(!$('report-year').value)$('report-year').value=new Date().getFullYear();
+  var r=currentReport();if(!r){wrap.innerHTML='';return;}
+  function list(codes){return codes.length?esc(codes.join(', ')):'—';}
+  wrap.innerHTML='<div class="chips"><span class="chip money">💰 '+(lang==='bn'?'কালেকশন ৳':'Collection ৳')+r.collection+' ('+r.paymentCount+')</span>'+
+    '<span class="chip">🆕 '+(lang==='bn'?'নতুন দোকান ':'New shops ')+r.newShops.length+'</span>'+
+    '<span class="chip">🔄 '+(lang==='bn'?'রিনিউ ':'Renewed ')+r.renewedShops.length+'</span>'+
+    '<span class="chip urgent">⛔ '+(lang==='bn'?'মেয়াদ শেষ ':'Expired ')+r.expiredShops.length+'</span></div>'+
+    '<p class="muted"><strong>'+esc(r.period)+'</strong><br>🆕 '+list(r.newShops)+'<br>🔄 '+list(r.renewedShops)+'<br>⛔ '+list(r.expiredShops)+'</p>'+
+    '<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'প্ল্যান':'Plan')+'</th><th>'+(lang==='bn'?'সংখ্যা':'Count')+'</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th></tr>'+
+    (r.plans.map(function(x){return '<tr><td>'+x.planMonths+' '+(lang==='bn'?'মাস':'mo')+'</td><td>'+x.count+'</td><td>৳'+x.amount+'</td></tr>';}).join('')||'<tr><td colspan="3" class="muted">—</td></tr>')+'</table></div>'+
+    '<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'মাধ্যম':'Method')+'</th><th>'+(lang==='bn'?'সংখ্যা':'Count')+'</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th></tr>'+
+    (r.methods.map(function(x){return '<tr><td>'+esc(x.method)+'</td><td>'+x.count+'</td><td>৳'+x.amount+'</td></tr>';}).join('')||'<tr><td colspan="3" class="muted">—</td></tr>')+'</table></div>';
+}
+['report-type','report-month','report-year'].forEach(function(id){
+  $(id).addEventListener('change',renderReport);$(id).addEventListener('input',renderReport);});
+$('report-csv').onclick=function(){var r=currentReport();if(!r)return;
+  download('backend-report-'+r.period+'.csv',csvOf(r.payments.length?r.payments:[{period:r.period,collection:r.collection}]),'text/csv;charset=utf-8');};
+$('report-print').onclick=function(){window.print();};
 function download(name,text,type){
   var a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain;charset=utf-8'}));

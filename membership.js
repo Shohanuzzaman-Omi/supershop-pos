@@ -769,6 +769,44 @@
     });
   }
 
+
+  /* Monthly/yearly backend report: collection, new/renewed/expired
+     shops, plan + method breakdown. Period 'yyyy-mm' or 'yyyy'. Pure. */
+  function adminPeriodReport(input, period) {
+    input = input || {}; period = String(period || '');
+    var yearly = /^\d{4}$/.test(period);
+    if (!yearly && !/^\d{4}-\d{2}$/.test(period)) return null;
+    function inP(d) { d = isoDate(d || ''); return yearly ? d.slice(0,4)===period : d.slice(0,7)===period; }
+    var shops = rows(input.shops), subs = rows(input.subscriptions), pays = rows(input.payments);
+    var shopMap = {}; shops.forEach(function(sh){ if(sh) shopMap[normalizeShopCode(sh.shopCode)]=sh; });
+    var periodPays = pays.filter(function(p){ return p && inP(p.paidAt||p.createdAt); });
+    var periodSubs = subs.filter(function(x){ return x && inP(x.createdAt||x.startsAt); });
+    var firstSub = {};
+    subs.slice().sort(function(a,b){return String(a.createdAt||a.startsAt).localeCompare(String(b.createdAt||b.startsAt));})
+      .forEach(function(x){ var c=normalizeShopCode(x.shopCode); if(c&&!firstSub[c]) firstSub[c]=x; });
+    var newShops = shops.filter(function(sh){ return sh && inP(sh.createdAt); });
+    var renewed = {}, expired = {};
+    periodSubs.forEach(function(x){ var c=normalizeShopCode(x.shopCode);
+      if (firstSub[c] && firstSub[c]!==x) renewed[c]=1; });
+    subs.forEach(function(x){ if(x && inP(x.expiresAt)) expired[normalizeShopCode(x.shopCode)]=1; });
+    var plans = {}, methods = {};
+    periodSubs.forEach(function(x){ var k=String(Number(x.planMonths)||0);
+      plans[k]=plans[k]||{planMonths:Number(k),count:0,amount:0}; plans[k].count++; plans[k].amount+=Number(x.amount)||0; });
+    periodPays.forEach(function(p){ var k=String(p.method||'-');
+      methods[k]=methods[k]||{method:k,count:0,amount:0}; methods[k].count++; methods[k].amount+=Number(p.amount)||0; });
+    return { period: period, yearly: yearly,
+      collection: periodPays.reduce(function(t,p){return t+(Number(p.amount)||0);},0),
+      paymentCount: periodPays.length,
+      newShops: newShops.map(function(sh){return normalizeShopCode(sh.shopCode);}),
+      renewedShops: Object.keys(renewed), expiredShops: Object.keys(expired),
+      subscriptionCount: periodSubs.length,
+      plans: Object.keys(plans).sort(function(a,b){return a-b;}).map(function(k){return plans[k];}),
+      methods: Object.keys(methods).sort().map(function(k){return methods[k];}),
+      payments: periodPays.map(function(p){ return { date: isoDate(p.paidAt||p.createdAt||''),
+        shopCode: normalizeShopCode(p.shopCode),
+        shopName: String((shopMap[normalizeShopCode(p.shopCode)]||{}).shopName||''),
+        amount: Number(p.amount)||0, method: String(p.method||''), txnId: String(p.txnId||'') }; }) };
+  }
   function renewalWhatsAppText(row, lang) {
     row = row || {}; var name = row.shopName || row.shopCode || '';
     if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
@@ -811,6 +849,6 @@
     adminMonthlyPayments: adminMonthlyPayments,
     adminDataHealth: adminDataHealth, adminEntryCheck: adminEntryCheck,
     adminShopDetail: adminShopDetail, adminExpiryCalendar: adminExpiryCalendar,
-    adminShopOptions: adminShopOptions,
+    adminShopOptions: adminShopOptions, adminPeriodReport: adminPeriodReport,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });
