@@ -2207,3 +2207,19 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);outline:none
   .btn,.tile,.table tbody tr,input,select,textarea{transition:none}
   .btn:active{transform:none}
 }
+
+/* ===== Run118 simplify/beautify 2 of 3: one-language form labels =====
+   ~130 "BN / EN" labels/buttons/options now show one language at a time
+   (data-bn/data-en). Here: clearer form labels, comfortable tap size,
+   calmer details/summary. No new options, layout unchanged. */
+.form-grid label{font-size:13.5px;font-weight:600;color:#33413a;line-height:1.4}
+.form-grid{gap:12px 14px}
+.form-grid input,.form-grid select,.form-grid textarea{margin-top:5px;font-weight:400}
+details>summary{cursor:pointer;padding:6px 2px;border-radius:8px}
+details>summary:hover{background:#f2f7f2}
+.table-wrap{border-radius:10px}
+.btn-row{gap:10px;flex-wrap:wrap}
+@media(max-width:720px){
+  .form-grid input,.form-grid select{min-height:46px}
+  .btn-row .btn{min-height:46px}
+}

@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=87">
+<link rel="stylesheet" href="styles.css?v=88">
 </head>
 <body>
 <div class="layout">
@@ -295,14 +295,14 @@
         <input id="np-price" type="number" step="any" placeholder="Price ৳ *" required>
         <input id="np-wholesale" type="number" step="any" placeholder="Wholesale ৳">
         <input id="np-vat" type="number" step="any" placeholder="VAT %" value="5">
-        <label>একক / Unit <select id="np-unit">
-          <option value="pcs">টি / pcs (packed)</option>
-          <option value="kg">কেজি / kg (খোলা ওজন)</option>
-          <option value="litre">লিটার / litre (খোলা)</option>
-          <option value="dozen">ডজন / dozen</option>
-          <option value="packet">প্যাকেট / packet</option>
-          <option value="box">বক্স / box</option>
-          <option value="metre">মিটার / metre</option>
+        <label><span data-bn="একক" data-en="Unit">একক</span> <select id="np-unit">
+          <option value="pcs" data-bn="টি" data-en="pcs">টি</option>
+          <option value="kg" data-bn="কেজি (খোলা ওজন)" data-en="kg (loose)">কেজি (খোলা ওজন)</option>
+          <option value="litre" data-bn="লিটার (খোলা)" data-en="litre (loose)">লিটার (খোলা)</option>
+          <option value="dozen" data-bn="ডজন" data-en="dozen">ডজন</option>
+          <option value="packet" data-bn="প্যাকেট" data-en="packet">প্যাকেট</option>
+          <option value="box" data-bn="বক্স" data-en="box">বক্স</option>
+          <option value="metre" data-bn="মিটার" data-en="metre">মিটার</option>
         </select></label>
         <input id="np-stock" type="number" step="any" placeholder="Stock qty (একক অনুযায়ী)">
         <input id="np-low" type="number" step="any" placeholder="Low at" value="10">
@@ -352,11 +352,11 @@
           <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="rp-search" class="prod-search" data-prod-search="rp-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
           <label>Product <select id="rp-product"></select></label>
           <label>Supplier <select id="rp-supplier"></select></label>
-          <label>Low at / Reorder point ভিত্তি <input id="rp-low" type="number" step="any" min="0"></label>
+          <label><span data-bn="কম স্টক সীমা" data-en="Low at / reorder point">কম স্টক সীমা</span> <input id="rp-low" type="number" step="any" min="0"></label>
           <label>Target stock (par) <input id="rp-par" type="number" step="any" min="0"></label>
           <label>Lead days <input id="rp-lead" type="number" step="any" min="0"></label>
           <label>Pack size <input id="rp-pack" type="number" step="any" min="0"></label>
-          <button class="btn btn-primary" id="rp-save" type="button">সেভ করুন / Save reorder settings</button>
+          <button class="btn btn-primary" id="rp-save" type="button"><span data-bn="সেভ করুন" data-en="Save reorder settings">সেভ করুন</span></button>
         </div>
       </div>
       <div class="panel inv-panel" id="price-panel" data-invpanel-body="price" hidden>
@@ -365,10 +365,10 @@
         <div class="form-grid">
           <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="prc-search" class="prod-search" data-prod-search="prc-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
           <label>Product <select id="prc-product"></select></label>
-          <label>নতুন দাম ৳ / New price <input id="prc-price" type="number" step="any" min="0"></label>
-          <label>নতুন cost ৳ / New cost <input id="prc-cost" type="number" step="any" min="0"></label>
+          <label><span data-bn="নতুন দাম ৳" data-en="New price">নতুন দাম ৳</span> <input id="prc-price" type="number" step="any" min="0"></label>
+          <label><span data-bn="নতুন কেনা দাম ৳" data-en="New cost">নতুন কেনা দাম ৳</span> <input id="prc-cost" type="number" step="any" min="0"></label>
           <label>নতুন wholesale ৳ <input id="prc-wholesale" type="number" step="any" min="0"></label>
-          <label>কারণ / Reason * <select id="prc-reason"></select></label>
+          <label><span data-bn="কারণ *" data-en="Reason *">কারণ *</span> <select id="prc-reason"></select></label>
           <label>Note <input id="prc-note" placeholder="e.g. supplier invoice অনুযায়ী"></label>
         </div>
         <p id="prc-current" class="muted"></p>
@@ -378,7 +378,7 @@
         </div>
         <div class="form-grid">
           <label>Bulk category <select id="prc-bulk-category"></select></label>
-          <label>Bulk বদল % (+ বাড়বে / − কমবে) <input id="prc-bulk-pct" type="number" step="any" placeholder="e.g. 5 বা -10"></label>
+          <label><span data-bn="একসঙ্গে দাম বদল % (+ বাড়বে / − কমবে)" data-en="Bulk change % (+ up / − down)">একসঙ্গে দাম বদল % (+ বাড়বে / − কমবে)</span> <input id="prc-bulk-pct" type="number" step="any" placeholder="e.g. 5 বা -10"></label>
           <label>Round করুন <select id="prc-bulk-round">
             <option value="0">Round নয় (পয়সা পর্যন্ত)</option>
             <option value="1">নিকটতম ৳1</option>
@@ -390,7 +390,7 @@
         <div id="prc-bulk-preview"></div>
         <p id="prc-summary" class="muted"></p>
         <div class="table-wrap"><table class="table dense">
-          <thead><tr><th>ID / তারিখ</th><th>পণ্য</th><th>দাম আগে → পরে</th><th>Cost / Wholesale</th><th>কারণ / কে</th></tr></thead>
+          <thead><tr><th><span data-bn="ID / তারিখ" data-en="ID / Date">ID / তারিখ</span></th><th>পণ্য</th><th>দাম আগে → পরে</th><th>Cost / Wholesale</th><th>কারণ / কে</th></tr></thead>
           <tbody id="prc-table"></tbody></table></div>
       </div>
       <div class="panel inv-panel" id="photo-panel" data-invpanel-body="photo" hidden>
@@ -417,22 +417,22 @@
         <div class="form-grid">
           <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="adj-search" class="prod-search" data-prod-search="adj-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
           <label>Product <select id="adj-product"></select></label>
-          <label>কাজ / Mode <select id="adj-mode">
+          <label><span data-bn="কাজ" data-en="Mode">কাজ</span> <select id="adj-mode">
             <option value="writeoff">Write-off — বাদ দিন (মেয়াদ শেষ/নষ্ট/হারানো)</option>
             <option value="count">Stock count — গুনে মেলান</option>
           </select></label>
-          <label id="adj-qty-wrap">বাদ দেওয়ার পরিমাণ / Write-off qty <input id="adj-qty" type="number" step="any" min="0" placeholder="e.g. 3"></label>
-          <label id="adj-counted-wrap" style="display:none">গুনে পাওয়া পরিমাণ / Counted qty <input id="adj-counted" type="number" step="any" min="0" placeholder="e.g. 42"></label>
-          <label id="adj-reason-wrap">কারণ / Reason <select id="adj-reason">
+          <label id="adj-qty-wrap"><span data-bn="বাদ দেওয়ার পরিমাণ" data-en="Write-off qty">বাদ দেওয়ার পরিমাণ</span> <input id="adj-qty" type="number" step="any" min="0" placeholder="e.g. 3"></label>
+          <label id="adj-counted-wrap" style="display:none"><span data-bn="গুনে পাওয়া পরিমাণ" data-en="Counted qty">গুনে পাওয়া পরিমাণ</span> <input id="adj-counted" type="number" step="any" min="0" placeholder="e.g. 42"></label>
+          <label id="adj-reason-wrap"><span data-bn="কারণ" data-en="Reason">কারণ</span> <select id="adj-reason">
             <option value="expired">Expired — মেয়াদ শেষ</option>
             <option value="damaged">Damaged — নষ্ট/ভাঙা</option>
             <option value="lost">Lost/stolen — হারানো/চুরি</option>
           </select></label>
           <label>Note <input id="adj-note" placeholder="e.g. ফ্রিজ নষ্ট, দুধ ফেলে দেওয়া হয়েছে"></label>
-          <label id="adj-expiry-wrap" style="display:none">বেশি পাওয়া পণ্যের মেয়াদ / Expiry (count over) <input id="adj-expiry" type="date"></label>
+          <label id="adj-expiry-wrap" style="display:none"><span data-bn="বেশি পাওয়া পণ্যের মেয়াদ" data-en="Expiry (count over)">বেশি পাওয়া পণ্যের মেয়াদ</span> <input id="adj-expiry" type="date"></label>
         </div>
         <div class="btn-row">
-          <button class="btn btn-primary" id="adj-apply" type="button">সেভ করুন / Apply adjustment</button>
+          <button class="btn btn-primary" id="adj-apply" type="button"><span data-bn="সেভ করুন" data-en="Apply adjustment">সেভ করুন</span></button>
         </div>
         <h4><span data-bn="🧮 পুরো দোকানের গণনা (একসঙ্গে)" data-en="🧮 Whole-shop count (bulk)">🧮 পুরো দোকানের গণনা (একসঙ্গে)</span></h4>
         <p class="muted"><span data-bn="শিট নামিয়ে তাকে গুনে সংখ্যা বসান, তারপর ভরা শিটটা এখানে paste করে প্রিভিউ দেখুন — কম/বেশি ও টাকায় ক্ষতি আগে দেখাবে, কিছুই বদলাবে না। ঠিক থাকলে এক PIN-এ সব মিলবে। প্রতি লাইনে বারকোড,সংখ্যা লিখলেও চলবে। রঙওয়ালা পণ্য বাদ যাবে।" data-en="Download the sheet, count the shelf, fill in quantities, then paste the filled sheet here and preview — short/over and loss in taka show first, nothing changes. When right, one PIN applies all. Barcode,quantity per line also works. Variant products are skipped.">শিট নামিয়ে তাকে গুনে সংখ্যা বসান, তারপর ভরা শিটটা এখানে paste করে প্রিভিউ দেখুন — কম/বেশি ও টাকায় ক্ষতি আগে দেখাবে, কিছুই বদলাবে না। ঠিক থাকলে এক PIN-এ সব মিলবে। প্রতি লাইনে বারকোড,সংখ্যা লিখলেও চলবে। রঙওয়ালা পণ্য বাদ যাবে।</span></p>
@@ -457,7 +457,7 @@
         </div>
         <p id="adj-summary" class="muted"></p>
         <div class="table-wrap"><table class="table dense">
-          <thead><tr><th>ID</th><th>তারিখ</th><th>Product</th><th>কারণ</th><th>আগে → পরে</th><th>পরিবর্তন</th><th>মূল্য (cost)</th><th>Note / কে করেছেন</th></tr></thead>
+          <thead><tr><th>ID</th><th>তারিখ</th><th>Product</th><th>কারণ</th><th>আগে → পরে</th><th>পরিবর্তন</th><th>মূল্য (cost)</th><th><span data-bn="নোট / কে করেছেন" data-en="Note / by whom">নোট / কে করেছেন</span></th></tr></thead>
           <tbody id="adj-table"></tbody></table></div>
       </div>
       <div class="panel inv-panel lbl-wizard" id="label-panel" data-invpanel-body="label" hidden>
@@ -546,7 +546,7 @@
           <button class="btn btn-ghost" id="trf-receive" type="button">গ্রহণ করুন (Transfer In)</button>
         </div>
         <div class="table-wrap"><table class="table dense">
-          <thead><tr><th>Transfer ID</th><th>দিক / Branch</th><th>Product</th><th>Qty</th><th>মূল্য (cost)</th><th>Status</th></tr></thead>
+          <thead><tr><th>Transfer ID</th><th><span data-bn="দিক" data-en="Branch">দিক</span></th><th>Product</th><th>Qty</th><th>মূল্য (cost)</th><th>Status</th></tr></thead>
           <tbody id="trf-table"></tbody></table></div>
       </div>
       <div class="panel inv-panel" id="inv-table-panel" data-invpanel-body="stock">
@@ -595,7 +595,7 @@
         <label>Paid via <select id="pur-paid-method"><option value="cash">Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option><option value="card">Card</option></select></label>
         <input id="pur-due" type="number" step="any" placeholder="Supplier due ৳ (auto)">
         <label>Batch expiry <input id="pur-expiry" type="date" required></label>
-        <label>ক্রয়ে VAT হার % / Input VAT <input id="pur-vat-rate" type="number" step="any" min="0" max="100" inputmode="decimal" placeholder="যেমন ১৫"></label>
+        <label><span data-bn="ক্রয়ে VAT হার %" data-en="Input VAT">ক্রয়ে VAT হার %</span> <input id="pur-vat-rate" type="number" step="any" min="0" max="100" inputmode="decimal" placeholder="যেমন ১৫"></label>
         <input id="pur-supplier-invoice" type="text" placeholder="Supplier invoice / challan নম্বর (ঐচ্ছিক)">
         <p id="pur-vat-hint" class="field-hint span-2"></p>
         <button class="btn btn-primary" type="submit">Save purchase</button>
@@ -659,8 +659,8 @@
         <label>Product <select id="prt-product"></select></label>
         <input id="prt-qty" type="number" step="any" min="0" placeholder="Qty * (কেজি হলে ২.৫)">
         <input id="prt-cost" type="number" step="any" min="0" placeholder="Unit cost ৳ (খালি = পণ্যের cost)">
-        <label>কারণ / Reason <select id="prt-reason"></select></label>
-        <label>Settlement <select id="prt-settlement"><option value="due_adjust">Due থেকে কাটুন / Debit note (credit জমতে পারে)</option><option value="cash">Cash refund</option><option value="bkash">bKash refund</option><option value="nagad">Nagad refund</option><option value="bank">Bank refund</option></select></label>
+        <label><span data-bn="কারণ" data-en="Reason">কারণ</span> <select id="prt-reason"></select></label>
+        <label>Settlement <select id="prt-settlement"><option value="due_adjust" data-bn="বকেয়া থেকে কাটুন (জমা থাকতে পারে)" data-en="Debit note (credit may remain)">বকেয়া থেকে কাটুন (জমা থাকতে পারে)</option><option value="cash">Cash refund</option><option value="bkash">bKash refund</option><option value="nagad">Nagad refund</option><option value="bank">Bank refund</option></select></label>
         <input id="prt-txn" type="text" placeholder="Txn ID (bKash/Nagad/Bank refund)">
         <input id="prt-note" type="text" placeholder="Note (optional)">
         <button class="btn btn-primary" type="submit">↩️ ফেরত সেভ করুন</button>
@@ -679,12 +679,12 @@
         <p class="muted">সাপ্লায়ার নতুন cost-এর তালিকা পাঠালে CSV ফাইল তুলুন বা লেখা paste করুন। Column: <b>barcode,name,cost,price,wholesale,packSize</b> — cost বাধ্যতামূলক, বাকিগুলো ঐচ্ছিক। <b>Preview</b> চাপলে প্রতিটি লাইন দেখাবে (কোন পণ্য মিলেছে, পুরনো → নতুন cost, কত % বদল, margin সতর্কতা) — <b>Apply না করা পর্যন্ত কোনো দাম বদলাবে না</b>, আর stock/supplier due কখনোই বদলাবে না। মেলা পণ্যের preferred supplier হিসেবে বেছে নেওয়া supplier বসবে এবং প্রতিটি বদল price history-তে (PRC) record হবে।</p>
         <div class="form-grid">
           <label>Supplier <select id="spl-supplier"></select></label>
-          <label>CSV ফাইল / File <input id="spl-file" type="file" accept=".csv,text/csv,text/plain"></label>
+          <label><span data-bn="CSV ফাইল" data-en="File">CSV ফাইল</span> <input id="spl-file" type="file" accept=".csv,text/csv,text/plain"></label>
           <button id="spl-template" class="btn btn-ghost" type="button">⬇ Template CSV</button>
           <button id="spl-preview-btn" class="btn btn-ghost" type="button">👁 Preview দেখুন</button>
           <button id="spl-apply" class="btn btn-primary" type="button" disabled>✅ Apply করুন</button>
         </div>
-        <label>অথবা CSV এখানে paste করুন / Paste CSV
+        <label><span data-bn="অথবা CSV এখানে বসান" data-en="Paste CSV">অথবা CSV এখানে বসান</span>
           <textarea id="spl-text" rows="6" placeholder="barcode,name,cost,price,wholesale,packSize&#10;8801001000011,Miniket Rice,450,495,470,12" style="width:100%"></textarea></label>
         <p id="spl-summary" class="muted"></p>
         <div id="spl-preview" class="table-wrap"></div>
@@ -694,8 +694,8 @@
         <div class="panel"><h3><span data-bn="সাপ্লায়ারের বাকি" data-en="Supplier due">সাপ্লায়ারের বাকি</span></h3>
           <p class="muted">🧾 Statement: তারিখ বেছে (খালি = শুরু থেকে আজ) সাপ্লায়ারের পাশে চাপুন — ক্রয় বাকি, পরিশোধ আর মোট পাওনা A4-তে ছাপা হবে, CSV-ও হবে।</p>
           <div class="form-grid">
-            <label>থেকে / From <input id="sup-stmt-from" type="date"></label>
-            <label>পর্যন্ত / To <input id="sup-stmt-to" type="date"></label>
+            <label><span data-bn="থেকে" data-en="From">থেকে</span> <input id="sup-stmt-from" type="date"></label>
+            <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="sup-stmt-to" type="date"></label>
           </div>
           <table class="table"><thead><tr><th>Supplier</th><th>Phone</th><th>Due / Credit</th><th>Statement</th></tr></thead><tbody id="supplier-table"></tbody></table></div>
       </div>
@@ -734,17 +734,17 @@
       <div class="panel"><h3><span data-bn="⏰ বাকি বয়স ও রিমাইন্ডার" data-en="⏰ Baki aging &amp; reminders">⏰ বাকি বয়স ও রিমাইন্ডার</span></h3>
         <div id="baki-summary"></div>
         <div class="form-grid baki-tools">
-          <label>Filter <select id="baki-filter"><option value="all">সব কাস্টমার</option><option value="recent">নতুন বাকি (০–৭ দিন)</option><option value="due">Due (৮–৩০ দিন)</option><option value="overdue">Overdue (৩১–৬০ দিন)</option><option value="critical">Critical (৬০+ দিন / সীমা ছাড়ানো)</option><option value="nophone">নম্বর নেই</option></select></label>
+          <label>Filter <select id="baki-filter"><option value="all">সব কাস্টমার</option><option value="recent">নতুন বাকি (০–৭ দিন)</option><option value="due">Due (৮–৩০ দিন)</option><option value="overdue">Overdue (৩১–৬০ দিন)</option><option value="critical" data-bn="জরুরি (৬০+ দিন / সীমা ছাড়ানো)" data-en="Critical (60+ days / over limit)">জরুরি (৬০+ দিন / সীমা ছাড়ানো)</option><option value="nophone">নম্বর নেই</option></select></label>
           <button id="baki-aging-csv" class="btn btn-ghost" type="button">⬇ বাকি Aging CSV</button>
         </div></div>
       <div class="panel" id="cust-insights-panel"><h3><span data-bn="🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস" data-en="🏆 Top customers &amp; purchase history">🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস</span></h3>
         <p class="muted">কে দোকানটা চালিয়ে রাখছেন, কে হারিয়ে যাচ্ছেন — তারিখের মধ্যে প্রতিটি নাম-করা কাস্টমারের কেনাকাটা, ফেরত বাদে আসল খরচ, গড় বিল, শেষ কবে এসেছেন, প্রিয় পণ্য। <b>🏆 Champion/⭐ Loyal</b>-কে যত্নে রাখুন, <b>⚠️ At-risk (৩+ বার কিনে ৬০+ দিন আসেননি)/💤 Dormant (৯০+ দিন)</b>-কে ফোন/WhatsApp-এ ডাকুন। নাম ছাড়া (walk-in) বিক্রি আলাদা লাইনে থাকে, কারো নামে যোগ হয় না। <b>🕘 History</b> চাপলে ওই কাস্টমারের সব invoice ও ফেরত দেখাবে।</p>
         <div class="form-grid">
-          <label>থেকে / From <input id="cust-ins-from" type="date"></label>
-          <label>পর্যন্ত / To <input id="cust-ins-to" type="date"></label>
-          <label>সাজান / Sort <select id="cust-ins-sort"><option value="net">সবচেয়ে বেশি খরচ</option><option value="invoices">সবচেয়ে বেশি বার</option><option value="basket">বড় গড় বিল</option><option value="recent">সাম্প্রতিক এসেছেন</option></select></label>
+          <label><span data-bn="থেকে" data-en="From">থেকে</span> <input id="cust-ins-from" type="date"></label>
+          <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="cust-ins-to" type="date"></label>
+          <label><span data-bn="সাজান" data-en="Sort">সাজান</span> <select id="cust-ins-sort"><option value="net">সবচেয়ে বেশি খরচ</option><option value="invoices">সবচেয়ে বেশি বার</option><option value="basket">বড় গড় বিল</option><option value="recent">সাম্প্রতিক এসেছেন</option></select></label>
           <label>Segment <select id="cust-ins-segment"><option value="all">সব segment</option><option value="champion">🏆 Champion</option><option value="loyal">⭐ Loyal</option><option value="regular">Regular</option><option value="new">🆕 New</option><option value="at-risk">⚠️ At-risk</option><option value="dormant">💤 Dormant</option><option value="no-purchase">No purchase</option><option value="walk-in">Walk-in</option></select></label>
-          <label>খুঁজুন / Search <input id="cust-ins-search" placeholder="নাম / মোবাইল"></label>
+          <label><span data-bn="খুঁজুন" data-en="Search">খুঁজুন</span> <input id="cust-ins-search" placeholder="নাম / মোবাইল"></label>
           <button id="cust-ins-csv" class="btn btn-ghost" type="button">⬇ Top Customers CSV</button>
         </div>
         <div id="cust-ins-body"></div>
@@ -753,14 +753,14 @@
       <div class="panel"><h3><span data-bn="🎁 গিফট কার্ড ও স্টোর ক্রেডিট" data-en="🎁 Gift cards &amp; store credit">🎁 গিফট কার্ড ও স্টোর ক্রেডিট</span></h3>
         <p class="muted">উপহার, অগ্রিম টাকা বা ফেরতের বদলে কার্ড দিন — টাকা আজ এলেও এটা <b>বিক্রি নয়, দোকানের দায়</b>; কাস্টমার কেনাকাটায় code বললে বাকি থেকে কাটবে, আংশিক ব্যবহারেও বাকি থাকবে। নগদ ফেরত দেওয়া হয় না। ফেরতের সময় POS return-এ “স্টোর ক্রেডিট” বেছে নিলেও কার্ড তৈরি হয়।</p>
         <form id="gift-form" class="form-grid gift-form">
-          <label>পরিমাণ ৳ / Amount * <input id="gift-amount" type="number" min="50" step="any" placeholder="e.g. 1000"></label>
-          <label>মাধ্যম / Method <select id="gift-method"><option value="cash">নগদ / Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">Card</option></select></label>
+          <label><span data-bn="পরিমাণ ৳ *" data-en="Amount *">পরিমাণ ৳ *</span> <input id="gift-amount" type="number" min="50" step="any" placeholder="e.g. 1000"></label>
+          <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span> <select id="gift-method"><option value="cash" data-bn="নগদ" data-en="Cash">নগদ</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">Card</option></select></label>
           <label>Txn ID (bKash/Nagad/card) <input id="gift-txn" placeholder="Transaction ID"></label>
-          <label>ক্রেতা / Buyer <input id="gift-buyer" placeholder="যিনি টাকা দিলেন"></label>
-          <label>কার জন্য / Recipient <input id="gift-recipient" placeholder="যিনি ব্যবহার করবেন"></label>
-          <label>মোবাইল / Phone <input id="gift-phone" type="tel" placeholder="01XXXXXXXXX"></label>
-          <label>মেয়াদ / Expiry <select id="gift-months"><option value="6">৬ মাস</option><option value="12" selected>১২ মাস</option><option value="24">২৪ মাস</option></select></label>
-          <label>নোট / Note <input id="gift-note" placeholder="e.g. ঈদ উপহার"></label>
+          <label><span data-bn="ক্রেতা" data-en="Buyer">ক্রেতা</span> <input id="gift-buyer" placeholder="যিনি টাকা দিলেন"></label>
+          <label><span data-bn="কার জন্য" data-en="Recipient">কার জন্য</span> <input id="gift-recipient" placeholder="যিনি ব্যবহার করবেন"></label>
+          <label><span data-bn="মোবাইল" data-en="Phone">মোবাইল</span> <input id="gift-phone" type="tel" placeholder="01XXXXXXXXX"></label>
+          <label><span data-bn="মেয়াদ" data-en="Expiry">মেয়াদ</span> <select id="gift-months"><option value="6">৬ মাস</option><option value="12" selected>১২ মাস</option><option value="24">২৪ মাস</option></select></label>
+          <label><span data-bn="নোট" data-en="Note">নোট</span> <input id="gift-note" placeholder="e.g. ঈদ উপহার"></label>
           <button class="btn btn-primary" type="submit">🎁 কার্ড ইস্যু করুন</button>
           <button id="gift-csv" class="btn btn-ghost" type="button">⬇ গিফট কার্ড CSV</button>
         </form>
@@ -769,8 +769,8 @@
       <div class="panel"><h3><span data-bn="🧾 বাকি বিবরণী" data-en="🧾 Customer statement">🧾 বাকি বিবরণী</span></h3>
         <p class="muted">তারিখ বেছে (খালি রাখলে শুরু থেকে আজ পর্যন্ত) কাস্টমারের পাশে <b>🧾 Statement</b> চাপুন — আগের বাকি, প্রতিটা বাকি/পরিশোধ, মোট বাকি স্বাক্ষরের জায়গাসহ A4-তে ছাপা হবে। CSV-ও নেওয়া যাবে।</p>
         <div class="form-grid">
-          <label>থেকে / From <input id="stmt-from" type="date"></label>
-          <label>পর্যন্ত / To <input id="stmt-to" type="date"></label>
+          <label><span data-bn="থেকে" data-en="From">থেকে</span> <input id="stmt-from" type="date"></label>
+          <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="stmt-to" type="date"></label>
         </div></div>
       <div class="panel table-wrap"><table class="table dense">
         <thead><tr><th>Customer</th><th>Baki balance</th><th>Limit</th><th>Ledger (recent)</th><th>Statement / Receive payment</th></tr></thead>
@@ -829,8 +829,8 @@
         </div>
         <div class="rep-group-body" id="rep-group-money-body">
         <div class="rep-toolbar form-grid">
-          <label>হিসাব খাতা — থেকে / Day-book from <input id="daybook-from" type="date"></label>
-          <label>পর্যন্ত / to <input id="daybook-to" type="date"></label>
+          <label><span data-bn="হিসাব খাতা — থেকে" data-en="Day-book from">হিসাব খাতা — থেকে</span> <input id="daybook-from" type="date"></label>
+          <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="daybook-to" type="date"></label>
           <button id="daybook-csv" class="btn btn-ghost" type="button">📒 Day-book CSV</button>
           <button id="cf-csv" class="btn btn-ghost" type="button">💧 Cash Flow CSV</button>
         </div>
@@ -839,7 +839,7 @@
         <div class="rep-step"><span class="rep-step-no" data-bn="১" data-en="1">১</span><div><strong data-bn="নতুন অ্যাকাউন্ট যোগ করুন" data-en="Add a new account">নতুন অ্যাকাউন্ট যোগ করুন</strong><small data-bn="নাম, ধরন আর আজকের ব্যালান্স দিন — ব্যাংক, bKash, Nagad বা কার্ড। একবার যোগ করলেই পরে বিক্রি/খরচ নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে।" data-en="Give a name, type and today's balance — bank, bKash, Nagad or card. After that, sales and expenses update the balance automatically.">নাম, ধরন আর আজকের ব্যালান্স দিন — ব্যাংক, bKash, Nagad বা কার্ড। একবার যোগ করলেই পরে বিক্রি/খরচ নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে।</small></div></div>
         <form id="account-form" class="form-grid">
           <label>অ্যাকাউন্টের নাম * <input id="acct-name" placeholder="যেমন: Dutch-Bangla চলতি / দোকানের bKash"></label>
-          <label>ধরন / Type <select id="acct-type"><option value="bank">ব্যাংক / Bank</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card">কার্ড সেটেলমেন্ট / Card</option></select></label>
+          <label><span data-bn="ধরন" data-en="Type">ধরন</span> <select id="acct-type"><option value="bank" data-bn="ব্যাংক" data-en="Bank">ব্যাংক</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="card" data-bn="কার্ড সেটেলমেন্ট" data-en="Card">কার্ড সেটেলমেন্ট</option></select></label>
           <label>অ্যাকাউন্ট নম্বর (শেষ ৪ দেখাবে) <input id="acct-no" placeholder="ঐচ্ছিক" inputmode="numeric"></label>
           <label>শুরুর ব্যালান্স ৳ * <input id="acct-opening" type="number" min="0" step="0.01" inputmode="decimal" placeholder="আজকের ব্যালান্স"></label>
           <label>শুরুর তারিখ <input id="acct-open-date" type="date"></label>
@@ -848,15 +848,15 @@
         </form>
         <div class="rep-step"><span class="rep-step-no" data-bn="২" data-en="2">২</span><div><strong data-bn="জমা, তোলা বা স্থানান্তর লিখুন" data-en="Record a deposit, withdrawal or transfer">জমা, তোলা বা স্থানান্তর লিখুন</strong><small data-bn="ড্রয়ার থেকে ব্যাংকে জমা, ব্যাংক থেকে তোলা, বা এক অ্যাকাউন্ট থেকে আরেকটায় পাঠানো — এখানে লিখলেই দুই দিকের ব্যালান্স মিলে যাবে।" data-en="Drawer to bank, bank to drawer, or account to account — write it here and both balances stay correct.">ড্রয়ার থেকে ব্যাংকে জমা, ব্যাংক থেকে তোলা, বা এক অ্যাকাউন্ট থেকে আরেকটায় পাঠানো — এখানে লিখলেই দুই দিকের ব্যালান্স মিলে যাবে।</small></div></div>
         <form id="account-txn-form" class="form-grid pay-form">
-          <label>কাজ / Type <select id="atx-type"><option value="deposit">জমা — ড্রয়ার → অ্যাকাউন্ট</option><option value="withdraw">তোলা — অ্যাকাউন্ট → ড্রয়ার</option><option value="transfer">স্থানান্তর — অ্যাকাউন্ট → অ্যাকাউন্ট</option><option value="interest">মুনাফা/সুদ জমা</option></select></label>
-          <label>কোথা থেকে / From <select id="atx-from"></select></label>
-          <label>কোথায় / To <select id="atx-to"></select></label>
+          <label><span data-bn="কাজ" data-en="Type">কাজ</span> <select id="atx-type"><option value="deposit">জমা — ড্রয়ার → অ্যাকাউন্ট</option><option value="withdraw">তোলা — অ্যাকাউন্ট → ড্রয়ার</option><option value="transfer">স্থানান্তর — অ্যাকাউন্ট → অ্যাকাউন্ট</option><option value="interest">মুনাফা/সুদ জমা</option></select></label>
+          <label><span data-bn="কোথা থেকে" data-en="From">কোথা থেকে</span> <select id="atx-from"></select></label>
+          <label><span data-bn="কোথায়" data-en="To">কোথায়</span> <select id="atx-to"></select></label>
           <label>পরিমাণ ৳ * <input id="atx-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
           <label>ফি/চার্জ ৳ <input id="atx-fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
-          <label>তারিখ / Date <input id="atx-date" type="date"></label>
+          <label><span data-bn="তারিখ" data-en="Date">তারিখ</span> <input id="atx-date" type="date"></label>
           <label>Slip / Txn ref <input id="atx-ref" placeholder="জমা slip / txn নম্বর"></label>
           <label>Note <input id="atx-note" placeholder="ঐচ্ছিক"></label>
-          <button class="btn btn-primary" type="submit">🏦 লিখুন / Save</button>
+          <button class="btn btn-primary" type="submit"><span data-bn="🏦 লিখুন" data-en="🏦 Save">🏦 লিখুন</span></button>
           <button id="atx-csv" class="btn btn-ghost" type="button">⬇ Txn CSV</button>
         </form>
         <div class="rep-step"><span class="rep-step-no" data-bn="৩" data-en="3">৩</span><div><strong data-bn="মাস শেষে statement মিলিয়ে দেখুন" data-en="Reconcile with the statement at month-end">মাস শেষে statement মিলিয়ে দেখুন</strong><small data-bn="ব্যাংক/bKash statement-এর ব্যালান্স বসান — app-এর ব্যালান্সের সঙ্গে মিলল কিনা সঙ্গে সঙ্গে দেখাবে।" data-en="Enter the bank/bKash statement balance — see at once whether it matches the app.">ব্যাংক/bKash statement-এর ব্যালান্স বসান — app-এর ব্যালান্সের সঙ্গে মিলল কিনা সঙ্গে সঙ্গে দেখাবে।</small></div></div>
@@ -864,22 +864,22 @@
           <label>Statement মেলান — অ্যাকাউন্ট <select id="acct-stmt-account"></select></label>
           <label>Statement ব্যালান্স ৳ <input id="acct-stmt-balance" type="number" step="0.01" inputmode="decimal" placeholder="ব্যাংক/MFS statement অনুযায়ী"></label>
           <label>Statement তারিখ <input id="acct-stmt-date" type="date"></label>
-          <button class="btn btn-ghost" type="submit">✅ মিলিয়ে দেখুন / Reconcile</button>
+          <button class="btn btn-ghost" type="submit"><span data-bn="✅ মিলিয়ে দেখুন" data-en="✅ Reconcile">✅ মিলিয়ে দেখুন</span></button>
         </form>
         <div id="acct-body"></div>
       </div>
 <div class="panel"><h3><span data-bn="🏦 চেক রেজিস্টার (PDC)" data-en="🏦 Cheque register (PDC)">🏦 চেক রেজিস্টার (PDC)</span></h3>
         <p class="muted">বাকির বিপরীতে কাস্টমারের দেওয়া বা সাপ্লায়ারকে দেওয়া <b>post-dated চেক</b> এখানে লিখুন — তারিখের ৭ দিন আগে থেকে সতর্কতা, মেয়াদ পেরোলে লাল। ক্লিয়ার/বাউন্স/বাতিলে manager PIN লাগবে, বাউন্সে কারণ বাধ্যতামূলক। <b>খেয়াল:</b> এটা শুধু tracking register — ক্লিয়ার হলে বাকি আদায় / supplier payment আলাদা করে লিখতে হবে, নাহলে হিসাব দুইবার হবে।</p>
         <form id="cheque-form" class="form-grid">
-          <label>দিক / Direction <select id="chq-direction"><option value="in">⬇ পেয়েছি (কাস্টমার)</option><option value="out">⬆ দিয়েছি (সাপ্লায়ার)</option></select></label>
-          <label>কার / Party * <input id="chq-party" placeholder="কাস্টমার বা সাপ্লায়ারের নাম"></label>
-          <label>ব্যাংক / Bank * <input id="chq-bank" placeholder="যেমন: Dutch-Bangla Bank"></label>
-          <label>চেক নম্বর / Cheque No * <input id="chq-no" inputmode="numeric" placeholder="যেমন: 1234567"></label>
-          <label>পরিমাণ ৳ / Amount * <input id="chq-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-          <label>ইস্যুর তারিখ / Issue date <input id="chq-issue" type="date"></label>
-          <label>চেকের তারিখ / Cheque date <input id="chq-date" type="date"></label>
+          <label><span data-bn="দিক" data-en="Direction">দিক</span> <select id="chq-direction"><option value="in">⬇ পেয়েছি (কাস্টমার)</option><option value="out">⬆ দিয়েছি (সাপ্লায়ার)</option></select></label>
+          <label><span data-bn="কার *" data-en="Party *">কার *</span> <input id="chq-party" placeholder="কাস্টমার বা সাপ্লায়ারের নাম"></label>
+          <label><span data-bn="ব্যাংক *" data-en="Bank *">ব্যাংক *</span> <input id="chq-bank" placeholder="যেমন: Dutch-Bangla Bank"></label>
+          <label><span data-bn="চেক নম্বর *" data-en="Cheque No *">চেক নম্বর *</span> <input id="chq-no" inputmode="numeric" placeholder="যেমন: 1234567"></label>
+          <label><span data-bn="পরিমাণ ৳ *" data-en="Amount *">পরিমাণ ৳ *</span> <input id="chq-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label><span data-bn="ইস্যুর তারিখ" data-en="Issue date">ইস্যুর তারিখ</span> <input id="chq-issue" type="date"></label>
+          <label><span data-bn="চেকের তারিখ" data-en="Cheque date">চেকের তারিখ</span> <input id="chq-date" type="date"></label>
           <label>Note <input id="chq-note" placeholder="কোন বাকি/বিলের বিপরীতে"></label>
-          <button class="btn btn-primary" type="submit">🏦 চেক লিখুন / Save cheque</button>
+          <button class="btn btn-primary" type="submit"><span data-bn="🏦 চেক লিখুন" data-en="🏦 Save cheque">🏦 চেক লিখুন</span></button>
           <button id="chq-csv" class="btn btn-ghost" type="button">⬇ Cheque CSV</button>
         </form>
         <div id="chq-body"></div>
@@ -898,8 +898,8 @@
         </div>
         <div class="rep-group-body" id="rep-group-profit-body">
         <div class="rep-toolbar form-grid">
-          <label>🧮 লাভ-ক্ষতি — থেকে / P&amp;L from <input id="pnl-from" type="date"></label>
-          <label>পর্যন্ত / to <input id="pnl-to" type="date"></label>
+          <label><span data-bn="🧮 লাভ-ক্ষতি — থেকে" data-en="🧮 P&amp;L from">🧮 লাভ-ক্ষতি — থেকে</span> <input id="pnl-from" type="date"></label>
+          <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="pnl-to" type="date"></label>
           <button id="pnl-csv" class="btn btn-ghost" type="button">⬇ Profit &amp; Loss CSV</button>
           <button id="mushak-csv" class="btn btn-ghost" type="button">📚 Mushak 6.1/6.2 Register CSV</button>
           <button id="bs-csv" class="btn btn-ghost" type="button">⚖️ Balance Sheet CSV</button>
@@ -920,17 +920,17 @@
         </div>
         <div class="rep-group-body" id="rep-group-sales-body">
         <div class="rep-toolbar form-grid">
-          <label>🔥 বিক্রির ভিড় — থেকে / Heatmap from <input id="heat-from" type="date"></label>
-          <label>পর্যন্ত / to <input id="heat-to" type="date"></label>
+          <label><span data-bn="🔥 বিক্রির ভিড় — থেকে" data-en="🔥 Heatmap from">🔥 বিক্রির ভিড় — থেকে</span> <input id="heat-from" type="date"></label>
+          <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="heat-to" type="date"></label>
           <button id="heat-csv" class="btn btn-ghost" type="button">⬇ Heatmap CSV</button>
-          <label>🏪 শাখা তুলনা — থেকে / Branch from <input id="branch-from" type="date"></label>
-          <label>পর্যন্ত / to <input id="branch-to" type="date"></label>
+          <label><span data-bn="🏪 শাখা তুলনা — থেকে" data-en="🏪 Branch from">🏪 শাখা তুলনা — থেকে</span> <input id="branch-from" type="date"></label>
+          <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="branch-to" type="date"></label>
           <button id="branch-csv" class="btn btn-ghost" type="button">⬇ Branch CSV</button>
-          <label>📊 ABC সময় / Window <select id="abc-window"><option value="30">শেষ ৩০ দিন</option><option value="60">শেষ ৬০ দিন</option><option value="90" selected>শেষ ৯০ দিন</option><option value="180">শেষ ১৮০ দিন</option></select></label>
+          <label><span data-bn="📊 ABC সময়" data-en="📊 Window">📊 ABC সময়</span> <select id="abc-window"><option value="30">শেষ ৩০ দিন</option><option value="60">শেষ ৬০ দিন</option><option value="90" selected>শেষ ৯০ দিন</option><option value="180">শেষ ১৮০ দিন</option></select></label>
           <label>ABC filter <select id="abc-filter"><option value="all">সব পণ্য</option><option value="A">শুধু A</option><option value="B">শুধু B</option><option value="C">শুধু C</option><option value="dead">🧊 শুধু Dead</option><option value="slow">🐢 শুধু Slow</option></select></label>
           <button id="abc-csv" class="btn btn-ghost" type="button">⬇ ABC / Dead-stock CSV</button>
-          <label>👥 ক্যাশিয়ার রিপোর্ট — থেকে / Staff from <input id="cashier-from" type="date"></label>
-          <label>পর্যন্ত / to <input id="cashier-to" type="date"></label>
+          <label><span data-bn="👥 ক্যাশিয়ার রিপোর্ট — থেকে" data-en="👥 Staff from">👥 ক্যাশিয়ার রিপোর্ট — থেকে</span> <input id="cashier-from" type="date"></label>
+          <label><span data-bn="পর্যন্ত" data-en="To">পর্যন্ত</span> <input id="cashier-to" type="date"></label>
           <button id="cashier-csv" class="btn btn-ghost" type="button">⬇ Cashier CSV</button>
           <button id="export-csv" class="btn btn-primary" data-i18n="exportCsv">CSV এক্সপোর্ট</button>
           <button id="export-excel" class="btn btn-amber" type="button"><span data-bn="Excel এক্সপোর্ট (লোগোসহ)" data-en="Export Excel (with logo)">Excel এক্সপোর্ট (লোগোসহ)</span></button>
@@ -956,15 +956,15 @@
             <p data-bn="ভাড়া, বেতন, বিল — প্রতিটা খরচ একটা ভাউচার (EXP- নম্বর) হিসেবে লিখুন। নগদ খরচ ড্রয়ার থেকে কমবে; একই টাকা পেটি ক্যাশেও লিখবেন না। ৳৫,০০০-এর বেশি হলে ম্যানেজার PIN লাগবে।" data-en="Rent, salary, bills — record each expense as a voucher (EXP- number). Cash expenses reduce the drawer; do not write the same money in petty cash too. Over ৳5,000 needs a manager PIN.">ভাড়া, বেতন, বিল — প্রতিটা খরচ একটা ভাউচার (EXP- নম্বর) হিসেবে লিখুন। নগদ খরচ ড্রয়ার থেকে কমবে; একই টাকা পেটি ক্যাশেও লিখবেন না। ৳৫,০০০-এর বেশি হলে ম্যানেজার PIN লাগবে।</p>
           </div></div>
         <form id="expense-form" class="form-grid">
-          <label>খাত / Head <select id="exp-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
-          <label>কাকে দেওয়া হলো / Payee <input id="exp-payee" placeholder="যেমন: দোকান মালিক"></label>
-          <label>পরিমাণ ৳ / Amount <input id="exp-amount" type="number" min="0" step="0.01"></label>
-          <label>মাধ্যম / Method <select id="exp-method"><option value="cash">নগদ / Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">ব্যাংক / Bank</option><option value="card">Card</option></select></label>
+          <label><span data-bn="খাত" data-en="Head">খাত</span> <select id="exp-head"><option value="rent" data-bn="দোকান ভাড়া" data-en="Rent">দোকান ভাড়া</option><option value="salary" data-bn="বেতন" data-en="Salary">বেতন</option><option value="utilities" data-bn="ইউটিলিটি" data-en="Utilities">ইউটিলিটি</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport" data-bn="পরিবহন" data-en="Transport">পরিবহন</option><option value="repair" data-bn="মেরামত" data-en="Repair">মেরামত</option><option value="marketing" data-bn="মার্কেটিং" data-en="Marketing">মার্কেটিং</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other" data-bn="অন্যান্য" data-en="Other">অন্যান্য</option></select></label>
+          <label><span data-bn="কাকে দেওয়া হলো" data-en="Payee">কাকে দেওয়া হলো</span> <input id="exp-payee" placeholder="যেমন: দোকান মালিক"></label>
+          <label><span data-bn="পরিমাণ ৳" data-en="Amount">পরিমাণ ৳</span> <input id="exp-amount" type="number" min="0" step="0.01"></label>
+          <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span> <select id="exp-method"><option value="cash" data-bn="নগদ" data-en="Cash">নগদ</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank" data-bn="ব্যাংক" data-en="Bank">ব্যাংক</option><option value="card">Card</option></select></label>
           <label>Txn ID (bKash/Nagad/bank/card) <input id="exp-txn" placeholder="Transaction ID"></label>
-          <label>তারিখ / Date <input id="exp-date" type="date"></label>
+          <label><span data-bn="তারিখ" data-en="Date">তারিখ</span> <input id="exp-date" type="date"></label>
           <label>Note <input id="exp-note" placeholder="অন্যান্য খরচে বাধ্যতামূলক"></label>
           <input id="exp-recurring-id" type="hidden">
-          <button class="btn btn-primary" type="submit">🧾 খরচ লিখুন / Save expense</button>
+          <button class="btn btn-primary" type="submit"><span data-bn="🧾 খরচ লিখুন" data-en="🧾 Save expense">🧾 খরচ লিখুন</span></button>
         </form>
         </section>
         <div id="expense-body"></div>
@@ -974,10 +974,10 @@
             <p data-bn="ভাড়া বা বেতনের মতো প্রতি মাসে একই খরচ একবার বসান — প্রতি মাসে তারিখ এলেই উপরের হলুদ তালিকায় মনে করিয়ে দেবে, এক চাপে খরচ লেখা যাবে।" data-en="Set rent or salary once — every month it appears in the amber due list above and can be recorded in one tap.">ভাড়া বা বেতনের মতো প্রতি মাসে একই খরচ একবার বসান — প্রতি মাসে তারিখ এলেই উপরের হলুদ তালিকায় মনে করিয়ে দেবে, এক চাপে খরচ লেখা যাবে।</p>
           </div></div></summary>
         <form id="recurring-expense-form" class="form-grid">
-          <label>প্রতি মাসে / Recurring head <select id="rec-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
-          <label>কাকে / Payee <input id="rec-payee" placeholder="যেমন: স্টাফ বেতন"></label>
+          <label><span data-bn="প্রতি মাসে" data-en="Recurring head">প্রতি মাসে</span> <select id="rec-head"><option value="rent" data-bn="দোকান ভাড়া" data-en="Rent">দোকান ভাড়া</option><option value="salary" data-bn="বেতন" data-en="Salary">বেতন</option><option value="utilities" data-bn="ইউটিলিটি" data-en="Utilities">ইউটিলিটি</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport" data-bn="পরিবহন" data-en="Transport">পরিবহন</option><option value="repair" data-bn="মেরামত" data-en="Repair">মেরামত</option><option value="marketing" data-bn="মার্কেটিং" data-en="Marketing">মার্কেটিং</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other" data-bn="অন্যান্য" data-en="Other">অন্যান্য</option></select></label>
+          <label><span data-bn="কাকে" data-en="Payee">কাকে</span> <input id="rec-payee" placeholder="যেমন: স্টাফ বেতন"></label>
           <label>পরিমাণ ৳ <input id="rec-amount" type="number" min="0" step="0.01"></label>
-          <label>মাসের কত তারিখে / Due day (1-28) <input id="rec-due-day" type="number" min="1" max="28"></label>
+          <label><span data-bn="মাসের কত তারিখে (১–২৮)" data-en="Due day (1-28)">মাসের কত তারিখে (১–২৮)</span> <input id="rec-due-day" type="number" min="1" max="28"></label>
           <button class="btn btn-ghost" type="submit">🔁 Recurring যোগ করুন</button>
         </form>
         </details>
@@ -987,29 +987,29 @@
             <p data-bn="কোন খাতে মাসে সর্বোচ্চ কত খরচ করবেন তা বসান — উপরের বেগুনি তালিকায় বাজেটের কতটা ব্যবহৃত হলো আর কত বাকি, তা দেখাবে।" data-en="Set the most you want to spend per head each month — the purple list above shows how much is used and how much remains.">কোন খাতে মাসে সর্বোচ্চ কত খরচ করবেন তা বসান — উপরের বেগুনি তালিকায় বাজেটের কতটা ব্যবহৃত হলো আর কত বাকি, তা দেখাবে।</p>
           </div></div></summary>
         <form id="expense-budget-form" class="form-grid">
-          <label>মাসিক বাজেট — খাত <select id="bud-head"><option value="rent">দোকান ভাড়া / Rent</option><option value="salary">বেতন / Salary</option><option value="utilities">ইউটিলিটি / Utilities</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport">পরিবহন / Transport</option><option value="repair">মেরামত / Repair</option><option value="marketing">মার্কেটিং / Marketing</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other">অন্যান্য / Other</option></select></label>
+          <label>মাসিক বাজেট — খাত <select id="bud-head"><option value="rent" data-bn="দোকান ভাড়া" data-en="Rent">দোকান ভাড়া</option><option value="salary" data-bn="বেতন" data-en="Salary">বেতন</option><option value="utilities" data-bn="ইউটিলিটি" data-en="Utilities">ইউটিলিটি</option><option value="internet">ইন্টারনেট/মোবাইল</option><option value="transport" data-bn="পরিবহন" data-en="Transport">পরিবহন</option><option value="repair" data-bn="মেরামত" data-en="Repair">মেরামত</option><option value="marketing" data-bn="মার্কেটিং" data-en="Marketing">মার্কেটিং</option><option value="licence">লাইসেন্স/কর/ফি</option><option value="other" data-bn="অন্যান্য" data-en="Other">অন্যান্য</option></select></label>
           <label>বাজেট ৳/মাস <input id="bud-amount" type="number" min="0" step="1"></label>
-          <button class="btn btn-ghost" type="submit">বাজেট বসান / Set budget</button>
+          <button class="btn btn-ghost" type="submit"><span data-bn="বাজেট বসান" data-en="Set budget">বাজেট বসান</span></button>
         </form>
         </details>
       </div>
 <div class="panel"><h3><span data-bn="👥 বেতন ও অগ্রিম" data-en="👥 Payroll &amp; staff advance">👥 বেতন ও অগ্রিম</span></h3>
         <p class="muted">কর্মীকে <b>অগ্রিম</b> দিলে এখানে লিখুন (নগদ হলে ড্রয়ার থেকে নিজে কমবে), মাস শেষে <b>বেতন</b> দেওয়ার সময় মূল বেতন + ওভারটাইম + বোনাস থেকে অনুপস্থিতি (মূল/৩০ × দিন), অগ্রিম ও অন্যান্য কাটা বাদ দিয়ে net নিজে হিসাব হবে। একই কর্মীর একই মাসের বেতন দুইবার দেওয়া যাবে না। বেতন দিলে salary খরচের voucher নিজে তৈরি হবে — <b>আলাদা করে recurring salary খরচও লিখবেন না</b>, নাহলে দুইবার হবে। বাতিলে manager PIN + কারণ লাগবে, অগ্রিম ফেরত যাবে।</p>
         <form id="advance-form" class="form-grid">
-          <label>কর্মী / Employee * <input id="adv-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
-          <label>অগ্রিম ৳ / Advance * <input id="adv-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
-          <label>তারিখ / Date <input id="adv-date" type="date"></label>
-          <label>মাধ্যম / Method <select id="adv-method"><option value="cash">নগদ / Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option></select></label>
+          <label><span data-bn="কর্মী *" data-en="Employee *">কর্মী *</span> <input id="adv-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
+          <label><span data-bn="অগ্রিম ৳ *" data-en="Advance *">অগ্রিম ৳ *</span> <input id="adv-amount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label><span data-bn="তারিখ" data-en="Date">তারিখ</span> <input id="adv-date" type="date"></label>
+          <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span> <select id="adv-method"><option value="cash" data-bn="নগদ" data-en="Cash">নগদ</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option></select></label>
           <label>Txn ID (নগদ ছাড়া) <input id="adv-txn" placeholder="bKash/Nagad/Bank txn"></label>
           <label>Note <input id="adv-note" placeholder="কেন অগ্রিম"></label>
-          <button class="btn btn-ghost" type="submit">💸 অগ্রিম লিখুন / Save advance</button>
+          <button class="btn btn-ghost" type="submit"><span data-bn="💸 অগ্রিম লিখুন" data-en="💸 Save advance">💸 অগ্রিম লিখুন</span></button>
           <button id="adv-csv" class="btn btn-ghost" type="button">⬇ Advance CSV</button>
         </form>
         <form id="payroll-form" class="form-grid pay-form">
-          <label>কর্মী / Employee * <input id="pay-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
+          <label><span data-bn="কর্মী *" data-en="Employee *">কর্মী *</span> <input id="pay-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
           <datalist id="staff-names"></datalist>
-          <label>মাস / Month * <input id="pay-month" type="month"></label>
-          <label>মূল বেতন ৳ / Basic * <input id="pay-basic" type="number" min="0" step="0.01" inputmode="decimal"></label>
+          <label><span data-bn="মাস *" data-en="Month *">মাস *</span> <input id="pay-month" type="month"></label>
+          <label><span data-bn="মূল বেতন ৳ *" data-en="Basic *">মূল বেতন ৳ *</span> <input id="pay-basic" type="number" min="0" step="0.01" inputmode="decimal"></label>
           <label>ওভারটাইম ঘণ্টা <input id="pay-ot-hours" type="number" min="0" step="0.5" inputmode="decimal" placeholder="0"></label>
           <label>ওভারটাইম দর ৳/ঘণ্টা <input id="pay-ot-rate" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
           <label>বোনাস ৳ <input id="pay-bonus" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
@@ -1017,10 +1017,10 @@
           <label>অগ্রিম কাটা ৳ <input id="pay-advance" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
           <label>অন্যান্য কাটা ৳ <input id="pay-other" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
           <label>পরিশোধের তারিখ <input id="pay-date" type="date"></label>
-          <label>মাধ্যম / Method <select id="pay-method"><option value="cash">নগদ / Cash</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option></select></label>
+          <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span> <select id="pay-method"><option value="cash" data-bn="নগদ" data-en="Cash">নগদ</option><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="bank">Bank</option></select></label>
           <label>Txn ID (নগদ ছাড়া) <input id="pay-txn" placeholder="bKash/Nagad/Bank txn"></label>
           <label>Note <input id="pay-note" placeholder="ঐচ্ছিক"></label>
-          <button class="btn btn-primary" type="submit">👥 বেতন দিন / Pay salary</button>
+          <button class="btn btn-primary" type="submit"><span data-bn="👥 বেতন দিন" data-en="👥 Pay salary">👥 বেতন দিন</span></button>
           <button id="pay-csv" class="btn btn-ghost" type="button">⬇ Payroll CSV</button>
         </form>
         <div id="pay-body"></div>
@@ -1040,18 +1040,18 @@
 <div class="panel"><h3><span data-bn="🌙 দিন শেষের হিসাব বন্ধ" data-en="🌙 Day-end closing">🌙 দিন শেষের হিসাব বন্ধ</span></h3>
         <p class="muted">দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের checklist দেখুন (🔴 blocker ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, blocker override বা একই তারিখ আবার বন্ধ হলে note + manager PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে backup export করতে ভুলবেন না।</p>
         <div class="form-grid">
-          <label>তারিখ / Date <input id="dayend-date" type="date"></label>
-          <label>ড্রয়ার গুনে নগদ ৳ / Counted cash <input id="dayend-counted" type="number" min="0" step="0.01" placeholder="গুনে বসান"></label>
+          <label><span data-bn="তারিখ" data-en="Date">তারিখ</span> <input id="dayend-date" type="date"></label>
+          <label><span data-bn="ড্রয়ার গুনে নগদ ৳" data-en="Counted cash">ড্রয়ার গুনে নগদ ৳</span> <input id="dayend-counted" type="number" min="0" step="0.01" placeholder="গুনে বসান"></label>
           <label>Note (গরমিল/override/re-close-এ বাধ্যতামূলক) <input id="dayend-note" placeholder="কারণ লিখুন"></label>
-          <label><input id="dayend-ack" type="checkbox"> 🟠 সতর্কতাগুলো দেখেছি / Warnings seen</label>
+          <label><input id="dayend-ack" type="checkbox"> <span data-bn="🟠 সতর্কতাগুলো দেখেছি" data-en="🟠 Warnings seen">🟠 সতর্কতাগুলো দেখেছি</span></label>
           <label><input id="dayend-override" type="checkbox"> 🔴 Blocker override (manager PIN লাগবে)</label>
-          <button id="dayend-close" class="btn btn-primary" type="button">🌙 দিন বন্ধ করুন / Close day</button>
+          <button id="dayend-close" class="btn btn-primary" type="button"><span data-bn="🌙 দিন বন্ধ করুন" data-en="🌙 Close day">🌙 দিন বন্ধ করুন</span></button>
           <button id="dayend-csv" class="btn btn-ghost" type="button">⬇ Day-closing CSV</button>
         </div>
         <details class="denom-box">
-          <summary>💵 নোট অনুযায়ী গুনুন / Count by denomination <small>(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, record-এ থেকে যাবে)</small></summary>
+          <summary><span data-bn="💵 নোট অনুযায়ী গুনুন" data-en="💵 Count by denomination">💵 নোট অনুযায়ী গুনুন</span> <small>(ঐচ্ছিক — মোট নিজে গোনা নগদে বসবে, record-এ থেকে যাবে)</small></summary>
           <div class="denom-grid"><label class="denom-cell"><span>৳1000</span><input class="denom-count" data-denom="1000" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1000 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳500</span><input class="denom-count" data-denom="500" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳500 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳200</span><input class="denom-count" data-denom="200" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳200 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳100</span><input class="denom-count" data-denom="100" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳100 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳50</span><input class="denom-count" data-denom="50" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳50 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳20</span><input class="denom-count" data-denom="20" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳20 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳10</span><input class="denom-count" data-denom="10" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳10 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳5</span><input class="denom-count" data-denom="5" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳5 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳2</span><input class="denom-count" data-denom="2" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳2 নোটের সংখ্যা"><small class="denom-sub"></small></label><label class="denom-cell"><span>৳1</span><input class="denom-count" data-denom="1" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="৳1 নোটের সংখ্যা"><small class="denom-sub"></small></label></div>
-          <div class="denom-foot"><span id="denom-total">নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।</span><button id="denom-clear" class="mini-btn" type="button">মুছুন / Clear</button></div>
+          <div class="denom-foot"><span id="denom-total">নোট অনুযায়ী সংখ্যা বসালে মোট নিজে গোনা নগদে বসবে।</span><button id="denom-clear" class="mini-btn" type="button"><span data-bn="মুছুন" data-en="Clear">মুছুন</span></button></div>
         </details>
         <div id="dayend-body"></div>
       </div>
@@ -1059,20 +1059,20 @@
         <p class="muted">ফ্রিজ, তাক, POS কম্পিউটার, জেনারেটর — বড় কেনাকাটা <b>এক মাসের খরচ নয়</b>। এখানে যোগ করলে কেনা দাম আয়ু (মাস) জুড়ে <b>মাসিক অবচয়</b> হিসেবে লাভ-ক্ষতিতে যাবে, বই মূল্য নিজে কমবে। মাস শেষে <b>অবচয় বসান</b> চাপুন — এটা <b>নগদ খরচ নয়</b>, ড্রয়ার/ব্যাংক ব্যালান্সে প্রভাব পড়বে না, একই মাস দুইবার বসবে না। সম্পদ বিক্রি/বাদ দিলে লাভ-ক্ষতি register-এ থাকবে; বিক্রির নগদ পেলে পেটি ক্যাশ/অ্যাকাউন্টে আলাদা লিখুন।</p>
         <form id="asset-form" class="form-grid">
           <label>সম্পদের নাম * <input id="asset-name" placeholder="যেমন: ডিসপ্লে ফ্রিজ / POS কম্পিউটার"></label>
-          <label>ধরন / Category <select id="asset-cat"><option value="fridge">ফ্রিজ/ফ্রিজার</option><option value="shelf">তাক/আসবাব</option><option value="pos">POS/কম্পিউটার</option><option value="generator">জেনারেটর/IPS</option><option value="vehicle">যানবাহন</option><option value="ac">এসি/ফ্যান</option><option value="other">অন্যান্য</option></select></label>
+          <label><span data-bn="ধরন" data-en="Category">ধরন</span> <select id="asset-cat"><option value="fridge">ফ্রিজ/ফ্রিজার</option><option value="shelf">তাক/আসবাব</option><option value="pos">POS/কম্পিউটার</option><option value="generator">জেনারেটর/IPS</option><option value="vehicle">যানবাহন</option><option value="ac">এসি/ফ্যান</option><option value="other">অন্যান্য</option></select></label>
           <label>কেনা দাম ৳ * <input id="asset-cost" type="number" min="0" step="0.01" inputmode="decimal"></label>
           <label>শেষ মূল্য (salvage) ৳ <input id="asset-salvage" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
           <label>আয়ু (মাস) * <input id="asset-life" type="number" min="1" max="600" step="1" inputmode="numeric" placeholder="যেমন ফ্রিজ 96, কম্পিউটার 60"></label>
           <label>কেনার তারিখ <input id="asset-date" type="date"></label>
-          <label>কোথায় আছে / Location <input id="asset-location" placeholder="ঐচ্ছিক"></label>
+          <label><span data-bn="কোথায় আছে" data-en="Location">কোথায় আছে</span> <input id="asset-location" placeholder="ঐচ্ছিক"></label>
           <label>Serial নম্বর <input id="asset-serial" placeholder="ঐচ্ছিক"></label>
           <label>Note <input id="asset-note" placeholder="ঐচ্ছিক"></label>
           <button class="btn btn-ghost" type="submit">🗄️ সম্পদ যোগ করুন</button>
           <button id="asset-csv" class="btn btn-ghost" type="button">⬇ Asset CSV</button>
         </form>
         <form id="asset-post-form" class="form-grid pay-form">
-          <label>অবচয়ের মাস / Month <input id="asset-post-month" type="month"></label>
-          <button class="btn btn-primary" type="submit">🗄️ এই মাসের অবচয় বসান / Post depreciation</button>
+          <label><span data-bn="অবচয়ের মাস" data-en="Month">অবচয়ের মাস</span> <input id="asset-post-month" type="month"></label>
+          <button class="btn btn-primary" type="submit"><span data-bn="🗄️ এই মাসের অবচয় বসান" data-en="🗄️ Post depreciation">🗄️ এই মাসের অবচয় বসান</span></button>
         </form>
         <div id="asset-body"></div>
       </div>
@@ -1110,12 +1110,12 @@
         <label>Shop name (বাংলা) <input id="set-shop"></label>
         <label>Shop name (EN) <input id="set-shop-en"></label>
         <div class="logo-field span-2">
-          <span class="logo-field-label">দোকানের লোগো / Shop logo</span>
+          <span class="logo-field-label"><span data-bn="দোকানের লোগো" data-en="Shop logo">দোকানের লোগো</span></span>
           <div class="logo-row">
             <img id="set-logo-preview" class="logo-preview" alt="Shop logo preview" style="display:none">
             <div class="logo-controls">
               <input id="set-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Upload shop logo">
-              <button id="set-logo-remove" class="btn btn-ghost" type="button">Remove logo / লোগো সরান</button>
+              <button id="set-logo-remove" class="btn btn-ghost" type="button"><span data-bn="লোগো সরান" data-en="Remove logo">লোগো সরান</span></button>
             </div>
           </div>
           <p id="set-logo-status" class="muted" role="status"></p>
@@ -1124,7 +1124,7 @@
         <label>Address <input id="set-address"></label>
         <label>BIN <input id="set-bin"></label>
         <label>Default VAT % <input id="set-vat" type="number" step="any"></label>
-        <label>⭐ Loyalty earn (pts / ৳100) <input id="set-loyalty-earn" type="number" step="any" min="0"></label>
+        <label><span data-bn="⭐ লয়্যালটি পয়েন্ট (প্রতি ৳১০০-এ)" data-en="⭐ Loyalty earn (pts / ৳100)">⭐ লয়্যালটি পয়েন্ট (প্রতি ৳১০০-এ)</span> <input id="set-loyalty-earn" type="number" step="any" min="0"></label>
         <label>Loyalty point value ৳ <input id="set-loyalty-value" type="number" step="any" min="0"></label>
         <label>Loyalty min redeem pts <input id="set-loyalty-min" type="number" step="1" min="0"></label>
         <label>Loyalty max redeem % of bill <input id="set-loyalty-max" type="number" step="any" min="0" max="100"></label>
@@ -1262,8 +1262,8 @@
           <label><span data-bn="নোট (গরমিল ৳500-এর বেশি হলে অবশ্যই)" data-en="Note (required if variance over ৳500)">নোট (গরমিল ৳500-এর বেশি হলে অবশ্যই)</span> <input id="handover-note" type="text"></label>
           <div class="btn-row"><button id="handover-btn" class="btn btn-primary" type="button"><span data-bn="🤝 হ্যান্ডওভার করুন" data-en="🤝 Hand over">🤝 হ্যান্ডওভার করুন</span></button>
           <button id="handover-csv" class="btn btn-ghost" type="button"><span data-bn="⬇ CSV" data-en="⬇ CSV">⬇ CSV</span></button></div>
-          <h4>Petty cash / খুচরা খরচ (drawer in–out)</h4>
-          <label>Type <select id="cash-move-type"><option value="out">Out — খরচ / bank deposit</option><option value="in">In — change top-up / owner cash</option></select></label>
+          <h4><span data-bn="খুচরা খরচ (ড্রয়ার আসা-যাওয়া)" data-en="Petty cash (drawer in–out)">খুচরা খরচ (ড্রয়ার আসা-যাওয়া)</span></h4>
+          <label>Type <select id="cash-move-type"><option value="out" data-bn="বাইরে — খরচ / ব্যাংক জমা" data-en="Out — expense / bank deposit">বাইরে — খরচ / ব্যাংক জমা</option><option value="in" data-bn="ভিতরে — খুচরা / মালিকের নগদ" data-en="In — change top-up / owner cash">ভিতরে — খুচরা / মালিকের নগদ</option></select></label>
           <label>Amount ৳ <input id="cash-move-amount" type="number" step="any" min="0" placeholder="e.g. 200"></label>
           <label>Reason * <input id="cash-move-reason" placeholder="e.g. rickshaw fare, bank deposit"></label>
           <button id="cash-move-add" class="btn btn-primary">Add movement</button>
@@ -1419,12 +1419,12 @@
   <div class="modal-box">
     <h3 id="qc-title"><span data-bn="নতুন কাস্টমার" data-en="Quick-add customer">নতুন কাস্টমার</span></h3>
     <p class="muted">কার্ট যেমন আছে তেমনই থাকবে — save করলেই এই কাস্টমার POS-এ select হয়ে যাবে।</p>
-    <label>নাম / Name * <input id="qc-name" placeholder="e.g. আব্দুল হক" autocomplete="off"></label>
-    <label>মোবাইল / Mobile * <input id="qc-phone" type="tel" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="off"></label>
-    <label>ঠিকানা / Address <input id="qc-address" placeholder="e.g. বাসা ১২, রোড ৩, মিরপুর" autocomplete="off"></label>
+    <label><span data-bn="নাম *" data-en="Name *">নাম *</span> <input id="qc-name" placeholder="e.g. আব্দুল হক" autocomplete="off"></label>
+    <label><span data-bn="মোবাইল *" data-en="Mobile *">মোবাইল *</span> <input id="qc-phone" type="tel" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="off"></label>
+    <label><span data-bn="ঠিকানা" data-en="Address">ঠিকানা</span> <input id="qc-address" placeholder="e.g. বাসা ১২, রোড ৩, মিরপুর" autocomplete="off"></label>
     <div class="pay-grid">
-      <label>বাকি লিমিট ৳ / Baki limit <input id="qc-limit" type="number" step="any" min="0" placeholder="e.g. 5000"></label>
-      <label>আগের বাকি ৳ / Opening baki <input id="qc-opening" type="number" step="any" min="0" placeholder="0"></label>
+      <label><span data-bn="বাকি লিমিট ৳" data-en="Baki limit">বাকি লিমিট ৳</span> <input id="qc-limit" type="number" step="any" min="0" placeholder="e.g. 5000"></label>
+      <label><span data-bn="আগের বাকি ৳" data-en="Opening baki">আগের বাকি ৳</span> <input id="qc-opening" type="number" step="any" min="0" placeholder="0"></label>
     </div>
     <p class="muted">আগের বাকি থাকলে manager PIN লাগবে। একই মোবাইলে দুই কাস্টমার হবে না।</p>
     <p id="qc-error" class="danger" role="alert"></p>
@@ -1505,6 +1505,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=10"></script>
-<script src="app.js?v=128"></script>
+<script src="app.js?v=129"></script>
 </body>
 </html>
