@@ -2899,7 +2899,17 @@ var HELP_TOPICS=[
  ['📋 কপি / 💬 WhatsApp দিয়ে তালিকা মালিককে পাঠাতে পারবেন। অ্যাপ নিজে থেকে দাম বা ছাড় বদলায় না।','Send the list to the owner with 📋 Copy / 💬 WhatsApp. The app changes no price or discount by itself.']],
  tipBn:'ছাড় ২–৩%-এর মধ্যে থাকলে স্বাভাবিক; ৫% ছাড়ালে লাভ চুপিচুপি খেয়ে ফেলে — সপ্তাহে একবার এই পর্দা দেখুন।',
  tipEn:'Discount within 2–3% of sales is normal; past 5% it quietly eats the margin — check this screen weekly.',
- kw:'discount watch coupon margin leak cashier ছাড় কুপন লাভ কমছে কে দিয়েছে বড় ছাড়'}];
+ kw:'discount watch coupon margin leak cashier ছাড় কুপন লাভ কমছে কে দিয়েছে বড় ছাড়'},{id:'return-watch',icon:'↩️',bn:'ফেরত নজর — কোন পণ্য বারবার ফিরছে',en:'Return watch — what keeps coming back',
+ purposeBn:'শেষ ৩০ দিনে মোট কত টাকার ফেরত হয়েছে, বিক্রির কত শতাংশ, কোন পণ্য বারবার ফিরছে, কারণ কী আর কে ফেরত করেছেন — এক পর্দায়।',
+ purposeEn:'Total refunds in the last 30 days, as a share of sales, which products keep coming back, the reasons and who processed them — on one screen.',
+ steps:[
+ ['বিক্রি / কোটেশন (Sales) পর্দার নিচে ↩️ ফেরত নজর প্যানেল খুলুন।','Open ↩️ Return watch at the bottom of the Sales screen.'],
+ ['উপরে মোট ফেরত, বিক্রির শতাংশ আর নগদ ফেরত বনাম বাকি/স্টোর ক্রেডিট দেখুন। 🔴 বড় ফেরত মানে ৳১,০০০ বা বেশি।','At the top see total refunds, share of sales and cash refunds versus baki/store credit. 🔴 big refund means ৳1,000 or more.'],
+ ['“বেশি ফেরত আসা পণ্য” তালিকায় একই পণ্য বারবার থাকলে মান/মেয়াদ পরীক্ষা করুন বা ওই পণ্য কম আনুন; কারণের তালিকা দেখলে আসল সমস্যা বোঝা যাবে।','If the same product keeps appearing under most returned, check its quality/expiry or buy less of it; the reasons list shows the real problem.'],
+ ['📋 কপি / 💬 WhatsApp দিয়ে তালিকা মালিককে পাঠাতে পারবেন। অ্যাপ নিজে থেকে স্টক বা টাকা বদলায় না।','Send the list to the owner with 📋 Copy / 💬 WhatsApp. The app changes no stock or money by itself.']],
+ tipBn:'ফেরত বিক্রির ২%-এর নিচে থাকলে স্বাভাবিক; বেশি হলে বা একই কাস্টমার বারবার ফেরত দিলে খেয়াল করুন।',
+ tipEn:'Refunds under 2% of sales are normal; watch out if they run higher or the same customer returns again and again.',
+ kw:'return watch refund damaged repeat customer reason ফেরত রিফান্ড নষ্ট বারবার কারণ'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -4329,6 +4339,83 @@ function discountWatch(sales,today,days){
       :'No sales in this period — the discount picture will show here once you sell.')+
     '\n(This is only a picture — no price or discount changes by itself.)';
   return {rows:rows,cashiers:cashiers,summary:summary,textBn:textBn,textEn:textEn,
+    whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
+    whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
+}
+
+/* Run121: return watch — last-30-days refunds picture. Pure, read-only:
+   total refund + share of sales, cash vs baki/store-credit, most-returned
+   products, reasons, who processed, repeat returners. Nothing changes. */
+function returnWatch(returns,sales,today,days){
+  days=Math.max(1,Number(days)||30);
+  var end=String(today||new Date().toISOString().slice(0,10)).slice(0,10);
+  var start=new Date(end+'T00:00:00Z'); start.setUTCDate(start.getUTCDate()-(days-1));
+  var from=start.toISOString().slice(0,10);
+  var salesTotal=0,invoices=0;
+  (sales||[]).forEach(function(s){ if(!s||s.quotation)return;
+    var d=String(s.date||'').slice(0,10); if(!d||d<from||d>end)return;
+    invoices++; salesTotal=round2(salesTotal+(Number(s.total)||0)); });
+  var rows=[],byProduct={},byReason={},byPerson={},byCustomer={};
+  var refund=0,cashRefund=0,nonCash=0,itemsQty=0;
+  (returns||[]).forEach(function(r){ if(!r)return;
+    var d=String(r.date||'').slice(0,10); if(!d||d<from||d>end)return;
+    var amt=round2(Math.max(0,Number(r.refundTotal)||0));
+    var method=String(r.method||'cash');
+    refund=round2(refund+amt);
+    if(method==='cash'||method==='bkash'||method==='nagad')cashRefund=round2(cashRefund+amt);
+    else nonCash=round2(nonCash+amt);
+    var cust=String(r.customerName||'Walk-in'), who=String(r.processedBy||'').trim()||'—';
+    var reason=String(r.reason||'').trim()||'—';
+    rows.push({id:String(r.id||''),invoice:String(r.invoice||''),date:d,customer:cust,
+      refund:amt,method:method,reason:reason,processedBy:who,big:amt>=1000});
+    byReason[reason]=byReason[reason]||{reason:reason,count:0,refund:0};
+    byReason[reason].count++; byReason[reason].refund=round2(byReason[reason].refund+amt);
+    byPerson[who]=byPerson[who]||{name:who,count:0,refund:0};
+    byPerson[who].count++; byPerson[who].refund=round2(byPerson[who].refund+amt);
+    byCustomer[cust]=byCustomer[cust]||{name:cust,count:0,refund:0};
+    byCustomer[cust].count++; byCustomer[cust].refund=round2(byCustomer[cust].refund+amt);
+    (r.items||[]).forEach(function(l){ if(!l)return;
+      var qty=Number(l.qty)||0; itemsQty=round3(itemsQty+qty);
+      var key=String(l.productId||l.nameEn||l.nameBn||'—');
+      byProduct[key]=byProduct[key]||{nameBn:String(l.nameBn||l.nameEn||key),
+        nameEn:String(l.nameEn||l.nameBn||key),qty:0,times:0,value:0,notRestocked:0};
+      byProduct[key].qty=round3(byProduct[key].qty+qty); byProduct[key].times++;
+      byProduct[key].value=round2(byProduct[key].value+qty*(Number(l.price)||0));
+      if(l.restock===false)byProduct[key].notRestocked=round3(byProduct[key].notRestocked+qty); });
+  });
+  rows.sort(function(a,b){return b.refund-a.refund;});
+  function sorted(o){return Object.keys(o).map(function(k){return o[k];})
+    .sort(function(a,b){return b.refund-a.refund;});}
+  var products=Object.keys(byProduct).map(function(k){return byProduct[k];})
+    .sort(function(a,b){return b.times-a.times||b.value-a.value;});
+  var repeat=sorted(byCustomer).filter(function(c){return c.count>=2;});
+  var summary={days:days,from:from,to:end,returns:rows.length,refund:refund,
+    cashRefund:cashRefund,nonCash:nonCash,itemsQty:itemsQty,
+    invoices:invoices,salesTotal:salesTotal,
+    pctOfSales:salesTotal>0?round2(refund/salesTotal*100):0,
+    bigCount:rows.filter(function(r){return r.big;}).length,
+    avgRefund:rows.length?round2(refund/rows.length):0};
+  var top=rows.slice(0,15);
+  function lineBn(r){return '• '+r.date+' '+r.invoice+' — '+r.customer+' · ফেরত ৳'+r.refund+
+    ' ('+r.method+')'+(r.reason!=='—'?' · কারণ: '+r.reason:'')+' · করেছেন: '+r.processedBy+(r.big?' 🔴 বড় ফেরত':'');}
+  function lineEn(r){return '• '+r.date+' '+r.invoice+' — '+r.customer+' · refund ৳'+r.refund+
+    ' ('+r.method+')'+(r.reason!=='—'?' · reason: '+r.reason:'')+' · by: '+r.processedBy+(r.big?' 🔴 big refund':'');}
+  var prodBn=products.slice(0,8).map(function(p){return p.nameBn+' ×'+p.qty+' (৳'+p.value+')';}).join(' · ');
+  var prodEn=products.slice(0,8).map(function(p){return p.nameEn+' ×'+p.qty+' (৳'+p.value+')';}).join(' · ');
+  var textBn='↩️ ফেরত নজর (শেষ '+days+' দিন: '+from+' → '+end+')\n'+
+    (rows.length?('মোট ফেরত ৳'+refund+' · বিক্রির '+summary.pctOfSales+'% · '+rows.length+'টি ফেরত'+
+      ' · নগদ/মোবাইল ফেরত ৳'+cashRefund+' · বাকি/স্টোর ক্রেডিট ৳'+nonCash+'\n'+
+      (prodBn?'বেশি ফেরত আসা পণ্য: '+prodBn+'\n':'')+top.map(lineBn).join('\n'))
+      :'এই সময়ে কোনো ফেরত হয়নি। 🎉')+
+    '\n(এটা শুধু হিসাবের ছবি — স্টক বা টাকা নিজে থেকে বদলায় না।)';
+  var textEn='↩️ Return watch (last '+days+' days: '+from+' → '+end+')\n'+
+    (rows.length?('Total refunds ৳'+refund+' · '+summary.pctOfSales+'% of sales · '+rows.length+' returns'+
+      ' · cash/mobile refunds ৳'+cashRefund+' · baki/store credit ৳'+nonCash+'\n'+
+      (prodEn?'Most returned: '+prodEn+'\n':'')+top.map(lineEn).join('\n'))
+      :'No returns in this period. 🎉')+
+    '\n(This is only a picture — no stock or money changes by itself.)';
+  return {rows:rows,products:products,reasons:sorted(byReason),people:sorted(byPerson),
+    repeatCustomers:repeat,summary:summary,textBn:textBn,textEn:textEn,
     whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
     whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
 }
@@ -9308,7 +9395,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,returnWatch:returnWatch,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -11184,8 +11271,48 @@ function renderDiscountWatch(){
     audit('discount_watch_whatsapp','discount watch shared');save();
     window.open(state.lang==='en'?rr.whatsappUrlEn:rr.whatsappUrlBn,'_blank');};
 }
+
+/* Run121: return watch panel (Sales screen). Read-only. */
+function renderReturnWatch(){
+  var box=$('return-watch-box'); if(!box)return;
+  var today=new Date().toISOString().slice(0,10);
+  var r=returnWatch(state.returns,state.sales,today,30),s=r.summary;
+  var head='<div class="exp-cards">'+
+    '<div class="exp-card"><small>'+LB('শেষ ৩০ দিনে মোট ফেরত','Total refunds, 30 days')+'</small><b>'+money(s.refund)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('বিক্রির শতাংশ','Share of sales')+'</small><b>'+bnDigits(s.pctOfSales)+'%</b></div>'+
+    '<div class="exp-card"><small>'+LB('ফেরতের সংখ্যা','Returns')+'</small><b>'+bnDigits(s.returns)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('নগদ/মোবাইল ফেরত','Cash/mobile refunds')+'</small><b>'+money(s.cashRefund)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('🔴 বড় ফেরত (৳১,০০০+)','🔴 Big refunds (৳1,000+)')+'</small><b>'+bnDigits(s.bigCount)+LB('টি','')+'</b></div>'+
+    '</div>';
+  var body=r.rows.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('তারিখ / বিল','Date / bill')+'</th><th>'+LB('কাস্টমার','Customer')+'</th><th>'+LB('ফেরত টাকা','Refund')+'</th><th>'+LB('কারণ','Reason')+'</th><th>'+LB('কে করেছেন','Processed by')+'</th></tr>'+
+    r.rows.slice(0,20).map(function(x){return '<tr><td>'+esc(x.date)+'<br><small>'+esc(x.invoice)+'</small></td>'+
+      '<td>'+esc(pickName(x.customer))+'</td>'+
+      '<td><b>'+money(x.refund)+'</b><br><small>'+esc(x.method)+'</small>'+(x.big?' <span class="chip chip-off">🔴 '+LB('বড় ফেরত','big')+'</span>':'')+'</td>'+
+      '<td>'+esc(x.reason)+'</td><td>'+esc(pickName(x.processedBy))+'</td></tr>';}).join('')+'</table></div>'+
+    (r.products.length?'<p class="muted">'+LB('বেশি ফেরত আসা পণ্য: ','Most returned: ')+
+      r.products.slice(0,8).map(function(p){return esc(state.lang==='en'?p.nameEn:p.nameBn)+' <b>×'+bnDigits(p.qty)+'</b> ('+money(p.value)+')';}).join(' · ')+'</p>':'')+
+    (r.repeatCustomers.length?'<p class="muted">⚠️ '+LB('বারবার ফেরত দেওয়া কাস্টমার: ','Repeat returners: ')+
+      r.repeatCustomers.map(function(c){return esc(pickName(c.name))+' <b>'+bnDigits(c.count)+LB(' বার','x')+'</b> ('+money(c.refund)+')';}).join(' · ')+'</p>':'')
+    :'<p class="muted">'+LB('এই ৩০ দিনে কোনো ফেরত হয়নি। 🎉','No returns in the last 30 days. 🎉')+'</p>';
+  box.innerHTML=head+body+
+    '<div class="btn-row"><button class="btn btn-primary" id="return-watch-copy" type="button">'+LB('📋 তালিকা কপি করুন','📋 Copy list')+'</button>'+
+    '<button class="btn btn-ghost" id="return-watch-wa" type="button">'+LB('💬 WhatsApp-এ পাঠান','💬 Send on WhatsApp')+'</button></div>';
+  if($('return-watch-copy'))$('return-watch-copy').onclick=function(){
+    var rr=returnWatch(state.returns,state.sales,new Date().toISOString().slice(0,10),30);
+    var text=state.lang==='en'?rr.textEn:rr.textBn;
+    var done=function(){audit('return_watch_copy','return watch copied');save();
+      toast(LB('📋 ফেরতের তালিকা কপি হয়েছে','📋 Return list copied'));};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(done,function(){toast(text);});
+    else toast(text);};
+  if($('return-watch-wa'))$('return-watch-wa').onclick=function(){
+    var rr=returnWatch(state.returns,state.sales,new Date().toISOString().slice(0,10),30);
+    audit('return_watch_whatsapp','return watch shared');save();
+    window.open(state.lang==='en'?rr.whatsappUrlEn:rr.whatsappUrlBn,'_blank');};
+}
 function renderHistory(){
   renderDiscountWatch();
+  renderReturnWatch();
   document.querySelectorAll('[data-histtab]').forEach(function(b){
     b.classList.toggle('active',b.dataset.histtab===histTab);
     b.textContent=(b.dataset.histtab==='sales'?'Sales List / বিক্রির তালিকা':'Quotation List / কোটেশনের তালিকা')+
@@ -14838,7 +14965,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v131',
+    mode:state.settings.membershipMode,appVersion:'v132',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
