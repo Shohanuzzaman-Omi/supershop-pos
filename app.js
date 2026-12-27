@@ -2541,6 +2541,18 @@ var HELP_TOPICS=[
  tipBn:'পাইলট দোকানে বসানোর সময় এই চেকটা মালিকের সামনে করে দেখালে আস্থা বাড়ে — সব ✅ দেখিয়ে তারপর বিক্রি শুরু করুন।',
  tipEn:'Run this check in front of the owner at a pilot shop — showing all ✅ builds trust before the first sale.',
  kw:'device check printer test camera voice storage install pilot ডিভাইস প্রিন্টার ক্যামেরা টেস্ট বসানো'},
+{id:'bulk-count',icon:'🧮',bn:'পুরো দোকানের স্টক গণনা (একসঙ্গে)',en:'Whole-shop stock count (bulk)',
+ purposeBn:'মাসে একবার পুরো দোকান গুনে সিস্টেমের স্টকের সঙ্গে মেলানো — কোথায় কম, কোথায় বেশি, টাকায় কত ক্ষতি, সব একসঙ্গে দেখা যায়।',
+ purposeEn:'Count the whole shop once a month and match it against system stock — where it is short, where over, and the loss in taka, all at once.',
+ steps:[
+ ['ইনভেন্টরি → 🧮 স্টক গণনা ঘরে ⬇ গণনার শিট (CSV) নামান — সব পণ্যের বারকোড ও সিস্টেম স্টক থাকবে, গোনা সংখ্যার ঘর খালি।','In Inventory → 🧮 Stock count, download the ⬇ count sheet (CSV) — every product barcode and system stock, counted column blank.'],
+ ['তাকে গুনে প্রতিটি পণ্যের আসল সংখ্যা বসান। শিট ছাপিয়ে হাতে লিখলেও চলবে, পরে সংখ্যাগুলো বসিয়ে নিলেই হবে।','Count the shelf and fill in the real quantity for each product. A printed sheet filled by hand works too — type the numbers in afterwards.'],
+ ['ভরা শিটটা পুরোটা কপি করে বড় ঘরে paste করুন (অথবা প্রতি লাইনে বারকোড,সংখ্যা লিখুন), তারপর 👁 প্রিভিউ দেখুন চাপুন।','Copy the filled sheet and paste it into the big box (or type barcode,quantity per line), then tap 👁 Preview.'],
+ ['প্রিভিউতে কম/বেশি/মিলেছে আর টাকায় ক্ষতি-লাভ দেখে নিন। ভুল লাইন থাকলে ঠিক করে আবার প্রিভিউ করুন — প্রিভিউতে কিছুই বদলায় না।','Check short/over/matched and the loss/gain in taka. Fix any wrong line and preview again — preview changes nothing.'],
+ ['ঠিক থাকলে নোট লিখে ✅ সব মিলিয়ে সেভ করুন চাপুন, PIN দিন। প্রতিটি পণ্যের গণনা আলাদা রেকর্ড ও audit-এ থাকবে।','When it looks right, write a note, tap ✅ Apply all counts and enter your PIN. Every product count is recorded and audited separately.']],
+ tipBn:'রঙ/সাইজওয়ালা (শাড়ি) পণ্য একসঙ্গে গণনায় আসে না — ওগুলো রঙ ধরে উপরের একটা-একটা গণনায় মেলান, যাতে রঙের স্টক গুলিয়ে না যায়।',
+ tipEn:'Colour/size (saree) products are skipped in bulk count — count those colour by colour above so per-colour stock never gets flattened.',
+ kw:'bulk stock count sheet csv variance shrinkage গণনা শিট পুরো দোকান কম বেশি ক্ষতি'},
 {id:'alerts',icon:'🔔',bn:'সতর্কতা কেন্দ্র (কী কী খেয়াল করতে হবে)',en:'Alerts centre (what needs attention)',
  purposeBn:'স্টক শেষ, মেয়াদ শেষ, পুরোনো বাকি, সিঙ্ক বাকি, ব্যাকআপ — সব খেয়াল করার বিষয় এক জায়গায় লাল/কমলা/নীল ভাগে সাজানো থাকে, যাতে কিছু চোখ এড়িয়ে না যায়।',
  purposeEn:'Out of stock, expiry, old baki, pending sync, backup — everything needing attention in one place, grouped red/amber/blue so nothing slips past.',
@@ -2765,6 +2777,62 @@ function summarizeStockAdjustments(list,from,to){
   });
   out.totalLoss=round2(out.writeOffLoss+out.countShortLoss);
   return out;
+}
+
+/* Run102 bulk stock count: whole-shop count sheet. Download CSV (barcode,
+   name, system stock, blank counted), count the shelf, paste back
+   "barcode,counted" lines (the filled CSV works too, header skipped).
+   Preview shows every variance valued at cost before anything moves;
+   applying reuses makeStockAdjustment per product (FEFO, audit, event),
+   so a bulk count can never bypass the single-count rules. Variant
+   products are listed as skipped — count colours one by one above, so
+   per-colour stock is never flattened. Pure: inputs never mutated. */
+function bulkCountSheetCsv(products){
+  function cell(v){v=String(v==null?'':v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+  var lines=['barcode,name_bn,name_en,system_stock,counted_qty'];
+  (products||[]).forEach(function(p){if(!p)return;
+    lines.push([cell(p.barcode||''),cell(p.nameBn||''),cell(p.nameEn||''),
+      round2(p.stock),''].join(','));});
+  return lines.join('\n');
+}
+function parseBulkCount(text,products){
+  var byBarcode={},byId={};
+  (products||[]).forEach(function(p){if(!p)return;byId[p.id]=p;
+    var b=String(p.barcode||'').trim();if(b)byBarcode[b]=p;
+    (p.variants||[]).forEach(function(v){var vb=String(v.barcode||'').trim();
+      if(vb&&!byBarcode[vb])byBarcode[vb]=p;});});
+  var rows=[],errors=[],seen={};
+  String(text||'').split(/\r?\n/).forEach(function(line,idx){
+    var raw=line.trim();if(!raw)return;
+    var parts=raw.split(/[,\t;]/).map(function(s){return s.trim().replace(/^"|"$/g,'');});
+    if(/barcode/i.test(parts[0])&&/count/i.test(raw))return; /* CSV header */
+    var key=parts[0],countedRaw=null;
+    if(parts.length>=5)countedRaw=parts[4];        /* filled count-sheet CSV */
+    else if(parts.length>=2)countedRaw=parts[parts.length-1];
+    if(countedRaw===''||countedRaw==null)return;  /* not counted yet */
+    var p=byBarcode[key]||byId[key];
+    if(!p){errors.push({line:idx+1,key:key,reason:'unknown'});return;}
+    var counted=Number(String(countedRaw).replace(/[০-৯]/g,function(d){
+      return '০১২৩৪৫৬৭৮৯'.indexOf(d);}));
+    if(isNaN(counted)||counted<0){errors.push({line:idx+1,key:key,reason:'bad-qty'});return;}
+    if(seen[p.id]){errors.push({line:idx+1,key:key,reason:'duplicate'});return;}
+    seen[p.id]=1;
+    var systemQty=round2(p.stock),delta=round2(counted-systemQty);
+    rows.push({productId:p.id,barcode:p.barcode||'',nameBn:p.nameBn||'',
+      nameEn:p.nameEn||'',unit:p.unit||'',systemQty:systemQty,
+      countedQty:round2(counted),delta:delta,unitCost:round2(p.cost),
+      valueDelta:round2(delta*(Number(p.cost)||0)),
+      hasVariants:!!(p.variants&&p.variants.length)});
+  });
+  var sum={counted:rows.length,matched:0,short:0,over:0,skippedVariants:0,
+    loss:0,gain:0,netValue:0,errors:errors.length};
+  rows.forEach(function(r){
+    if(r.hasVariants){sum.skippedVariants++;return;}
+    if(r.delta===0)sum.matched++;else if(r.delta<0){sum.short++;sum.loss=round2(sum.loss-r.valueDelta);}
+    else{sum.over++;sum.gain=round2(sum.gain+r.valueDelta);}
+    sum.netValue=round2(sum.netValue+r.valueDelta);});
+  return {rows:rows,errors:errors,summary:sum,
+    ok:rows.length>0&&errors.length===0};
 }
 
 /* Accounts day-book (হিসাব খাতা): one date-range ledger over every money
@@ -8261,7 +8329,7 @@ var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFef
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -10280,6 +10348,79 @@ function applyStockAdjust(){
     ?'🧮 গণনায় মিলেছে — '+p.nameBn+' স্টক '+a.stockAfter+' ঠিক আছে'
     :'🧮 '+a.id+' সেভ হয়েছে — স্টক '+a.systemQty+' → '+a.stockAfter+
      (a.loss?' · ক্ষতি '+money(a.loss):(a.gain?' · বেশি '+money(a.gain):'')));
+}
+
+
+/* Run102 bulk count UI: preview first (nothing moves), then one PIN
+   applies each row through makeStockAdjustment like the single count. */
+var bulkCountPreview=null;
+function renderBulkCount(){
+  var box=$('bulk-count-preview');if(!box)return;
+  var ta=$('bulk-count-input');
+  if(!ta||!ta.value.trim()){bulkCountPreview=null;box.innerHTML='';return;}
+  var r=parseBulkCount(ta.value,state.products);bulkCountPreview=r;
+  var s=r.summary;
+  var head='<p role="status"><strong>'+LB('গোনা হয়েছে ','Counted ')+bnDigits(s.counted)+
+    LB('টি · মিলেছে ',' · matched ')+bnDigits(s.matched)+LB(' · কম ',' · short ')+bnDigits(s.short)+
+    LB(' · বেশি ',' · over ')+bnDigits(s.over)+
+    (s.skippedVariants?LB(' · রঙওয়ালা বাদ ',' · variant skipped ')+bnDigits(s.skippedVariants):'')+
+    LB(' · ক্ষতি ',' · loss ')+money(s.loss)+LB(' · বেশি মূল্য ',' · gain ')+money(s.gain)+'</strong></p>';
+  var errs=r.errors.length?'<p class="danger">'+r.errors.map(function(e){
+    return LB('লাইন ','Line ')+bnDigits(e.line)+': '+esc(e.key)+' — '+
+      (e.reason==='unknown'?LB('বারকোড পাওয়া যায়নি','barcode not found')
+       :e.reason==='duplicate'?LB('একই পণ্য দুইবার','same product twice')
+       :LB('সংখ্যা ঠিক নয়','bad quantity'));}).join('<br>')+'</p>':'';
+  var rows=r.rows.slice(0,60).map(function(x){
+    return '<tr><td>'+esc(state.lang==='en'?(x.nameEn||x.nameBn):x.nameBn)+
+      (x.hasVariants?'<br><small>'+LB('রঙওয়ালা — বাদ যাবে','variant — will be skipped')+'</small>':'')+'</td>'+
+      '<td>'+bnDigits(x.systemQty)+'</td><td>'+bnDigits(x.countedQty)+'</td>'+
+      '<td class="'+(x.delta<0?'danger':'')+'">'+(x.delta>0?'+':'')+bnDigits(x.delta)+'</td>'+
+      '<td>'+(x.valueDelta?((x.valueDelta>0?'+':'−')+money(Math.abs(x.valueDelta))):money(0))+'</td></tr>';}).join('');
+  box.innerHTML=head+errs+(rows?'<div class="table-wrap"><table class="table dense"><thead><tr><th>'+
+    LB('পণ্য','Product')+'</th><th>'+LB('সিস্টেম','System')+'</th><th>'+LB('গোনা','Counted')+'</th><th>'+
+    LB('পার্থক্য','Difference')+'</th><th>'+LB('মূল্য (cost)','Value (cost)')+'</th></tr></thead><tbody>'+
+    rows+'</tbody></table></div>'+(r.rows.length>60?'<p class="muted">'+
+    LB('প্রথম ৬০টি দেখানো হচ্ছে — মোট ','Showing first 60 of ')+bnDigits(r.rows.length)+'</p>':''):'');
+}
+function applyBulkCount(){
+  renderBulkCount();
+  var r=bulkCountPreview;
+  if(!r||!r.rows.length){toast(LB('আগে গণনার লাইন বসিয়ে প্রিভিউ দেখুন','Paste count lines and preview first'));return;}
+  if(r.errors.length){toast(LB('ভুল লাইন ঠিক করুন — কিছুই সেভ হয়নি','Fix the wrong lines — nothing was saved'));return;}
+  var note=($('bulk-count-note')||{}).value||'';
+  var todo=r.rows.filter(function(x){return !x.hasVariants;});
+  if(!todo.length){toast(LB('মেলানোর মতো পণ্য নেই (রঙওয়ালা বাদ)','Nothing to apply (variants skipped)'));return;}
+  if(todo.some(function(x){return x.delta!==0;})&&!note.trim()){
+    toast(LB('কম-বেশি থাকলে নোট লিখুন','Write a note when counts differ'));return;}
+  var today=new Date().toISOString().slice(0,10),expiry=($('bulk-count-expiry')||{}).value||'';
+  /* validate every row first — all or nothing */
+  var plans=[],seq=state.adjSeq||0;
+  for(var i=0;i<todo.length;i++){var p=productById(todo[i].productId);if(!p)continue;
+    var res=makeStockAdjustment({mode:'count',countedQty:todo[i].countedQty,
+      note:note.trim()||LB('মাসিক গণনা','Monthly count'),expiry:expiry},
+      p,state.settings.branchId,seq+plans.length+1,today);
+    if(!res.ok){toast(esc(p.nameBn)+': '+res.errors.join(' · '));return;}
+    plans.push({p:p,res:res});}
+  if(!requirePin('bulk stock count '+plans.length+' products, loss '+money(r.summary.loss)+
+    ', gain '+money(r.summary.gain)))return;
+  if(!guardClosedDate(today,'bulk stock count',{pinAlready:true}))return;
+  plans.forEach(function(pl){
+    var a=pl.res.adjustment;
+    var idx=state.products.findIndex(function(x){return x.id===pl.p.id;});
+    state.products[idx]=pl.res.product;
+    a.at=new Date().toISOString();a.by=currentUser?currentUser.name+' ('+currentUser.role+')':'';
+    state.stockAdjustments.unshift(a);
+    emitEvent('STOCK_ADJUSTED',a.id,{productId:a.productId,delta:a.delta,reason:a.reason,
+      mode:a.mode,adjustmentId:a.id,systemQty:a.systemQty,stockAfter:a.stockAfter,
+      unitCost:a.unitCost,valueDelta:a.valueDelta,note:a.note});});
+  state.adjSeq=seq+plans.length;
+  audit('bulk_stock_count',plans.length+' products · matched '+r.summary.matched+
+    ' short '+r.summary.short+' over '+r.summary.over+' · loss '+money(r.summary.loss)+
+    ' gain '+money(r.summary.gain)+(note.trim()?' · '+note.trim():''));
+  $('bulk-count-input').value='';$('bulk-count-note').value='';
+  save();renderInventory();renderStatus();renderBulkCount();
+  toast('🧮 '+LB('গণনা সেভ হয়েছে — ','Count saved — ')+bnDigits(plans.length)+
+    LB('টি পণ্য, ক্ষতি ',' products, loss ')+money(r.summary.loss));
 }
 
 /* Barcode label print (Inventory): queue products, preview, print roll
@@ -13732,6 +13873,13 @@ document.addEventListener('DOMContentLoaded',function(){
   ['lbl-product','lbl-size','lbl-shop','lbl-price'].forEach(function(id){
     if($(id))$(id).addEventListener('change',renderLabels);});
   if($('adj-apply'))$('adj-apply').onclick=applyStockAdjust;
+  if($('bulk-count-sheet'))$('bulk-count-sheet').onclick=function(){
+    downloadTextFile('stock-count-sheet.csv',bulkCountSheetCsv(state.products));
+    audit('bulk_count_sheet',state.products.length+' products');save();
+    toast(LB('⬇ গণনার শিট নামানো হয়েছে','⬇ Count sheet downloaded'));};
+  if($('bulk-count-preview-btn'))$('bulk-count-preview-btn').onclick=renderBulkCount;
+  if($('bulk-count-input'))$('bulk-count-input').addEventListener('input',renderBulkCount);
+  if($('bulk-count-apply'))$('bulk-count-apply').onclick=applyBulkCount;
   if($('prc-apply'))$('prc-apply').onclick=applySinglePriceChange;
   if($('prc-product'))$('prc-product').addEventListener('change',fillPriceControl);
   if($('prc-bulk-apply'))$('prc-bulk-apply').onclick=applyBulkPriceChange;

@@ -356,6 +356,20 @@
         <div class="btn-row">
           <button class="btn btn-primary" id="adj-apply" type="button">সেভ করুন / Apply adjustment</button>
         </div>
+        <h4><span data-bn="🧮 পুরো দোকানের গণনা (একসঙ্গে)" data-en="🧮 Whole-shop count (bulk)">🧮 পুরো দোকানের গণনা (একসঙ্গে)</span></h4>
+        <p class="muted"><span data-bn="শিট নামিয়ে তাকে গুনে সংখ্যা বসান, তারপর ভরা শিটটা এখানে paste করে প্রিভিউ দেখুন — কম/বেশি ও টাকায় ক্ষতি আগে দেখাবে, কিছুই বদলাবে না। ঠিক থাকলে এক PIN-এ সব মিলবে। প্রতি লাইনে বারকোড,সংখ্যা লিখলেও চলবে। রঙওয়ালা পণ্য বাদ যাবে।" data-en="Download the sheet, count the shelf, fill in quantities, then paste the filled sheet here and preview — short/over and loss in taka show first, nothing changes. When right, one PIN applies all. Barcode,quantity per line also works. Variant products are skipped.">শিট নামিয়ে তাকে গুনে সংখ্যা বসান, তারপর ভরা শিটটা এখানে paste করে প্রিভিউ দেখুন — কম/বেশি ও টাকায় ক্ষতি আগে দেখাবে, কিছুই বদলাবে না। ঠিক থাকলে এক PIN-এ সব মিলবে। প্রতি লাইনে বারকোড,সংখ্যা লিখলেও চলবে। রঙওয়ালা পণ্য বাদ যাবে।</span></p>
+        <label><span data-bn="গণনার লাইন paste করুন" data-en="Paste count lines">গণনার লাইন paste করুন</span>
+          <textarea id="bulk-count-input" rows="5" placeholder="8801001000011,42"></textarea></label>
+        <div class="form-grid">
+          <label><span data-bn="নোট (কম-বেশি থাকলে অবশ্যই)" data-en="Note (required if any difference)">নোট (কম-বেশি থাকলে অবশ্যই)</span> <input id="bulk-count-note" type="text"></label>
+          <label><span data-bn="বেশি পাওয়া পণ্যের মেয়াদ (দরকার হলে)" data-en="Expiry for over-counted stock (if needed)">বেশি পাওয়া পণ্যের মেয়াদ (দরকার হলে)</span> <input id="bulk-count-expiry" type="date"></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="bulk-count-sheet" type="button"><span data-bn="⬇ গণনার শিট (CSV)" data-en="⬇ Count sheet (CSV)">⬇ গণনার শিট (CSV)</span></button>
+          <button class="btn btn-ghost" id="bulk-count-preview-btn" type="button"><span data-bn="👁 প্রিভিউ দেখুন" data-en="👁 Preview">👁 প্রিভিউ দেখুন</span></button>
+          <button class="btn btn-primary" id="bulk-count-apply" type="button"><span data-bn="✅ সব মিলিয়ে সেভ করুন (PIN)" data-en="✅ Apply all counts (PIN)">✅ সব মিলিয়ে সেভ করুন (PIN)</span></button>
+        </div>
+        <div id="bulk-count-preview"></div>
         <p id="adj-summary" class="muted"></p>
         <div class="table-wrap"><table class="table dense">
           <thead><tr><th>ID</th><th>তারিখ</th><th>Product</th><th>কারণ</th><th>আগে → পরে</th><th>পরিবর্তন</th><th>মূল্য (cost)</th><th>Note / কে করেছেন</th></tr></thead>
@@ -1393,6 +1407,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=110"></script>
+<script src="app.js?v=111"></script>
 </body>
 </html>
