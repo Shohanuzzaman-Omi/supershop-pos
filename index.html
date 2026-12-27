@@ -209,6 +209,7 @@
         <button class="inv-task" type="button" data-invpanel="pricelist" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🏷️</span><span class="inv-task-text"><strong data-bn="আজকের দাম তালিকা" data-en="Today's price list">আজকের দাম তালিকা</strong><small data-bn="WhatsApp/Facebook-এ পাঠানোর মতো দাম" data-en="Shareable prices for WhatsApp/Facebook">WhatsApp/Facebook-এ পাঠানোর মতো দাম</small></span></button>
         <button class="inv-task" type="button" data-invpanel="pairs" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🧺</span><span class="inv-task-text"><strong data-bn="একসাথে কেনা পণ্য" data-en="Bought together">একসাথে কেনা পণ্য</strong><small data-bn="কোন জুটি পাশাপাশি তাকে রাখবেন" data-en="Which pairs to shelf side by side">কোন জুটি পাশাপাশি তাকে রাখবেন</small></span></button>
         <button class="inv-task" type="button" data-invpanel="pricetag" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🪧</span><span class="inv-task-text"><strong data-bn="তাকের দাম-কার্ড" data-en="Shelf price cards">তাকের দাম-কার্ড</strong><small data-bn="বড় দাম ছাপিয়ে তাকে লাগান" data-en="Print big prices for the shelf">বড় দাম ছাপিয়ে তাকে লাগান</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="margin" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🛡️</span><span class="inv-task-text"><strong data-bn="কম লাভের পণ্য — দাম ঠিক করুন" data-en="Low-margin items — fix prices">কম লাভের পণ্য — দাম ঠিক করুন</strong><small data-bn="লোকসান/কম লাভ ধরে সাজেশন দাম" data-en="Spot low/loss margins, suggested price">লোকসান/কম লাভ ধরে সাজেশন দাম</small></span></button>
         <button class="inv-task" type="button" data-invpanel="transfer" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🚚</span><span class="inv-task-text"><strong data-bn="শাখায় পাঠান / নিন" data-en="Branch transfer">শাখায় পাঠান / নিন</strong><small data-bn="অন্য শাখায় মাল পাঠানো ও গ্রহণ" data-en="Send stock to, or receive from, another branch">অন্য শাখায় মাল পাঠানো ও গ্রহণ</small></span></button>
       </div>
       <div class="panel inv-panel" id="demand-panel" data-invpanel-body="demand" hidden>
@@ -268,6 +269,23 @@
           <button class="btn btn-ghost" id="pricetag-copy" type="button"><span data-bn="📋 তালিকা কপি করুন" data-en="📋 Copy list">📋 তালিকা কপি করুন</span></button>
         </div>
         <div id="pricetag-box"></div>
+      </div>
+      <div class="panel inv-panel" id="margin-panel" data-invpanel-body="margin" hidden>
+        <h3><span data-bn="🛡️ কম লাভের পণ্য — দাম ঠিক করুন" data-en="🛡️ Low-margin items — fix prices">🛡️ কম লাভের পণ্য — দাম ঠিক করুন</span></h3>
+        <p class="muted"><span data-bn="যেসব পণ্যে লাভ আপনার লক্ষ্যের কম — এমনকি লোকসানে বিক্রি হচ্ছে (🔴) — সেগুলো এখানে দেখাবে, সঙ্গে লক্ষ্য লাভ পেতে সাজেশন দাম (৫ টাকায় গোল করা)। অ্যাপ নিজে থেকে দাম বদলায় না — ঠিক মনে হলে 💲 দাম বদলান থেকে মালিক নিজে বসাবেন।" data-en="Products earning below your target margin — including loss-making ones (🔴) — appear here with a suggested price (rounded to the nearest 5 taka) that reaches the target. The app changes no price by itself — the owner applies agreed prices in 💲 Change prices.">যেসব পণ্যে লাভ আপনার লক্ষ্যের কম — এমনকি লোকসানে বিক্রি হচ্ছে (🔴) — সেগুলো এখানে দেখাবে, সঙ্গে লক্ষ্য লাভ পেতে সাজেশন দাম (৫ টাকায় গোল করা)। অ্যাপ নিজে থেকে দাম বদলায় না — ঠিক মনে হলে 💲 দাম বদলান থেকে মালিক নিজে বসাবেন।</span></p>
+        <div class="form-grid">
+          <label><span data-bn="লক্ষ্য লাভ" data-en="Target margin">লক্ষ্য লাভ</span> <select id="margin-target">
+            <option value="5" data-bn="৫%" data-en="5%">৫%</option>
+            <option value="10" selected data-bn="১০%" data-en="10%">১০%</option>
+            <option value="15" data-bn="১৫%" data-en="15%">১৫%</option>
+            <option value="20" data-bn="২০%" data-en="20%">২০%</option>
+          </select></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="margin-copy" type="button"><span data-bn="📋 তালিকা কপি করুন" data-en="📋 Copy list">📋 তালিকা কপি করুন</span></button>
+          <button class="btn btn-ghost" id="margin-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
+        </div>
+        <div id="margin-box"></div>
       </div>
       <form id="add-product-form" class="panel form-grid inv-panel" data-invpanel-body="add" hidden>
         <h3 data-i18n="addProduct">পণ্য যোগ করুন</h3>
@@ -1482,6 +1500,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=121"></script>
+<script src="app.js?v=122"></script>
 </body>
 </html>
