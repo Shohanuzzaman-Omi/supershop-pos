@@ -9795,18 +9795,20 @@ function verifyShopCode(){
     return Promise.resolve(false);}
   setLoginShopStatus(LBP('⏳ যাচাই হচ্ছে…','⏳ Verifying…'),null);
   return membershipFetch('verifyShop',{shopCode:code}).then(function(j){
-    membershipVerified={shopCode:code,shopName:(j.shop&&j.shop.shopName)||'',
-      subscription:j.subscription||null,firstLogin:!!j.firstLogin,staff:j.staff||[]};
-    switchShopState(code,membershipVerified.shopName,j.subscription||null);
+    /* Accept nested (repo backend) and flat (deployed v3) shapes. */
+    membershipVerified=M.normalizeVerifyShop?M.normalizeVerifyShop(j,code)
+      :{shopCode:code,shopName:(j.shop&&j.shop.shopName)||'',
+        subscription:j.subscription||null,firstLogin:!!j.firstLogin,staff:j.staff||[]};
+    switchShopState(code,membershipVerified.shopName,membershipVerified.subscription);
     clearStoredSession();renderStatus();
     fillLoginStaffOptions(membershipVerified.staff);
-    var s=j.subscription||{};
+    var s=membershipVerified.subscription||{};
     if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
       setLoginShopStatus(null,null);renderSubscriptionExpired();}
     else setLoginShopStatus(LBP(
-      '✅ '+membershipVerified.shopName+' · '+(j.firstLogin?'প্রথম লগইন — শুধু Owner':'দোকান যাচাই হয়েছে')+
+      '✅ '+membershipVerified.shopName+' · '+(membershipVerified.firstLogin?'প্রথম লগইন — শুধু Owner':'দোকান যাচাই হয়েছে')+
         (s.code==='grace'?' · ⏳ গ্রেসে শুধু দেখা যাবে':s.expiresAt?' · মেয়াদ '+s.expiresAt:''),
-      '✅ '+membershipVerified.shopName+' · '+(j.firstLogin?'First login — Owner only':'Shop verified')+
+      '✅ '+membershipVerified.shopName+' · '+(membershipVerified.firstLogin?'First login — Owner only':'Shop verified')+
         (s.code==='grace'?' · ⏳ read-only grace':s.expiresAt?' · until '+s.expiresAt:'')),true);
     renderMembershipBanner();
     var pin=$('login-pin'); if(pin&&!pin.disabled)pin.focus();
@@ -9848,14 +9850,15 @@ function doRealLogin(){
   membershipFetch('verifyPin',{shopCode:membershipVerified.shopCode,staffId:staffId,pin:pin})
   .then(function(j){
     if(btn)btn.disabled=false;
-    membershipVerified.subscription=j.subscription||membershipVerified.subscription;
+    var nv=memCore()&&memCore().normalizeVerifyPin?memCore().normalizeVerifyPin(j):j;
+    membershipVerified.subscription=nv.subscription||membershipVerified.subscription;
     state.settings.subscription=membershipVerified.subscription;
-    var role=memRoleToPos(j.staff.role);
-    var user=state.users.find(function(u){return u.id===j.staff.id;});
-    if(!user){user=makeUser(j.staff.id,j.staff.name,role,pin,'salt-'+j.staff.id);
+    var role=memRoleToPos(nv.staff.role);
+    var user=state.users.find(function(u){return u.id===nv.staff.id;});
+    if(!user){user=makeUser(nv.staff.id,nv.staff.name,role,pin,'salt-'+nv.staff.id);
       state.users.push(user);}
     user.membershipShopCode=membershipVerified.shopCode;
-    user.name=j.staff.name;user.role=role;user.active=true;
+    user.name=nv.staff.name;user.role=role;user.active=true;
     user.salt='salt-'+user.id;user.pinHash=pinHash(pin,user.salt);
     user.fails=0;user.lockedUntil=0;
     save();finishLogin(user,'membership '+membershipVerified.shopCode);

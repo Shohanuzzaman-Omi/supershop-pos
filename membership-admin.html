@@ -242,7 +242,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 </div>
 </div>
 </main>
-<script src="membership.js?v=9"></script>
+<script src="membership.js?v=10"></script>
 <script>
 'use strict';
 var ADMIN_SECTIONS=['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-reports','sec-audit','sec-export','sec-health'];
@@ -302,7 +302,25 @@ function api(action,extra){
           :'Could not reach the server — check internet, then tap Sign in / Refresh again');
         throw e;});
   }
-  return once(1);
+  return once(1).catch(function(e){
+    /* Deployed v3 backend uses different action names (QA 2026-12-27):
+       adminCreateShop / adminRecordPayment(planMonths extends) and has
+       no adminExport. Map on unknown-action so this UI works with
+       either backend; repo backend never triggers the fallback. */
+    if(!/unknown-action|Unknown admin action/i.test(e.message))throw e;
+    var ex=extra||{};
+    if(action==='adminUpsertShop')
+      return api('adminCreateShop',Object.assign({planMonths:1,amount:0,
+        method:'',txnId:''},ex));
+    if(action==='adminAddSubscription'||action==='adminExtend')
+      return api('adminRecordPayment',ex);
+    if(action==='adminExport')
+      return api('adminList').then(function(j){return {ok:true,export:{
+        app:'supershop-pos',kind:'membership-exit-export',schemaVersion:1,
+        exportedAt:new Date().toISOString(),tables:{shops:j.shops||[],
+          subscriptions:j.subscriptions||[],payments:j.payments||[],
+          staff:j.staff||[],audit:j.audit||[]}}};});
+    throw e;});
 }
 $('login-btn').onclick=function(){
   var btn=$('login-btn');if(btn.disabled)return;btn.disabled=true;
@@ -502,7 +520,7 @@ function subAction(action,okBn,okEn){
   if(!entryGuard(kind,payload,extra))return;
   if(d.level!=='ok')payload.allowDuplicate=true; /* only after Omi confirms the warning */
   api(action,payload).then(function(j){
-    var until=j.subscription&&j.subscription.expiresAt;
+    var until=(j.subscription&&j.subscription.expiresAt)||String(j.expiresAt||'').slice(0,10);
     msg('✅ '+(lang==='bn'?okBn:okEn)+(until?' — '+(lang==='bn'?'মেয়াদ ':'until ')+until:''),true);
     return refresh();
   }).catch(function(e){msg('❌ '+e.message,false);});
@@ -584,8 +602,8 @@ function renderList(){
     msg((lang==='bn'?'✏️ ঠিক করুন: ':'✏️ Fix: ')+btn.dataset.healthEdit,true);};});
   var rows=view.rows.map(function(r){
     var toggle=r.subId?(r.subStatus==='suspended'
-      ?'<button type="button" class="ghost" data-status="active" data-id="'+esc(r.subId)+'">'+(lang==='bn'?'চালু করুন':'Activate')+'</button>'
-      :'<button type="button" class="danger" data-status="suspended" data-id="'+esc(r.subId)+'">'+(lang==='bn'?'স্থগিত':'Suspend')+'</button>'):'';
+      ?'<button type="button" class="ghost" data-status="active" data-code="'+esc(r.shopCode)+'" data-id="'+esc(r.subId)+'">'+(lang==='bn'?'চালু করুন':'Activate')+'</button>'
+      :'<button type="button" class="danger" data-status="suspended" data-code="'+esc(r.shopCode)+'" data-id="'+esc(r.subId)+'">'+(lang==='bn'?'স্থগিত':'Suspend')+'</button>'):'';
     return '<tr><td><strong>'+esc(r.shopCode)+'</strong><br>'+esc(r.shopName)+
       (r.ownerName?'<br><span class="muted">'+esc(r.ownerName)+'</span>':'')+
       (r.phone?'<br><span class="muted">'+esc(r.phone)+'</span>':'')+'</td>'+
@@ -698,7 +716,7 @@ function renderList(){
     btn.onclick=function(){
       var suspend=btn.dataset.status==='suspended';
       if(suspend&&!confirm(lang==='bn'?'এই দোকান স্থগিত করবেন? তারা POS-এ ঢুকতে পারবে না।':'Suspend this shop? They will not be able to sign in to the POS.'))return;
-      api('adminSetStatus',{subscriptionId:btn.dataset.id,status:btn.dataset.status})
+      api('adminSetStatus',{subscriptionId:btn.dataset.id,shopCode:btn.dataset.code,status:btn.dataset.status})
         .then(function(){msg(lang==='bn'?'✅ অবস্থা বদলেছে':'✅ Status updated',true);return refresh();})
         .catch(function(e){msg('❌ '+e.message,false);});
     };

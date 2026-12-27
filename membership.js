@@ -833,6 +833,39 @@
          'তারিখ: ' + String(pay.paidAt || pay.createdAt || '').slice(0, 10), 'ধন্যবাদ।'];
     return lines.join('\n');
   }
+  /* Backend shape normaliser: repo Membership.gs returns nested
+     {shop,subscription,staff}; the deployed v3 build returns flat
+     {shopName,status,expiresAt,ownerName} with no staff list, and
+     verifyPin flat {staffId,name,role,shop:{...}}. Accept BOTH so
+     frontend works whichever backend is deployed. Pure. */
+  function normalizeVerifyShop(j, code) {
+    j = j || {};
+    var sub = j.subscription || null;
+    if (!sub && (j.status || j.expiresAt)) {
+      var st = String(j.status || 'active');
+      sub = { code: st === 'active' && Number(j.daysLeft) <= 7 && j.daysLeft != null
+          ? 'expiring' : st,
+        expiresAt: String(j.expiresAt || '').slice(0, 10),
+        daysLeft: j.daysLeft == null ? null : Number(j.daysLeft),
+        canRead: st !== 'suspended' && st !== 'expired',
+        canWrite: st === 'active' || st === 'expiring',
+        readOnly: st === 'grace' };
+    }
+    var staff = Array.isArray(j.staff) ? j.staff : [];
+    if (!staff.length)
+      staff = [{ id: '', name: String(j.ownerName || 'Owner'), role: 'owner' }];
+    return { shopCode: normalizeShopCode(j.shopCode || code),
+      shopName: String((j.shop && j.shop.shopName) || j.shopName || ''),
+      subscription: sub, firstLogin: !!j.firstLogin, staff: staff };
+  }
+  function normalizeVerifyPin(j) {
+    j = j || {};
+    var staff = j.staff || { id: String(j.staffId || ''),
+      name: String(j.name || 'Owner'), role: String(j.role || 'owner') };
+    var sub = j.subscription || null;
+    if (!sub && j.shop) sub = normalizeVerifyShop(j.shop, j.shop.shopCode).subscription;
+    return { staff: staff, subscription: sub };
+  }
   return { PLAN_MONTHS: PLAN_MONTHS, ROLES: ROLES, GRACE_DAYS: GRACE_DAYS,
     EXPORT_SCHEMA_VERSION: EXPORT_SCHEMA_VERSION,
     normalizeShopCode: normalizeShopCode, validShopCode: validShopCode,
@@ -850,5 +883,6 @@
     adminDataHealth: adminDataHealth, adminEntryCheck: adminEntryCheck,
     adminShopDetail: adminShopDetail, adminExpiryCalendar: adminExpiryCalendar,
     adminShopOptions: adminShopOptions, adminPeriodReport: adminPeriodReport,
+    normalizeVerifyShop: normalizeVerifyShop, normalizeVerifyPin: normalizeVerifyPin,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });
