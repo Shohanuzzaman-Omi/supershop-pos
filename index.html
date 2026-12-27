@@ -671,6 +671,11 @@
         <p id="prt-summary" class="muted"></p>
         <div id="prt-list" class="table-wrap"></div>
       </div>
+      <div class="panel" id="supplier-watch-panel">
+        <h3><span data-bn="👀 সাপ্লায়ারের দাম নজর — কে সস্তা, কার দাম বেড়েছে" data-en="👀 Supplier price watch — who is cheapest, whose price rose">👀 সাপ্লায়ারের দাম নজর — কে সস্তা, কার দাম বেড়েছে</span></h3>
+        <p class="muted"><span data-bn="আপনার নিজের কেনাকাটার ইতিহাস থেকে: কোন পণ্য কোন supplier-এর কাছে সবচেয়ে সস্তা, কার দাম আগের কেনার চেয়ে বেড়েছে, আর এখনকার supplier বদলালে প্রতি এককে কত বাঁচবে। এটা শুধু হিসাবের ছবি — supplier বা দাম নিজে থেকে বদলায় না।" data-en="From your own purchase history: which supplier is cheapest for each product, whose price rose since the previous buy, and how much switching from the current supplier would save per unit. This is only a picture — no supplier or price changes by itself.">আপনার নিজের কেনাকাটার ইতিহাস থেকে: কোন পণ্য কোন supplier-এর কাছে সবচেয়ে সস্তা, কার দাম আগের কেনার চেয়ে বেড়েছে, আর এখনকার supplier বদলালে প্রতি এককে কত বাঁচবে। এটা শুধু হিসাবের ছবি — supplier বা দাম নিজে থেকে বদলায় না।</span></p>
+        <div id="supplier-watch-box"></div>
+      </div>
       <div class="panel" id="spl-panel">
         <h3>🏷️ Supplier price list import — সাপ্লায়ারের নতুন দামের তালিকা (CSV)</h3>
         <p class="muted">সাপ্লায়ার নতুন cost-এর তালিকা পাঠালে CSV ফাইল তুলুন বা লেখা paste করুন। Column: <b>barcode,name,cost,price,wholesale,packSize</b> — cost বাধ্যতামূলক, বাকিগুলো ঐচ্ছিক। <b>Preview</b> চাপলে প্রতিটি লাইন দেখাবে (কোন পণ্য মিলেছে, পুরনো → নতুন cost, কত % বদল, margin সতর্কতা) — <b>Apply না করা পর্যন্ত কোনো দাম বদলাবে না</b>, আর stock/supplier due কখনোই বদলাবে না। মেলা পণ্যের preferred supplier হিসেবে বেছে নেওয়া supplier বসবে এবং প্রতিটি বদল price history-তে (PRC) record হবে।</p>
@@ -1502,6 +1507,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=10"></script>
-<script src="app.js?v=126"></script>
+<script src="app.js?v=127"></script>
 </body>
 </html>

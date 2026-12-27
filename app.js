@@ -2878,7 +2878,18 @@ var HELP_TOPICS=[
  ['📋 কপি / 💬 WhatsApp দিয়ে তালিকা মালিক বা অংশীদারকে পাঠাতে পারবেন। চেক স্মারক হিসেবে আলাদা দেখায়, মোটে ধরা হয় না — নইলে একই টাকা দুইবার হতো।','Send the list to the owner or partner with 📋 Copy / 💬 WhatsApp. Cheques show separately as memo and are not in the total — otherwise the same money would count twice.']],
  tipBn:'সপ্তাহে একবার এই পর্দা দেখলেই হঠাৎ টাকার টান পড়বে না — কোন বাকিটা আগে তুলতে হবে তাও পরিষ্কার হয়ে যাবে।',
  tipEn:'Checking this screen once a week prevents sudden cash crunches — and shows exactly which baki to collect first.',
- kw:'money pressure cash upcoming payment supplier due bill rent salary টাকার চাপ দেয় বিল ভাড়া বেতন সাপ্লায়ার দেনা'}];
+ kw:'money pressure cash upcoming payment supplier due bill rent salary টাকার চাপ দেয় বিল ভাড়া বেতন সাপ্লায়ার দেনা'},
+{id:'supplier-price-watch',icon:'👀',bn:'সাপ্লায়ারের দাম নজর',en:'Supplier price watch',
+ purposeBn:'আপনার নিজের কেনাকাটার ইতিহাস থেকে দেখায় কোন পণ্য কোন supplier-এর কাছে সবচেয়ে সস্তা, কার দাম আগের কেনার চেয়ে বেড়েছে, আর এখনকার supplier বদলালে প্রতি এককে কত বাঁচবে।',
+ purposeEn:'From your own purchase history: which supplier is cheapest for each product, whose price rose since the previous buy, and how much switching from the current supplier would save per unit.',
+ steps:[
+ ['ক্রয় (Purchase) পর্দায় 👀 সাপ্লায়ারের দাম নজর প্যানেল খুলুন।','Open 👀 Supplier price watch on the Purchase screen.'],
+ ['প্রতিটি পণ্যে সবচেয়ে সস্তা ও সবচেয়ে বেশি দামের supplier, শেষ কেনার তারিখ আর দাম বদলের হার দেখুন — 🔴 মানে দাম বেড়েছে।','For each product see the cheapest and dearest supplier, the last buy date and the price change — 🔴 means the price rose.'],
+ ['“বদলালে বাঁচবে” লেখা থাকলে ওই পণ্যের পরের অর্ডার সস্তা supplier-কে দেওয়ার কথা ভাবুন; Reorder Plan থেকে supplier অনুযায়ী PO তৈরি করা যায়।','Where it says switching saves money, consider giving the next order for that product to the cheaper supplier; the Reorder Plan can raise a PO per supplier.'],
+ ['📋 কপি / 💬 WhatsApp দিয়ে তালিকা মালিককে পাঠাতে পারবেন। অ্যাপ নিজে থেকে supplier বা দাম বদলায় না।','Send the list to the owner with 📋 Copy / 💬 WhatsApp. The app changes no supplier or price by itself.']],
+ tipBn:'একই মাল দুই supplier-এর কাছে কিনলেই এই পর্দা কাজে লাগে — মাসে একবার দেখলেই চুপিচুপি দাম বাড়ানো ধরা পড়বে।',
+ tipEn:'This screen pays off once you buy the same goods from two suppliers — a monthly look catches quiet price rises.',
+ kw:'supplier price watch cheapest compare rise switch সাপ্লায়ার দাম সস্তা তুলনা বেড়েছে বদল'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -4151,6 +4162,93 @@ function moneyPressurePlan(data,today,horizonDays){
     (summary.bakiOverdueCount?' ('+summary.bakiOverdueCount+' customers overdue — remind them first)':'')+
     (chequeIn||chequeOut?'\nCheques (memo, not in total): in ৳'+chequeIn+' · out ৳'+chequeOut:'')+
     '\n(This is only a picture of the money — nothing is paid or collected by itself.)';
+  return {rows:rows,summary:summary,textBn:textBn,textEn:textEn,
+    whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
+    whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
+}
+
+/* Run116 supplier price watch (সাপ্লায়ারের দাম নজর): from the shop's own
+   purchase history — each supplier's latest cost per product, how much
+   that supplier's price moved since the previous buy, who is cheapest
+   now, and what switching from the preferred supplier would save per
+   unit. Pure/read-only: no supplier, price or stock is changed. */
+function supplierPriceWatch(purchases,products,suppliers){
+  var prodById={},supById={};
+  (products||[]).forEach(function(p){if(p&&p.id)prodById[p.id]=p;});
+  (suppliers||[]).forEach(function(s){if(s&&s.id)supById[s.id]=s;});
+  var byProduct={};
+  (purchases||[]).forEach(function(x,i){
+    if(!x||!x.productId)return;
+    var cost=round2(Number(x.cost)||0); if(cost<=0)return;
+    var sid=String(x.supplierId||x.supplierName||'').trim(); if(!sid)return;
+    if(!byProduct[x.productId])byProduct[x.productId]={};
+    if(!byProduct[x.productId][sid])byProduct[x.productId][sid]=[];
+    byProduct[x.productId][sid].push({date:String(x.date||'').slice(0,10),
+      cost:cost,qty:Number(x.qty)||0,idx:i,
+      supplierName:String(x.supplierName||(supById[sid]&&supById[sid].name)||sid)});
+  });
+  var rows=[];
+  Object.keys(byProduct).forEach(function(pid){
+    var p=prodById[pid]||{};
+    var offers=Object.keys(byProduct[pid]).map(function(sid){
+      var list=byProduct[pid][sid].slice().sort(function(a,b){
+        return String(b.date).localeCompare(String(a.date))||a.idx-b.idx;});
+      var latest=list[0],prev=list[1]||null;
+      return {supplierId:sid,supplierName:latest.supplierName,
+        latestCost:latest.cost,latestDate:latest.date,buys:list.length,
+        prevCost:prev?prev.cost:null,
+        changePct:prev&&prev.cost>0?round2((latest.cost-prev.cost)/prev.cost*100):null};
+    }).sort(function(a,b){return a.latestCost-b.latestCost;});
+    var cheapest=offers[0],dearest=offers[offers.length-1];
+    var preferredId=String(p.supplierId||'');
+    var preferred=offers.filter(function(o){return o.supplierId===preferredId;})[0]||null;
+    var switchSaving=preferred?round2(Math.max(0,preferred.latestCost-cheapest.latestCost)):0;
+    var risen=offers.filter(function(o){return o.changePct!==null&&o.changePct>0;});
+    rows.push({productId:pid,
+      nameBn:String(p.nameBn||pid),nameEn:String(p.nameEn||p.nameBn||pid),
+      unit:normalizeUnit(p.unit),stock:Number(p.stock)||0,
+      currentCost:round2(Number(p.cost)||0),
+      offers:offers,cheapest:cheapest,dearest:dearest,
+      spread:round2(dearest.latestCost-cheapest.latestCost),
+      preferredId:preferredId,
+      preferredName:preferred?preferred.supplierName:
+        (preferredId&&supById[preferredId]?String(supById[preferredId].name||preferredId):''),
+      switchSavingPerUnit:switchSaving,
+      switchSavingOnStock:round2(switchSaving*(Number(p.stock)||0)),
+      risenCount:risen.length,
+      maxRisePct:risen.length?Math.max.apply(null,risen.map(function(o){return o.changePct;})):null});
+  });
+  rows.sort(function(a,b){
+    return b.switchSavingPerUnit-a.switchSavingPerUnit||
+      (b.maxRisePct||0)-(a.maxRisePct||0)||b.spread-a.spread;});
+  var summary={products:rows.length,
+    multiSupplier:rows.filter(function(r){return r.offers.length>1;}).length,
+    switchCount:rows.filter(function(r){return r.switchSavingPerUnit>0;}).length,
+    risenCount:rows.filter(function(r){return r.risenCount>0;}).length,
+    savingPerUnitTotal:round2(rows.reduce(function(s,r){return s+r.switchSavingPerUnit;},0)),
+    savingOnStockTotal:round2(rows.reduce(function(s,r){return s+r.switchSavingOnStock;},0))};
+  function lineBn(r){return '• '+r.nameBn+' — সবচেয়ে সস্তা: '+r.cheapest.supplierName+
+    ' ৳'+r.cheapest.latestCost+' ('+r.cheapest.latestDate+')'+
+    (r.offers.length>1?' · সবচেয়ে বেশি: '+r.dearest.supplierName+' ৳'+r.dearest.latestCost:'')+
+    (r.switchSavingPerUnit>0?' · এখনকার supplier ('+r.preferredName+') থেকে বদলালে প্রতি এককে ৳'+r.switchSavingPerUnit+' বাঁচবে':'')+
+    (r.maxRisePct!==null&&r.maxRisePct>0?' · 🔴 দাম বেড়েছে সর্বোচ্চ '+r.maxRisePct+'%':'');}
+  function lineEn(r){return '• '+r.nameEn+' — cheapest: '+r.cheapest.supplierName+
+    ' ৳'+r.cheapest.latestCost+' ('+r.cheapest.latestDate+')'+
+    (r.offers.length>1?' · dearest: '+r.dearest.supplierName+' ৳'+r.dearest.latestCost:'')+
+    (r.switchSavingPerUnit>0?' · switching from the current supplier ('+r.preferredName+') saves ৳'+r.switchSavingPerUnit+' per unit':'')+
+    (r.maxRisePct!==null&&r.maxRisePct>0?' · 🔴 price up by up to '+r.maxRisePct+'%':'');}
+  var textBn='👀 সাপ্লায়ারের দাম নজর (নিজের কেনাকাটার ইতিহাস থেকে)\n'+
+    (rows.length?rows.map(lineBn).join('\n'):
+      'এখনো কেনাকাটার ইতিহাস নেই — ক্রয় সেভ করলেই এখানে supplier অনুযায়ী দাম দেখাবে।')+
+    '\nমোট '+summary.products+'টি পণ্য · বদলালে সাশ্রয় হবে এমন '+summary.switchCount+
+    'টি · দাম বেড়েছে এমন '+summary.risenCount+'টি'+
+    '\n(এটা শুধু হিসাবের ছবি — supplier বা দাম নিজে থেকে বদলায় না।)';
+  var textEn='👀 Supplier price watch (from your own purchase history)\n'+
+    (rows.length?rows.map(lineEn).join('\n'):
+      'No purchase history yet — save a purchase and supplier prices will show here.')+
+    '\n'+summary.products+' products · '+summary.switchCount+
+    ' worth switching · '+summary.risenCount+' with a price rise'+
+    '\n(This is only a picture — no supplier or price changes by itself.)';
   return {rows:rows,summary:summary,textBn:textBn,textEn:textEn,
     whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
     whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
@@ -9131,7 +9229,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -11813,6 +11911,41 @@ function updatePurVatHint(){
       LB(' — এই ভ্যাট বিক্রির ভ্যাট থেকে বাদ যাবে।',' — this VAT will be deducted from sales VAT.'))
       :LB('পরিমাণ ও দাম বসালে ইনপুট ভ্যাট এখানে দেখাবে।','Enter quantity and price and the input VAT will show here.'))+
     LB(' সরবরাহকারীর চালান/ইনভয়েস নম্বর দিলে প্রমাণ হিসেবে থাকবে।',' Adding the supplier invoice/challan number keeps it as proof.');}
+/* Run116: supplier price watch panel (Purchase screen). Read-only. */
+function renderSupplierPriceWatch(){
+  var box=$('supplier-watch-box'); if(!box)return;
+  var r=supplierPriceWatch(state.purchases,state.products,state.suppliers);
+  var head='<div class="exp-cards">'+
+    '<div class="exp-card"><small>'+LB('দাম দেখা যাচ্ছে এমন পণ্য','Products tracked')+'</small><b>'+bnDigits(r.summary.products)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('supplier বদলালে সাশ্রয় হবে','Worth switching supplier')+'</small><b>'+bnDigits(r.summary.switchCount)+LB('টি','')+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('দাম বেড়েছে এমন পণ্য','Products with a price rise')+'</small><b>'+bnDigits(r.summary.risenCount)+LB('টি','')+'</b></div>'+
+    '</div>';
+  var body=r.rows.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('পণ্য','Product')+'</th><th>'+LB('সবচেয়ে সস্তা','Cheapest')+'</th><th>'+LB('সবচেয়ে বেশি','Dearest')+'</th><th>'+LB('দাম বদল','Price change')+'</th><th>'+LB('বদলালে বাঁচবে','Switching saves')+'</th></tr>'+
+    r.rows.slice(0,30).map(function(x){
+      var chg=x.cheapest.changePct;
+      return '<tr><td>'+esc(state.lang==='en'?x.nameEn:x.nameBn)+'</td>'+
+      '<td>'+esc(pickName(x.cheapest.supplierName))+'<br><b>'+money(x.cheapest.latestCost)+'</b> <small>'+esc(x.cheapest.latestDate)+'</small></td>'+
+      '<td>'+(x.offers.length>1?esc(pickName(x.dearest.supplierName))+'<br>'+money(x.dearest.latestCost):'—')+'</td>'+
+      '<td>'+(chg===null?'—':(chg>0?'<span class="chip chip-off">🔴 +'+bnDigits(chg)+'%</span>':chg<0?'🟢 '+bnDigits(chg)+'%':'＝ ০%'))+'</td>'+
+      '<td>'+(x.switchSavingPerUnit>0?'<b>'+money(x.switchSavingPerUnit)+'</b>'+LB('/একক','/unit')+'<br><small>'+LB('এখন: ','Now: ')+esc(pickName(x.preferredName))+'</small>':'—')+'</td></tr>';}).join('')+
+    '</table></div>'
+    :'<p class="muted">'+LB('এখনো কেনাকাটার ইতিহাস নেই — উপরে প্রথম ক্রয় সেভ করলেই এখানে supplier অনুযায়ী দাম, কে সস্তা আর কার দাম বেড়েছে দেখাবে।','No purchase history yet — save the first purchase above and supplier prices, who is cheapest and whose price rose will show here.')+'</p>';
+  box.innerHTML=head+body+
+    '<div class="btn-row"><button class="btn btn-primary" id="supplier-watch-copy" type="button">'+LB('📋 তালিকা কপি করুন','📋 Copy list')+'</button>'+
+    '<button class="btn btn-ghost" id="supplier-watch-wa" type="button">'+LB('💬 WhatsApp-এ পাঠান','💬 Send on WhatsApp')+'</button></div>';
+  if($('supplier-watch-copy'))$('supplier-watch-copy').onclick=function(){
+    var rr=supplierPriceWatch(state.purchases,state.products,state.suppliers);
+    var text=state.lang==='en'?rr.textEn:rr.textBn;
+    var done=function(){audit('supplier_watch_copy','supplier price watch copied');save();
+      toast(LB('📋 সাপ্লায়ারের দামের তালিকা কপি হয়েছে','📋 Supplier price list copied'));};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(done,function(){toast(text);});
+    else toast(text);};
+  if($('supplier-watch-wa'))$('supplier-watch-wa').onclick=function(){
+    var rr=supplierPriceWatch(state.purchases,state.products,state.suppliers);
+    audit('supplier_watch_whatsapp','supplier price watch shared');save();
+    window.open(state.lang==='en'?rr.whatsappUrlEn:rr.whatsappUrlBn,'_blank');};
+}
 function renderPurchase(){
   $('pur-supplier').innerHTML=state.suppliers.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+' (due '+money(s.due)+')</option>';}).join('');
   $('pur-product').innerHTML=state.products.map(function(p){return '<option value="'+p.id+'">'+esc(p.nameBn)+' · stock '+fmtQty(p.stock,p.unit)+'</option>';}).join('');
@@ -11832,7 +11965,7 @@ function renderPurchase(){
     var st=supplierStatementFromUi(b.dataset.supstmtcsv);
     downloadTextFile('supplier-statement-'+st.partyId+'.csv',statementCsv(st));
     audit('statement_csv','supplier '+st.partyName);save();toast('CSV download হয়েছে: '+st.partyName);};});
-  renderPurchaseOrders(); renderSupplierPayments(); renderReorder(); renderPurchaseReturns(); renderSupplierPriceList();
+  renderPurchaseOrders(); renderSupplierPayments(); renderReorder(); renderPurchaseReturns(); renderSupplierPriceList(); renderSupplierPriceWatch();
 }
 var poLines=[];
 function renderPoLines(){
@@ -14588,7 +14721,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v125',
+    mode:state.settings.membershipMode,appVersion:'v127',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
