@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
 <title>POS Membership Admin — Omi only</title>
 <style>
 :root{--ink:#14231b;--muted:#5b6b60;--line:#d8e2da;--brand:#0b6b3a;--brand2:#084d29;--bg:#f4f7f4;--card:#fff;--warn:#9a5b00;--bad:#b3261e;--ok:#0b6b3a}
@@ -242,24 +242,69 @@ function setLang(next){lang=next;document.documentElement.lang=next;
   $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateShopPickers();updateDupWarning();updateBackupStatus();}
 $('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};
 function api(action,extra){
-  var url=$('api-url').value.trim();
-  if(!/^https:\/\/script\.google\.com\//.test(url))return Promise.reject(new Error(lang==='bn'?'সঠিক Apps Script URL দিন':'Enter a valid Apps Script URL'));
+  /* Normalise pasted URL: strip spaces/quotes, force the /exec web-app path. */
+  var url=$('api-url').value.trim().replace(/\s+/g,'').replace(/^["']|["']$/g,'');
+  if(/script\.google\.com\/macros\/s\//.test(url)&&!/\/exec(\?|$)/.test(url))
+    url=url.replace(/\/(dev|edit)(\?.*)?$/,'')+'/exec';
+  $('api-url').value=url;
+  if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))
+    return Promise.reject(new Error(lang==='bn'?'সঠিক Apps Script URL দিন (শেষে /exec থাকবে)':'Enter a valid Apps Script URL (ending in /exec)'));
   try{localStorage.setItem('posMembershipApiUrl',url);}catch(e){} /* URL only — never the key/token */
   var body=Object.assign({action:action,token:token},extra||{});
-  return fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
-    .then(function(r){return r.json();})
-    .then(function(j){if(!j.ok)throw new Error(j.error||'Failed');return j;});
+  /* Apps Script answers via a 302 to script.googleusercontent.com and is
+     slow/flaky on mobile data (cold start can take 10s+): text/plain avoids
+     a CORS preflight, redirect follow + credentials omit keeps it simple,
+     and read-only/login calls retry network failures. Write actions are
+     NEVER auto-retried (a lost response could double-record a payment). */
+  var retryable=(action==='adminLogin'||action==='adminList'||action==='adminExport');
+  var attempts=retryable?3:1;
+  function once(n){
+    var ctrl=('AbortController' in window)?new AbortController():null;
+    var timer=ctrl?setTimeout(function(){ctrl.abort();},60000):null;
+    return fetch(url,{method:'POST',mode:'cors',credentials:'omit',redirect:'follow',
+      cache:'no-store',referrerPolicy:'no-referrer',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify(body),signal:ctrl?ctrl.signal:undefined})
+      .then(function(r){return r.text();})
+      .then(function(text){
+        if(timer)clearTimeout(timer);
+        var j=null;try{j=JSON.parse(text);}catch(e){}
+        if(!j)throw new Error(lang==='bn'
+          ?'সার্ভার থেকে ঠিক উত্তর আসেনি — আবার চেষ্টা করুন'
+          :'Server sent an unreadable reply — please try again');
+        if(!j.ok)throw new Error(j.error||'Failed');
+        return j;})
+      .catch(function(e){
+        if(timer)clearTimeout(timer);
+        var network=!e||e.name==='TypeError'||e.name==='AbortError'||
+          /failed to fetch|network|load failed/i.test(String(e&&e.message||''));
+        if(network&&n<attempts)
+          return new Promise(function(res){setTimeout(res,1200*n);}).then(function(){return once(n+1);});
+        if(network)throw new Error(lang==='bn'
+          ?'ইন্টারনেট/সার্ভারে পৌঁছানো যায়নি — নেট চেক করে আবার Sign in / Refresh চাপুন'
+          :'Could not reach the server — check internet, then tap Sign in / Refresh again');
+        throw e;});
+  }
+  return once(1);
 }
 $('login-btn').onclick=function(){
+  var btn=$('login-btn');if(btn.disabled)return;btn.disabled=true;
+  msg(lang==='bn'?'⏳ সাইন ইন হচ্ছে… (সার্ভার ধীর হলে একটু সময় লাগতে পারে)':'⏳ Signing in… (the server can be slow)',true);
   api('adminLogin',{adminKey:$('admin-key').value}).then(function(j){
     token=j.token;$('admin-key').value='';
     sessionEnds=Date.now()+30*60000;startSession();
     if(!$('sub-start').value)$('sub-start').value=new Date().toISOString().slice(0,10);
     updatePreview();
     ADMIN_SECTIONS.forEach(function(id){$(id).hidden=false;});$('admin-nav').hidden=false;
-    msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট)':'✅ Signed in (30 minutes)',true);
-    return refresh();
-  }).catch(function(e){msg('❌ '+e.message,false);});
+    msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট) — ডেটা লোড হচ্ছে…':'✅ Signed in (30 minutes) — loading data…',true);
+    return refresh().then(function(){
+      msg(lang==='bn'?'✅ লগইন হয়েছে (৩০ মিনিট)':'✅ Signed in (30 minutes)',true);
+    }).catch(function(e){
+      /* Login itself worked; only the data load failed — stay signed in. */
+      msg((lang==='bn'?'✅ লগইন হয়েছে, কিন্তু ডেটা লোড হয়নি: ':'✅ Signed in, but data did not load: ')
+        +e.message,false);});
+  }).catch(function(e){msg('❌ '+e.message,false);})
+  .then(function(){btn.disabled=false;});
 };
 function lock(manual){
   token='';lastList=null;lastView=null;lastPayments=null;sessionEnds=0;
