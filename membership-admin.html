@@ -188,6 +188,77 @@ input::placeholder{color:#8a9a8e}
   .table-wrap{overflow:visible}.table-wrap table{min-width:0}
   td:first-child{position:static;box-shadow:none}
 }
+/* ===== Responsive repair + app feel 2026-12-28 =====
+   Root cause: grid items default min-width:auto, so the 640px-min tables
+   pushed .card/.content wider than the viewport (page-level h-scroll). */
+html,body{overflow-x:clip;max-width:100%}
+body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+main,.layout,.content,.card,.admin-sec,.more-tools,#detail-wrap,#list-wrap,
+#followup-wrap,#calendar-wrap,#payments-wrap,#report-wrap,#audit-wrap,
+#health-wrap,#export-wrap,#shop-card,#sub-card,.reduce-box{min-width:0;max-width:100%}
+.layout>* ,.content>*,main>*{min-width:0}
+.field{min-width:0}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))}
+.toolbar{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto}
+.toolbar>*{min-width:0}
+.table-wrap{width:100%;min-width:0;scrollbar-width:thin;scrollbar-color:#b9cfbe transparent}
+.table-wrap::-webkit-scrollbar{height:6px}
+.table-wrap::-webkit-scrollbar-thumb{background:#b9cfbe;border-radius:99px}
+header h1{min-width:0;overflow-wrap:anywhere}
+#session{overflow-wrap:anywhere}
+.chip{max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere}
+button,a.wa{max-width:100%;overflow-wrap:anywhere}
+p,h2,h3,summary{overflow-wrap:anywhere}
+input,select{background:#fbfdfb;border-radius:14px}
+button{transition:transform .08s ease,box-shadow .15s ease,background .15s ease}
+button:active{transform:scale(.98)}
+@media(min-width:861px){
+  main{max-width:1240px}
+  .layout{grid-template-columns:232px minmax(0,1fr);gap:20px}
+  .card{padding:28px}
+  .card:hover{box-shadow:0 12px 32px rgba(20,35,27,.12)}
+  #admin-nav{gap:6px}
+  .table-wrap{max-height:72vh;overflow:auto}
+  .table-wrap thead th,.table-wrap tr:first-child th{position:sticky;top:0;z-index:2;background:#e7f0e9}
+  td:first-child{z-index:1}
+}
+@media(min-width:861px) and (max-width:1120px){
+  .toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:860px){
+  header{gap:6px;padding:10px 12px calc(10px)}
+  header h1{order:1;flex:1 1 auto;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #lang-btn{order:2}
+  #session{order:3;flex:1 1 100%;font-size:12px}
+  #install-btn{order:4}#help-jump{order:5}#logout-btn{order:6}
+  header button{flex:1 1 0;min-height:44px;padding:9px 8px;font-size:13.5px;border-radius:11px;white-space:nowrap}
+  #lang-btn{flex:0 0 auto;padding:9px 14px}
+  main{padding:12px 10px calc(112px + env(safe-area-inset-bottom))}
+  .card{border-radius:22px;padding:18px 15px}
+  .admin-sec,#sec-help{scroll-margin-top:132px}
+  #msg{position:static}
+  .toolbar{grid-template-columns:minmax(0,1fr)}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  #admin-nav{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));
+    border:1px solid var(--line);border-radius:22px;overflow:hidden;
+    padding:6px;gap:2px;background:rgba(255,255,255,.94);
+    -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+    box-shadow:0 12px 34px rgba(8,77,41,.28)}
+  .nav-btn{flex:1 1 0;min-width:0;min-height:60px;padding:7px 2px;border-top:0;border-radius:16px;font-size:10.5px}
+  .nav-btn span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav-btn.active{border-top-color:transparent}
+  .nav-ico{font-size:22px}
+  .row>button,.row>a.wa{flex:1 1 132px}
+  td .row>button,td .row>a.wa{flex:1 1 104px}
+}
+@media(max-width:380px){
+  header h1{font-size:15px}
+  .card{padding:16px 12px}
+  .row>button,.row>a.wa{flex-basis:118px}
+  .nav-btn{font-size:10px}
+}
+@media print{.table-wrap{max-height:none;overflow:visible}}
 </style>
 </head>
 <body>
