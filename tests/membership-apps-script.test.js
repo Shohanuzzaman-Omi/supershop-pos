@@ -175,4 +175,22 @@ test('duplicate Txn ID blocked server-side, audit in list+export', () => {
   const exp = call({ action: 'adminExport', token });
   assert.ok(Array.isArray(exp.export.tables.audit) && exp.export.tables.audit.length >= 3);
 });
+
+test('entry guards: unknown shop / bad PIN / negative amount blocked server-side', () => {
+  const before = call({ action: 'adminList', token });
+  assert.strictEqual(call({ action: 'adminAddSubscription', token, shopCode: 'DHK-999',
+    planMonths: 12, amount: 100, method: 'Cash' }).code, 'unknown-shop');
+  assert.strictEqual(call({ action: 'adminRecordPayment', token, shopCode: 'DHK-999',
+    amount: 100, method: 'Cash' }).code, 'unknown-shop');
+  assert.strictEqual(call({ action: 'adminUpsertShop', token, shopCode: 'DHK-002',
+    shopName: 'Bad Pin Shop', ownerPin: '12' }).ok, false, 'bad PIN fails loudly');
+  assert.strictEqual(call({ action: 'adminAddSubscription', token, shopCode: 'DHK-001',
+    planMonths: 12, amount: -5, method: 'Cash' }).ok, false);
+  assert.strictEqual(call({ action: 'adminAddSubscription', token, shopCode: 'DHK-001',
+    planMonths: 12, amount: 5, method: 'Cash', startsAt: 'not-a-date' }).ok, false);
+  const after = call({ action: 'adminList', token });
+  assert.strictEqual(after.shops.length, before.shops.length, 'no shop written on guard fail');
+  assert.strictEqual(after.subscriptions.length, before.subscriptions.length);
+  assert.strictEqual(after.payments.length, before.payments.length);
+});
 console.log('\nAll ' + passed + ' membership Apps Script tests passed.');

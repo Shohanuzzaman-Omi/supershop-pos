@@ -105,7 +105,7 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=5'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=6'), 'admin renewal UI wired');
 
 
 /* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
@@ -191,7 +191,57 @@ eq(monthly[0].total,0,'empty month kept as 0');
 eq(M.adminMonthlyPayments([],'2026-01-15',3).map(x=>x.month),
   ['2025-11','2025-12','2026-01'],'year boundary');
 ok(adminHtml.includes('id="followup-wrap"')&&adminHtml.includes('id="monthly-chips"')&&
-   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=5'),
+   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=6'),
   'follow-up + monthly UI wired');
+
+/* Data-health check + pre-save entry guard (backend admin run 4) */
+const healthInput={shops:[
+    {shopCode:'DHK-001',shopName:'Alpha',ownerName:'Rahim',phone:'01711000001'},
+    {shopCode:'DHK-002',shopName:'Beta',ownerName:'',phone:'123'},
+    {shopCode:'DHK-003',shopName:'Gamma',ownerName:'Karim',phone:'01711000001'}],
+  subscriptions:[
+    {id:'S1',shopCode:'DHK-001',planMonths:12,startsAt:'2026-01-01',expiresAt:'2027-01-01',amount:9999,status:'active'},
+    {id:'S2',shopCode:'DHK-999',planMonths:12,startsAt:'2026-01-01',expiresAt:'2027-01-01',amount:1,status:'active'},
+    {id:'S3',shopCode:'DHK-003',planMonths:6,startsAt:'2026-07-01',expiresAt:'2027-01-01',amount:4999,status:'active'}],
+  payments:[
+    {shopCode:'DHK-001',amount:9999,method:'bKash',txnId:'T1',paidAt:'2026-12-01'},
+    {shopCode:'DHK-001',amount:9999,method:'bKash',txnId:'t1',paidAt:'2026-12-02'},
+    {shopCode:'DHK-002',amount:500,method:'Nagad',txnId:'',paidAt:'2026-12-03'}],
+  staff:[{shopCode:'DHK-001',role:'owner',active:true}]};
+const beforeHealth=JSON.stringify(healthInput);
+const health=M.adminDataHealth(healthInput,'2026-12-27');
+const healthCodes=health.issues.map(i=>i.code);
+ok(healthCodes.includes('orphan-subscription'),'orphan subscription flagged');
+ok(healthCodes.includes('duplicate-txn'),'duplicate txn flagged');
+ok(healthCodes.includes('no-owner'),'shop without owner flagged');
+ok(healthCodes.includes('no-whatsapp'),'bad phone flagged');
+ok(healthCodes.includes('duplicate-phone'),'shared phone flagged');
+ok(healthCodes.includes('missing-txn'),'mobile payment without txn flagged');
+ok(healthCodes.includes('unpaid-active'),'active sub without payment flagged');
+ok(healthCodes.includes('payment-no-subscription'),'payment without sub flagged');
+eq(health.issues[0].severity,'high','serious problems first');
+ok(health.counts.high>=3&&health.counts.med>=3&&health.counts.total===health.issues.length);
+eq(JSON.stringify(healthInput),beforeHealth,'health check never mutates input');
+const cleanHealth=M.adminDataHealth({shops:[healthInput.shops[0]],
+  subscriptions:[healthInput.subscriptions[0]],payments:[healthInput.payments[0]],
+  staff:healthInput.staff},'2026-12-27');
+eq(cleanHealth.counts.total,0,'clean data = no problems');
+eq(M.adminEntryCheck('subscription',{shopCode:'DHK-999',planMonths:12,startsAt:'2026-12-27',amount:100,method:'Cash'},healthInput,'2026-12-27').errors.map(e=>e.code),
+  ['unknown-shop'],'typo code blocked before orphan record');
+eq(M.adminEntryCheck('shop',{shopCode:'DHK-010',shopName:'New',phone:'01711000010',ownerPin:'12'},healthInput,'2026-12-27').errors.map(e=>e.code),
+  ['owner-pin'],'invalid owner PIN blocked, not silently ignored');
+ok(M.adminEntryCheck('shop',{shopCode:'DHK-010',shopName:'New',phone:'01711000010',ownerPin:''},healthInput,'2026-12-27')
+  .warnings.some(w=>w.code==='no-owner-pin'),'new shop without PIN warns');
+ok(M.adminEntryCheck('subscription',{shopCode:'DHK-001',planMonths:12,startsAt:'2026-12-27',amount:0,method:'bKash',txnId:''},healthInput,'2026-12-27')
+  .warnings.map(w=>w.code).includes('free-subscription'),'free sub warns');
+ok(M.adminEntryCheck('payment',{shopCode:'DHK-001',amount:500,method:'bKash',txnId:''},healthInput,'2026-12-27')
+  .warnings.some(w=>w.code==='missing-txn'),'bKash without txn warns');
+eq(M.adminEntryCheck('payment',{shopCode:'DHK-001',amount:0,method:'Cash'},healthInput,'2026-12-27').ok,false,'zero payment blocked');
+eq(M.adminEntryCheck('subscription',{shopCode:'DHK-001',planMonths:12,startsAt:'2026-12-27',amount:9999,method:'bKash',txnId:'NEW1'},healthInput,'2026-12-27'),
+  {ok:true,errors:[],warnings:[]},'clean entry passes silently');
+ok(adminHtml.includes('id="health-wrap"')&&adminHtml.includes('entryGuard')&&
+   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=6'),
+  'health + guard UI wired');
+ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'guard run: still no key/token stored');
 
 console.log('membership tests: ' + n + ' passed');
