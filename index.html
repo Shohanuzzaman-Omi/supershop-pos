@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=84">
+<link rel="stylesheet" href="styles.css?v=85">
 </head>
 <body>
 <div class="layout">
@@ -208,6 +208,7 @@
         <button class="inv-task" type="button" data-invpanel="demand" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">📝</span><span class="inv-task-text"><strong data-bn="কাস্টমার চেয়েছে কিন্তু পায়নি" data-en="Customers asked, not stocked">কাস্টমার চেয়েছে কিন্তু পায়নি</strong><small data-bn="চাহিদা লিখে রাখুন — কেনার আগে দেখুন" data-en="Log demand — check before buying">চাহিদা লিখে রাখুন — কেনার আগে দেখুন</small></span></button>
         <button class="inv-task" type="button" data-invpanel="pricelist" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🏷️</span><span class="inv-task-text"><strong data-bn="আজকের দাম তালিকা" data-en="Today's price list">আজকের দাম তালিকা</strong><small data-bn="WhatsApp/Facebook-এ পাঠানোর মতো দাম" data-en="Shareable prices for WhatsApp/Facebook">WhatsApp/Facebook-এ পাঠানোর মতো দাম</small></span></button>
         <button class="inv-task" type="button" data-invpanel="pairs" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🧺</span><span class="inv-task-text"><strong data-bn="একসাথে কেনা পণ্য" data-en="Bought together">একসাথে কেনা পণ্য</strong><small data-bn="কোন জুটি পাশাপাশি তাকে রাখবেন" data-en="Which pairs to shelf side by side">কোন জুটি পাশাপাশি তাকে রাখবেন</small></span></button>
+        <button class="inv-task" type="button" data-invpanel="pricetag" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🪧</span><span class="inv-task-text"><strong data-bn="তাকের দাম-কার্ড" data-en="Shelf price cards">তাকের দাম-কার্ড</strong><small data-bn="বড় দাম ছাপিয়ে তাকে লাগান" data-en="Print big prices for the shelf">বড় দাম ছাপিয়ে তাকে লাগান</small></span></button>
         <button class="inv-task" type="button" data-invpanel="transfer" aria-expanded="false"><span class="inv-task-icon" aria-hidden="true">🚚</span><span class="inv-task-text"><strong data-bn="শাখায় পাঠান / নিন" data-en="Branch transfer">শাখায় পাঠান / নিন</strong><small data-bn="অন্য শাখায় মাল পাঠানো ও গ্রহণ" data-en="Send stock to, or receive from, another branch">অন্য শাখায় মাল পাঠানো ও গ্রহণ</small></span></button>
       </div>
       <div class="panel inv-panel" id="demand-panel" data-invpanel-body="demand" hidden>
@@ -250,6 +251,23 @@
           <button class="btn btn-ghost" id="pairs-wa" type="button"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></button>
         </div>
         <div id="pairs-box"></div>
+      </div>
+      <div class="panel inv-panel" id="pricetag-panel" data-invpanel-body="pricetag" hidden>
+        <h3><span data-bn="🪧 তাকের দাম-কার্ড" data-en="🪧 Shelf price cards">🪧 তাকের দাম-কার্ড</span></h3>
+        <p class="muted"><span data-bn="স্টকে থাকা পণ্যের বড় দাম-কার্ড A4 পাতায় ছাপিয়ে কেটে তাকের সামনে লাগান — কাস্টমার নিজেই দাম দেখবে। খোলা কেজি/লিটার পণ্যে ১০০ গ্রাম / ২৫০ মিলির দামও কার্ডে থাকবে। খরচের দাম কখনো কার্ডে যায় না।" data-en="Print big price cards for in-stock items on A4, cut them out and stick them on the shelf edge — customers see prices themselves. Loose kg/litre items also show the 100g / 250ml price. Cost price never appears on a card.">স্টকে থাকা পণ্যের বড় দাম-কার্ড A4 পাতায় ছাপিয়ে কেটে তাকের সামনে লাগান — কাস্টমার নিজেই দাম দেখবে। খোলা কেজি/লিটার পণ্যে ১০০ গ্রাম / ২৫০ মিলির দামও কার্ডে থাকবে। খরচের দাম কখনো কার্ডে যায় না।</span></p>
+        <div class="form-grid">
+          <label><span data-bn="এক পাতায় কার্ড" data-en="Cards per page">এক পাতায় কার্ড</span> <select id="pricetag-per">
+            <option value="8" data-bn="৮টা — বড় কার্ড" data-en="8 — big cards">৮টা — বড় কার্ড</option>
+            <option value="12" selected data-bn="১২টা — মাঝারি" data-en="12 — medium">১২টা — মাঝারি</option>
+            <option value="24" data-bn="২৪টা — ছোট" data-en="24 — small">২৪টা — ছোট</option>
+          </select></label>
+          <label><input id="pricetag-out" type="checkbox"> <span data-bn="স্টক শেষ পণ্যও দেখান" data-en="Also show out-of-stock items">স্টক শেষ পণ্যও দেখান</span></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="pricetag-print" type="button"><span data-bn="🖨️ কার্ড ছাপান (A4)" data-en="🖨️ Print cards (A4)">🖨️ কার্ড ছাপান (A4)</span></button>
+          <button class="btn btn-ghost" id="pricetag-copy" type="button"><span data-bn="📋 তালিকা কপি করুন" data-en="📋 Copy list">📋 তালিকা কপি করুন</span></button>
+        </div>
+        <div id="pricetag-box"></div>
       </div>
       <form id="add-product-form" class="panel form-grid inv-panel" data-invpanel-body="add" hidden>
         <h3 data-i18n="addProduct">পণ্য যোগ করুন</h3>
@@ -1464,6 +1482,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=2"></script>
-<script src="app.js?v=120"></script>
+<script src="app.js?v=121"></script>
 </body>
 </html>
