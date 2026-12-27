@@ -2180,3 +2180,30 @@ tr.inv-exact td{background:#eaf5ec}
   .pay-box>.pay-actions{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
   .pay-box #pay-cancel,.pay-box #pay-confirm{min-height:58px}
 }
+
+/* ===== Run117 simplify/beautify 1 of 3: calmer, clearer, no new options =====
+   Single-language headings (index.html), duplicate POS labels removed.
+   Here: softer panels, readable tables, gentle button feedback,
+   clearer inputs, calmer motion. Layout/options unchanged. */
+body{line-height:1.45}
+h1{letter-spacing:-.01em}
+.panel{border-radius:14px;box-shadow:0 1px 3px rgba(23,33,26,.05)}
+.panel h3{line-height:1.35}
+.stat-card{border-radius:14px;box-shadow:0 1px 3px rgba(23,33,26,.05)}
+.muted{line-height:1.55}
+.table tbody tr{transition:background .12s ease}
+.table tbody tr:hover{background:#f2f7f2}
+.table th{font-size:12.5px;letter-spacing:.02em}
+.btn{transition:filter .12s ease,transform .06s ease}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:translateY(1px)}
+.mini-btn,.cat-btn,.inv-task,.rep-chip{transition:background .12s ease,border-color .12s ease}
+input,select,textarea{transition:border-color .12s ease,box-shadow .12s ease}
+input:focus,select:focus,textarea:focus{border-color:var(--primary);outline:none;box-shadow:0 0 0 3px rgba(14,107,58,.16)}
+.tile{transition:border-color .12s ease,box-shadow .12s ease}
+.tile:hover{box-shadow:0 4px 14px rgba(23,33,26,.10)}
+.pos-charge-note{margin:6px 0 2px}
+@media (prefers-reduced-motion:reduce){
+  .btn,.tile,.table tbody tr,input,select,textarea{transition:none}
+  .btn:active{transform:none}
+}

@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=86">
+<link rel="stylesheet" href="styles.css?v=87">
 </head>
 <body>
 <div class="layout">
@@ -89,11 +89,11 @@
       <div id="owner-summary-box" class="panel owner-summary"></div>
       <div id="alerts-centre-box" class="panel alerts-centre"></div>
       <div id="dash-cards" class="cards dash-cards"></div>
-      <div class="panel"><h3>Last 7 days sales (৳)</h3><div id="dash-chart" class="chart"></div></div>
+      <div class="panel"><h3><span data-bn="গত ৭ দিনের বিক্রি (৳)" data-en="Last 7 days sales (৳)">গত ৭ দিনের বিক্রি (৳)</span></h3><div id="dash-chart" class="chart"></div></div>
 
       <div class="grid-2">
-        <div class="panel"><h3 data-i18n="lowStock">কম স্টক</h3><table class="table"><thead><tr><th>Product</th><th>Stock</th><th>Low at</th></tr></thead><tbody id="dash-low"></tbody></table></div>
-        <div class="panel"><h3 data-i18n="expiring">মেয়াদ শেষের পথে</h3><table class="table"><thead><tr><th>Product</th><th>Batch</th><th>Qty</th><th>Expiry</th></tr></thead><tbody id="dash-exp"></tbody></table></div>
+        <div class="panel"><h3 data-i18n="lowStock">কম স্টক</h3><table class="table"><thead><tr><th><span data-bn="পণ্য" data-en="Product">পণ্য</span></th><th><span data-bn="স্টক" data-en="Stock">স্টক</span></th><th><span data-bn="কমের সীমা" data-en="Low at">কমের সীমা</span></th></tr></thead><tbody id="dash-low"></tbody></table></div>
+        <div class="panel"><h3 data-i18n="expiring">মেয়াদ শেষের পথে</h3><table class="table"><thead><tr><th><span data-bn="পণ্য" data-en="Product">পণ্য</span></th><th><span data-bn="ব্যাচ" data-en="Batch">ব্যাচ</span></th><th><span data-bn="পরিমাণ" data-en="Qty">পরিমাণ</span></th><th><span data-bn="মেয়াদ" data-en="Expiry">মেয়াদ</span></th></tr></thead><tbody id="dash-exp"></tbody></table></div>
       </div>
     </section>
 
@@ -133,10 +133,9 @@
           <h3 class="pos-cart-title"><span aria-hidden="true">🛒</span><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span><span id="pos-cart-total-mini" class="pos-cart-total-mini"></span><button id="cart-speak-btn" class="mini-btn" type="button"><span data-bn="🔊 মোট শুনুন" data-en="🔊 Hear total">🔊 মোট শুনুন</span></button></h3>
           <div class="pos-sec pos-sec-customer">
           <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">👤</span><span data-bn="কাস্টমার" data-en="Customer">কাস্টমার</span></div>
-          <label class="pos-customer-label"><span data-i18n="customer">কাস্টমার</span></label>
           <div class="customer-row">
             <select id="pos-customer" aria-label="Customer"></select>
-            <button id="quick-add-customer" class="btn btn-amber" type="button">+ নতুন কাস্টমার</button>
+            <button id="quick-add-customer" class="btn btn-amber" type="button"><span data-bn="+ নতুন কাস্টমার" data-en="+ New customer">+ নতুন কাস্টমার</span></button>
           </div>
           <span id="baki-chip" class="chip chip-amber"></span>
           </div>
@@ -147,15 +146,15 @@
           <div class="pos-sec pos-sec-charges">
           <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">🧾</span><span data-bn="ছাড় ও পেমেন্ট" data-en="Charges &amp; payment">ছাড় ও পেমেন্ট</span></div>
           <div class="discount-row">
-            <label>ডিসকাউন্ট %<input id="pos-discount" type="number" step="any" min="0" max="100" value="0"></label>
-            <label>ডিসকাউন্ট ৳<input id="pos-discount-amt" type="number" step="any" min="0" placeholder="0"></label>
-            <label>দেয় মোট ৳<input id="pos-payable" type="number" step="any" min="0" placeholder="0"></label>
+            <label><span data-bn="ছাড় %" data-en="Discount %">ছাড় %</span><input id="pos-discount" type="number" step="any" min="0" max="100" value="0"></label>
+            <label><span data-bn="ছাড় ৳" data-en="Discount ৳">ছাড় ৳</span><input id="pos-discount-amt" type="number" step="any" min="0" placeholder="0"></label>
+            <label><span data-bn="দেয় মোট ৳" data-en="Payable ৳">দেয় মোট ৳</span><input id="pos-payable" type="number" step="any" min="0" placeholder="0"></label>
           </div>
-          <p class="muted pos-charge-note">যেকোনো একটা বদলালেই বাকি দুটো নিজে মিলে যাবে। Cart line-এও দাম × পরিমাণ = মোট — তিনটাই edit করা যায়।</p>
+          <p class="muted pos-charge-note"><span data-bn="একটা বদলালেই বাকি দুটো নিজে মিলে যাবে।" data-en="Change one and the other two follow.">একটা বদলালেই বাকি দুটো নিজে মিলে যাবে।</span></p>
           <div class="coupon-row">
-            <label>🎟 কুপন কোড / Coupon <input id="coupon-code" placeholder="e.g. WELCOME10" autocomplete="off" style="text-transform:uppercase"></label>
-            <button id="coupon-apply" class="btn btn-amber" type="button">Apply</button>
-            <button id="coupon-remove" class="btn btn-ghost" type="button">সরান</button>
+            <label><span data-bn="🎟 কুপন কোড" data-en="🎟 Coupon code">🎟 কুপন কোড</span> <input id="coupon-code" placeholder="e.g. WELCOME10" autocomplete="off" style="text-transform:uppercase"></label>
+            <button id="coupon-apply" class="btn btn-amber" type="button"><span data-bn="বসান" data-en="Apply">বসান</span></button>
+            <button id="coupon-remove" class="btn btn-ghost" type="button"><span data-bn="সরান" data-en="Remove">সরান</span></button>
           </div>
           <p id="coupon-status" class="muted" role="status"></p>
           <label class="check-row pos-quote-check"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
@@ -171,21 +170,20 @@
           <details class="pos-hold-details">
           <summary class="pos-hold-summary"><span data-bn="⏸ হোল্ডের নাম, নোট ও হেল্ড কার্ট" data-en="⏸ Hold name, note &amp; held carts">⏸ হোল্ডের নাম, নোট ও হেল্ড কার্ট</span><span id="pos-held-count" class="pos-count"></span><span class="pos-returns-hint" data-bn="খুলতে চাপ দিন" data-en="tap to open">খুলতে চাপ দিন</span></summary>
           <div class="hold-form">
-            <label>⏸ Hold নাম / Name <input id="hold-name" placeholder="যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার" autocomplete="off" maxlength="60"></label>
-            <label>Note <input id="hold-note" placeholder="যেমন: টাকা আনতে গেছেন" autocomplete="off" maxlength="120"></label>
+            <label><span data-bn="⏸ হোল্ডের নাম" data-en="⏸ Hold name">⏸ হোল্ডের নাম</span> <input id="hold-name" placeholder="যেমন: রহিম ভাই, কাউন্টার ২, ফোনে অর্ডার" autocomplete="off" maxlength="60"></label>
+            <label><span data-bn="নোট" data-en="Note">নোট</span> <input id="hold-note" placeholder="যেমন: টাকা আনতে গেছেন" autocomplete="off" maxlength="120"></label>
           </div>
-          <label class="hold-search-wrap">🔎 Held cart খুঁজুন <input id="hold-search" type="search" placeholder="নাম / ফোন / HOLD নম্বর" autocomplete="off"></label>
+          <label class="hold-search-wrap"><span data-bn="🔎 হেল্ড কার্ট খুঁজুন" data-en="🔎 Search held carts">🔎 হেল্ড কার্ট খুঁজুন</span> <input id="hold-search" type="search" placeholder="নাম / ফোন / HOLD নম্বর" autocomplete="off"></label>
           <div id="hold-list" class="hold-list"></div>
           <div id="last-sale" class="last-sale"></div>
           </details>
           <details class="pos-sec pos-sec-returns">
           <summary class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">↩️</span><span data-bn="ফেরত" data-en="Returns">ফেরত</span><span class="pos-returns-hint" data-bn="খুলতে চাপ দিন" data-en="tap to open">খুলতে চাপ দিন</span></summary>
-          <h3 data-i18n="returns">ফেরত / Return</h3>
-          <label>Original invoice নম্বর
+          <label><span data-bn="আসল ইনভয়েস নম্বর" data-en="Original invoice number">আসল ইনভয়েস নম্বর</span>
             <input id="return-invoice" placeholder="e.g. INV-12345678" autocomplete="off"></label>
-          <button id="return-find" class="btn btn-ghost">Invoice খুঁজুন</button>
+          <button id="return-find" class="btn btn-ghost"><span data-bn="ইনভয়েস খুঁজুন" data-en="Find invoice">ইনভয়েস খুঁজুন</span></button>
           <div id="return-box"></div>
-          <p class="muted">Void, discount &gt;10%, baki over limit, return — manager/owner role লাগবে; cashier হলে supervisor PIN চাইবে।</p>
+          <p class="muted"><span data-bn="বাতিল, ১০%-এর বেশি ছাড়, সীমার বেশি বাকি ও ফেরতে ম্যানেজার/মালিক লাগবে; সেলসম্যান হলে সুপারভাইজার PIN চাইবে।" data-en="Void, discount over 10%, baki over limit and returns need a manager/owner; a salesman will be asked for a supervisor PIN.">বাতিল, ১০%-এর বেশি ছাড়, সীমার বেশি বাকি ও ফেরতে ম্যানেজার/মালিক লাগবে; সেলসম্যান হলে সুপারভাইজার PIN চাইবে।</span></p>
           </details>
           </div>
         </div>
@@ -348,7 +346,7 @@
         <div id="imp-preview" class="table-wrap"></div>
       </div>
       <div class="panel inv-panel" id="reorder-settings-panel" data-invpanel-body="reorder" hidden>
-        <h3>🔁 Reorder Settings — পণ্যের supplier ও অর্ডার সেটিং</h3>
+        <h3><span data-bn="🔁 আবার অর্ডারের সেটিং — পণ্যের সাপ্লায়ার ও অর্ডার" data-en="🔁 Reorder settings — product supplier &amp; ordering">🔁 আবার অর্ডারের সেটিং — পণ্যের সাপ্লায়ার ও অর্ডার</span></h3>
         <p class="muted">পুরনো পণ্যে supplier বসানো না থাকলে Reorder Plan থেকে PO তৈরি হবে না। এখানে পণ্য বেছে supplier, target stock, lead days আর pack size বসিয়ে সেভ করুন।</p>
         <div class="form-grid">
           <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="rp-search" class="prod-search" data-prod-search="rp-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
@@ -362,7 +360,7 @@
         </div>
       </div>
       <div class="panel inv-panel" id="price-panel" data-invpanel-body="price" hidden>
-        <h3>💲 দাম বদল ও ইতিহাস — Price Control</h3>
+        <h3><span data-bn="💲 দাম বদল ও ইতিহাস" data-en="💲 Price control &amp; history">💲 দাম বদল ও ইতিহাস</span></h3>
         <p class="muted">দাম, cost বা wholesale বদলালে কারণসহ record থাকবে — কে, কবে, কত থেকে কত, margin কত হলো। Cost-এর নিচে দাম বা ১০%+ বড় বদলে manager PIN লাগবে। Bulk % বদলের আগে preview দেখুন, apply না করা পর্যন্ত কিছু বদলাবে না।</p>
         <div class="form-grid">
           <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="prc-search" class="prod-search" data-prod-search="prc-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
@@ -413,7 +411,7 @@
         </div>
       </div>
       <div class="panel inv-panel" id="stock-adjust-panel" data-invpanel-body="count" hidden>
-        <h3>🧮 Stock Count &amp; Write-off — স্টক গণনা ও বাদ দেওয়া</h3>
+        <h3><span data-bn="🧮 স্টক গণনা ও বাদ দেওয়া" data-en="🧮 Stock count &amp; write-off">🧮 স্টক গণনা ও বাদ দেওয়া</span></h3>
         <p class="muted">মেয়াদ শেষ / নষ্ট / হারানো পণ্য কারণসহ বাদ দিন, অথবা তাকে গুনে আসল সংখ্যা বসান — কম-বেশি নিজে হিসাব হয়ে FEFO batch থেকে মিলবে, ক্ষতি টাকায় (cost দরে) রিপোর্ট ও হিসাব খাতায় দেখাবে। Manager/Owner ছাড়া হবে না, প্রতিটা audit-এ থাকবে।</p>
         <p id="adj-status"></p>
         <div class="form-grid">
@@ -533,7 +531,7 @@
         </div>
       </div>
       <div class="panel inv-panel" id="transfer-panel" data-invpanel-body="transfer" hidden>
-        <h3>Branch Transfer — শাখায় পাঠানো / শাখা থেকে গ্রহণ</h3>
+        <h3><span data-bn="শাখায় পাঠানো / শাখা থেকে গ্রহণ" data-en="Branch transfer — send / receive">শাখায় পাঠানো / শাখা থেকে গ্রহণ</span></h3>
         <p id="trf-status"></p>
         <div class="form-grid">
           <label class="prod-pick"><span data-bn="🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)" data-en="🔎 Search product (type name / barcode)">🔎 পণ্য খুঁজুন (নাম / বারকোড লিখুন)</span><input id="trf-search" class="prod-search" data-prod-search="trf-product" type="search" autocomplete="off" placeholder="পণ্যের নাম বা বারকোড লিখুন…"></label>
@@ -587,7 +585,7 @@
     <section id="screen-purchase" class="screen">
       <h1 data-i18n="purchase">ক্রয়</h1>
       <form id="purchase-form" class="panel form-grid">
-        <h3>New purchase — updates stock + batch, supplier due</h3>
+        <h3><span data-bn="নতুন ক্রয় — স্টক, ব্যাচ ও সাপ্লায়ারের বাকি আপডেট হবে" data-en="New purchase — updates stock, batch &amp; supplier due">নতুন ক্রয় — স্টক, ব্যাচ ও সাপ্লায়ারের বাকি আপডেট হবে</span></h3>
         <label>Supplier <select id="pur-supplier"></select></label>
         <label>Product <select id="pur-product"></select></label>
         <input id="pur-qty" type="number" min="1" placeholder="Qty *" required>
@@ -603,7 +601,7 @@
         <button class="btn btn-primary" type="submit">Save purchase</button>
       </form>
       <div class="panel" id="reorder-panel">
-        <h3>🔁 Reorder Plan — বিক্রির গতি দেখে অর্ডার সাজেশন</h3>
+        <h3><span data-bn="🔁 আবার অর্ডারের পরিকল্পনা — বিক্রির গতি দেখে সাজেশন" data-en="🔁 Reorder plan — suggestions from sales speed">🔁 আবার অর্ডারের পরিকল্পনা — বিক্রির গতি দেখে সাজেশন</span></h3>
         <p class="muted">গত দিনের আসল বিক্রি (return বাদে) থেকে প্রতিদিন কত বিক্রি হয়, স্টক কত দিন চলবে, আর কত অর্ডার করা উচিত — pack size অনুযায়ী গোল করে, খোলা PO-তে আসছে এমন পরিমাণ বাদ দিয়ে হিসাব হয়। পরিমাণ বদলে supplier অনুযায়ী এক চাপে PO তৈরি করুন; স্টক ও supplier due বদলাবে শুধু গ্রহণের সময়।</p>
         <div class="form-grid">
           <label>বিক্রি দেখুন গত <select id="reorder-window"><option value="7">৭ দিন</option><option value="14">১৪ দিন</option><option value="30" selected>৩০ দিন</option><option value="60">৬০ দিন</option></select></label>
@@ -627,7 +625,7 @@
           <tbody id="reorder-body"></tbody></table></div>
       </div>
       <div class="panel">
-        <h3>📦 Purchase Order (PO) — অর্ডার আগে, স্টক আসবে গ্রহণের সময়</h3>
+        <h3><span data-bn="📦 ক্রয় অর্ডার (PO) — অর্ডার আগে, স্টক আসবে গ্রহণের সময়" data-en="📦 Purchase order (PO) — order first, stock on receipt">📦 ক্রয় অর্ডার (PO) — অর্ডার আগে, স্টক আসবে গ্রহণের সময়</span></h3>
         <div class="form-grid">
           <label>Supplier <select id="po-supplier"></select></label>
           <label>Product <select id="po-product"></select></label>
@@ -642,7 +640,7 @@
         <div id="po-list"></div>
       </div>
       <div class="panel">
-        <h3>💸 Supplier payment — সাপ্লায়ারের বাকি পরিশোধ</h3>
+        <h3><span data-bn="💸 সাপ্লায়ারের বাকি পরিশোধ" data-en="💸 Supplier payment">💸 সাপ্লায়ারের বাকি পরিশোধ</span></h3>
         <div class="form-grid">
           <label>Supplier <select id="sp-supplier"></select></label>
           <input id="sp-amount" type="number" step="any" placeholder="Amount ৳ *">
@@ -654,7 +652,7 @@
         <div id="sp-list" class="table-wrap"></div>
       </div>
       <div class="panel">
-        <h3>↩️ Supplier return / Debit note — সাপ্লায়ারকে মাল ফেরত</h3>
+        <h3><span data-bn="↩️ সাপ্লায়ারকে মাল ফেরত / ডেবিট নোট" data-en="↩️ Supplier return / debit note">↩️ সাপ্লায়ারকে মাল ফেরত / ডেবিট নোট</span></h3>
         <p class="muted">নষ্ট, মেয়াদ শেষ, ভুল বা খারাপ মানের মাল ফেরত দিলে stock কমবে (FEFO batch থেকে)। <b>Due থেকে কাটুন</b> বেছে নিলে আগে supplier due কমবে, বাকি টাকা supplier <b>credit</b> হিসেবে জমবে — পরের ক্রয়ে due বাড়ার আগে credit থেকে কাটবে। নগদ/bKash/Nagad/bank refund নিলে টাকা ফেরত আসবে (bKash/Nagad/bank-এ Txn ID বাধ্যতামূলক)। ৳5,000-এর বেশি হলে manager PIN লাগবে।</p>
         <form id="prt-form" class="form-grid">
         <label>Supplier <select id="prt-supplier"></select></label>
@@ -677,7 +675,7 @@
         <div id="supplier-watch-box"></div>
       </div>
       <div class="panel" id="spl-panel">
-        <h3>🏷️ Supplier price list import — সাপ্লায়ারের নতুন দামের তালিকা (CSV)</h3>
+        <h3><span data-bn="🏷️ সাপ্লায়ারের নতুন দামের তালিকা (CSV)" data-en="🏷️ Supplier price list import (CSV)">🏷️ সাপ্লায়ারের নতুন দামের তালিকা (CSV)</span></h3>
         <p class="muted">সাপ্লায়ার নতুন cost-এর তালিকা পাঠালে CSV ফাইল তুলুন বা লেখা paste করুন। Column: <b>barcode,name,cost,price,wholesale,packSize</b> — cost বাধ্যতামূলক, বাকিগুলো ঐচ্ছিক। <b>Preview</b> চাপলে প্রতিটি লাইন দেখাবে (কোন পণ্য মিলেছে, পুরনো → নতুন cost, কত % বদল, margin সতর্কতা) — <b>Apply না করা পর্যন্ত কোনো দাম বদলাবে না</b>, আর stock/supplier due কখনোই বদলাবে না। মেলা পণ্যের preferred supplier হিসেবে বেছে নেওয়া supplier বসবে এবং প্রতিটি বদল price history-তে (PRC) record হবে।</p>
         <div class="form-grid">
           <label>Supplier <select id="spl-supplier"></select></label>
@@ -692,8 +690,8 @@
         <div id="spl-preview" class="table-wrap"></div>
       </div>
       <div class="grid-2">
-        <div class="panel table-wrap"><h3>Purchases</h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th class="num">Total</th><th class="num">Input VAT</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
-        <div class="panel"><h3>Supplier due</h3>
+        <div class="panel table-wrap"><h3><span data-bn="ক্রয়ের তালিকা" data-en="Purchases">ক্রয়ের তালিকা</span></h3><table class="table dense"><thead><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Qty</th><th>Cost</th><th class="num">Total</th><th class="num">Input VAT</th><th>Batch</th></tr></thead><tbody id="pur-table"></tbody></table></div>
+        <div class="panel"><h3><span data-bn="সাপ্লায়ারের বাকি" data-en="Supplier due">সাপ্লায়ারের বাকি</span></h3>
           <p class="muted">🧾 Statement: তারিখ বেছে (খালি = শুরু থেকে আজ) সাপ্লায়ারের পাশে চাপুন — ক্রয় বাকি, পরিশোধ আর মোট পাওনা A4-তে ছাপা হবে, CSV-ও হবে।</p>
           <div class="form-grid">
             <label>থেকে / From <input id="sup-stmt-from" type="date"></label>
@@ -733,13 +731,13 @@
     <section id="screen-customers" class="screen">
       <h1 data-i18n="customers">কাস্টমার / বাকি</h1>
       <div class="btn-row"><button id="add-customer-btn" class="btn btn-primary" type="button">+ নতুন কাস্টমার যোগ করুন</button></div>
-      <div class="panel"><h3>⏰ বাকি বয়স ও Reminder / Baki Aging</h3>
+      <div class="panel"><h3><span data-bn="⏰ বাকি বয়স ও রিমাইন্ডার" data-en="⏰ Baki aging &amp; reminders">⏰ বাকি বয়স ও রিমাইন্ডার</span></h3>
         <div id="baki-summary"></div>
         <div class="form-grid baki-tools">
           <label>Filter <select id="baki-filter"><option value="all">সব কাস্টমার</option><option value="recent">নতুন বাকি (০–৭ দিন)</option><option value="due">Due (৮–৩০ দিন)</option><option value="overdue">Overdue (৩১–৬০ দিন)</option><option value="critical">Critical (৬০+ দিন / সীমা ছাড়ানো)</option><option value="nophone">নম্বর নেই</option></select></label>
           <button id="baki-aging-csv" class="btn btn-ghost" type="button">⬇ বাকি Aging CSV</button>
         </div></div>
-      <div class="panel" id="cust-insights-panel"><h3>🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস / Top Customers &amp; Purchase History</h3>
+      <div class="panel" id="cust-insights-panel"><h3><span data-bn="🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস" data-en="🏆 Top customers &amp; purchase history">🏆 সেরা কাস্টমার ও কেনাকাটার ইতিহাস</span></h3>
         <p class="muted">কে দোকানটা চালিয়ে রাখছেন, কে হারিয়ে যাচ্ছেন — তারিখের মধ্যে প্রতিটি নাম-করা কাস্টমারের কেনাকাটা, ফেরত বাদে আসল খরচ, গড় বিল, শেষ কবে এসেছেন, প্রিয় পণ্য। <b>🏆 Champion/⭐ Loyal</b>-কে যত্নে রাখুন, <b>⚠️ At-risk (৩+ বার কিনে ৬০+ দিন আসেননি)/💤 Dormant (৯০+ দিন)</b>-কে ফোন/WhatsApp-এ ডাকুন। নাম ছাড়া (walk-in) বিক্রি আলাদা লাইনে থাকে, কারো নামে যোগ হয় না। <b>🕘 History</b> চাপলে ওই কাস্টমারের সব invoice ও ফেরত দেখাবে।</p>
         <div class="form-grid">
           <label>থেকে / From <input id="cust-ins-from" type="date"></label>
@@ -752,7 +750,7 @@
         <div id="cust-ins-body"></div>
         <div id="cust-ins-detail"></div>
       </div>
-      <div class="panel"><h3>🎁 গিফট কার্ড ও স্টোর ক্রেডিট / Gift Cards</h3>
+      <div class="panel"><h3><span data-bn="🎁 গিফট কার্ড ও স্টোর ক্রেডিট" data-en="🎁 Gift cards &amp; store credit">🎁 গিফট কার্ড ও স্টোর ক্রেডিট</span></h3>
         <p class="muted">উপহার, অগ্রিম টাকা বা ফেরতের বদলে কার্ড দিন — টাকা আজ এলেও এটা <b>বিক্রি নয়, দোকানের দায়</b>; কাস্টমার কেনাকাটায় code বললে বাকি থেকে কাটবে, আংশিক ব্যবহারেও বাকি থাকবে। নগদ ফেরত দেওয়া হয় না। ফেরতের সময় POS return-এ “স্টোর ক্রেডিট” বেছে নিলেও কার্ড তৈরি হয়।</p>
         <form id="gift-form" class="form-grid gift-form">
           <label>পরিমাণ ৳ / Amount * <input id="gift-amount" type="number" min="50" step="any" placeholder="e.g. 1000"></label>
@@ -768,7 +766,7 @@
         </form>
         <div id="gift-body"></div>
       </div>
-      <div class="panel"><h3>🧾 বাকি বিবরণী / Customer Statement</h3>
+      <div class="panel"><h3><span data-bn="🧾 বাকি বিবরণী" data-en="🧾 Customer statement">🧾 বাকি বিবরণী</span></h3>
         <p class="muted">তারিখ বেছে (খালি রাখলে শুরু থেকে আজ পর্যন্ত) কাস্টমারের পাশে <b>🧾 Statement</b> চাপুন — আগের বাকি, প্রতিটা বাকি/পরিশোধ, মোট বাকি স্বাক্ষরের জায়গাসহ A4-তে ছাপা হবে। CSV-ও নেওয়া যাবে।</p>
         <div class="form-grid">
           <label>থেকে / From <input id="stmt-from" type="date"></label>
@@ -802,7 +800,7 @@
           <button class="rep-toggle" type="button" data-rep-toggle="rep-group-period" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-period-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
         </div>
         <div class="rep-group-body" id="rep-group-period-body">
-        <div class="panel"><h3>📅 দৈনিক রিপোর্ট / Daily Report</h3>
+        <div class="panel"><h3><span data-bn="📅 দৈনিক রিপোর্ট" data-en="📅 Daily report">📅 দৈনিক রিপোর্ট</span></h3>
           <div class="form-grid">
             <label><span data-bn="কোন দিনের রিপোর্ট?" data-en="Which day?">কোন দিনের রিপোর্ট?</span> <input id="daily-report-date" type="date"></label>
             <button id="daily-report-print" class="btn btn-primary rep-big-btn" type="button"><span data-bn="🖨️ A4 ছাপুন / PDF" data-en="🖨️ Print A4 / PDF">🖨️ A4 ছাপুন / PDF</span></button>
@@ -810,7 +808,7 @@
           </div>
           <div id="daily-report-body"></div>
         </div>
-        <div class="panel"><h3>🗓️ মাসিক রিপোর্ট / Monthly Report</h3>
+        <div class="panel"><h3><span data-bn="🗓️ মাসিক রিপোর্ট" data-en="🗓️ Monthly report">🗓️ মাসিক রিপোর্ট</span></h3>
           <div class="form-grid">
             <label><span data-bn="কোন মাসের রিপোর্ট?" data-en="Which month?">কোন মাসের রিপোর্ট?</span> <input id="monthly-report-month" type="month"></label>
             <button id="monthly-report-print" class="btn btn-primary rep-big-btn" type="button"><span data-bn="🖨️ A4 ছাপুন / PDF" data-en="🖨️ Print A4 / PDF">🖨️ A4 ছাপুন / PDF</span></button>
@@ -836,7 +834,7 @@
           <button id="daybook-csv" class="btn btn-ghost" type="button">📒 Day-book CSV</button>
           <button id="cf-csv" class="btn btn-ghost" type="button">💧 Cash Flow CSV</button>
         </div>
-<div class="panel"><h3>🏦 ব্যাংক ও মোবাইল ব্যাংকিং / Bank &amp; MFS Accounts</h3>
+<div class="panel"><h3><span data-bn="🏦 ব্যাংক ও মোবাইল ব্যাংকিং" data-en="🏦 Bank &amp; MFS accounts">🏦 ব্যাংক ও মোবাইল ব্যাংকিং</span></h3>
         <p class="muted">দোকানের <b>ব্যাংক / bKash / Nagad / কার্ড</b> অ্যাকাউন্ট যোগ করুন আজকের ব্যালান্স দিয়ে। এরপর ওই মাধ্যমে <b>বিক্রি, বাকি আদায়, খরচ, supplier payment</b> নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে (শুরুর তারিখ থেকে)। <b>ড্রয়ার থেকে জমা</b> দিলে ড্রয়ার থেকে নিজে কমবে, <b>তুললে</b> ড্রয়ারে যোগ হবে — পেটি ক্যাশে আলাদা লিখবেন না। একই ধরনের <b>দুটি</b> অ্যাকাউন্ট থাকলে বিক্রির টাকা কোনটায় গেল app অনুমান করবে না — তখন auto যোগ বন্ধ থাকবে, জমা/তোলা হাতে লিখতে হবে। মাস শেষে <b>statement ব্যালান্স</b> বসিয়ে মিলিয়ে দেখুন, গরমিল থাকলে লাল-হলুদ চিপে দেখাবে।</p>
         <div class="rep-step"><span class="rep-step-no" data-bn="১" data-en="1">১</span><div><strong data-bn="নতুন অ্যাকাউন্ট যোগ করুন" data-en="Add a new account">নতুন অ্যাকাউন্ট যোগ করুন</strong><small data-bn="নাম, ধরন আর আজকের ব্যালান্স দিন — ব্যাংক, bKash, Nagad বা কার্ড। একবার যোগ করলেই পরে বিক্রি/খরচ নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে।" data-en="Give a name, type and today's balance — bank, bKash, Nagad or card. After that, sales and expenses update the balance automatically.">নাম, ধরন আর আজকের ব্যালান্স দিন — ব্যাংক, bKash, Nagad বা কার্ড। একবার যোগ করলেই পরে বিক্রি/খরচ নিজে নিজে ব্যালান্সে যোগ-বিয়োগ হবে।</small></div></div>
         <form id="account-form" class="form-grid">
@@ -870,7 +868,7 @@
         </form>
         <div id="acct-body"></div>
       </div>
-<div class="panel"><h3>🏦 চেক রেজিস্টার / Cheque Register (PDC)</h3>
+<div class="panel"><h3><span data-bn="🏦 চেক রেজিস্টার (PDC)" data-en="🏦 Cheque register (PDC)">🏦 চেক রেজিস্টার (PDC)</span></h3>
         <p class="muted">বাকির বিপরীতে কাস্টমারের দেওয়া বা সাপ্লায়ারকে দেওয়া <b>post-dated চেক</b> এখানে লিখুন — তারিখের ৭ দিন আগে থেকে সতর্কতা, মেয়াদ পেরোলে লাল। ক্লিয়ার/বাউন্স/বাতিলে manager PIN লাগবে, বাউন্সে কারণ বাধ্যতামূলক। <b>খেয়াল:</b> এটা শুধু tracking register — ক্লিয়ার হলে বাকি আদায় / supplier payment আলাদা করে লিখতে হবে, নাহলে হিসাব দুইবার হবে।</p>
         <form id="cheque-form" class="form-grid">
           <label>দিক / Direction <select id="chq-direction"><option value="in">⬇ পেয়েছি (কাস্টমার)</option><option value="out">⬆ দিয়েছি (সাপ্লায়ার)</option></select></label>
@@ -950,7 +948,7 @@
           <button class="rep-toggle" type="button" data-rep-toggle="rep-group-expense" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-expense-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
         </div>
         <div class="rep-group-body" id="rep-group-expense-body">
-<div class="panel"><h3>🧾 খরচের খাত / Expenses — ভাড়া, বেতন, বিল</h3>
+<div class="panel"><h3><span data-bn="🧾 খরচের খাত — ভাড়া, বেতন, বিল" data-en="🧾 Expenses — rent, salary, bills">🧾 খরচের খাত — ভাড়া, বেতন, বিল</span></h3>
         <p class="muted" data-bn="নিচে প্রতিটা কাজ আলাদা রঙের ঘরে: সবুজ ঘরে নতুন খরচ লিখুন, নীল ঘরে এই মাসের সারাংশ, বেগুনি ঘরে খাত অনুযায়ী বাজেট, হলুদ ঘরে প্রতি মাসের বিল, ধূসর ঘরে আগের খরচের তালিকা।" data-en="Each job has its own colour box below: write a new expense in the green box, see this month's summary in blue, budget by head in purple, monthly bills in amber, and past expenses in grey.">নিচে প্রতিটা কাজ আলাদা রঙের ঘরে: সবুজ ঘরে নতুন খরচ লিখুন, নীল ঘরে এই মাসের সারাংশ, বেগুনি ঘরে খাত অনুযায়ী বাজেট, হলুদ ঘরে প্রতি মাসের বিল, ধূসর ঘরে আগের খরচের তালিকা।</p>
         <section class="exp-sec exp-add" aria-label="Add expense">
           <div class="exp-head"><span class="exp-ico">✏️</span><div>
@@ -995,7 +993,7 @@
         </form>
         </details>
       </div>
-<div class="panel"><h3>👥 বেতন ও অগ্রিম / Payroll &amp; Staff Advance</h3>
+<div class="panel"><h3><span data-bn="👥 বেতন ও অগ্রিম" data-en="👥 Payroll &amp; staff advance">👥 বেতন ও অগ্রিম</span></h3>
         <p class="muted">কর্মীকে <b>অগ্রিম</b> দিলে এখানে লিখুন (নগদ হলে ড্রয়ার থেকে নিজে কমবে), মাস শেষে <b>বেতন</b> দেওয়ার সময় মূল বেতন + ওভারটাইম + বোনাস থেকে অনুপস্থিতি (মূল/৩০ × দিন), অগ্রিম ও অন্যান্য কাটা বাদ দিয়ে net নিজে হিসাব হবে। একই কর্মীর একই মাসের বেতন দুইবার দেওয়া যাবে না। বেতন দিলে salary খরচের voucher নিজে তৈরি হবে — <b>আলাদা করে recurring salary খরচও লিখবেন না</b>, নাহলে দুইবার হবে। বাতিলে manager PIN + কারণ লাগবে, অগ্রিম ফেরত যাবে।</p>
         <form id="advance-form" class="form-grid">
           <label>কর্মী / Employee * <input id="adv-employee" list="staff-names" placeholder="কর্মীর নাম"></label>
@@ -1039,7 +1037,7 @@
           <button class="rep-toggle" type="button" data-rep-toggle="rep-group-dayend" aria-label="Collapse or expand this group" aria-expanded="true" aria-controls="rep-group-dayend-body"><span data-bn="গুটিয়ে রাখুন" data-en="Collapse">গুটিয়ে রাখুন</span><span class="rep-chev" aria-hidden="true">▾</span></button>
         </div>
         <div class="rep-group-body" id="rep-group-dayend-body">
-<div class="panel"><h3>🌙 দিন শেষের হিসাব বন্ধ / Day-End Closing</h3>
+<div class="panel"><h3><span data-bn="🌙 দিন শেষের হিসাব বন্ধ" data-en="🌙 Day-end closing">🌙 দিন শেষের হিসাব বন্ধ</span></h3>
         <p class="muted">দোকান বন্ধের আগে: ড্রয়ার গুনুন, নিচের checklist দেখুন (🔴 blocker ঠিক করুন, 🟠 সতর্কতা দেখে টিক দিন), তারপর দিন বন্ধ করুন। গরমিল ৳500-এর বেশি, blocker override বা একই তারিখ আবার বন্ধ হলে note + manager PIN লাগবে। দিন বন্ধ হলে খোলা শিফটও বন্ধ হবে — শেষে backup export করতে ভুলবেন না।</p>
         <div class="form-grid">
           <label>তারিখ / Date <input id="dayend-date" type="date"></label>
@@ -1057,7 +1055,7 @@
         </details>
         <div id="dayend-body"></div>
       </div>
-<div class="panel"><h3>🗄️ সম্পদ ও অবচয় / Fixed Assets &amp; Depreciation</h3>
+<div class="panel"><h3><span data-bn="🗄️ সম্পদ ও অবচয়" data-en="🗄️ Fixed assets &amp; depreciation">🗄️ সম্পদ ও অবচয়</span></h3>
         <p class="muted">ফ্রিজ, তাক, POS কম্পিউটার, জেনারেটর — বড় কেনাকাটা <b>এক মাসের খরচ নয়</b>। এখানে যোগ করলে কেনা দাম আয়ু (মাস) জুড়ে <b>মাসিক অবচয়</b> হিসেবে লাভ-ক্ষতিতে যাবে, বই মূল্য নিজে কমবে। মাস শেষে <b>অবচয় বসান</b> চাপুন — এটা <b>নগদ খরচ নয়</b>, ড্রয়ার/ব্যাংক ব্যালান্সে প্রভাব পড়বে না, একই মাস দুইবার বসবে না। সম্পদ বিক্রি/বাদ দিলে লাভ-ক্ষতি register-এ থাকবে; বিক্রির নগদ পেলে পেটি ক্যাশ/অ্যাকাউন্টে আলাদা লিখুন।</p>
         <form id="asset-form" class="form-grid">
           <label>সম্পদের নাম * <input id="asset-name" placeholder="যেমন: ডিসপ্লে ফ্রিজ / POS কম্পিউটার"></label>
@@ -1138,7 +1136,7 @@
         <button class="btn btn-primary" type="submit">Save settings</button>
       </form>
       <div class="panel" id="users-panel">
-        <h3>Staff / কর্মী — login &amp; roles (RBAC)</h3>
+        <h3><span data-bn="কর্মী — লগইন ও রোল" data-en="Staff — login &amp; roles">কর্মী — লগইন ও রোল</span></h3>
         <p class="muted">Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock; ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা সেশন (idle auto-lock নেই, হাতে লক করা যাবে), ম্যানেজার/মালিক প্রতিবার লগইন ও ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।</p>
         <div id="users-list"></div>
         <form id="add-user-form" class="form-grid">
@@ -1149,7 +1147,7 @@
         </form>
       </div>
       <div class="panel" id="coupons-panel">
-        <h3>🎟 Coupons / প্রমোশন কুপন</h3>
+        <h3><span data-bn="🎟 প্রমোশন কুপন" data-en="🎟 Coupons">🎟 প্রমোশন কুপন</span></h3>
         <p class="muted">Percent বা flat টাকার কুপন — minimum bill, সর্বোচ্চ ছাড়ের cap, মেয়াদ, মোট ও প্রতি-কাস্টমার ব্যবহারের limit সহ। POS-এ কোড বসালেই ছাড় cart total-এ দেখাবে; ব্যবহার শুধু সম্পূর্ণ sale-এ গুনবে, quotation-এ নয়। Demo: <b>WELCOME10</b> (10%, min ৳500, max ৳200), <b>FLAT50</b> (৳50, min ৳1,000, প্রতি কাস্টমার ১ বার)।</p>
         <div id="coupons-list"></div>
         <form id="add-coupon-form" class="form-grid">
@@ -1172,7 +1170,7 @@
         <div class="btn-row"><button id="pwa-install" class="btn btn-primary" type="button"><span data-bn="📲 অ্যাপ বসান" data-en="📲 Install app">📲 অ্যাপ বসান</span></button></div>
       </div>
       <div class="panel" id="backup-panel">
-        <h3>Backup &amp; Restore / ব্যাকআপ</h3>
+        <h3><span data-bn="ব্যাকআপ ও রিস্টোর" data-en="Backup &amp; restore">ব্যাকআপ ও রিস্টোর</span></h3>
         <p id="backup-status" class="muted" role="status"></p>
         <p id="snapshot-status" class="muted" role="status"></p>
         <div id="snapshot-list"></div>
@@ -1273,7 +1271,7 @@
           <div id="cash-movements"></div>
         </div>
         <div class="panel">
-          <h3>Multi-branch sync outbox</h3>
+          <h3><span data-bn="শাখা সিঙ্ক আউটবক্স" data-en="Multi-branch sync outbox">শাখা সিঙ্ক আউটবক্স</span></h3>
           <p id="queue-status"></p>
           <label class="switch-row auto-sync-row" id="auto-sync-row"><input type="checkbox" id="auto-sync-toggle"> <span data-bn="অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)" data-en="Auto-sync (OFF in the demo — switch it on manually)">অটো সিঙ্ক (ডেমোতে বন্ধ থাকে — নিজে চালু করতে হয়)</span> <strong id="auto-sync-state" class="auto-sync-state is-off">OFF</strong></label>
           <p id="auto-sync-status" class="auto-sync-status" role="status"></p>
@@ -1419,7 +1417,7 @@
 <!-- Quick-add customer modal -->
 <div id="cust-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="qc-title">
   <div class="modal-box">
-    <h3 id="qc-title">নতুন কাস্টমার / Quick-add customer</h3>
+    <h3 id="qc-title"><span data-bn="নতুন কাস্টমার" data-en="Quick-add customer">নতুন কাস্টমার</span></h3>
     <p class="muted">কার্ট যেমন আছে তেমনই থাকবে — save করলেই এই কাস্টমার POS-এ select হয়ে যাবে।</p>
     <label>নাম / Name * <input id="qc-name" placeholder="e.g. আব্দুল হক" autocomplete="off"></label>
     <label>মোবাইল / Mobile * <input id="qc-phone" type="tel" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="off"></label>
@@ -1507,6 +1505,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=10"></script>
-<script src="app.js?v=127"></script>
+<script src="app.js?v=128"></script>
 </body>
 </html>
