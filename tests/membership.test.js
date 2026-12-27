@@ -300,4 +300,29 @@ ok(adminHtml.includes('@media(max-width:720px)')&&adminHtml.includes('.grid{grid
   'mobile: forms stack, big tap targets, tables scroll not squeeze');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'dropdown run: still no key/token stored');
 
+
+/* Organised sections + side menu + mobile bottom nav (backend admin run 7) */
+['sec-dashboard','sec-shops','sec-renew','sec-payments','sec-audit','sec-export','sec-health']
+  .forEach(function(id){
+    ok(adminHtml.includes('id="'+id+'"')&&adminHtml.includes('data-target="'+id+'"'),
+      'nav section wired: '+id);});
+ok(adminHtml.indexOf('id="sec-dashboard"')<adminHtml.indexOf('id="sec-shops"')&&
+   adminHtml.indexOf('id="sec-shops"')<adminHtml.indexOf('id="sec-renew"')&&
+   adminHtml.indexOf('id="sec-renew"')<adminHtml.indexOf('id="sec-payments"')&&
+   adminHtml.indexOf('id="sec-payments"')<adminHtml.indexOf('id="sec-audit"')&&
+   adminHtml.indexOf('id="sec-audit"')<adminHtml.indexOf('id="sec-export"')&&
+   adminHtml.indexOf('id="sec-export"')<adminHtml.indexOf('id="sec-health"'),
+  'sections in organised order');
+ok(adminHtml.includes('id="admin-nav"')&&adminHtml.includes('position:sticky')&&
+   adminHtml.includes('IntersectionObserver')&&adminHtml.includes('setActiveNav'),
+  'desktop side menu sticky with active highlight');
+ok(adminHtml.includes('@media(max-width:860px)')&&adminHtml.includes('position:fixed')&&
+   adminHtml.includes('bottom:0')&&adminHtml.includes('env(safe-area-inset-bottom)')&&
+   adminHtml.includes('min-height:58px'),
+  'mobile app-like bottom nav, big tap, safe area');
+ok(adminHtml.includes("ADMIN_SECTIONS.forEach")&&adminHtml.includes("$('admin-nav').hidden=true")&&
+   adminHtml.includes('id="sub-shop-pick"'),
+  'nav/sections hidden on lock, saved-shop dropdown kept');
+ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'nav run: still no key/token stored');
+
 console.log('membership tests: ' + n + ' passed');
