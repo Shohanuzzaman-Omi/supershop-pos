@@ -227,8 +227,12 @@ function doPost(e) {
           audit: mRows_(ss, 'AdminAudit').map(stripRow_).slice(-200) });
       }
       if (action === 'adminUpsertShop') {
-        if (!shopCode || !String(body.shopName || '').trim())
-          return jsonOut_({ ok: false, error: 'Shop code and shop name required' });
+        if (!/^[A-Z0-9][A-Z0-9-]{2,23}$/.test(shopCode) || !String(body.shopName || '').trim())
+          return jsonOut_({ ok: false, error: 'Shop code (3-24 chars) and shop name required' });
+        /* A wrong PIN must fail loudly — silently ignoring it leaves the
+           shop with no Owner account and no way to sign in. */
+        if (String(body.ownerPin || '') && !/^\d{4,6}$/.test(String(body.ownerPin)))
+          return jsonOut_({ ok: false, error: 'Owner PIN must be 4-6 digits / Owner PIN 4-6 সংখ্যার হতে হবে' });
         var existing = mRows_(ss, 'Shops').filter(function (s) { return normCode_(s.shopCode) === shopCode; })[0];
         var now = new Date().toISOString();
         var shopRec = { shopCode: shopCode, shopName: String(body.shopName).trim(),
@@ -251,6 +255,15 @@ function doPost(e) {
         var months = Number(body.planMonths);
         if (!shopCode || PLAN_MONTHS_.indexOf(months) < 0)
           return jsonOut_({ ok: false, error: 'Shop code and plan (1/3/6/12/24 months) required' });
+        /* No orphan subscriptions: a typo'd code must not create a
+           record for a shop that does not exist. */
+        if (!mRows_(ss, 'Shops').some(function (s) { return normCode_(s.shopCode) === shopCode; }))
+          return jsonOut_({ ok: false, code: 'unknown-shop',
+            error: 'No shop with code ' + shopCode + ' — add the shop first / এই code-এর দোকান নেই — আগে দোকান যোগ করুন' });
+        if (isNaN(Number(body.amount)) || Number(body.amount) < 0)
+          return jsonOut_({ ok: false, error: 'Amount must be 0 or more' });
+        if (body.startsAt && !/^\d{4}-\d{2}-\d{2}$/.test(String(body.startsAt).slice(0, 10)))
+          return jsonOut_({ ok: false, error: 'Start date must be yyyy-MM-dd' });
         if (body.allowDuplicate !== true && duplicateTxn_(ss, body.txnId))
           return jsonOut_({ ok: false, code: 'duplicate-txn',
             error: 'Duplicate Txn ID — this payment is already recorded / এই Txn ID-র পেমেন্ট আগেই আছে' });
@@ -274,6 +287,9 @@ function doPost(e) {
       if (action === 'adminRecordPayment') {
         if (!shopCode || !(Number(body.amount) > 0))
           return jsonOut_({ ok: false, error: 'Shop code and amount required' });
+        if (!mRows_(ss, 'Shops').some(function (s) { return normCode_(s.shopCode) === shopCode; }))
+          return jsonOut_({ ok: false, code: 'unknown-shop',
+            error: 'No shop with code ' + shopCode + ' — add the shop first / এই code-এর দোকান নেই — আগে দোকান যোগ করুন' });
         if (body.allowDuplicate !== true && duplicateTxn_(ss, body.txnId))
           return jsonOut_({ ok: false, code: 'duplicate-txn',
             error: 'Duplicate Txn ID — this payment is already recorded / এই Txn ID-র পেমেন্ট আগেই আছে' });
