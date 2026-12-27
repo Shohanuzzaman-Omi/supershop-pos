@@ -205,4 +205,23 @@ test('adminDeleteShop: confirm required, DEMO protected, rows gone, audit kept',
   assert.ok(list.audit.some(a => a.action === 'deleteShop'));
   assert.strictEqual(call({ action: 'verifyShop', shopCode: 'DHK-001' }).ok, false);
 });
+test('adminDeleteShop field aliases: adminToken + confirmShopCode (deployed names)', () => {
+  /* Deployed backend expected adminToken/confirmShopCode while UI sent
+     token/confirmCode — both spellings must work in any combination. */
+  assert.strictEqual(call({ action: 'adminUpsertShop', adminToken: token, shopCode: 'DHK-777',
+    shopName: 'Alias Shop', ownerName: 'Owner Two', ownerPin: '1234' }).ok, true);
+  assert.strictEqual(call({ action: 'adminDeleteShop', adminToken: token, shopCode: 'DHK-777',
+    confirmShopCode: 'WRONG' }).ok, false, 'wrong confirmShopCode blocked');
+  assert.strictEqual(call({ action: 'adminDeleteShop', adminToken: token, shopCode: 'DEMO',
+    confirmShopCode: 'DEMO' }).ok, false, 'DEMO protected via alias too');
+  assert.strictEqual(call({ action: 'adminDeleteShop', shopCode: 'DHK-777',
+    confirmShopCode: 'DHK-777' }).ok, false, 'no token at all blocked');
+  const del = call({ action: 'adminDeleteShop', adminToken: token, shopCode: 'DHK-777',
+    confirmShopCode: 'DHK-777' });
+  assert.strictEqual(del.ok, true); assert.strictEqual(del.deleted.shops, 1);
+  assert.strictEqual(call({ action: 'adminList', adminToken: token }).shops.length, 0);
+  const login = call({ action: 'adminLogin', adminKey: 'test-admin-key-long' });
+  assert.strictEqual(login.ok, true);
+  assert.strictEqual(login.adminToken, login.token, 'login returns both token names');
+});
 console.log('\nAll ' + passed + ' membership Apps Script tests passed.');

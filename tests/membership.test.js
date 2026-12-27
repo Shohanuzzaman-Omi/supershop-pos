@@ -361,4 +361,8 @@ ok(adminHtml.includes('id="sec-reports"')&&adminHtml.includes('data-target="sec-
    adminHtml.includes('report-csv')&&adminHtml.includes('report-print'),'reports section nav/csv/print');
 ok(adminHtml.includes('data-delete-shop')&&adminHtml.includes('adminDeleteShop')&&
    adminHtml.includes('membership.js?v=9'),'delete shop UI wired');
+ok(adminHtml.includes('confirmCode:code,confirmShopCode:code')&&
+   adminHtml.includes('token:token,adminToken:token')&&
+   adminHtml.includes('j.token||j.adminToken'),
+   'delete/auth send both field names (confirmCode+confirmShopCode, token+adminToken)');
 console.log('membership tests: ' + n + ' passed');
