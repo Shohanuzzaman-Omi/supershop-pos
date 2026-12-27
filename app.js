@@ -2867,7 +2867,18 @@ var HELP_TOPICS=[
  ['যে দামটা ঠিক মনে হয়, ইনভেন্টরি → 💲 দাম বদলান থেকে নিজে বসান — অ্যাপ নিজে থেকে কোনো দাম বদলায় না। তালিকা 📋 কপি / 💬 WhatsApp-এ মালিককে পাঠাতে পারবেন।','Apply the prices you agree with yourself in Inventory → 💲 Change prices — the app changes no price by itself. Send the list to the owner with 📋 Copy / 💬 WhatsApp.']],
  tipBn:'খরচের দাম বেড়ে গেলে বিক্রির দাম না বদলালে লাভ চুপিচুপি কমে যায় — মাসে একবার এই তালিকা দেখলেই লোকসানের পণ্য ধরা পড়বে।',
  tipEn:'When cost prices rise and selling prices stay put, margin quietly shrinks — checking this list once a month catches loss-making items early.',
- kw:'margin guard low margin loss profit price fix কম লাভ লোকসান দাম ঠিক লাভের হার'}];
+ kw:'margin guard low margin loss profit price fix কম লাভ লোকসান দাম ঠিক লাভের হার'},
+{id:'money-pressure',icon:'💸',bn:'আগামী ১৪ দিনের টাকার চাপ',en:'Money pressure — next 14 days',
+ purposeBn:'আগামী ১৪ দিনে কাকে কত টাকা দিতে হবে — সাপ্লায়ারের দেনা আর ভাড়া/বেতনের মতো মাসের বিল — আর কাস্টমারের বাকি থেকে কত আসতে পারে, এক পর্দায়।',
+ purposeEn:'Who must be paid how much in the next 14 days — supplier dues and monthly bills like rent and salary — set against the customer baki that could come in, on one screen.',
+ steps:[
+ ['রিপোর্ট → খরচ (Expenses) খুলুন — সবার উপরে 💸 আগামী ১৪ দিনের টাকার চাপ দেখাবে।','Open Reports → Expenses — 💸 Money pressure sits at the top.'],
+ ['🔴 তারিখ পেরোনো বিল আর সাপ্লায়ারের দেনা সবার উপরে থাকবে; তারপর তারিখ অনুযায়ী আসন্ন বিল।','Overdue bills and supplier dues come first, then upcoming bills by date.'],
+ ['নিচে কাস্টমারের মোট বাকি দেখুন — পুরোনো বাকি থাকলে আগে তাদের মনে করান, তাহলেই দেয় মেটানো সহজ হবে।','Check total customer baki below — if some is old, remind those customers first so paying dues gets easier.'],
+ ['📋 কপি / 💬 WhatsApp দিয়ে তালিকা মালিক বা অংশীদারকে পাঠাতে পারবেন। চেক স্মারক হিসেবে আলাদা দেখায়, মোটে ধরা হয় না — নইলে একই টাকা দুইবার হতো।','Send the list to the owner or partner with 📋 Copy / 💬 WhatsApp. Cheques show separately as memo and are not in the total — otherwise the same money would count twice.']],
+ tipBn:'সপ্তাহে একবার এই পর্দা দেখলেই হঠাৎ টাকার টান পড়বে না — কোন বাকিটা আগে তুলতে হবে তাও পরিষ্কার হয়ে যাবে।',
+ tipEn:'Checking this screen once a week prevents sudden cash crunches — and shows exactly which baki to collect first.',
+ kw:'money pressure cash upcoming payment supplier due bill rent salary টাকার চাপ দেয় বিল ভাড়া বেতন সাপ্লায়ার দেনা'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -4059,6 +4070,87 @@ function marginGuardPlan(products,opts){
     '\n'+summary.count+' items'+(summary.lossCount?' · 🔴 '+summary.lossCount+' loss-making':'')+
     ' · suggested prices could add ৳'+summary.extraOnStock+' on current stock'+
     '\n(No price changed by itself — the owner applies the new price in price control.)';
+  return {rows:rows,summary:summary,textBn:textBn,textEn:textEn,
+    whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
+    whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
+}
+
+
+/* Run115 money pressure (আগামী ১৪ দিনের টাকার চাপ): what must be paid
+   soon — supplier dues (payable now), unpaid monthly bills due within
+   the horizon (this + next month), pending cheques as memo only (they
+   already sit inside baki/supplier due, never double-counted) — set
+   against customer baki that could come in. Pure/read-only. */
+function moneyPressurePlan(data,today,horizonDays){
+  data=data||{}; today=String(today||'').slice(0,10);
+  var horizon=Math.max(1,Math.min(60,Math.floor(Number(horizonDays)||14)));
+  function addDays(ds,n){var d=new Date(ds+'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
+  var until=today?addDays(today,horizon):'';
+  var rows=[];
+  (data.suppliers||[]).forEach(function(s){
+    var due=round2(Number(s&&s.due)||0);
+    if(due>0)rows.push({kind:'supplier',name:String(s.name||''),amount:due,
+      date:'',when:'now'});});
+  if(today){
+    var months=[today.slice(0,7)];
+    var nm=addDays(today.slice(0,7)+'-28',7).slice(0,7);
+    if(nm!==months[0])months.push(nm);
+    months.forEach(function(m){
+      recurringDue(data.recurringExpenses,data.expenses,m,today)
+        .forEach(function(d){
+          if(d.status==='paid'||d.dueDate>until)return;
+          rows.push({kind:'bill',name:String(d.template.payee||''),
+            head:d.template.head,amount:round2(d.template.amount),
+            date:d.dueDate,when:d.dueDate<today?'overdue':
+              d.dueDate===today?'today':'soon'});});});}
+  rows.sort(function(a,b){
+    var rank={overdue:0,now:1,today:2,soon:3};
+    return rank[a.when]-rank[b.when]||
+      String(a.date).localeCompare(String(b.date))||b.amount-a.amount;});
+  var chequeIn=0,chequeOut=0;
+  (data.cheques||[]).forEach(function(c){
+    if(!c||c.status!=='pending')return;
+    if(until&&String(c.chequeDate||'')>until)return;
+    if(c.direction==='out')chequeOut=round2(chequeOut+(Number(c.amount)||0));
+    else chequeIn=round2(chequeIn+(Number(c.amount)||0));});
+  var aging=bakiAgingSummary(data.customers||[],today||undefined);
+  var payNow=round2(rows.filter(function(r){
+    return r.when==='now'||r.when==='overdue'||r.when==='today';})
+    .reduce(function(s,r){return s+r.amount;},0));
+  var payHorizon=round2(rows.reduce(function(s,r){return s+r.amount;},0));
+  var summary={horizonDays:horizon,until:until,count:rows.length,
+    payNow:payNow,payHorizon:payHorizon,
+    supplierDue:round2(rows.filter(function(r){return r.kind==='supplier';})
+      .reduce(function(s,r){return s+r.amount;},0)),
+    billsDue:round2(rows.filter(function(r){return r.kind==='bill';})
+      .reduce(function(s,r){return s+r.amount;},0)),
+    bakiTotal:aging.total,
+    bakiOverdueCount:aging.overdue+aging.critical,
+    chequeInMemo:chequeIn,chequeOutMemo:chequeOut,
+    gapAfterBaki:round2(payHorizon-aging.total)};
+  function lineBn(r){return '• '+(r.kind==='supplier'?'সাপ্লায়ার: ':'বিল: ')+
+    r.name+' — ৳'+r.amount+(r.date?' ('+r.date+')':' (এখনই দেয়)')+
+    (r.when==='overdue'?' 🔴 তারিখ পেরিয়েছে':'');}
+  function lineEn(r){return '• '+(r.kind==='supplier'?'Supplier: ':'Bill: ')+
+    r.name+' — ৳'+r.amount+(r.date?' ('+r.date+')':' (payable now)')+
+    (r.when==='overdue'?' 🔴 overdue':'');}
+  var textBn='💸 আগামী '+horizon+' দিনের টাকার চাপ'+(until?' ('+until+' পর্যন্ত)':'')+'\n'+
+    (rows.length?rows.map(lineBn).join('\n'):
+      '🎉 আগামী দিনগুলোতে বড় কোনো দেয় নেই।')+
+    '\nমোট দেয় ৳'+payHorizon+' · এখনই/আজ ৳'+payNow+
+    '\nকাস্টমারের বাকি মোট ৳'+summary.bakiTotal+
+    (summary.bakiOverdueCount?' ('+summary.bakiOverdueCount+' জনের বাকি পুরোনো — আগে তাদের মনে করান)':'')+
+    (chequeIn||chequeOut?'\nচেক (স্মারক, মোটে ধরা হয়নি): পাওনা ৳'+chequeIn+' · দেয় ৳'+chequeOut:'')+
+    '\n(এটা শুধু হিসাবের ছবি — টাকা নিজে থেকে যায়/আসে না।)';
+  var textEn='💸 Money pressure — next '+horizon+' days'+(until?' (until '+until+')':'')+'\n'+
+    (rows.length?rows.map(lineEn).join('\n'):
+      '🎉 Nothing big to pay in the coming days.')+
+    '\nTotal to pay ৳'+payHorizon+' · now/today ৳'+payNow+
+    '\nCustomer baki total ৳'+summary.bakiTotal+
+    (summary.bakiOverdueCount?' ('+summary.bakiOverdueCount+' customers overdue — remind them first)':'')+
+    (chequeIn||chequeOut?'\nCheques (memo, not in total): in ৳'+chequeIn+' · out ৳'+chequeOut:'')+
+    '\n(This is only a picture of the money — nothing is paid or collected by itself.)';
   return {rows:rows,summary:summary,textBn:textBn,textEn:textEn,
     whatsappUrlBn:'https://wa.me/?text='+encodeURIComponent(textBn),
     whatsappUrlEn:'https://wa.me/?text='+encodeURIComponent(textEn)};
@@ -9039,7 +9131,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -12653,6 +12745,18 @@ function renderExpenses(){
   var gross=state.sales.filter(function(x){return String(x.date||'').slice(0,7)===month;})
     .reduce(function(a,x){return a+(Number(x.profit)||0);},0);
   var due=recurringDue(state.recurringExpenses,state.expenses,month,today);
+  var mp=moneyPressurePlan(state,today,14);
+  var mpRows=mp.rows.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('কাকে দিতে হবে','Pay to')+'</th><th>'+LB('তারিখ','Date')+'</th><th>'+LB('পরিমাণ','Amount')+'</th></tr>'+
+    mp.rows.slice(0,20).map(function(r){return '<tr><td>'+(r.kind==='supplier'?'🏭 ':'🧾 ')+esc(pickName(r.name))+(r.when==='overdue'?' <span class="chip chip-off">'+LB('🔴 তারিখ পেরিয়েছে','🔴 Overdue')+'</span>':'')+'</td><td>'+(r.date?esc(r.date):LB('এখনই দেয়','Payable now'))+'</td><td>'+money(r.amount)+'</td></tr>';}).join('')+'</table></div>'
+    :'<p class="muted">'+LB('🎉 আগামী ১৪ দিনে বড় কোনো দেয় নেই।','🎉 Nothing big to pay in the next 14 days.')+'</p>';
+  var mpHtml='<div class="exp-cards">'+
+    '<div class="exp-card"><small>'+LB('আগামী ১৪ দিনে মোট দেয়','Total to pay in 14 days')+'</small><b>'+money(mp.summary.payHorizon)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('এখনই / আজ দিতে হবে','Pay now / today')+'</small><b>'+money(mp.summary.payNow)+'</b></div>'+
+    '<div class="exp-card"><small>'+LB('কাস্টমারের বাকি (আসতে পারে)','Customer baki (could come in)')+'</small><b>'+money(mp.summary.bakiTotal)+'</b>'+(mp.summary.bakiOverdueCount?'<small>'+bnDigits(mp.summary.bakiOverdueCount)+LB(' জনের বাকি পুরোনো — আগে মনে করান',' customers overdue — remind first')+'</small>':'')+'</div>'+
+    '</div>'+mpRows+
+    ((mp.summary.chequeInMemo||mp.summary.chequeOutMemo)?'<p class="muted">'+LB('চেক (স্মারক, মোটে ধরা হয়নি): পাওনা ','Cheques (memo, not in total): in ')+money(mp.summary.chequeInMemo)+LB(' · দেয় ',' · out ')+money(mp.summary.chequeOutMemo)+'</p>':'')+
+    '<div class="btn-row"><button class="btn btn-primary" id="money-pressure-copy" type="button">'+LB('📋 তালিকা কপি করুন','📋 Copy list')+'</button>'+
+    '<button class="btn btn-ghost" id="money-pressure-wa" type="button">'+LB('💬 WhatsApp-এ পাঠান','💬 Send on WhatsApp')+'</button></div>';
   function head(ico,title,purpose){return '<div class="exp-head"><span class="exp-ico">'+ico+'</span><div><h4>'+title+'</h4><p>'+purpose+'</p></div></div>';}
   var dueHtml=due.length?'<div class="table-wrap"><table class="table dense"><tr><th>'+LB('প্রতি মাসের বিল','Monthly bill')+'</th><th>'+LB('তারিখ','Due date')+'</th><th>'+LB('পরিমাণ','Amount')+'</th><th>'+LB('অবস্থা','Status')+'</th><th></th></tr>'+
     due.map(function(d){var st=d.status==='paid'?LB('✅ দেওয়া হয়েছে','✅ Paid')+' ('+esc(d.paidExpenseId)+')':
@@ -12670,6 +12774,8 @@ function renderExpenses(){
       (x.voided?'':'<button class="mini-btn" type="button" data-exp-void="'+i+'">'+LB('বাতিল করুন','Void')+'</button>')+'</td></tr>';}).join('')+'</table></div>'
     :'<p class="muted">'+LB('কোনো খরচের ভাউচার নেই — উপরের সবুজ ঘরে প্রথমটা লিখুন।','No expense vouchers yet — write the first one in the green box above.')+'</p>';
   box.innerHTML=
+    '<section class="exp-sec exp-pressure">'+head('💸',LB('আগামী ১৪ দিনের টাকার চাপ','Money pressure — next 14 days'),
+      LB('সাপ্লায়ারের দেনা আর ভাড়া/বেতনের বিল মিলিয়ে আগামী ১৪ দিনে কত টাকা লাগবে, আর কাস্টমারের বাকি থেকে কত আসতে পারে। এটা শুধু হিসাবের ছবি — টাকা নিজে থেকে যায়/আসে না।','Supplier dues plus rent and salary bills: how much cash the next 14 days need, and how much customer baki could come in. This is only a picture — nothing is paid or collected by itself.'))+mpHtml+'</section>'+
     '<section class="exp-sec exp-summary">'+head('📊',LB('এই মাসের সারাংশ','This month at a glance'),
       LB('এই মাসে মোট কত খরচ হলো আর লাভ থেকে কত থাকল — এক নজরে।','Total spent this month and what remains after expenses — at a glance.'))+
     '<div class="exp-cards">'+
@@ -12684,6 +12790,18 @@ function renderExpenses(){
       LB('ভাড়া/বেতনের মতো নিয়মিত বিলের অবস্থা: দেওয়া হয়েছে, আজ দিতে হবে, নাকি তারিখ পেরিয়েছে। "এখন দিন" চাপলে উপরের সবুজ ফর্মে বসে যাবে।','Status of regular bills like rent and salary: paid, due today, or overdue. Tap "Pay now" to fill the green form above.'))+dueHtml+'</section>'+
     '<section class="exp-sec exp-list">'+head('🧾',LB('সাম্প্রতিক খরচের তালিকা','Recent expenses'),
       LB('শেষ ২০টি খরচের ভাউচার। ভুল হলে "বাতিল করুন" — কারণ ও ম্যানেজার PIN লাগবে, রেকর্ড থেকে যাবে।','The last 20 expense vouchers. Use "Void" for mistakes — a reason and manager PIN are required, and the record stays.'))+listHtml+'</section>';
+  if($('money-pressure-copy'))$('money-pressure-copy').onclick=function(){
+    var r=moneyPressurePlan(state,today,14);
+    var text=state.lang==='en'?r.textEn:r.textBn;
+    var done=function(){audit('money_pressure_copy','14-day money pressure copied');save();
+      toast(LB('📋 টাকার চাপের তালিকা কপি হয়েছে','📋 Money-pressure list copied'));};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(done,function(){toast(text);});
+    else toast(text);};
+  if($('money-pressure-wa'))$('money-pressure-wa').onclick=function(){
+    var r=moneyPressurePlan(state,today,14);
+    audit('money_pressure_whatsapp','14-day money pressure shared');save();
+    window.open(state.lang==='en'?r.whatsappUrlEn:r.whatsappUrlBn,'_blank');};
   box.querySelectorAll('[data-exp-void]').forEach(function(b){b.onclick=function(){
     var x=state.expenses[+b.dataset.expVoid]; if(!x)return;
     var reason=window.prompt(LB('বাতিলের কারণ লিখুন','Write the void reason')+' — '+x.id+' '+money(x.amount));
@@ -14467,7 +14585,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v124',
+    mode:state.settings.membershipMode,appVersion:'v125',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
