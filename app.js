@@ -9018,7 +9018,23 @@ function receiptFormatSpec(format){
   if(format==='58'||format===58)return{format:'58',a4:false,page:'58mm auto',margin:'2mm',width:'48mm',fontPx:9,h1Px:12,logoMaxW:'36mm',logoMaxH:'16mm',imgPx:22,cellPad:'2px'};
   return{format:'80',a4:false,page:'80mm auto',margin:'4mm',width:'72mm',fontPx:11,h1Px:15,logoMaxW:'48mm',logoMaxH:'24mm',imgPx:34,cellPad:'4px'};
 }
-var Pure={round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
+
+/* Shop data isolation: every shop code owns a separate local dataset.
+   DEMO seed data must never appear in a real shop. */
+var DEMO_SEED_PRODUCT_IDS={};for(var _dpi=1;_dpi<=30;_dpi++)DEMO_SEED_PRODUCT_IDS['P'+String(_dpi).padStart(2,'0')]=1;
+var DEMO_SEED_CUSTOMER_IDS={C01:1,C02:1,C03:1,C04:1};
+function normalizeShopCodeKey(code){var c=String(code||'').trim().toUpperCase().replace(/[^A-Z0-9-]/g,'');return c||'DEMO';}
+function shopStorageKey(code){return 'supershop_pos_v1__'+normalizeShopCodeKey(code);}
+function isDemoSeedContamination(st){
+  if(!st||!st.settings||st.settings.membershipMode!=='real')return false;
+  var prods=Array.isArray(st.products)?st.products:[];
+  if(!prods.length||!prods.every(function(x){return DEMO_SEED_PRODUCT_IDS[x.id];}))return false;
+  var cust=(Array.isArray(st.customers)?st.customers:[]).filter(function(c){return !c.walkIn;});
+  var demoCust=cust.length&&cust.every(function(c){return DEMO_SEED_CUSTOMER_IDS[c.id];});
+  var noRealWork=!((st.sales||[]).length||(st.purchases||[]).length||(st.quotations||[]).length);
+  return !!(demoCust&&noRealWork);}
+
+var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKey,isDemoSeedContamination:isDemoSeedContamination,round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
@@ -9160,9 +9176,35 @@ function seed(){
     lang:'bn',onlineOverride:true
   };
 }
+var ACTIVE_SHOP_KEY='supershop_pos_active_shop';
+function blankShopState(code,shopName,subscription){
+  var st=seed();
+  ['products','suppliers','coupons','sales','quotations','purchases','purchaseOrders','supplierPayments','returns','transfers','stockAdjustments','expenses','recurringExpenses','cashMovements','audit','queue','outbox','deadLetter','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers','lostSales','fixedAssets','lockOverrides','syncedUuids','inboundTransfers'].forEach(function(k){st[k]=[];});
+  Object.keys(st).forEach(function(k){if(/Seq$/.test(k))st[k]=0;});
+  st.customers=[{id:'C05',name:'Walk-in Customer',phone:'',balance:0,limit:0,walkIn:true,points:0,loyaltyLedger:[],ledger:[],reminders:[]}];
+  st.users=[];st.shift={open:false,float:0,openedAt:null};
+  st.settings=Object.assign({},st.settings,{shopName:shopName||'',shopNameEn:shopName||'',address:'',bin:'',sheetUrl:'',managerPin:'',branchId:normalizeShopCodeKey(code).slice(0,12),branchName:'Main Branch',branchToken:'',logo:'',autoSync:false,lastSyncAt:'',setupDoneAt:'',membershipMode:'real',shopCode:normalizeShopCodeKey(code),subscription:subscription||null,vatDefault:0,loyaltyEarnPer100:0,loyaltyPointValue:0,loyaltyMinRedeem:0,loyaltyMaxPct:0,expenseBudgets:{}});st.plan={tier:'basic',status:'trial',billingCycle:'monthly',startedAt:'',renewsAt:'',enforcement:false};
+  return st;}
+function readStoredState(key){try{var v=JSON.parse(localStorage.getItem(key));return v&&typeof v==='object'?v:null;}catch(e){return null;}}
+function loadShopState(code,shopName,subscription){
+  code=normalizeShopCodeKey(code);
+  var st=readStoredState(shopStorageKey(code));
+  if(!st){ /* one-time legacy migration: legacy blob belongs ONLY to the shop named inside it */
+    var legacy=readStoredState(LS_KEY);
+    var legacyCode=legacy&&legacy.settings?normalizeShopCodeKey(legacy.settings.shopCode):'';
+    var legacyMode=legacy&&legacy.settings&&legacy.settings.membershipMode;
+    if(legacy&&((code==='DEMO'&&legacyMode!=='real')||legacyCode===code))st=legacy;}
+  if(!st)return code==='DEMO'?seed():blankShopState(code,shopName,subscription);
+  if(code!=='DEMO'&&isDemoSeedContamination(st)){
+    var keepUsers=(st.users||[]).filter(function(u){return u.membershipShopCode===code;});
+    var fresh=blankShopState(code,shopName||st.settings.shopName,subscription||st.settings.subscription);
+    fresh.users=keepUsers;fresh.lang=st.lang||'bn';return fresh;}
+  return st;}
 var state;
-try{state=JSON.parse(localStorage.getItem(LS_KEY))||seed();}catch(e){state=seed();} /* initial load; all later writes go through DataLayer */
-if(!state.products||!state.products.length)state=seed();
+var _activeCode='DEMO';
+try{_activeCode=normalizeShopCodeKey(localStorage.getItem(ACTIVE_SHOP_KEY)||'DEMO');}catch(e){}
+state=loadShopState(_activeCode);
+if(_activeCode==='DEMO'&&(!state.products||!state.products.length))state=seed();
 state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p.stock);p.variants=normalizeVariants(p.variants,p.id);
   var rc=reorderCfg(p);p.parLevel=rc.parLevel;p.leadDays=rc.leadDays;p.packSize=rc.packSize;
   if(typeof p.supplierId!=='string')p.supplierId='';}); // units + reorder defaults for older saved products
@@ -9176,7 +9218,7 @@ if(typeof state.quoteSeq!=='number')state.quoteSeq=state.quotations.length;
 if(!Array.isArray(state.returns))state.returns=[]; // migrate older saved state
 if(!Array.isArray(state.cashMovements))state.cashMovements=[];
 if(!Array.isArray(state.transfers))state.transfers=[];
-if(state.coupons===undefined)state.coupons=[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}];
+if(state.coupons===undefined)state.coupons=(state.settings&&state.settings.membershipMode==='real')?[]:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}];
 if(!Array.isArray(state.coupons))state.coupons=[];state.coupons.forEach(function(c){if(!Array.isArray(c.usage))c.usage=[];if(typeof c.usedCount!=='number')c.usedCount=c.usage.length;if(c.active===undefined)c.active=true;});
 if(typeof state.transferSeq!=='number')state.transferSeq=state.transfers.length;
 if(!Array.isArray(state.purchaseOrders))state.purchaseOrders=[];
@@ -9186,7 +9228,7 @@ if(!Array.isArray(state.stockAdjustments))state.stockAdjustments=[];
 if(typeof state.adjSeq!=='number')state.adjSeq=state.stockAdjustments.length;
 if(!Array.isArray(state.expenses))state.expenses=[];
 if(typeof state.expenseSeq!=='number')state.expenseSeq=state.expenses.length;
-if(state.recurringExpenses===undefined)state.recurringExpenses=[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}];
+if(state.recurringExpenses===undefined)state.recurringExpenses=(state.settings&&state.settings.membershipMode==='real')?[]:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}];
 if(!Array.isArray(state.recurringExpenses))state.recurringExpenses=[];
 (state.suppliers||[]).forEach(function(x){if(!Array.isArray(x.ledger))x.ledger=[];if(typeof x.creditBalance!=='number')x.creditBalance=0;});
 if(!Array.isArray(state.outbox))state.outbox=[];
@@ -9233,8 +9275,9 @@ if(typeof state.settings.lastSyncAt!=='string')state.settings.lastSyncAt='';
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
 if(state.settings.loyaltyEarnPer100==null)state.settings.loyaltyEarnPer100=1;if(state.settings.loyaltyPointValue==null)state.settings.loyaltyPointValue=1;if(state.settings.loyaltyMinRedeem==null)state.settings.loyaltyMinRedeem=50;if(state.settings.loyaltyMaxPct==null)state.settings.loyaltyMaxPct=20;
 if(typeof state.settings.logo!=='string'||!validateLogoDataUrl(state.settings.logo).ok)state.settings.logo='';
-if(!Array.isArray(state.users)||!state.users.length)
-  state.users=defaultUsers(state.settings.managerPin||'1234'); // existing manager PIN becomes the owner PIN
+if(!Array.isArray(state.users))state.users=[];
+if(!state.users.length&&state.settings.membershipMode!=='real')
+  state.users=defaultUsers(state.settings.managerPin||'1234'); // demo only; real staff come from backend
 state.users.forEach(function(u){if(u.active===undefined)u.active=true;
   if(typeof u.fails!=='number')u.fails=0;if(typeof u.lockedUntil!=='number')u.lockedUntil=0;});
 // migrate legacy offline sale queue into the event outbox (nothing is lost)
@@ -9248,16 +9291,35 @@ state.queue=[];
 /* DataLayer: the ONLY place screens' data touches storage. Swap this
    adapter for fetch() calls to a server/database (with membership login)
    later — screens, cart and reports keep working unchanged. */
+function currentShopCode(){return normalizeShopCodeKey(state&&state.settings?state.settings.shopCode:'DEMO');}
 var DataLayer={
-  load:function(){try{return JSON.parse(localStorage.getItem(LS_KEY));}catch(e){return null;}},
-  save:function(st){try{localStorage.setItem(LS_KEY,JSON.stringify(st));return true;}catch(e){return false;}},
-  clear:function(){try{localStorage.removeItem(LS_KEY);}catch(e){}},
+  load:function(code){return readStoredState(shopStorageKey(code||currentShopCode()));},
+  save:function(st){try{var code=normalizeShopCodeKey(st&&st.settings?st.settings.shopCode:'DEMO');
+    localStorage.setItem(shopStorageKey(code),JSON.stringify(st));
+    localStorage.setItem(ACTIVE_SHOP_KEY,code);return true;}catch(e){return false;}},
+  clear:function(code){try{localStorage.removeItem(shopStorageKey(code||currentShopCode()));}catch(e){}},
   exportBackup:function(st){return makeBackup(st);},
   importBackup:function(text){
     var obj; try{obj=JSON.parse(text);}catch(e){return {ok:false,errors:['File is not valid JSON']}; }
     return restoreBackup(obj);}
 };
 function save(){return DataLayer.save(state);}
+/* Switch the whole dataset: previous shop saved under its own key,
+   target shop loaded/created blank under its key. Nothing carries over. */
+function switchShopState(code,shopName,subscription){
+  code=normalizeShopCodeKey(code);
+  if(currentShopCode()===code){if(shopName)state.settings.shopName=shopName;
+    if(subscription!==undefined)state.settings.subscription=subscription;save();return state;}
+  save();
+  state=loadShopState(code,shopName,subscription);
+  if(code==='DEMO'){state.settings.membershipMode='demo';state.settings.shopCode='DEMO';state.settings.subscription=null;}
+  else{state.settings.membershipMode='real';state.settings.shopCode=code;if(!state.settings.branchId||state.settings.branchId==='MAIN')state.settings.branchId=code.slice(0,12);
+    if(shopName)state.settings.shopName=shopName;
+    if(subscription!==undefined)state.settings.subscription=subscription;}
+  cart=[];labelQueue=[];lastSale=null;pendingQuoteId=null;appliedCouponCode='';posPage=1;
+  if(typeof currentUser!=='undefined')currentUser=null;
+  try{localStorage.setItem(ACTIVE_SHOP_KEY,code);}catch(e){}
+  save();return state;}
 /* Cashier session: minimal record in localStorage, absolute 12h from
    sign-in, restored across refresh/tab close inside that window.
    Manager/owner: nothing stored or restored — PIN every time, plus
@@ -9269,14 +9331,14 @@ function clearStoredSession(){
   try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}}
 try{try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}
   var sess=JSON.parse(localStorage.getItem(CASHIER_SESSION_KEY)||'null');
-  var restored=validateCashierSession(sess,state.users,Date.now());
+  var restored=(sess&&normalizeShopCodeKey(sess.shopCode||'DEMO')===currentShopCode())?validateCashierSession(sess,state.users,Date.now()):null;
   if(restored){currentUser=restored.user;sessionIssuedAt=restored.issuedAt;
     sessionExpiresAt=restored.expiresAt;lastActiveMs=Date.now();}
   else if(sess)clearStoredSession();
 }catch(e){currentUser=null;clearStoredSession();}
 function persistSession(){
   if(currentUser&&currentUser.role==='cashier'&&sessionExpiresAt>Date.now()){
-    try{var rec={v:1,userId:currentUser.id,role:'cashier',
+    try{var rec={v:1,shopCode:currentShopCode(),userId:currentUser.id,role:'cashier',
        issuedAt:sessionIssuedAt,expiresAt:sessionExpiresAt};
       var fp=sessionFp(currentUser); if(fp)rec.fp=fp;
       localStorage.setItem(CASHIER_SESSION_KEY,JSON.stringify(rec));}catch(e){}
@@ -9628,6 +9690,7 @@ function verifyShopCode(){
     /* Demo path only for blank/DEMO. Any real shop code added in the
        backend admin verifies against the built-in backend below, even
        on a fresh device still in demo mode — no client setup needed. */
+    switchShopState('DEMO');clearStoredSession();
     membershipVerified={shopCode:'DEMO',shopName:state.settings.shopName,subscription:null,
       firstLogin:false,staff:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})};
     fillLoginStaffOptions(membershipVerified.staff);
@@ -9642,10 +9705,8 @@ function verifyShopCode(){
   return membershipFetch('verifyShop',{shopCode:code}).then(function(j){
     membershipVerified={shopCode:code,shopName:(j.shop&&j.shop.shopName)||'',
       subscription:j.subscription||null,firstLogin:!!j.firstLogin,staff:j.staff||[]};
-    state.settings.membershipMode='real';state.settings.shopCode=code;
-    state.settings.subscription=j.subscription||null;
-    if(j.shop&&j.shop.shopName)state.settings.shopName=j.shop.shopName;
-    save();renderStatus();
+    switchShopState(code,membershipVerified.shopName,j.subscription||null);
+    clearStoredSession();renderStatus();
     fillLoginStaffOptions(membershipVerified.staff);
     var s=j.subscription||{};
     if(s.code==='expired'||s.code==='suspended'||s.code==='none'){
@@ -9676,7 +9737,10 @@ function finishLogin(user,note){
   var hhmm=until?String(until.getHours()).padStart(2,'0')+':'+String(until.getMinutes()).padStart(2,'0'):'';
   maybeAutoSnapshot();
   toast(LB('স্বাগতম, ','Welcome, ')+pickName(user.name)+' ('+roleLabel(user.role)+')'+
-    (until?LB(' · ১২ ঘণ্টার সেশন, '+bnDigits(hhmm)+' পর্যন্ত',' · 12-hour session until '+hhmm):''));}
+    (until?LB(' · ১২ ঘণ্টার সেশন, '+bnDigits(hhmm)+' পর্যন্ত',' · 12-hour session until '+hhmm):''));
+  /* Blank real shop: guide the shopkeeper through setup wizard first. */
+  if(membershipMode()==='real'&&!state.settings.setupDoneAt&&user.role!=='cashier'&&typeof openSetupWizard==='function')
+    setTimeout(openSetupWizard,350);}
 function doRealLogin(){
   var sel=$('login-user'),pinEl=$('login-pin');
   if(!membershipVerified||membershipVerified.shopCode!==state.settings.shopCode){
@@ -14030,8 +14094,8 @@ function openSetupWizard(){
   var s=state.settings;
   $('wiz-shop').value=s.shopName||'';$('wiz-shop-en').value=s.shopNameEn||'';
   $('wiz-address').value=s.address||'';$('wiz-bin').value=s.bin||'';
-  $('wiz-branch-id').value=s.branchId||'MAIN';$('wiz-branch-name').value=s.branchName||'';
-  $('wiz-vat').value=s.vatDefault==null?5:s.vatDefault;
+  $('wiz-branch-id').value=s.membershipMode==='real'?normalizeShopCodeKey(s.shopCode).slice(0,12):(s.branchId||'MAIN');$('wiz-branch-id').readOnly=s.membershipMode==='real';$('wiz-branch-name').value=s.branchName||'';
+  $('wiz-vat').value=s.vatDefault==null?0:s.vatDefault;
   $('wiz-receipt').value=['58','80','a4'].indexOf(String(s.receiptSize||''))>=0?s.receiptSize:'80';
   $('wiz-lang').value=state.lang;
   var pc=$('wiz-product-count');
@@ -14059,7 +14123,7 @@ function finishSetupWizard(){
   var s=state.settings;
   s.shopName=v.shopName.trim();s.shopNameEn=v.shopNameEn.trim()||v.shopName.trim();
   s.address=v.address.trim();s.bin=v.bin.trim();
-  s.branchId=v.branchId;s.branchName=v.branchName.trim()||v.branchId;
+  s.branchId=s.membershipMode==='real'?normalizeShopCodeKey(s.shopCode).slice(0,12):v.branchId;s.branchName=v.branchName.trim()||s.branchId;
   s.vatDefault=Number(v.vatDefault);s.receiptSize=v.receiptSize;
   s.setupDoneAt=new Date().toISOString();
   state.lang=$('wiz-lang').value==='en'?'en':'bn';
@@ -14070,32 +14134,34 @@ function finishSetupWizard(){
 
 /* Daily auto-backup snapshots: IndexedDB store, localStorage fallback.
    Never blocks login/sale; failures only update the status line. */
-var SNAP_DB='supershop-pos-backups',SNAP_LS='supershop-pos-snapshots-v1',snapshotBusy=false;
+var SNAP_DB='supershop-pos-backups',snapshotBusy=false;
+function snapLsKey(){return 'supershop-pos-snapshots-v1__'+currentShopCode();}
+function snapKey(date){return currentShopCode()+'|'+date;}
 function snapIdb(){return new Promise(function(resolve){
   if(typeof indexedDB==='undefined')return resolve(null);
   try{var rq=indexedDB.open(SNAP_DB,1);
     rq.onupgradeneeded=function(){rq.result.createObjectStore('snapshots',{keyPath:'date'});};
     rq.onsuccess=function(){resolve(rq.result);};rq.onerror=function(){resolve(null);};
   }catch(e){resolve(null);}});}
-function snapLsAll(){try{return JSON.parse(localStorage.getItem(SNAP_LS)||'{}')||{};}catch(e){return {};}}
+function snapLsAll(){try{return JSON.parse(localStorage.getItem(snapLsKey())||'{}')||{};}catch(e){return {};}}
 function snapList(){return snapIdb().then(function(db){
   if(!db){var all=snapLsAll();return Object.keys(all).sort().reverse().map(function(d){
     return {date:d,meta:all[d].meta};});}
   return new Promise(function(resolve){
     var out=[],tx=db.transaction('snapshots','readonly').objectStore('snapshots').openCursor();
     tx.onsuccess=function(){var cur=tx.result;
-      if(cur){out.push({date:cur.value.date,meta:cur.value.meta});cur.continue();}
+      if(cur){var _p=currentShopCode()+'|';if(String(cur.value.date).indexOf(_p)===0)out.push({date:String(cur.value.date).slice(_p.length),meta:cur.value.meta});cur.continue();}
       else resolve(out.sort(function(a,b){return b.date.localeCompare(a.date);}));};
     tx.onerror=function(){resolve(out);};});});}
 function snapGet(date){return snapIdb().then(function(db){
   if(!db){var r=snapLsAll()[date];return r?r.json:null;}
   return new Promise(function(resolve){
-    var rq=db.transaction('snapshots','readonly').objectStore('snapshots').get(date);
+    var rq=db.transaction('snapshots','readonly').objectStore('snapshots').get(snapKey(date));
     rq.onsuccess=function(){resolve(rq.result?rq.result.json:null);};
     rq.onerror=function(){resolve(null);};});});}
 function snapPut(date,json,meta){return snapIdb().then(function(db){
   if(!db){var all=snapLsAll();all[date]={json:json,meta:meta};
-    try{localStorage.setItem(SNAP_LS,JSON.stringify(all));return true;}
+    try{localStorage.setItem(snapLsKey(),JSON.stringify(all));return true;}
     catch(e){return false;}}
   return new Promise(function(resolve){
     var tx=db.transaction('snapshots','readwrite');
@@ -14103,7 +14169,7 @@ function snapPut(date,json,meta){return snapIdb().then(function(db){
     tx.oncomplete=function(){resolve(true);};tx.onerror=function(){resolve(false);};});});}
 function snapDelete(date){return snapIdb().then(function(db){
   if(!db){var all=snapLsAll();delete all[date];
-    try{localStorage.setItem(SNAP_LS,JSON.stringify(all));}catch(e){}return true;}
+    try{localStorage.setItem(snapLsKey(),JSON.stringify(all));}catch(e){}return true;}
   return new Promise(function(resolve){
     var tx=db.transaction('snapshots','readwrite');
     tx.objectStore('snapshots').delete(date);
@@ -14169,6 +14235,7 @@ function renderSnapshots(){
           b.dataset.snapRestore+' · '+c.products+' products · '+c.customers+' customers · '+c.sales+' sales'))return;
         if(!guardMembershipWrite('backup snapshot restore'))return;
         if(!requirePin('backup snapshot restore (replaces all data)'))return;
+        if(res.state&&res.state.settings&&normalizeShopCodeKey(res.state.settings.shopCode)!==currentShopCode()){toast('Restore blocked: backup belongs to another shop');return;}
         state=res.state;
         audit('backup_snapshot_restore',b.dataset.snapRestore+' '+c.products+' products, '+c.sales+' sales');
         if(!save()){toast('Could not save restored data — browser storage full');return;}
@@ -14400,7 +14467,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v123',
+    mode:state.settings.membershipMode,appVersion:'v124',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -14516,7 +14583,7 @@ function syncNow(opts){
     .map(function(e){return e.payload;});
   syncInFlight=true; renderAutoSyncStatus();
   fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},
-    body:JSON.stringify({type:'events',branchId:state.settings.branchId,
+    body:JSON.stringify({type:'events',shopCode:currentShopCode(),branchId:state.settings.branchId,
       token: state.settings.branchToken||'',events:batch,sales:legacySales})})
     .then(function(r){return r.text();})
     .then(function(text){
@@ -14569,10 +14636,11 @@ function pullNow(){
   var url=(state.settings.sheetUrl||'').trim();
   if(!url){toast('Set the Google Sheet sync URL first — then Pull catalog works');return;}
   var sep=url.indexOf('?')>=0?'&':'?';
-  fetch(url+sep+'action=pull&branchId='+encodeURIComponent(state.settings.branchId))
+  fetch(url+sep+'action=pull&shopCode='+encodeURIComponent(currentShopCode())+'&branchId='+encodeURIComponent(state.settings.branchId))
     .then(function(r){return r.text();})
     .then(function(text){
       var resp=null; try{resp=JSON.parse(text);}catch(e){}
+      if(resp&&resp.shopCode&&normalizeShopCodeKey(resp.shopCode)!==currentShopCode()){toast('Catalog pull blocked: other shop data — local data unchanged');return;}
       if(!resp||resp.ok===false){toast('Catalog pull failed: '+((resp&&resp.error)||'bad response')+' — local data unchanged');return;}
       var res=mergeCatalog(state.products,resp.catalog||[]);
       state.products=res.products;
@@ -15721,7 +15789,8 @@ document.addEventListener('DOMContentLoaded',function(){
         'আগে current data-র একটা backup export করে নেওয়া ভালো।'))return;
       if(!guardMembershipWrite('backup restore'))return;
       if(!requirePin('backup restore (replaces all data)'))return;
-      state=res.state;
+      if(res.state&&res.state.settings&&normalizeShopCodeKey(res.state.settings.shopCode)!==currentShopCode()){toast('Restore blocked: backup belongs to another shop');return;}
+        state=res.state;
       audit('backup_restore',c.products+' products, '+c.sales+' sales, '+c.customers+' customers restored');
       if(!save()){toast('Could not save restored data — browser storage full');return;}
       clearStoredSession();
@@ -15744,7 +15813,7 @@ document.addEventListener('DOMContentLoaded',function(){
     audit('plan_csv',state.plan.tier);save();};
   $('sync-btn').onclick=syncNow;
   if($('pull-btn'))$('pull-btn').onclick=pullNow;
-  $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(LS_KEY);
+  $('reset-demo').onclick=function(){if(window.confirm('Reset demo data?')){localStorage.removeItem(shopStorageKey('DEMO'));try{localStorage.setItem(ACTIVE_SHOP_KEY,'DEMO');}catch(e){}
     clearStoredSession();location.reload();}};
   if($('mem-save'))$('mem-save').onclick=function(){
     if(!currentUser||currentUser.role!=='owner'){toast(LB('শুধু Owner মেম্বারশিপ সেটিং বদলাতে পারেন','Only the Owner can change membership settings'));return;}
@@ -15754,10 +15823,8 @@ document.addEventListener('DOMContentLoaded',function(){
     if(mode==='real'&&(!M||!M.validShopCode(code))){toast(LB('আসল মোডে সঠিক shop code লাগবে','Real mode needs a valid shop code'));return;}
     if(mode==='real'&&!/^https:\/\/script\.google\.com\//.test(url)){toast(LB('আসল মোডে Membership Apps Script URL লাগবে','Real mode needs the Membership Apps Script URL'));return;}
     if(!requirePin('membership settings change'))return;
-    state.settings.membershipMode=mode;
-    state.settings.shopCode=mode==='real'?code:'DEMO';
+    switchShopState(mode==='real'?code:'DEMO');
     state.settings.membershipApiUrl=url;
-    if(mode==='demo')state.settings.subscription=null;
     membershipVerified=null;
     audit('membership_settings',mode+' '+state.settings.shopCode);
     save();renderSettings();renderStatus();
