@@ -389,4 +389,15 @@ ok(adminHtml.includes('id="more-tools"')&&adminHtml.includes('More tools'),'more
 ok(adminHtml.includes('id="sec-help"')&&adminHtml.includes('Help — how to use this admin')&&adminHtml.includes('Failed to fetch')&&adminHtml.includes('Monthly / yearly reports')&&adminHtml.includes('Delete a shop')&&adminHtml.includes('Follow-up'),'help manual topics');
 ok(adminHtml.includes('border-top:10px')&&adminHtml.includes('#sec-reports{border-top-color')&&adminHtml.includes('min-height:64px'),'big colour-separated sections + mobile nav');
 ok(adminHtml.includes('id="sub-reduce"')&&adminHtml.includes('id="sub-set-expiry"')&&adminHtml.includes('adminReduceSubscription')&&adminHtml.includes('Reduce subscription'),'reduce subscription UI');
+/* Backend simplify 1/3 2026-12-27: English-first static, easy manage, bugfix */
+ok(adminHtml.includes('>Admin sign-in</h2>')&&adminHtml.includes('>Save shop</button>')&&
+   !adminHtml.includes('>অ্যাডমিন লগইন</h2>'),'admin static text English-first (no BN flash)');
+ok(adminHtml.includes('Who needs what today')&&adminHtml.includes('Every shop in one place')&&
+   adminHtml.includes('Pick a shop, set plan and amount'),'one-line guidance per main section');
+ok(adminHtml.includes('class="reduce-box"')&&adminHtml.includes('#shop-card{margin-top:22px')&&
+   adminHtml.includes('#sub-card{border'),'colour-separated shop/renew/reduce panels');
+ok(adminHtml.includes('function busy(ids,promise)')&&adminHtml.includes("busy(['sub-add','sub-extend','pay-add']")&&
+   adminHtml.includes("busy(['shop-save']"),'write buttons locked while saving (no double-record)');
+ok(adminHtml.includes('navMap')&&adminHtml.includes("'sec-reports':'sec-payments'"),'scroll-spy maps report/tools sections to Reports nav');
+ok(adminHtml.includes('#msg{position:sticky')&&adminHtml.includes("e.key==='Enter'"),'sticky status message + Enter to sign in');
 console.log('membership tests: ' + n + ' passed');
