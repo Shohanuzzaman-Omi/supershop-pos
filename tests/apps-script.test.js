@@ -17,6 +17,7 @@ function makeSheet(name) {
     _name: name, rows: [],
     getName() { return this._name; },
     getLastRow() { return this.rows.length; },
+    getLastColumn() { return this.rows.reduce((m,r)=>Math.max(m,r.length),0); },
     appendRow(r) { this.rows.push(r.slice()); },
     setFrozenRows() {},
     getRange(row, col, numRows, numCols) {
@@ -206,16 +207,37 @@ test('run77 product+customer+sale reach tabs, price change keeps catalog, pull h
   const cat = w.sheets.Catalog.rows[1];
   assert.strictEqual(cat[3], '123'); assert.strictEqual(cat[5], 52);
   assert.strictEqual(cat[6], 75); assert.strictEqual(cat[8], 5); assert.strictEqual(cat[9], 2);
-  const pull = w.get({ action: 'pull', branchId: 'TEST-02' });
+  const pull = w.get({ action: 'pull', branchId: 'MAIN' }); /* isolation: other shop pull is blank (see shop isolation test) */
   assert.strictEqual(pull.catalog.length, 1); assert.strictEqual(pull.catalog[0].price, 75);
   assert.strictEqual(pull.customers.length, 1); assert.strictEqual(pull.customers[0].id, 'C9');
 });
 
 test('run77b catalog/customer writes keep barcode+phone as text', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
-  assert.ok(src.includes("writeRowText_(catalog,catRow[pid],row,[1,4])"));
-  assert.ok(src.includes("writeRowText_(custSheet,custRow[cid],crow,[1,3])"));
+  assert.ok(src.includes("writeRowText_(catalog,catRow[pkey],row,[1,4,13])"));
+  assert.ok(src.includes("writeRowText_(custSheet,custRow[ckey],crow,[1,3,6])"));
   assert.ok(src.includes("setNumberFormat('@')"));
+});
+
+
+
+test('shop isolation: catalog/customers partitioned by shopCode', () => {
+  const w = makeWorld();
+  const prod = (br, name) => [ev('e-'+br, br, 1, 'PRODUCT_UPSERT', 'P1',
+    { productId: 'P1', nameBn: name, nameEn: name, barcode: '111', category: 'x', cost: 10, price: 20, wholesale: 15, vatRate: 0 }, 0)];
+  let r = w.post({ type: 'events', shopCode: 'DHK-8186', branchId: 'DHK-8186', events: prod('DHK-8186', 'ShopA Rice') });
+  assert.strictEqual(r.acks[0].status, 'inserted');
+  r = w.post({ type: 'events', shopCode: 'ABC-1', branchId: 'ABC-1', events: prod('ABC-1', 'ShopB Rice') });
+  assert.strictEqual(r.acks[0].status, 'inserted'); /* same productId, other shop: no conflict/overwrite */
+  const pullA = w.get({ action: 'pull', shopCode: 'DHK-8186', branchId: 'DHK-8186' });
+  assert.strictEqual(pullA.catalog.length, 1);
+  assert.strictEqual(pullA.catalog[0].nameEn, 'ShopA Rice');
+  const pullB = w.get({ action: 'pull', shopCode: 'ABC-1', branchId: 'ABC-1' });
+  assert.strictEqual(pullB.catalog.length, 1);
+  assert.strictEqual(pullB.catalog[0].nameEn, 'ShopB Rice');
+  const pullNew = w.get({ action: 'pull', shopCode: 'NEW-9', branchId: 'NEW-9' });
+  assert.strictEqual(pullNew.catalog.length, 0); /* new shop blank */
+  assert.strictEqual(pullNew.customers.length, 0);
 });
 
 console.log('\nAll ' + passed + ' Apps Script tests passed.');
