@@ -204,6 +204,73 @@
     var ageHours = Math.floor(((Number(nowMs) || 0) - t) / 3600000);
     return { due: ageHours >= 24, ageHours: ageHours, code: ageHours >= 24 ? 'due' : 'fresh' };
   }
+  /* Run101 renewal centre (admin only): one urgency-sorted view of every
+     shop so pilot follow-up is never missed. Pure/read-only. */
+  function normalizeBdPhone(v) {
+    var d = String(v || '').replace(/[^0-9]/g, '');
+    if (d.indexOf('880') === 0) d = d.slice(3);
+    if (d.length === 10 && d.charAt(0) === '1') d = '0' + d;
+    return /^01[3-9][0-9]{8}$/.test(d) ? '880' + d.slice(1) : '';
+  }
+  function renewalCentre(input, today) {
+    input = input || {};
+    var shops = {}, pays = {};
+    rows(input.shops).forEach(function (sh) { if (sh) shops[normalizeShopCode(sh.shopCode)] = sh; });
+    rows(input.payments).forEach(function (pay) {
+      if (!pay) return; var c = normalizeShopCode(pay.shopCode);
+      (pays[c] = pays[c] || []).push(pay);
+    });
+    var rank = { expired: 0, grace: 1, suspended: 2, expiring: 3, unknown: 4, active: 5 };
+    var out = rows(input.subscriptions).map(function (sub) {
+      var code = normalizeShopCode(sub && sub.shopCode), shop = shops[code] || {};
+      var st = (sub && sub.statusNow && sub.statusNow.code) ? sub.statusNow : subscriptionStatus(sub, today);
+      var list = (pays[code] || []).slice().sort(function (a, b) {
+        return String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || '')); });
+      return { shopCode: code, shopName: String(shop.shopName || ''), ownerName: String(shop.ownerName || ''),
+        phone: String(shop.phone || ''), waPhone: normalizeBdPhone(shop.phone),
+        planMonths: Number(sub && sub.planMonths) || 0, startsAt: isoDate(sub && sub.startsAt),
+        expiresAt: isoDate(sub && sub.expiresAt), status: st.code,
+        daysLeft: typeof st.daysLeft === 'number' ? st.daysLeft : dayDiff(today, sub && sub.expiresAt),
+        amount: Number(sub && sub.amount) || 0,
+        totalPaid: list.reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0),
+        paymentCount: list.length, lastPayment: list[0] || null,
+        urgent: ['expired', 'grace', 'suspended', 'expiring'].indexOf(st.code) >= 0 };
+    }).sort(function (a, b) {
+      return (rank[a.status] - rank[b.status]) ||
+        String(a.expiresAt || '9999').localeCompare(String(b.expiresAt || '9999')) ||
+        a.shopCode.localeCompare(b.shopCode);
+    });
+    var counts = { total: out.length, urgent: 0, active: 0, expiring: 0, grace: 0, expired: 0, suspended: 0 };
+    out.forEach(function (r) { if (r.urgent) counts.urgent++;
+      if (counts[r.status] != null) counts[r.status]++; });
+    return { rows: out, counts: counts };
+  }
+  function renewalWhatsAppText(row, lang) {
+    row = row || {}; var name = row.shopName || row.shopCode || '';
+    if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
+      ', your POS subscription for ' + name + ' (' + row.shopCode + ') ' +
+      (row.daysLeft < 0 ? 'expired on ' + row.expiresAt : 'expires on ' + row.expiresAt +
+      (row.daysLeft != null ? ' (' + row.daysLeft + ' day(s) left)' : '')) +
+      '. Please renew to keep billing without interruption. Thank you.';
+    return 'আসসালামু আলাইকুম' + (row.ownerName ? ' ' + row.ownerName : '') +
+      ', আপনার ' + name + ' (' + row.shopCode + ') দোকানের POS সাবস্ক্রিপশনের মেয়াদ ' +
+      (row.daysLeft < 0 ? row.expiresAt + ' তারিখে শেষ হয়েছে' : row.expiresAt + ' পর্যন্ত আছে' +
+      (row.daysLeft != null ? ' (আর ' + row.daysLeft + ' দিন)' : '')) +
+      '। বিলিং যাতে বন্ধ না হয়, অনুগ্রহ করে রিনিউ করুন। ধন্যবাদ।';
+  }
+  function paymentReceiptText(pay, shop, lang) {
+    pay = pay || {}; shop = shop || {};
+    var lines = lang === 'en'
+      ? ['POS subscription payment receipt', 'Shop: ' + (shop.shopName || pay.shopCode || ''),
+         'Shop code: ' + (pay.shopCode || ''), 'Amount: BDT ' + (Number(pay.amount) || 0),
+         'Method: ' + (pay.method || '-'), 'Txn ID: ' + (pay.txnId || '-'),
+         'Date: ' + String(pay.paidAt || pay.createdAt || '').slice(0, 10), 'Thank you.']
+      : ['POS সাবস্ক্রিপশন পেমেন্ট রসিদ', 'দোকান: ' + (shop.shopName || pay.shopCode || ''),
+         'Shop code: ' + (pay.shopCode || ''), 'টাকা: ৳' + (Number(pay.amount) || 0),
+         'মাধ্যম: ' + (pay.method || '-'), 'Txn ID: ' + (pay.txnId || '-'),
+         'তারিখ: ' + String(pay.paidAt || pay.createdAt || '').slice(0, 10), 'ধন্যবাদ।'];
+    return lines.join('\n');
+  }
   return { PLAN_MONTHS: PLAN_MONTHS, ROLES: ROLES, GRACE_DAYS: GRACE_DAYS,
     EXPORT_SCHEMA_VERSION: EXPORT_SCHEMA_VERSION,
     normalizeShopCode: normalizeShopCode, validShopCode: validShopCode,
@@ -212,5 +279,7 @@
     extendSubscription: extendSubscription, loginOptions: loginOptions,
     ownerCanAddStaff: ownerCanAddStaff, syncPolicy: syncPolicy,
     stripSecrets: stripSecrets, exportAll: exportAll,
-    tableCsv: tableCsv, exportCsvBundle: exportCsvBundle, backupDue: backupDue };
+    tableCsv: tableCsv, exportCsvBundle: exportCsvBundle, backupDue: backupDue,
+    normalizeBdPhone: normalizeBdPhone, renewalCentre: renewalCentre,
+    renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });

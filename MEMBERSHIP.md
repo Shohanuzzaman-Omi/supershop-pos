@@ -98,3 +98,11 @@ copied to Drive daily at 03:00 by trigger (`dailyBackup()`).
   publish and verify live desktop + mobile in both languages.
 - Manuals: USER-MANUAL-BN (shop-code login, grace), BACKEND-MANUAL
   (membership script properties, backup trigger, export schema).
+
+## Renewal centre (run101)
+`membership-admin.html` (Omi only, separate from client POS) now summarises
+total/urgent/expiring/grace/expired shops, filters to urgent renewals, offers
+a per-shop WhatsApp renewal reminder (BD mobile normalised, message prefilled,
+sending stays in Omi's hands), and lists recent payments with a copyable
+BN/EN receipt. Pure logic: `renewalCentre` / `renewalWhatsAppText` /
+`paymentReceiptText` in `membership.js`.

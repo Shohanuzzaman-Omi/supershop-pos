@@ -24,6 +24,7 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-a
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
 .pill.active,.pill.expiring{background:#e2f2e7;color:var(--ok)}.pill.grace{background:#fdf0d8;color:var(--warn)}
 .pill.expired,.pill.suspended,.pill.none{background:#fbe3e1;color:var(--bad)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.chip{background:#e7efe9;color:var(--brand2);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700}.chip.urgent{background:#fbe3e1;color:var(--bad)}a.wa{display:inline-block;background:#128c4a;color:#fff;text-decoration:none;padding:8px 12px;border-radius:9px;font-weight:700}
 #msg{white-space:pre-wrap;font-size:14px}.err{color:var(--bad)}.good{color:var(--ok)}
 @media(max-width:640px){table{font-size:12px}th,td{padding:6px}}
 </style>
@@ -88,9 +89,15 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-a
       <button type="button" class="ghost" id="export-json" data-bn="⬇ Full export JSON" data-en="⬇ Full export JSON">⬇ Full export JSON</button>
       <button type="button" class="ghost" id="export-csv" data-bn="⬇ CSV (প্রতি টেবিল)" data-en="⬇ CSV (per table)">⬇ CSV (প্রতি টেবিল)</button>
     </div>
+    <div class="row"><label><span data-bn="দেখান" data-en="Show">দেখান</span>
+      <select id="renewal-filter"><option value="all" data-bn="সব দোকান" data-en="All shops">সব দোকান</option><option value="urgent" data-bn="শুধু জরুরি (রিনিউ দরকার)" data-en="Urgent only (renewal needed)">শুধু জরুরি (রিনিউ দরকার)</option></select></label></div>
+    <div id="renewal-summary" class="chips"></div>
     <div id="list-wrap"></div>
+    <h2 style="margin-top:20px" data-bn="সাম্প্রতিক পেমেন্ট" data-en="Recent payments">সাম্প্রতিক পেমেন্ট</h2>
+    <div id="payments-wrap"></div>
   </section>
 </main>
+<script src="membership.js?v=2"></script>
 <script>
 'use strict';
 var lang='bn', token='', lastList=null;
@@ -121,6 +128,7 @@ $('login-btn').onclick=function(){
   }).catch(function(e){msg('❌ '+e.message,false);});
 };
 function refresh(){return api('adminList').then(function(j){lastList=j;renderList();});}
+$('renewal-filter').onchange=function(){renderList();};
 $('refresh-btn').onclick=function(){refresh().catch(function(e){msg('❌ '+e.message,false);});};
 $('shop-save').onclick=function(){
   api('adminUpsertShop',{shopCode:$('shop-code').value,shopName:$('shop-name').value,
@@ -150,8 +158,17 @@ function statusLabel(code){
 }
 function renderList(){
   var wrap=$('list-wrap');if(!wrap||!lastList)return;
+  var centre=window.PosMembership?PosMembership.renewalCentre(lastList,new Date().toISOString().slice(0,10)):{rows:[],counts:{}};
+  var byCode={};centre.rows.forEach(function(r){byCode[r.shopCode]=r;});
+  var c=centre.counts||{};
+  $('renewal-summary').innerHTML='<span class="chip">'+(lang==='bn'?'মোট ':'Total ')+(c.total||0)+'</span>'+
+    '<span class="chip urgent">🔴 '+(lang==='bn'?'জরুরি ':'Urgent ')+(c.urgent||0)+'</span>'+
+    '<span class="chip">🟠 '+(lang==='bn'?'মেয়াদ শেষের পথে ':'Expiring ')+(c.expiring||0)+'</span>'+
+    '<span class="chip">⏳ '+(lang==='bn'?'গ্রেস ':'Grace ')+(c.grace||0)+'</span>'+
+    '<span class="chip">⛔ '+(lang==='bn'?'মেয়াদ শেষ ':'Expired ')+(c.expired||0)+'</span>';
+  var onlyUrgent=$('renewal-filter')&&$('renewal-filter').value==='urgent';
   var shops={};(lastList.shops||[]).forEach(function(s){shops[s.shopCode]=s;});
-  var rows=(lastList.subscriptions||[]).map(function(s){
+  var rows=(lastList.subscriptions||[]).filter(function(s){return !onlyUrgent||(byCode[s.shopCode]&&byCode[s.shopCode].urgent);}).map(function(s){
     var now=s.statusNow||{};
     var shop=shops[s.shopCode]||{};
     var toggle=s.status==='suspended'
@@ -162,7 +179,8 @@ function renderList(){
       '<td>'+esc(String(s.startsAt).slice(0,10))+' → '+esc(String(s.expiresAt).slice(0,10))+'</td>'+
       '<td>৳'+esc(s.amount)+'<br><span class="muted">'+esc(s.method)+' '+esc(s.txnId)+'</span></td>'+
       '<td><span class="pill '+esc(now.code||'none')+'">'+esc(statusLabel(now.code))+'</span></td>'+
-      '<td>'+toggle+'</td></tr>';
+      '<td>'+toggle+(byCode[s.shopCode]&&byCode[s.shopCode].waPhone
+        ?'<br><a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+byCode[s.shopCode].waPhone+'?text='+encodeURIComponent(PosMembership.renewalWhatsAppText(byCode[s.shopCode],lang))+'">💬 WhatsApp</a>':'')+'</td></tr>';
   }).join('');
   var head=lang==='bn'
     ?'<tr><th>দোকান</th><th>প্ল্যান</th><th>মেয়াদ</th><th>পেমেন্ট</th><th>অবস্থা</th><th>অ্যাকশন</th></tr>'
@@ -172,6 +190,15 @@ function renderList(){
     '<p class="muted">'+(lang==='bn'?'দোকান ':'Shops ')+(lastList.shops||[]).length+
     ' · '+(lang==='bn'?'পেমেন্ট ':'Payments ')+(lastList.payments||[]).length+
     ' · '+(lang==='bn'?'স্টাফ ':'Staff ')+(lastList.staff||[]).length+'</p>';
+  var pays=(lastList.payments||[]).slice().sort(function(a,b){return String(b.paidAt||b.createdAt||'').localeCompare(String(a.paidAt||a.createdAt||''));}).slice(0,20);
+  $('payments-wrap').innerHTML='<table><tr><th>'+(lang==='bn'?'তারিখ':'Date')+'</th><th>Shop</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th><th>'+(lang==='bn'?'মাধ্যম / Txn':'Method / Txn')+'</th><th></th></tr>'+
+    (pays.map(function(pay,i){return '<tr><td>'+esc(String(pay.paidAt||pay.createdAt||'').slice(0,10))+'</td><td><strong>'+esc(pay.shopCode)+'</strong><br>'+esc((shops[pay.shopCode]||{}).shopName||'')+'</td><td>৳'+esc(pay.amount)+'</td><td>'+esc(pay.method)+' '+esc(pay.txnId)+'</td><td><button type="button" class="ghost" data-receipt="'+i+'">📋 '+(lang==='bn'?'রসিদ কপি':'Copy receipt')+'</button></td></tr>';}).join('')||
+    '<tr><td colspan="5" class="muted">'+(lang==='bn'?'এখনো কোনো পেমেন্ট নেই':'No payments yet')+'</td></tr>')+'</table>';
+  $('payments-wrap').querySelectorAll('[data-receipt]').forEach(function(btn){btn.onclick=function(){
+    var pay=pays[Number(btn.dataset.receipt)];
+    var text=PosMembership.paymentReceiptText(pay,shops[pay.shopCode]||{},lang);
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(function(){msg(lang==='bn'?'✅ রসিদ কপি হয়েছে':'✅ Receipt copied',true);});
+    else msg(text,true);};});
   wrap.querySelectorAll('[data-status]').forEach(function(btn){
     btn.onclick=function(){
       api('adminSetStatus',{subscriptionId:btn.dataset.id,status:btn.dataset.status})
