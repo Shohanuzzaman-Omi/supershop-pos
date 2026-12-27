@@ -1967,3 +1967,24 @@ cashier-12h unchanged, nothing removed, no secrets in repo.
   রিনিউ করুন" + WhatsApp renew button to 01323579979
   (wa.me/8801323579979, prefilled with shop name + shop code).
   Grace period unchanged: 7 read-only days first.
+
+## Backend admin: duplicate guard, filtered CSV, audit, backup (2026-12-27)
+- Duplicate payment warning: typing a Txn ID already recorded shows a red
+  warning with the old shop/amount/date; same shop + same amount today
+  shows an amber warning. Saving asks confirm first; only then is
+  `allowDuplicate:true` sent. Membership.gs also blocks a duplicate Txn
+  server-side (before writing any subscription/payment row) — this part
+  needs Membership.gs redeployed; the page warning works with the old
+  backend too.
+- Payments: month + method filter on top of search, filtered count/total,
+  up to 100 rows shown. Filtered shops CSV and filtered payments CSV
+  download exactly what the current filters show (no PIN/hash/token).
+- Audit view: newest 50 AdminAudit entries (action/shop/detail), follows
+  the search box. Needs Membership.gs redeployed (adminList now returns
+  the last 200 audit rows; adminExport includes the audit table) —
+  until then the page says so plainly and everything else works.
+- Backup status: page remembers only the last export date in this
+  browser and warns when it is 24h+ old / never. Admin key/token still
+  never stored. CSP + no-referrer added; lock/logout clears lists,
+  search, PIN and payment fields from the screen.
+- Client POS untouched (index/app/styles unchanged; membership.js?v=4).

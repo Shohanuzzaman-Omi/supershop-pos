@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; img-src data:; base-uri 'none'; form-action 'none'">
 <title>POS Membership Admin — Omi only</title>
 <style>
 :root{--ink:#14231b;--muted:#5b6b60;--line:#d8e2da;--brand:#0b6b3a;--brand2:#084d29;--bg:#f4f7f4;--card:#fff;--warn:#9a5b00;--bad:#b3261e;--ok:#0b6b3a}
@@ -31,6 +33,8 @@ th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-a
 td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;font-size:12px}
 .chip{border:0;cursor:pointer;font:inherit}.chip.money{background:#fff3d6;color:#7a4d00}
 #session{font-size:13px;font-weight:700}
+.warnbox{background:#fdf0d8;color:#7a4d00;border:1px solid #e8cf9a;border-radius:9px;padding:10px;font-size:13px;font-weight:700}
+.warnbox.bad{background:#fbe3e1;color:var(--bad);border-color:#efb3ae}
 @media(max-width:640px){table{font-size:12px}th,td{padding:6px}.toolbar{grid-template-columns:1fr 1fr}}
 </style>
 </head>
@@ -83,6 +87,7 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
       <label><span>Txn ID</span><input id="sub-txn" autocomplete="off"></label>
     </div>
     <p class="muted" id="sub-preview"></p>
+    <p class="warnbox" id="dup-warning" hidden></p>
     <div class="row">
       <button type="button" id="sub-add" data-bn="সাবস্ক্রিপশন যোগ" data-en="Add subscription">সাবস্ক্রিপশন যোগ</button>
       <button type="button" class="ghost" id="sub-extend" data-bn="মেয়াদ বাড়ান (extend)" data-en="Extend">মেয়াদ বাড়ান (extend)</button>
@@ -96,7 +101,10 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
       <button type="button" class="ghost" id="refresh-btn" data-bn="রিফ্রেশ" data-en="Refresh">রিফ্রেশ</button>
       <button type="button" class="ghost" id="export-json" data-bn="⬇ Full export JSON" data-en="⬇ Full export JSON">⬇ Full export JSON</button>
       <button type="button" class="ghost" id="export-csv" data-bn="⬇ CSV (প্রতি টেবিল)" data-en="⬇ CSV (per table)">⬇ CSV (প্রতি টেবিল)</button>
+      <button type="button" class="ghost" id="export-filtered-shops" data-bn="⬇ ফিল্টার করা দোকান CSV" data-en="⬇ Filtered shops CSV">⬇ ফিল্টার করা দোকান CSV</button>
+      <button type="button" class="ghost" id="export-filtered-payments" data-bn="⬇ ফিল্টার করা পেমেন্ট CSV" data-en="⬇ Filtered payments CSV">⬇ ফিল্টার করা পেমেন্ট CSV</button>
     </div>
+    <p class="muted" id="backup-status"></p>
     <div class="toolbar">
       <label><span data-bn="🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)" data-en="🔍 Search (code / shop / owner / mobile)">🔍 খুঁজুন (code / দোকান / মালিক / মোবাইল)</span>
         <input id="shop-search" type="search" autocomplete="off"></label>
@@ -118,14 +126,23 @@ td .row{margin-top:0;gap:6px}td button,td a.wa{min-height:38px;padding:7px 10px;
     <p class="muted" data-bn="জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।" data-en="Urgent shops first — expired, no subscription, grace, suspended, then expiring.">জরুরি দোকান সবার আগে — মেয়াদ শেষ, সাবস্ক্রিপশন নেই, গ্রেস, স্থগিত, তারপর মেয়াদ শেষের পথে।</p>
     <div id="renewal-summary" class="chips"></div>
     <div id="list-wrap"></div>
-    <h2 style="margin-top:20px" data-bn="সাম্প্রতিক পেমেন্ট" data-en="Recent payments">সাম্প্রতিক পেমেন্ট</h2>
+    <h2 style="margin-top:20px" data-bn="পেমেন্ট" data-en="Payments">পেমেন্ট</h2>
+    <div class="toolbar">
+      <label><span data-bn="মাস" data-en="Month">মাস</span><input id="pay-month" type="month"></label>
+      <label><span data-bn="মাধ্যম" data-en="Method">মাধ্যম</span>
+        <select id="pay-method"><option value="all" data-bn="সব মাধ্যম" data-en="All methods">সব মাধ্যম</option><option>bKash</option><option>Nagad</option><option>Bank</option><option>Cash</option></select></label>
+      <button type="button" class="ghost" id="pay-clear" data-bn="মাস/মাধ্যম মুছুন" data-en="Clear month/method">মাস/মাধ্যম মুছুন</button>
+    </div>
+    <p class="muted" id="payments-summary"></p>
     <div id="payments-wrap"></div>
+    <h2 style="margin-top:20px" data-bn="🕘 অডিট (কে কখন কী বদলেছেন)" data-en="🕘 Audit (what changed, when)">🕘 অডিট (কে কখন কী বদলেছেন)</h2>
+    <div id="audit-wrap"></div>
   </section>
 </main>
-<script src="membership.js?v=3"></script>
+<script src="membership.js?v=4"></script>
 <script>
 'use strict';
-var lang='bn', token='', lastList=null, sessionEnds=0, sessionTimer=null;
+var lang='bn', token='', lastList=null, lastView=null, lastPayments=null, sessionEnds=0, sessionTimer=null;
 try{var savedUrl=localStorage.getItem('posMembershipApiUrl');if(savedUrl)document.getElementById('api-url').value=savedUrl;}catch(e){}
 document.getElementById('api-url').addEventListener('input',function(e){try{localStorage.setItem('posMembershipApiUrl',e.target.value.trim());}catch(err){}});
 var $=function(id){return document.getElementById(id);};
@@ -133,7 +150,7 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function msg(text,ok){var m=$('msg');m.textContent=text;m.className=ok?'good':'err';}
 function setLang(next){lang=next;document.documentElement.lang=next;
   document.querySelectorAll('[data-bn]').forEach(function(el){el.textContent=el.dataset[next];});
-  $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();}
+  $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateDupWarning();updateBackupStatus();}
 $('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};
 function api(action,extra){
   var url=$('api-url').value.trim();
@@ -156,7 +173,10 @@ $('login-btn').onclick=function(){
   }).catch(function(e){msg('❌ '+e.message,false);});
 };
 function lock(manual){
-  token='';lastList=null;sessionEnds=0;
+  token='';lastList=null;lastView=null;lastPayments=null;sessionEnds=0;
+  ['owner-pin','sub-txn','sub-amount','shop-search'].forEach(function(id){$(id).value='';});
+  $('list-wrap').innerHTML='';$('payments-wrap').innerHTML='';$('audit-wrap').innerHTML='';
+  $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;
   if(sessionTimer)clearInterval(sessionTimer);
   ['shop-card','sub-card','list-card'].forEach(function(id){$(id).hidden=true;});
   $('logout-btn').hidden=true;$('session').hidden=true;$('admin-key').value='';
@@ -174,11 +194,24 @@ function startSession(){
   tick();sessionTimer=setInterval(tick,1000);
 }
 $('logout-btn').onclick=function(){lock(true);};
-function refresh(){return api('adminList').then(function(j){lastList=j;renderList();});}
+function refresh(){return api('adminList').then(function(j){lastList=j;renderList();updateDupWarning();updateBackupStatus();});}
+function updateBackupStatus(){
+  var el=$('backup-status');if(!el)return;
+  var last='';try{last=localStorage.getItem('posLastExportAt')||'';}catch(e){}
+  var due=window.PosMembership?PosMembership.backupDue(last,Date.now()):{due:true};
+  el.textContent=due.due
+    ?(lang==='bn'?'💾 ব্যাকআপ দরকার: এই ব্রাউজার থেকে শেষ export '+(last?last.slice(0,10):'কখনো নয়')+' — উপরে Full export JSON নিন (PIN/hash ছাড়া)।'
+      :'💾 Backup due: last export from this browser '+(last?last.slice(0,10):'never')+' — take the Full export JSON above (no PINs/hashes).')
+    :(lang==='bn'?'💾 শেষ export: '+last.slice(0,10)+' (এই ব্রাউজার)':'💾 Last export: '+last.slice(0,10)+' (this browser)');
+}
+function markExported(){try{localStorage.setItem('posLastExportAt',new Date().toISOString());}catch(e){}updateBackupStatus();}
 $('renewal-filter').onchange=function(){renderList();};
 $('plan-filter').onchange=function(){renderList();};
 $('shop-search').addEventListener('input',function(){renderList();});
 $('clear-filter').onclick=function(){$('shop-search').value='';$('renewal-filter').value='all';$('plan-filter').value='all';renderList();};
+$('pay-month').addEventListener('change',function(){renderList();});
+$('pay-method').addEventListener('change',function(){renderList();});
+$('pay-clear').onclick=function(){$('pay-month').value='';$('pay-method').value='all';renderList();};
 function updatePreview(){
   var start=$('sub-start').value, months=Number($('sub-months').value);
   var until=(window.PosMembership&&start)?PosMembership.addMonths(start,months):'';
@@ -198,8 +231,37 @@ $('shop-save').onclick=function(){
 function subPayload(){return {shopCode:$('sub-shop').value,planMonths:Number($('sub-months').value),
   startsAt:$('sub-start').value,amount:Number($('sub-amount').value)||0,
   method:$('sub-method').value,txnId:$('sub-txn').value};}
+function dupCheck(){
+  if(!lastList||!window.PosMembership)return {level:'ok',txnMatches:[],sameDayMatches:[]};
+  return PosMembership.duplicatePaymentCheck(lastList.payments||[],
+    {shopCode:$('sub-shop').value,amount:Number($('sub-amount').value)||0,
+     txnId:$('sub-txn').value,paidAt:new Date().toISOString().slice(0,10)});
+}
+function updateDupWarning(){
+  var box=$('dup-warning'),d=dupCheck();
+  if(d.level==='ok'){box.hidden=true;box.textContent='';return d;}
+  var m=(d.txnMatches[0]||d.sameDayMatches[0]||{});
+  box.hidden=false;box.className='warnbox'+(d.level==='txn'?' bad':'');
+  box.textContent=d.level==='txn'
+    ?(lang==='bn'?'⛔ এই Txn ID-র পেমেন্ট আগেই আছে: ':'⛔ This Txn ID is already recorded: ')+
+      m.shopCode+' ৳'+m.amount+' · '+String(m.paidAt||m.createdAt||'').slice(0,10)+
+      (lang==='bn'?' — আবার দিলে ডাবল এন্ট্রি হবে।':' — saving again would double-record it.')
+    :(lang==='bn'?'⚠️ আজই এই দোকানের একই টাকার (৳':'⚠️ Same shop already paid the same amount today (৳')+
+      m.amount+(lang==='bn'?') পেমেন্ট আছে — ডাবল এন্ট্রি কিনা যাচাই করুন।':') — check it is not a double entry.');
+  return d;
+}
+['sub-shop','sub-amount','sub-txn'].forEach(function(id){
+  $(id).addEventListener('input',updateDupWarning);});
 function subAction(action,okBn,okEn){
-  api(action,subPayload()).then(function(j){
+  var d=updateDupWarning(),payload=subPayload();
+  if(d.level!=='ok'){
+    var ask=d.level==='txn'
+      ?(lang==='bn'?'⛔ এই Txn ID আগেই রেকর্ড আছে। তবুও আবার সেভ করবেন?':'⛔ This Txn ID is already recorded. Save again anyway?')
+      :(lang==='bn'?'⚠️ আজই একই দোকান+টাকার পেমেন্ট আছে। তবুও সেভ করবেন?':'⚠️ Same shop+amount already paid today. Save anyway?');
+    if(!confirm(ask))return;
+    payload.allowDuplicate=true; /* only after Omi confirms the warning */
+  }
+  api(action,payload).then(function(j){
     var until=j.subscription&&j.subscription.expiresAt;
     msg('✅ '+(lang==='bn'?okBn:okEn)+(until?' — '+(lang==='bn'?'মেয়াদ ':'until ')+until:''),true);
     return refresh();
@@ -223,6 +285,7 @@ function renderList(){
   var wrap=$('list-wrap');if(!wrap||!lastList)return;
   var view=PosMembership.adminShopView(lastList,new Date().toISOString().slice(0,10),
     {query:$('shop-search').value,status:$('renewal-filter').value,plan:$('plan-filter').value});
+  lastView=view;
   var c=view.counts;
   function chip(filter,cls,label){return '<button type="button" class="chip '+cls+'" data-chip="'+filter+'">'+label+'</button>';}
   $('renewal-summary').innerHTML=
@@ -267,12 +330,12 @@ function renderList(){
     '<p class="muted">'+(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+view.rows.length+' / '+c.total+
     ' · '+(lang==='bn'?'পেমেন্ট ':'Payments ')+(lastList.payments||[]).length+
     ' · '+(lang==='bn'?'স্টাফ ':'Staff ')+(lastList.staff||[]).length+'</p>';
-  var q=$('shop-search').value.trim().toLowerCase();
-  var pays=(lastList.payments||[]).filter(function(pay){
-    if(!q)return true;
-    var sh=shops[pay.shopCode]||{};
-    return (String(pay.shopCode)+' '+(sh.shopName||'')+' '+(pay.txnId||'')).toLowerCase().indexOf(q)>=0;
-  }).slice().sort(function(a,b){return String(b.paidAt||b.createdAt||'').localeCompare(String(a.paidAt||a.createdAt||''));}).slice(0,20);
+  var payView=PosMembership.adminPaymentsView(lastList,
+    {query:$('shop-search').value,month:$('pay-month').value,method:$('pay-method').value});
+  lastPayments=payView;
+  var pays=payView.rows.slice(0,100);
+  $('payments-summary').textContent=(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+pays.length+' / '+payView.count+
+    ' · '+(lang==='bn'?'ফিল্টার করা মোট ৳':'Filtered total ৳')+payView.total;
   $('payments-wrap').innerHTML='<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'তারিখ':'Date')+'</th><th>Shop</th><th>'+(lang==='bn'?'টাকা':'Amount')+'</th><th>'+(lang==='bn'?'মাধ্যম / Txn':'Method / Txn')+'</th><th></th></tr>'+
     (pays.map(function(pay,i){return '<tr><td>'+esc(String(pay.paidAt||pay.createdAt||'').slice(0,10))+'</td><td><strong>'+esc(pay.shopCode)+'</strong><br>'+esc((shops[pay.shopCode]||{}).shopName||'')+'</td><td>৳'+esc(pay.amount)+'</td><td>'+esc(pay.method)+' '+esc(pay.txnId)+'</td><td><button type="button" class="ghost" data-receipt="'+i+'">📋 '+(lang==='bn'?'রসিদ কপি':'Copy receipt')+'</button></td></tr>';}).join('')||
     '<tr><td colspan="5" class="muted">'+(lang==='bn'?'কোনো পেমেন্ট নেই':'No payments')+'</td></tr>')+'</table></div>';
@@ -303,6 +366,14 @@ function renderList(){
         .catch(function(e){msg('❌ '+e.message,false);});
     };
   });
+  var audit=PosMembership.adminAuditView(lastList.audit||[],{query:$('shop-search').value.trim(),limit:50});
+  $('audit-wrap').innerHTML=(lastList.audit==null)
+    ?'<p class="muted">'+(lang==='bn'?'অডিট দেখতে Membership.gs-এর নতুন সংস্করণ redeploy করুন (adminList এখন audit পাঠায়)। বাকি সব আগের মতোই চলবে।'
+      :'Redeploy the updated Membership.gs to see the audit (adminList now returns it). Everything else works as before.')+'</p>'
+    :'<div class="table-wrap"><table><tr><th>'+(lang==='bn'?'সময়':'When')+'</th><th>'+(lang==='bn'?'কাজ':'Action')+'</th><th>Shop</th><th>'+(lang==='bn'?'বিবরণ':'Detail')+'</th></tr>'+
+      (audit.rows.map(function(a){return '<tr><td>'+esc(String(a.at||'').replace('T',' ').slice(0,16))+'</td><td>'+esc(a.action)+'</td><td>'+esc(a.shopCode)+'</td><td>'+esc(a.detail)+'</td></tr>';}).join('')||
+      '<tr><td colspan="4" class="muted">'+(lang==='bn'?'কোনো অডিট এন্ট্রি নেই':'No audit entries')+'</td></tr>')+'</table></div>'+
+      '<p class="muted">'+(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+audit.rows.length+' / '+audit.count+'</p>';
 }
 function download(name,text,type){
   var a=document.createElement('a');
@@ -317,14 +388,22 @@ function csvOf(rows){
   return [cols.map(cell).join(',')].concat((rows||[]).map(function(r){
     return cols.map(function(c){return cell(r[c]);}).join(',');})).join('\n');
 }
+$('export-filtered-shops').onclick=function(){
+  if(!lastView)return;
+  download('shops-filtered.csv',csvOf(PosMembership.adminShopsCsvRows(lastView.rows)),'text/csv;charset=utf-8');
+  msg((lang==='bn'?'✅ ফিল্টার করা দোকান CSV: ':'✅ Filtered shops CSV: ')+lastView.rows.length,true);};
+$('export-filtered-payments').onclick=function(){
+  if(!lastPayments||!lastList)return;
+  download('payments-filtered.csv',csvOf(PosMembership.adminPaymentsCsvRows(lastPayments.rows,lastList.shops)),'text/csv;charset=utf-8');
+  msg((lang==='bn'?'✅ ফিল্টার করা পেমেন্ট CSV: ':'✅ Filtered payments CSV: ')+lastPayments.count+' · ৳'+lastPayments.total,true);};
 $('export-json').onclick=function(){
-  api('adminExport').then(function(j){
+  api('adminExport').then(function(j){markExported();
     download('membership-exit-export.json',JSON.stringify(j.export,null,2),'application/json');
     msg(lang==='bn'?'✅ JSON export ডাউনলোড হয়েছে (PIN/hash নেই)':'✅ JSON export downloaded (no PINs/hashes)',true);
   }).catch(function(e){msg('❌ '+e.message,false);});
 };
 $('export-csv').onclick=function(){
-  api('adminExport').then(function(j){
+  api('adminExport').then(function(j){markExported();
     Object.keys(j.export.tables).forEach(function(name){
       download(name+'.csv',csvOf(j.export.tables[name]),'text/csv;charset=utf-8');});
     msg(lang==='bn'?'✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে':'✅ Per-table CSVs downloaded',true);

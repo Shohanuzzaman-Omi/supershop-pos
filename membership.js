@@ -320,6 +320,91 @@
     });
     return { rows: filtered, allRows: all, counts: counts };
   }
+
+  /* Duplicate payment guard (admin): same Txn ID anywhere = strong warning;
+     same shop + same amount + same day = soft warning. Blank Txn (cash)
+     never counts as a Txn duplicate. Pure/read-only. */
+  function normTxn(v) { return String(v || '').trim().toUpperCase().replace(/\s+/g, ''); }
+  function duplicatePaymentCheck(payments, candidate) {
+    candidate = candidate || {};
+    var txn = normTxn(candidate.txnId), code = normalizeShopCode(candidate.shopCode);
+    var amount = Number(candidate.amount) || 0;
+    var date = isoDate(candidate.paidAt || candidate.date || '');
+    var txnMatches = [], sameDay = [];
+    rows(payments).forEach(function (pay) {
+      if (!pay) return;
+      if (txn && normTxn(pay.txnId) === txn) txnMatches.push(pay);
+      else if (code && normalizeShopCode(pay.shopCode) === code && amount > 0 &&
+          (Number(pay.amount) || 0) === amount && date &&
+          isoDate(pay.paidAt || pay.createdAt || '') === date) sameDay.push(pay);
+    });
+    return { level: txnMatches.length ? 'txn' : (sameDay.length ? 'same-day' : 'ok'),
+      txnMatches: txnMatches, sameDayMatches: sameDay };
+  }
+  /* Payments list for admin: search + month (yyyy-mm) + method filter,
+     newest first, with filtered total. Pure/read-only. */
+  function adminPaymentsView(input, opts) {
+    input = input || {}; opts = opts || {};
+    var q = String(opts.query || '').trim().toLowerCase()
+      .replace(/[০-৯]/g, function (d) { return '০১২৩৪৫৬৭৮৯'.indexOf(d); });
+    var month = /^\d{4}-\d{2}$/.test(String(opts.month || '')) ? String(opts.month) : '';
+    var method = String(opts.method || 'all');
+    var shops = {};
+    rows(input.shops).forEach(function (sh) { if (sh) shops[normalizeShopCode(sh.shopCode)] = sh; });
+    var list = rows(input.payments).filter(function (pay) {
+      if (!pay) return false;
+      var date = isoDate(pay.paidAt || pay.createdAt || '');
+      if (month && date.slice(0, 7) !== month) return false;
+      if (method !== 'all' && String(pay.method || '') !== method) return false;
+      if (!q) return true;
+      var shop = shops[normalizeShopCode(pay.shopCode)] || {};
+      var hay = [pay.shopCode, shop.shopName, shop.ownerName, pay.txnId, pay.method]
+        .join(' ').toLowerCase();
+      return q.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+    }).slice().sort(function (a, b) {
+      return String(b.paidAt || b.createdAt || '').localeCompare(String(a.paidAt || a.createdAt || ''));
+    });
+    return { rows: list, count: list.length,
+      total: list.reduce(function (t, x) { return t + (Number(x.amount) || 0); }, 0) };
+  }
+  /* Filtered CSV row builders (no secrets — only fields already shown). */
+  function adminShopsCsvRows(viewRows) {
+    return rows(viewRows).map(function (r) {
+      return { shopCode: r.shopCode, shopName: r.shopName, ownerName: r.ownerName,
+        phone: r.phone, address: r.address, planMonths: r.planMonths,
+        startsAt: r.startsAt, expiresAt: r.expiresAt, status: r.status,
+        daysLeft: r.daysLeft == null ? '' : r.daysLeft, totalPaid: r.totalPaid,
+        paymentCount: r.paymentCount, staffCount: r.staffCount };
+    });
+  }
+  function adminPaymentsCsvRows(payments, shops) {
+    var map = {};
+    rows(shops).forEach(function (sh) { if (sh) map[normalizeShopCode(sh.shopCode)] = sh; });
+    return rows(payments).map(function (pay) {
+      var shop = map[normalizeShopCode(pay && pay.shopCode)] || {};
+      return { date: isoDate(pay && (pay.paidAt || pay.createdAt) || ''),
+        shopCode: normalizeShopCode(pay && pay.shopCode), shopName: String(shop.shopName || ''),
+        amount: Number(pay && pay.amount) || 0, method: String((pay && pay.method) || ''),
+        txnId: String((pay && pay.txnId) || ''), subscriptionId: String((pay && pay.subscriptionId) || '') };
+    });
+  }
+  /* Admin audit view: newest first, optional search, capped. Rows come
+     from Membership.gs AdminAudit via adminList (older deployments return
+     none — the UI says so instead of pretending). Pure/read-only. */
+  function adminAuditView(audit, opts) {
+    opts = opts || {};
+    var q = String(opts.query || '').trim().toLowerCase();
+    var limit = Math.min(200, Math.max(1, Number(opts.limit) || 50));
+    var list = rows(audit).filter(function (a) {
+      if (!a) return false;
+      if (!q) return true;
+      return [a.at, a.action, a.shopCode, a.detail].join(' ').toLowerCase().indexOf(q) >= 0;
+    }).slice().sort(function (a, b) {
+      return String(b.at || '').localeCompare(String(a.at || ''));
+    });
+    return { rows: list.slice(0, limit), count: list.length };
+  }
+
   function renewalWhatsAppText(row, lang) {
     row = row || {}; var name = row.shopName || row.shopCode || '';
     if (lang === 'en') return 'Hello' + (row.ownerName ? ' ' + row.ownerName : '') +
@@ -356,5 +441,8 @@
     stripSecrets: stripSecrets, exportAll: exportAll,
     tableCsv: tableCsv, exportCsvBundle: exportCsvBundle, backupDue: backupDue,
     normalizeBdPhone: normalizeBdPhone, renewalCentre: renewalCentre, adminShopView: adminShopView,
+    duplicatePaymentCheck: duplicatePaymentCheck, adminPaymentsView: adminPaymentsView,
+    adminShopsCsvRows: adminShopsCsvRows, adminPaymentsCsvRows: adminPaymentsCsvRows,
+    adminAuditView: adminAuditView,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });
