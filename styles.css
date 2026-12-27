@@ -2239,3 +2239,5 @@ details>summary:hover{background:#f2f7f2}
 .empty,.help-none{text-align:center;padding:18px 10px}
 details>summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 @media print{#toast,.modal{display:none!important}}
+
+.referral-row{display:grid;gap:6px;margin-top:10px;font-weight:600}.referral-row select{width:100%;min-height:44px}

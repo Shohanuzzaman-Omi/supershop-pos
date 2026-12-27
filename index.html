@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=89">
+<link rel="stylesheet" href="styles.css?v=90">
 </head>
 <body>
 <div class="layout">
@@ -138,6 +138,7 @@
             <button id="quick-add-customer" class="btn btn-amber" type="button"><span data-bn="+ নতুন কাস্টমার" data-en="+ New customer">+ নতুন কাস্টমার</span></button>
           </div>
           <span id="baki-chip" class="chip chip-amber"></span>
+          <label class="referral-row"><span data-bn="🤝 রেফার আইডি / সেলসম্যান" data-en="🤝 Refer ID / Salesman">🤝 রেফার আইডি / সেলসম্যান</span><select id="pos-referral"></select></label>
           </div>
           <div class="pos-sec pos-sec-items">
           <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">🧺</span><span data-bn="পণ্যের তালিকা" data-en="Items">পণ্যের তালিকা</span></div>
@@ -1156,6 +1157,16 @@
           <button class="btn btn-primary" type="submit">+ Staff যোগ করুন</button>
         </form>
       </div>
+      <div class="panel" id="referrals-panel">
+        <h3><span data-bn="🤝 রেফার আইডি / সেলসম্যান" data-en="🤝 Refer IDs / Salesmen">🤝 রেফার আইডি / সেলসম্যান</span></h3>
+        <p class="muted"><span data-bn="কে সেল এনেছে বুঝতে সেলসম্যানের নাম ও রেফার আইডি যোগ করুন। Memo/quotation-এ কাস্টমারের নিচে dropdown থেকে বেছে নিলে sale/quotation ও memo-তে থাকবে।" data-en="Add salesman name + refer ID to know who brought the sale. Choose it under the customer in memo/quotation; it saves on the sale/quotation and memo.">কে সেল এনেছে বুঝতে সেলসম্যানের নাম ও রেফার আইডি যোগ করুন। Memo/quotation-এ কাস্টমারের নিচে dropdown থেকে বেছে নিলে sale/quotation ও memo-তে থাকবে।</span></p>
+        <div id="referrals-list"></div>
+        <form id="add-referral-form" class="form-grid">
+          <label><span data-bn="সেলসম্যানের নাম *" data-en="Salesman name *">সেলসম্যানের নাম *</span> <input id="ref-name" autocomplete="off"></label>
+          <label><span data-bn="রেফার আইডি *" data-en="Refer ID *">রেফার আইডি *</span> <input id="ref-code" autocomplete="off" style="text-transform:uppercase"></label>
+          <button class="btn btn-primary" type="submit"><span data-bn="+ রেফার আইডি যোগ করুন" data-en="+ Add refer ID">+ রেফার আইডি যোগ করুন</span></button>
+        </form>
+      </div>
       <div class="panel" id="coupons-panel">
         <h3><span data-bn="🎟 প্রমোশন কুপন" data-en="🎟 Coupons">🎟 প্রমোশন কুপন</span></h3>
         <p class="muted">Percent বা flat টাকার কুপন — minimum bill, সর্বোচ্চ ছাড়ের cap, মেয়াদ, মোট ও প্রতি-কাস্টমার ব্যবহারের limit সহ। POS-এ কোড বসালেই ছাড় cart total-এ দেখাবে; ব্যবহার শুধু সম্পূর্ণ sale-এ গুনবে, quotation-এ নয়। Demo: <b>WELCOME10</b> (10%, min ৳500, max ৳200), <b>FLAT50</b> (৳50, min ৳1,000, প্রতি কাস্টমার ১ বার)।</p>
@@ -1515,6 +1526,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=10"></script>
-<script src="app.js?v=132"></script>
+<script src="app.js?v=133"></script>
 </body>
 </html>
