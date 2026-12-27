@@ -105,6 +105,38 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=2'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=3'), 'admin renewal UI wired');
+
+
+/* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
+const adminInput = {
+  shops: [{shopCode:'DHK-001',shopName:'Alpha Store',ownerName:'Rahim',phone:'01711000001',address:'Mirpur'},
+          {shopCode:'DHK-002',shopName:'Beta',ownerName:'Karim',phone:'01811000002'},
+          {shopCode:'DHK-003',shopName:'Gamma',ownerName:'Salam',phone:'01911000003'}],
+  subscriptions: [
+    {id:'S1',shopCode:'DHK-001',planMonths:12,startsAt:'2026-01-01',expiresAt:'2027-01-01',amount:9999,status:'active'},
+    {id:'S0',shopCode:'DHK-001',planMonths:1,startsAt:'2025-01-01',expiresAt:'2025-02-01',amount:999,status:'active'},
+    {id:'S2',shopCode:'DHK-002',planMonths:3,startsAt:'2026-09-01',expiresAt:'2026-12-01',amount:2999,status:'active'}],
+  payments: [{shopCode:'DHK-001',amount:9999,method:'bKash',txnId:'T1',paidAt:'2026-12-05'},
+             {shopCode:'DHK-002',amount:2999,method:'Cash',txnId:'',paidAt:'2026-09-01'}],
+  staff: [{shopCode:'DHK-001',role:'owner'},{shopCode:'DHK-001',role:'salesman'}]
+};
+const beforeAdmin = JSON.stringify(adminInput);
+const view = M.adminShopView(adminInput, '2026-12-27', {});
+eq(view.counts.total, 3); eq(view.counts.none, 1); eq(view.counts.expired, 1);
+eq(view.counts.totalPaid, 12998); eq(view.counts.monthPaid, 9999);
+eq(view.rows.map(r => r.shopCode), ['DHK-002','DHK-003','DHK-001'], 'urgent first: expired, none, expiring');
+eq(view.rows[2].subId, 'S1', 'latest subscription wins');
+eq(view.rows[2].staffCount, 2); ok(view.rows[1].urgent && view.rows[1].planMonths === 0);
+eq(M.adminShopView(adminInput,'2026-12-27',{query:'rahim 01711'}).rows.map(r=>r.shopCode), ['DHK-001']);
+eq(M.adminShopView(adminInput,'2026-12-27',{query:'০১৮১১'}).rows.map(r=>r.shopCode), ['DHK-002'], 'Bangla digit phone search');
+eq(M.adminShopView(adminInput,'2026-12-27',{status:'none'}).rows.map(r=>r.shopCode), ['DHK-003']);
+eq(M.adminShopView(adminInput,'2026-12-27',{plan:'12'}).rows.map(r=>r.shopCode), ['DHK-001']);
+eq(M.adminShopView(adminInput,'2026-12-27',{status:'urgent'}).rows.length, 3);
+eq(JSON.stringify(adminInput), beforeAdmin, 'admin view never mutates input');
+ok(adminHtml.includes('id="shop-search"') && adminHtml.includes('id="plan-filter"') &&
+   adminHtml.includes('id="logout-btn"') && adminHtml.includes('id="sub-preview"') &&
+   adminHtml.includes('data-renew') && adminHtml.includes('data-edit'), 'admin organised UI wired');
+ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml), 'admin key/token never stored');
 
 console.log('membership tests: ' + n + ' passed');
