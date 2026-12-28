@@ -2399,3 +2399,32 @@ html{-webkit-tap-highlight-color:transparent}
   .tile:active,.bottom-nav button:active{transform:none}
 }
 @media print{.mobile-brand{display:none!important}}
+
+/* Mobile suggested-products collapse (2026-12-29): desktop unchanged
+   (toggle hidden, panel display:contents). On phones the product
+   preview list is a flattened drawer under the always-visible
+   barcode/name search, so the page stays short and uncluttered. */
+.mobile-products-toggle{display:none}
+.mobile-products-panel{display:contents}
+@media (max-width:900px){
+  .mobile-products-toggle{display:flex;align-items:center;justify-content:space-between;
+    gap:10px;width:100%;min-height:48px;margin:2px 0 10px;padding:10px 14px;
+    border:1px solid #bcd8c3;border-radius:14px;background:#eef7f0;color:#063d22;
+    font:inherit;font-size:15px;font-weight:700;cursor:pointer;
+    box-shadow:0 2px 8px rgba(23,33,26,.06)}
+  .mobile-products-toggle:active{transform:scale(.99)}
+  .mobile-products-chevron{font-size:20px;line-height:1;transition:transform .22s ease}
+  .mobile-products-toggle[aria-expanded="true"] .mobile-products-chevron{transform:rotate(180deg)}
+  .mobile-products-panel{display:block;min-width:0;max-width:100%;overflow:hidden;
+    max-height:0;opacity:0;visibility:hidden;transform:translateY(-6px);
+    transition:max-height .28s ease,opacity .22s ease,transform .28s ease,visibility .28s}
+  .mobile-products-panel.open{max-height:min(62dvh,560px);opacity:1;visibility:visible;
+    transform:none;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+    margin-top:10px;padding:10px;border:1px solid #e2eae3;border-radius:16px;
+    background:#fff;box-shadow:0 6px 18px rgba(23,33,26,.08);scrollbar-width:thin}
+  .mobile-products-panel .pos-pager{margin-top:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .mobile-products-panel,.mobile-products-chevron{transition:none}
+  .mobile-products-toggle:active{transform:none}
+}

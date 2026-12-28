@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=96">
+<link rel="stylesheet" href="styles.css?v=97">
 </head>
 <body>
 <div class="layout">
@@ -126,9 +126,12 @@
             <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span id="pos-product-count" class="pos-count"></span><span class="pos-kbd-hint" data-bn="Enter = বারকোড" data-en="Enter = barcode">Enter = বারকোড</span></div>
             <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">📷</span><input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"><button id="voice-search-btn" class="voice-mic-btn" type="button" aria-label="Voice search"><span data-bn="🎤 বলুন" data-en="🎤 Speak">🎤 বলুন</span></button></div>
             <div id="cat-rail" class="cat-rail"></div>
+            <button id="mobile-products-toggle" class="mobile-products-toggle" type="button" aria-expanded="false" aria-controls="mobile-products-panel"><span id="mobile-products-toggle-label" data-bn="🛍️ সাজেস্টেড পণ্য দেখুন" data-en="🛍️ Show suggested products">🛍️ সাজেস্টেড পণ্য দেখুন</span><span class="mobile-products-chevron" aria-hidden="true">⌄</span></button>
           </div>
-          <div id="product-grid" class="product-grid"></div>
-          <nav id="pos-pager" class="pos-pager" aria-label="Product pages"></nav>
+          <div id="mobile-products-panel" class="mobile-products-panel">
+            <div id="product-grid" class="product-grid"></div>
+            <nav id="pos-pager" class="pos-pager" aria-label="Product pages"></nav>
+          </div>
         </div>
         <div class="pos-cart panel">
           <h3 class="pos-cart-title"><span aria-hidden="true">🛒</span><span data-i18n="cart">কার্ট</span> <span id="pos-mode-chip" class="chip chip-on"></span><span id="pos-cart-total-mini" class="pos-cart-total-mini"></span><button id="cart-speak-btn" class="mini-btn" type="button"><span data-bn="🔊 মোট শুনুন" data-en="🔊 Hear total">🔊 মোট শুনুন</span></button></h3>
@@ -1617,6 +1620,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=147"></script>
+<script src="app.js?v=148"></script>
 </body>
 </html>

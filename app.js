@@ -10278,7 +10278,7 @@ function emitEvent(type,entityId,payload,baseVersion){
   if(typeof queueAutoSync==='function')queueAutoSync(); // no-op while OFF
   return ev;
 }
-var labelQueue=[];var cart=[],activeCat='সব',posPage=1,posPageKey='',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,editingQuoteId=null,histTab='sales',histLastDocs=[],appliedCouponCode='';
+var labelQueue=[];var cart=[],activeCat='সব',posPage=1,posPageKey='',mobileProductsManualOpen=false,mobileProductsManualClosed=false,invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,editingQuoteId=null,histTab='sales',histLastDocs=[],appliedCouponCode='';
 var I18N={
  bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / Due',reports:'রিপোর্ট',ai:'AI Assistant',settings:'সেটিংস',help:'সাহায্য',
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
@@ -11225,11 +11225,37 @@ function card(label,value,sub){return '<div class="stat-card"><span>'+esc(label)
 
 /* POS */
 function categories(){var set=[LB('সব','All')];state.products.forEach(function(p){if(set.indexOf(p.category)<0)set.push(p.category);});return set;}
+/* Mobile suggested-products drawer: collapsed by default so the POS page
+   stays short; search text or a category tap reveals matching products,
+   clearing search collapses again unless manually opened. Desktop CSS
+   ignores the panel (display:contents, toggle hidden). */
+function mobileProductsShouldShow(o){
+  o=o||{};
+  if(o.manualClosed)return false;
+  return !!(o.manualOpen||String(o.search||'').trim()||o.categorySelected);
+}
+function syncMobileProductsToggle(){
+  var panel=$('mobile-products-panel'),btn=$('mobile-products-toggle');
+  if(!panel||!btn)return;
+  var q=($('pos-search')&&$('pos-search').value||'').trim();
+  var catSel=activeCat&&activeCat!=='সব'&&activeCat!=='All';
+  var open=mobileProductsShouldShow({manualOpen:mobileProductsManualOpen,
+    manualClosed:mobileProductsManualClosed,search:q,categorySelected:catSel});
+  panel.classList.toggle('open',open);
+  btn.setAttribute('aria-expanded',open?'true':'false');
+  var label=$('mobile-products-toggle-label');
+  if(label){
+    var bn=open?'🛍️ সাজেস্টেড পণ্য লুকান':'🛍️ সাজেস্টেড পণ্য দেখুন';
+    var en=open?'🛍️ Hide suggested products':'🛍️ Show suggested products';
+    label.setAttribute('data-bn',bn);label.setAttribute('data-en',en);
+    label.textContent=LB(bn,en);
+  }
+}
 function renderPOS(){
   if(activeCat==='সব'||activeCat==='All')activeCat=LB('সব','All');
   $('cat-rail').innerHTML=categories().map(function(c){
     return '<button class="cat-btn'+(c===activeCat?' active':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>';}).join('');
-  document.querySelectorAll('[data-cat]').forEach(function(b){b.onclick=function(){activeCat=b.dataset.cat;renderPOS();};});
+  document.querySelectorAll('[data-cat]').forEach(function(b){b.onclick=function(){activeCat=b.dataset.cat;mobileProductsManualClosed=false;mobileProductsManualOpen=true;renderPOS();};});
   var q=($('pos-search').value||'').trim().toLowerCase();
   var list=state.products.filter(function(p){
     if(activeCat!==LB('সব','All')&&activeCat!=='সব'&&activeCat!=='All'&&p.category!==activeCat)return false;
@@ -11298,6 +11324,7 @@ function renderPOS(){
   var refSel=$('pos-referral');if(refSel){var curRef=refSel.value;
     refSel.innerHTML='<option value="">'+LB('— রেফার নেই —','— No refer —')+'</option>'+(state.referrals||[]).filter(function(r){return r.active!==false;}).map(function(r){return '<option value="'+esc(r.code)+'">'+esc(r.name)+' · '+esc(r.code)+'</option>';}).join('');
     if(curRef)refSel.value=curRef;}
+  syncMobileProductsToggle();
   renderCart();renderStatus();
 }
 
@@ -11415,7 +11442,7 @@ function renderCart(){
   $('cart-lines').innerHTML=cart.length?cart.map(function(l,i){
     return '<div class="cart-line"><div class="cart-line-head"><strong>'+esc(state.lang==='bn'?l.nameBn:l.nameEn)+'</strong>'+
     '<b class="line-total">'+money(round2(l.price*l.qty))+'</b>'+
-    '<button class="void-btn" data-void="'+i+'" title="'+LB('বাতিল (PIN)','Void (PIN)')+'" aria-label="'+LB('বাতিল (PIN)','Void (PIN)')+'">✕</button></div>'+
+    '<button class="void-btn" data-void="'+i+'" title="'+LB('পণ্য সরান','Remove item')+'" aria-label="'+LB('পণ্য সরান','Remove item')+'">✕</button></div>'+
     '<div class="line-fields">'+
     '<label>'+LB('দাম ৳','Price ৳')+'<input type="number" step="any" min="0" data-line-price="'+i+'" value="'+l.price+'" aria-label="'+LB('একক দাম','Unit price')+'"></label>'+
     '<span class="line-x">×</span>'+
@@ -11440,9 +11467,11 @@ function renderCart(){
     var qwAvail=p?(l.variantId?((productVariants(p).find(function(x){return x.id===l.variantId;})||{}).stock||0):p.stock):0;
     if(!isQuotation&&p&&w>qwAvail){toast(LB('স্টক মাত্র ','Only ')+fmtQty(qwAvail,p.unit,state.lang)+LB(' আছে — এর বেশি বিক্রি করা যাবে না (',' in stock — cannot sell more (')+(state.lang==='en'?l.nameEn:l.nameBn)+')');return;}
     l.qty=w;save();renderCart();};});
+  /* Unsaved cart line removal needs no PIN (any POS role incl. Cashier);
+     PIN gates stay on completed-sale return/refund and overrides. */
   document.querySelectorAll('[data-void]').forEach(function(b){b.onclick=function(){
-    if(!requirePin('void cart line'))return;
-    audit('void_line',cart[+b.dataset.void].nameEn);cart.splice(+b.dataset.void,1);save();renderCart();};});
+    var removed=cart[+b.dataset.void];if(!removed)return;
+    audit('cart_line_removed',removed.nameEn);cart.splice(+b.dataset.void,1);save();renderCart();};});
   var tot=cartTotals();
   if(document.activeElement!==$('pos-discount-amt'))$('pos-discount-amt').value=tot.discount||'';
   if(document.activeElement!==$('pos-payable'))$('pos-payable').value=tot.total||'';
@@ -15735,7 +15764,7 @@ function startVoiceSearch(){
   rec.onresult=function(ev){
     var q=normalizeVoiceQuery(ev.results&&ev.results[0]&&ev.results[0][0]
       ?ev.results[0][0].transcript:'');
-    if(q){var s=$('pos-search'); if(s){s.value=q;renderPOS();}
+    if(q){var s=$('pos-search'); if(s){s.value=q;mobileProductsManualClosed=false;renderPOS();}
       toast(LB('🎤 শুনেছি: ','🎤 Heard: ')+q);}
   };
   rec.onerror=function(){
@@ -15798,7 +15827,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v147',
+    mode:state.settings.membershipMode,appVersion:'v148',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -16127,7 +16156,15 @@ document.addEventListener('DOMContentLoaded',function(){
   renderAutoSyncStatus();
   setInterval(function(){attemptAutoSync('periodic');},60000);
   if(autoSyncOn())setTimeout(function(){attemptAutoSync('startup');},2000);
-  $('pos-search').addEventListener('input',renderPOS);
+  $('pos-search').addEventListener('input',function(){
+    if(($('pos-search').value||'').trim())mobileProductsManualClosed=false;
+    renderPOS();});
+  if($('mobile-products-toggle'))$('mobile-products-toggle').onclick=function(){
+    var panel=$('mobile-products-panel');
+    var open=panel&&panel.classList.contains('open');
+    mobileProductsManualOpen=!open;
+    mobileProductsManualClosed=open;
+    syncMobileProductsToggle();};
   $('pos-search').addEventListener('keydown',function(e){
     if(e.key!=='Enter')return;
     var q=e.target.value.trim();
