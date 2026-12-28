@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=97">
+<link rel="stylesheet" href="styles.css?v=100">
 </head>
 <body>
 <div class="layout">
@@ -1138,32 +1138,32 @@
     </section>
 
     <!-- Settings -->
-    <!-- AI Assistant (free, rule-based, own data) -->
+    <!-- AI Assistant (free, rule-based, own data): chat-first, no stat cards -->
     <section id="screen-ai" class="screen">
+      <div class="ai-wrap">
       <div class="ai-top">
         <span class="ai-top-ico" aria-hidden="true">🤖</span>
         <div>
           <h1 data-i18n="ai">AI Assistant</h1>
-          <p data-bn="দোকানের নিজের হিসাব থেকে উত্তর দেয় — বাইরের AI নয়, internet লাগে না, খরচও নেই।" data-en="Answers from your own shop records — no external AI, no internet, no cost.">দোকানের নিজের হিসাব থেকে উত্তর দেয় — বাইরের AI নয়, internet লাগে না, খরচও নেই।</p>
+          <p data-bn="দোকানের হিসাব সহজে জিজ্ঞেস করুন।" data-en="Ask about your shop accounts in simple words.">দোকানের হিসাব সহজে জিজ্ঞেস করুন।</p>
         </div>
       </div>
-      <div id="ai-day" class="ai-day"></div>
-      <div class="panel">
-        <h3><span data-bn="⚡ আগে যা দেখবেন" data-en="⚡ Look at these first">⚡ আগে যা দেখবেন</span></h3>
-        <div id="ai-insights" class="ai-insights"></div>
-        <div class="btn-row ai-brief-row">
-          <button id="ai-copy-brief" class="btn btn-ghost" type="button"><span data-bn="📋 আজকের ছবি copy" data-en="📋 Copy today's brief">📋 আজকের ছবি copy</span></button>
-          <a id="ai-wa-brief" class="btn btn-ghost" href="https://wa.me/" target="_blank" rel="noopener"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></a>
-        </div>
-      </div>
-      <div class="panel">
-        <h3><span data-bn="💬 জিজ্ঞেস করুন" data-en="💬 Ask">💬 জিজ্ঞেস করুন</span></h3>
+      <div class="panel ai-panel">
+        <h3><span data-bn="কী জানতে চান?" data-en="What do you want to know?">কী জানতে চান?</span></h3>
         <div id="ai-chat" class="ai-chat" aria-live="polite"></div>
-        <div id="ai-chips" class="ai-chips"></div>
+        <div id="ai-chips" class="ai-chips" role="group" aria-label="Suggested questions"></div>
         <div class="ai-ask-row">
           <input id="ai-input" class="search" type="text" autocomplete="off" placeholder="জিজ্ঞেস করুন… যেমন: কোন পণ্য শেষ হবে?">
           <button id="ai-ask" class="btn btn-primary" type="button"><span data-bn="জিজ্ঞেস করুন" data-en="Ask">জিজ্ঞেস করুন</span></button>
         </div>
+        <details class="ai-share">
+          <summary><span data-bn="আজকের ছবি পাঠান" data-en="Send today's brief">আজকের ছবি পাঠান</span></summary>
+          <div class="btn-row ai-brief-row">
+            <button id="ai-copy-brief" class="btn btn-ghost" type="button"><span data-bn="📋 Copy করুন" data-en="📋 Copy">📋 Copy করুন</span></button>
+            <a id="ai-wa-brief" class="btn btn-ghost" href="https://wa.me/" target="_blank" rel="noopener"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></a>
+          </div>
+        </details>
+      </div>
       </div>
     </section>
 
@@ -1620,6 +1620,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=148"></script>
+<script src="app.js?v=151"></script>
 </body>
 </html>

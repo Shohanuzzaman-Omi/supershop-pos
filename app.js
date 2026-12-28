@@ -3025,13 +3025,13 @@ var HELP_TOPICS=[
 {id:'ai-assistant',icon:'🤖',bn:'AI Assistant — হিসাব জিজ্ঞেস করুন',en:'AI Assistant — ask your accounts',
  purposeBn:'দোকানের নিজের হিসাব থেকে উত্তর — কোন পণ্য শেষ হবে, কার Due বেশি, আজকের লাভ কত। বাইরের AI নয়, internet লাগে না, খরচ নেই।',
  purposeEn:'Answers from your own shop records — what will run out, who owes the most due, today\'s profit. No external AI, no internet, no cost.',
- steps:[['বাঁয়ের মেনু / নিচের বার থেকে 🤖 AI Assistant খুলুন — উপরে আজকের বিক্রি, Due আর order-এর ছবি, মাঝখানে জরুরি card সাজানো থাকবে।','Open 🤖 AI Assistant from the side menu / bottom bar — today\'s sales, due and ordering at the top, urgent cards ranked in the middle.'],
- ['নিচের তৈরি প্রশ্নে চাপ দিন অথবা নিজে লিখুন — যেমন “কোন পণ্য শেষ হবে?”, “কার Due বেশি?”, “আজকের লাভ কত?”','Tap a ready question or type your own — e.g. "What will run out?", "Who owes the most due?", "What is today\'s profit?"'],
- ['📋 Copy / 💬 WhatsApp দিয়ে আজকের পুরো ছবি মালিককে পাঠাতে পারবেন। Assistant নিজে থেকে stock, দাম বা টাকা বদলায় না।','Send the whole day picture to the owner with 📋 Copy / 💬 WhatsApp. The assistant changes no stock, price or money by itself.'],
+ steps:[['বাঁয়ের মেনু / নিচের বার থেকে 🤖 AI Assistant খুলুন। পর্দাটা সহজ chat-এর মতো — লেখার ঘরের ঠিক উপরে এক লাইনে তৈরি প্রশ্ন থাকে, পাশাপাশি সরিয়ে (swipe করে) সবগুলো দেখে চাপ দিন, অথবা নিজে লিখে জিজ্ঞেস করুন।','Open 🤖 AI Assistant from the side menu / bottom bar. It is a simple chat page — ready questions sit in one line just above the typing box; swipe sideways to see them all and tap one, or type your own.'],
+ ['প্রতিটি উত্তরের ঠিক নিচে 🔊 শুনুন চাপ দিলে উত্তরটা ভয়েসে শুনতে পাবেন; আবার চাপ দিলে থেমে যাবে।','Tap 🔊 Listen directly below any reply to hear that reply aloud; tap again to stop.'],
+ ['নিচের “আজকের ছবি পাঠান” খুলে 📋 Copy / 💬 WhatsApp দিয়ে আজকের ছবি মালিককে পাঠাতে পারবেন। Assistant নিজে থেকে stock, দাম বা টাকা বদলায় না।','Open “Send today\'s brief” below to copy or WhatsApp the day picture to the owner. The assistant changes no stock, price or money by itself.'],
  ['উত্তরের নিচে ➡ খুলুন চাপ দিলে সরাসরি সেই পর্দায় যাবেন — যেমন order list থেকে Purchase পর্দায়।','Tap ➡ Open under an answer to jump straight to that screen — for example from the order list to Purchase.']],
  tipBn:'লাভের হিসাব Manager/Owner-ই দেখতে পাবেন; Cashier stock, Due আর মেয়াদের উত্তর পাবেন।',
  tipEn:'Profit figures are Manager/Owner only; a cashier gets stock, due and expiry answers.',
- kw:'ai assistant robot ask question profit reorder due expiry chat হিসাব জিজ্ঞেস প্রশ্ন লাভ'}];
+ kw:'ai assistant robot ask question profit reorder due expiry chat voice listen speaker হিসাব জিজ্ঞেস প্রশ্ন লাভ ভয়েস শুনুন'}];
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -8781,7 +8781,7 @@ var TR_PAIRS=[
 ["শেষ ৯০ দিন","শেষ ৯০ দিন","Last 90 days"],
 ["সব segment","সব সেগমেন্ট","All segments"],
 ["সব কাস্টমার","সব কাস্টমার","All customers"],
-["সব পণ্য","সব পণ্য","All products"],["Product pages","পণ্যের পেজ","Product pages"],
+["সব পণ্য","সব পণ্য","All products"],["Product pages","পণ্যের পেজ","Product pages"],["Suggested questions","তৈরি প্রশ্ন","Suggested questions"],
 ["সবচেয়ে বেশি খরচ","সবচেয়ে বেশি খরচ","Highest expense"],
 ["সবচেয়ে বেশি বার","সবচেয়ে বেশি বার","Most frequent"],
 ["সম্পদের নাম *","সম্পদের নাম *","Asset name *"],
@@ -10336,6 +10336,7 @@ function showScreen(name){
     name=defaultScreenFor(currentUser.role);}
   document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='screen-'+name);});
   document.querySelectorAll('[data-nav]').forEach(function(b){b.classList.toggle('active',b.dataset.nav===name);});
+  if(name!=='ai'&&typeof aiStopSpeaking==='function')aiStopSpeaking();
   if(name==='dashboard'){renderDashboard();renderSetupPanel();}
   if(name==='pos')renderPOS();
   if(name==='inventory')renderInventory();
@@ -10407,7 +10408,7 @@ function applyLang(){
   translateDom(document.body);startLangObserver();
   if(typeof window!=='undefined'&&window.renderPwaStatus)window.renderPwaStatus();
   if($('help-list'))renderHelp();
-  if($('ai-insights'))renderAiAssistant();
+  if($('ai-chat')){if(typeof aiStopSpeaking==='function')aiStopSpeaking();renderAiAssistant();}
   if($('setup-checklist'))renderSetupPanel();
   if($('data-health-list'))renderDataHealth();
   if($('ecom-summary'))renderEcommerce();
@@ -10471,47 +10472,63 @@ function renderHelp(){
   box.querySelectorAll('[data-help-go]').forEach(function(b){
     b.onclick=function(){showScreen(b.dataset.helpGo);};});
 }
-/* AI Assistant screen: chat-style questions + ranked insight cards.
-   Answers come from aiAnswer/aiAssistantInsights over live state;
-   chat history lives only in memory for this session (never saved). */
-var aiChat=[];
+/* AI Assistant screen: simple chat-first questions.
+   Answers come from aiAnswer over live state; chat history lives
+   only in memory for this session (never saved). No stat/insight
+   cards here — the same figures are available by asking in chat. */
+var aiChat=[],aiChatSeq=0,aiSpeakingId=null,aiSpeechToken=0;
 function aiToday(){return new Date().toISOString().slice(0,10);}
 function aiData(){return {products:state.products,customers:state.customers,
   suppliers:state.suppliers,sales:state.sales,returns:state.returns,
   purchaseOrders:state.purchaseOrders,purchases:state.purchases,
   expenses:state.expenses,recurringExpenses:state.recurringExpenses,
   cheques:state.cheques,lostSales:state.lostSales,settings:state.settings};}
+function aiSpeechSupported(){
+  return typeof window!=='undefined'&&'speechSynthesis' in window&&
+    !!window.SpeechSynthesisUtterance;}
+function aiUpdateVoiceButtons(){
+  document.querySelectorAll('[data-ai-speak]').forEach(function(b){
+    var speaking=aiSpeakingId!==null&&+b.dataset.aiSpeak===aiSpeakingId;
+    b.classList.toggle('is-speaking',speaking);
+    b.setAttribute('aria-pressed',speaking?'true':'false');
+    b.setAttribute('aria-label',speaking?LB('ভয়েস থামান','Stop voice'):
+      LB('উত্তরটি শুনুন','Listen to this reply'));
+    b.innerHTML=speaking?'⏹ '+esc(LB('থামান','Stop')):'🔊 '+esc(LB('শুনুন','Listen'));});}
+function aiStopSpeaking(){
+  aiSpeechToken++;aiSpeakingId=null;
+  if(aiSpeechSupported())window.speechSynthesis.cancel();
+  aiUpdateVoiceButtons();}
+function aiSpeakReply(id){
+  var m=aiChat.filter(function(x){return x.id===id;})[0];
+  if(!m)return;
+  if(aiSpeakingId===id){aiStopSpeaking();return;}
+  if(!aiSpeechSupported()){
+    toast(LB('🔊 এই browser-এ voice নেই — উত্তরটা পড়ে নিন',
+      '🔊 Voice is not available in this browser — please read the reply'));
+    return;}
+  var token=++aiSpeechToken;
+  window.speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(LB(m.bn,m.en));
+  u.lang=state.lang==='en'?'en-GB':'bn-BD';u.rate=0.95;
+  var v=pickVoice(window.speechSynthesis.getVoices(),state.lang);
+  if(v)u.voice=v;
+  aiSpeakingId=id;
+  u.onend=u.onerror=function(){
+    if(token!==aiSpeechToken)return;
+    aiSpeakingId=null;aiUpdateVoiceButtons();};
+  aiUpdateVoiceButtons();
+  window.speechSynthesis.speak(u);}
 function aiAsk(q){
   q=String(q||'').trim();if(!q)return;
   var a=aiAnswer(q,aiData(),aiToday(),currentUser?currentUser.role:'');
-  aiChat.push({q:q,bn:a.answerBn,en:a.answerEn,go:a.go});
+  aiChat.push({id:++aiChatSeq,q:q,bn:a.answerBn,en:a.answerEn,go:a.go});
   if(aiChat.length>30)aiChat=aiChat.slice(-30);
   renderAiAssistant();
   var box=$('ai-chat');if(box)box.scrollTop=box.scrollHeight;}
 function renderAiAssistant(){
-  var ins=$('ai-insights');if(!ins)return;
+  var chat=$('ai-chat'),chips=$('ai-chips');
+  if(!chat&&!chips)return;
   var role=currentUser?currentUser.role:'';
-  var r=aiAssistantInsights(aiData(),aiToday(),role);
-  var day=$('ai-day');
-  if(day)day.innerHTML=
-    '<span class="ai-day-chip">🧾 '+esc(LB('আজকের বিক্রি','Sales today'))+' <strong>'+esc(money(r.day.total))+'</strong></span>'+
-    '<span class="ai-day-chip">🧾 '+r.day.invoices+' '+esc(LB('বিল','bills'))+'</span>'+
-    (aiCanSeeMoney(role)?'<span class="ai-day-chip">💰 '+esc(LB('আজকের লাভ','Profit today'))+' <strong>'+esc(money(r.day.profit))+'</strong></span>':'')+
-    '<span class="ai-day-chip">👥 Due <strong>'+esc(money(r.due.total))+'</strong></span>'+
-    '<span class="ai-day-chip">📦 '+esc(LB('order দরকার','to order'))+' <strong>'+r.reorder.orderRows+'</strong></span>';
-  ins.innerHTML=r.insights.length?r.insights.map(function(i){
-    var goBtn=(i.go&&currentUser&&canAccess(role,i.go))
-      ?'<button type="button" class="btn btn-ghost ai-go" data-ai-go="'+esc(i.go)+'">'+
-        esc(LB('➡ খুলুন','➡ Open'))+'</button>':'';
-    return '<article class="ai-card ai-sev-'+esc(i.severity)+'">'+
-      '<div class="ai-card-head"><span class="ai-card-ico" aria-hidden="true">'+esc(i.icon)+'</span>'+
-      '<strong>'+esc(LB(i.titleBn,i.titleEn))+'</strong></div>'+
-      '<p>'+esc(LB(i.bodyBn,i.bodyEn))+'</p>'+goBtn+'</article>';}).join('')
-    :'<p class="muted ai-none">'+esc(LB('🎉 জরুরি কিছু নেই — stock, Due আর মেয়াদ ঠিক আছে।',
-      '🎉 Nothing urgent — stock, due and expiry look fine.'))+'</p>';
-  ins.querySelectorAll('[data-ai-go]').forEach(function(b){
-    b.onclick=function(){showScreen(b.dataset.aiGo);};});
-  var chips=$('ai-chips');
   if(chips){chips.innerHTML=AI_SUGGESTIONS.map(function(s){
       return '<button type="button" class="ai-chip" data-ai-q="'+esc(s.id)+'">'+
         esc(LB(s.bn,s.en))+'</button>';}).join('');
@@ -10519,18 +10536,26 @@ function renderAiAssistant(){
       b.onclick=function(){
         var s=AI_SUGGESTIONS.filter(function(x){return x.id===b.dataset.aiQ;})[0];
         if(s)aiAsk(LB(s.bn,s.en));};});}
-  var chat=$('ai-chat');
   if(chat){chat.innerHTML=aiChat.length?aiChat.map(function(m){
       var goBtn=(m.go&&currentUser&&canAccess(role,m.go))
-        ?'<button type="button" class="btn btn-ghost ai-go" data-ai-go="'+esc(m.go)+'">'+
-          esc(LB('➡ খুলুন','➡ Open'))+'</button>':'';
-      return '<div class="ai-msg ai-msg-q">'+esc(m.q)+'</div>'+
-        '<div class="ai-msg ai-msg-a">🤖 '+esc(LB(m.bn,m.en)).replace(/\n/g,'<br>')+
-        (goBtn?'<div class="ai-msg-go">'+goBtn+'</div>':'')+'</div>';}).join('')
-    :'<p class="muted ai-none">'+esc(LB('নিচের প্রশ্নে চাপ দিন অথবা নিজে লিখে জিজ্ঞেস করুন।',
-      'Tap a question below or type your own.'))+'</p>';
+        ?'<div class="ai-msg-go"><button type="button" class="btn btn-ghost ai-go" data-ai-go="'+
+          esc(m.go)+'">'+esc(LB('➡ খুলুন','➡ Open'))+'</button></div>':'';
+      var speaking=aiSpeakingId===m.id;
+      return '<div class="ai-turn"><div class="ai-msg ai-msg-q">'+esc(m.q)+'</div>'+
+        '<div class="ai-reply"><div class="ai-msg ai-msg-a">'+
+        esc(LB(m.bn,m.en)).replace(/\n/g,'<br>')+goBtn+'</div>'+
+        '<button type="button" class="ai-speak-btn'+(speaking?' is-speaking':'')+
+        '" data-ai-speak="'+m.id+'" aria-pressed="'+(speaking?'true':'false')+
+        '" aria-label="'+esc(speaking?LB('ভয়েস থামান','Stop voice'):
+          LB('উত্তরটি শুনুন','Listen to this reply'))+'">'+
+        (speaking?'⏹ '+esc(LB('থামান','Stop')):'🔊 '+esc(LB('শুনুন','Listen')))+
+        '</button></div></div>';}).join('')
+    :'<p class="muted ai-none">'+esc(LB('উপরের প্রশ্নে চাপ দিন, অথবা নিজে লিখে জিজ্ঞেস করুন।',
+      'Tap a question above, or type your own.'))+'</p>';
     chat.querySelectorAll('[data-ai-go]').forEach(function(b){
-      b.onclick=function(){showScreen(b.dataset.aiGo);};});}
+      b.onclick=function(){showScreen(b.dataset.aiGo);};});
+    chat.querySelectorAll('[data-ai-speak]').forEach(function(b){
+      b.onclick=function(){aiSpeakReply(+b.dataset.aiSpeak);};});}
   var input=$('ai-input');
   if(input)input.placeholder=LB('জিজ্ঞেস করুন… যেমন: কোন পণ্য শেষ হবে?',
     'Ask… e.g. what will run out?');
@@ -15827,7 +15852,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v148',
+    mode:state.settings.membershipMode,appVersion:'v151',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
