@@ -9927,6 +9927,7 @@ var AI_SUGGESTIONS=[
   {id:'staff',bn:'এই মাসে কে সবচেয়ে বেশি বিক্রি করেছে?',en:'Who sold the most this month?'},
   {id:'dead',bn:'কোন পণ্য একদম চলে না? কত টাকা আটকে আছে?',en:'Which products do not sell? How much money is stuck?'},
   {id:'customers',bn:'সেরা কাস্টমার কারা?',en:'Who are our best customers?'},
+  {id:'peak',bn:'কোন সময়ে বিক্রি সবচেয়ে বেশি?',en:'When do we sell the most?'},
   {id:'help',bn:'তুমি কী কী পারো?',en:'What can you do?'}];
 
 /* v155 understanding engine: the same store question arrives in Bangla,
@@ -9985,7 +9986,16 @@ function aiNorm(q){
     inactive:'আসে না',worst:'সবচেয়ে কম',least:'সবচেয়ে কম',
     seller:'বিক্রি',sellers:'বিক্রি',selling:'বিক্রি',kene:'কেনে',
     kenen:'কেনে',atke:'আটকে',jara:'যারা',ashe:'আসে',cholena:'চলছে না',
-    hoyna:'হয় না',hoy:'হয়',na:'না'};
+    hoyna:'হয় না',hoy:'হয়',na:'না',somoy:'সময়',kokhon:'কখন',
+    ghonta:'ঘণ্টা',hour:'ঘণ্টা',hours:'ঘণ্টা',bhir:'ভিড়',byasto:'ব্যস্ত',
+    busy:'ব্যস্ত',busiest:'ব্যস্ত',sokale:'সকালে',bikele:'বিকেলে',
+    sondhay:'সন্ধ্যায়',shukrobar:'শুক্রবার',shonibar:'শনিবার',
+    robibar:'রবিবার',sombar:'সোমবার',mongolbar:'মঙ্গলবার',
+    budhbar:'বুধবার',brihospotibar:'বৃহস্পতিবার',friday:'শুক্রবার',
+    saturday:'শনিবার',sunday:'রবিবার',monday:'সোমবার',
+    tuesday:'মঙ্গলবার',wednesday:'বুধবার',thursday:'বৃহস্পতিবার',weekday:'বার',when:'কখন',somoye:'সময়ে',naki:'নাকি',kemon:'কেমন',
+    shukrobare:'শুক্রবারে',shonibare:'শনিবারে',robibare:'রবিবারে',
+    fridays:'শুক্রবারে',saturdays:'শনিবারে',sundays:'রবিবারে'};
   s=s.split(' ').map(function(w){return words[w]||w;}).join(' ');
   return s;}
 function aiNear(a,b){ /* typo tolerance: edit distance <=1, incl. swap */
@@ -10134,6 +10144,7 @@ function aiFollowUps(intent){
     staff:[['এই মাসে ক্যাশ কত, bKash কত এসেছে?','Cash vs bKash this month?'],['এই মাসের লাভ কত?','Profit this month?'],['সবচেয়ে বেশি বিক্রি কোন পণ্যের?','Which product sells most?']],
     dead:[['শেষ ৯০ দিনে কোন পণ্য চলে না?','What has not sold in 90 days?'],['সেরা কাস্টমার কারা?','Who are our best customers?'],['সবচেয়ে বেশি বিক্রি কোন পণ্যের?','Which product sells most?']],
     customers:[['হারানো কাস্টমার কারা?','Which customers have stopped coming?'],['নিয়মিত কাস্টমার কারা?','Who are our regular customers?'],['কার Due সবচেয়ে বেশি?','Who owes the most due?']],
+    peak:[['কোন দিনে বিক্রি সবচেয়ে বেশি?','Which weekday sells most?'],['শুক্রবারে বিক্রি কেমন হয়?','How are Fridays?'],['আজকের বিক্রি কত?','Sales today?']],
     clarify:[['আজকের বিক্রি কত?','Sales today?'],['কার Due সবচেয়ে বেশি?','Who owes the most due?']],
     unknown:[['আজকের বিক্রি কত?','How much did we sell today?'],
       ['কোন পণ্য শেষ হবে?','What will run out?'],
@@ -11003,6 +11014,104 @@ function aiCustomerAnswer(question,data,today,role,context){
     en3.push('Of these, '+regCount+' are regulars (at least 3 bills).');}
   return out(bn3.join('\n'),en3.join('\n'));}
 
+/* v168 peak-time / weekday pattern (run 7/10): a shopkeeper plans staff
+   and stock around WHEN the shop sells — "কোন সময়ে বিক্রি বেশি?",
+   "kon dine bhir beshi", "which weekday is best?", "শুক্রবারে কেমন
+   বিক্রি হয়?". Reuse the read-only sales heatmap (weekday x hour, Dhaka
+   local) over the asked period (default last 90 days so weekdays repeat
+   enough to compare fairly), rank hours and weekdays by average, name
+   the quiet hour, and say plainly how many bills had no recorded time
+   instead of guessing them into an hour. */
+function aiPeakAnswer(question,data,today,role,context){
+  var s=aiNorm(question);
+  var named=null;
+  HEAT_WEEKDAYS.forEach(function(w){if(s.indexOf(w.bn)>=0)named=w;});
+  var hourQ=/কোন সময়|কখন|ঘণ্টা|ভিড়|ব্যস্ত|peak|সকালে নাকি|বিকেলে নাকি|সন্ধ্যায় নাকি|সময়ে বেশি|সময়টায় বেশি/.test(s);
+  var dayQ=/কোন দিন|কোন বার|কোনদিন|সপ্তাহের কোন|বারে বেশি|সেরা দিন|ভালো দিন|দিনে বেশি/.test(s);
+  var namedQ=!!named&&/বিক্রি|কেমন|কত|বিল|ভিড়|ব্যস্ত|বেশি/.test(s)&&!/তারিখ/.test(s);
+  if(!hourQ&&!dayQ&&!namedQ)return null;
+  if(/(^| )কেন( |$)|কারণ/.test(s))return null; /* causal why owns কেন */
+  if(/শেষ হবে|order|অর্ডার|মেয়াদ|খোলে|বন্ধ হয়|খোলা থাকে/.test(s))return null;
+  var ent=aiFindEntity(question,data);
+  if(ent&&(ent.kind==='product'||ent.kind==='customer'))return null;
+  var per;
+  if(aiHasPeriod(s)&&!/সপ্তাহের/.test(s))per=aiPeriod(question,today);
+  else{var endMs=Date.parse(String(today).slice(0,10)+'T00:00:00Z');
+    per={start:new Date(endMs-89*864e5).toISOString().slice(0,10),
+      end:String(today).slice(0,10),labelBn:'শেষ ৯০ দিনে',
+      labelEn:'in the last 90 days',days:90};}
+  function out(bn,en){return {intent:'peak',answerBn:bn,answerEn:en,
+    go:'reports',period:per,followUps:aiFollowUps('peak')};}
+  var heat=salesHeatmap(data,{from:per.start,to:per.end});
+  var knownBills=heat.hourRows.reduce(function(a,x){return a+x.invoices;},0);
+  if(!knownBills)return out(
+    '🕐 '+per.labelBn+' সময়সহ কোনো বিলের হিসাব নেই — বিলের সময় লেখা থাকলেই কোন ঘণ্টায়/কোন বারে বিক্রি বেশি সেটা বলতে পারব। POS থেকে বিল করলেই সময় নিজে থেকে লেখা হয়।',
+    '🕐 No bills with a recorded time '+per.labelEn+' — once bills carry their time I can say which hour and weekday sell most. Bills made in the POS record the time automatically.');
+  var hours=heat.hourRows.filter(function(x){return x.invoices>0;})
+    .sort(function(a,b){return b.net-a.net||b.invoices-a.invoices;});
+  var topH=hours[0],quietH=hours[hours.length-1];
+  var days=heat.weekdayRows.filter(function(x){return x.invoices>0;})
+    .sort(function(a,b){return (b.avgPerDay||0)-(a.avgPerDay||0);});
+  var topD=days[0];
+  function bar(v,max){var n=max>0?Math.max(1,Math.round(v/max*10)):0;
+    var t='';for(var i=0;i<n;i++)t+='█';return t;}
+  var bn=[],en=[];
+  if(named&&namedQ&&!hourQ&&!dayQ){
+    var nd=heat.weekdayRows.filter(function(x){return x.dow===named.dow;})[0];
+    var rank=days.map(function(x){return x.dow;}).indexOf(named.dow)+1;
+    if(!nd||!nd.invoices)return out(
+      '🗓️ '+per.labelBn+' '+named.bn+'ে সময়সহ কোনো বিল নেই — তাই ওই বারের হিসাব বলা যাচ্ছে না।',
+      '🗓️ No timed bills on '+named.en+'s '+per.labelEn+' — so there is nothing to report for that weekday.');
+    bn.push('🗓️ '+named.bn+' '+per.labelBn+': মোট '+aiTk(nd.net)+' · '+
+      nd.invoices+'টি বিল · প্রতি '+named.bn+'ে গড়ে '+aiTk(nd.avgPerDay||0)+
+      ' · গড় বিল '+aiTk(nd.avgBasket)+'।');
+    en.push('🗓️ '+named.en+'s '+per.labelEn+': '+aiTk(nd.net)+' total · '+
+      nd.invoices+' bills · '+aiTk(nd.avgPerDay||0)+' per '+named.en+
+      ' on average · average bill '+aiTk(nd.avgBasket)+'.');
+    if(rank>0&&days.length>1){
+      bn.push('সপ্তাহের বারগুলোর মধ্যে '+named.bn+' '+rank+' নম্বরে; সেরা '+
+        topD.bn+' (গড়ে '+aiTk(topD.avgPerDay||0)+'/দিন)।');
+      en.push(named.en+' ranks #'+rank+' of the weekdays; best is '+
+        topD.en+' ('+aiTk(topD.avgPerDay||0)+' per day on average).');}
+  }else{
+    bn.push('🕐 '+per.labelBn+' সবচেয়ে বেশি বিক্রি '+topH.hourLabel+
+      ' ঘণ্টায় — '+aiTk(topH.net)+' ('+topH.sharePct+'%) · '+
+      topH.invoices+'টি বিল।');
+    en.push('🕐 Busiest hour '+per.labelEn+': '+topH.hourLabel+' — '+
+      aiTk(topH.net)+' ('+topH.sharePct+'%) · '+topH.invoices+' bills.');
+    hours.slice(0,3).forEach(function(x){
+      bn.push(bar(x.net,topH.net)+' '+x.hourLabel+' · '+aiTk(x.net)+
+        ' · '+x.invoices+'টি বিল');
+      en.push(bar(x.net,topH.net)+' '+x.hourLabel+' · '+aiTk(x.net)+
+        ' · '+x.invoices+' bills');});
+    if(quietH&&quietH.hour!==topH.hour){
+      bn.push('সবচেয়ে শান্ত ঘণ্টা '+quietH.hourLabel+' — '+aiTk(quietH.net)+
+        ' · '+quietH.invoices+'টি বিল।');
+      en.push('Quietest active hour: '+quietH.hourLabel+' — '+
+        aiTk(quietH.net)+' · '+quietH.invoices+' bills.');}
+    if(topD){
+      bn.push('🗓️ সেরা বার '+topD.bn+' — প্রতি '+topD.bn+'ে গড়ে '+
+        aiTk(topD.avgPerDay||0)+' · গড় বিল '+aiTk(topD.avgBasket)+'।');
+      en.push('🗓️ Best weekday: '+topD.en+' — '+aiTk(topD.avgPerDay||0)+
+        ' per '+topD.en+' on average · average bill '+
+        aiTk(topD.avgBasket)+'.');
+      if(days.length>1){
+        var wdBn=days.map(function(x){return x.bn+' '+aiTk(x.avgPerDay||0);}).join(' · ');
+        var wdEn=days.map(function(x){return x.en+' '+aiTk(x.avgPerDay||0);}).join(' · ');
+        bn.push('বার অনুযায়ী গড়/দিন: '+wdBn+'।');
+        en.push('Average per day by weekday: '+wdEn+'.');}}
+    if(heat.peakCell){
+      bn.push('সবচেয়ে জমজমাট সময় '+heat.peakCell.weekdayBn+' '+
+        heat.peakCell.hourLabel+' ('+aiTk(heat.peakCell.net)+') — ওই সময়ের আগে stock ও কাউন্টার তৈরি রাখুন।');
+      en.push('Peak slot: '+heat.peakCell.weekdayEn+' '+
+        heat.peakCell.hourLabel+' ('+aiTk(heat.peakCell.net)+
+        ') — have stock and the counter ready before it.');}
+  }
+  if(heat.unknown&&heat.unknown.invoices){
+    bn.push('ℹ️ '+heat.unknown.invoices+'টি বিলে সময় লেখা ছিল না, সেগুলো ঘণ্টার হিসাবে ধরা হয়নি।');
+    en.push('ℹ️ '+heat.unknown.invoices+' bills had no recorded time and are not counted in the hourly figures.');}
+  return out(bn.join('\n'),en.join('\n'));}
+
 function aiAnswer(question,data,today,role,context){
   data=data||{};today=String(today||new Date().toISOString().slice(0,10)).slice(0,10);
   var intent=aiIntent(question,context),money=aiCanSeeMoney(role);
@@ -11028,6 +11137,8 @@ function aiAnswer(question,data,today,role,context){
   if(staffAns)return staffAns;
   var payAns=aiPaymentAnswer(question,data,today,role,context);
   if(payAns)return payAns;
+  var peakAns=aiPeakAnswer(question,data,today,role,context);
+  if(peakAns)return peakAns;
   var r=aiAssistantInsights(data,today,role);
   var entAns=aiEntityAnswer(question,data,today,role);
   if(entAns&&(intent==='unknown'||intent==='due'||intent==='reorder'||
@@ -11035,8 +11146,8 @@ function aiAnswer(question,data,today,role,context){
      intent==='dead'||intent==='customers'||entAns.intent==='clarify'||
      /দাম|আছে|পাওয়া|price|ache|dam/.test(aiNorm(question))))return entAns;
   if(intent==='help'){
-    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), মাস শেষে/আগামী মাসে কত হতে পারে (“মাস শেষে বিক্রি কত দাঁড়াবে?” — দৈনিক গতি থেকে rangeসহ অনুমান), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। ক্যাশ/bKash/Nagad/কার্ডে কত এসেছে ও বাকি আদায় (“আজ ক্যাশ কত, bKash কত?”), কে সবচেয়ে বেশি বিক্রি করেছে (Manager/Owner), কোন পণ্য একদম চলে না ও কত টাকা আটকে আছে (“কোন পণ্যে টাকা আটকে আছে?” — dead/slow পণ্য, শেষ বিক্রি, সরানোর পরামর্শ; টাকার হিসাব Manager/Owner), সেরা/নিয়মিত/হারানো কাস্টমার কারা (“সেরা কাস্টমার কারা?”, “যারা আসে না”)। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
-      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what it may reach by month end or next month ("what might sales reach by month end?" — a range from your daily pace), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. how much came in by cash/bKash/Nagad/card and due collected (\"cash vs bKash today?\"), who sold the most (Manager/Owner), which products do not sell and how much money is stuck ("which products have money stuck in them?" — dead/slow items, last sold, clearing advice; money figures Manager/Owner), and who your best/regular/inactive customers are ("who are our best customers?", "who has stopped coming?"). You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
+    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), মাস শেষে/আগামী মাসে কত হতে পারে (“মাস শেষে বিক্রি কত দাঁড়াবে?” — দৈনিক গতি থেকে rangeসহ অনুমান), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। ক্যাশ/bKash/Nagad/কার্ডে কত এসেছে ও বাকি আদায় (“আজ ক্যাশ কত, bKash কত?”), কে সবচেয়ে বেশি বিক্রি করেছে (Manager/Owner), কোন পণ্য একদম চলে না ও কত টাকা আটকে আছে (“কোন পণ্যে টাকা আটকে আছে?” — dead/slow পণ্য, শেষ বিক্রি, সরানোর পরামর্শ; টাকার হিসাব Manager/Owner), সেরা/নিয়মিত/হারানো কাস্টমার কারা (“সেরা কাস্টমার কারা?”, “যারা আসে না”)। কোন সময়ে/কোন বারে বিক্রি সবচেয়ে বেশি ও শুক্রবারে কেমন হয় (“কোন সময়ে বিক্রি বেশি?” — সেরা ঘণ্টা, সেরা বার, শান্ত সময়)। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
+      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what it may reach by month end or next month ("what might sales reach by month end?" — a range from your daily pace), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. how much came in by cash/bKash/Nagad/card and due collected (\"cash vs bKash today?\"), who sold the most (Manager/Owner), which products do not sell and how much money is stuck ("which products have money stuck in them?" — dead/slow items, last sold, clearing advice; money figures Manager/Owner), and who your best/regular/inactive customers are ("who are our best customers?", "who has stopped coming?"). When you sell most and how a weekday does ("when do we sell the most?" — best hour, best weekday, quiet hour). You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
   if(intent==='compare'){
     var sN=aiNorm(question);
     var metric=/লাভ/.test(sN)?'profit':(/খরচ/.test(sN)?'expenses':'total');
@@ -11208,7 +11319,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
   productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
-  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse,aiPaymentAnswer:aiPaymentAnswer,aiStaffAnswer:aiStaffAnswer,aiDeadAnswer:aiDeadAnswer,aiCustomerAnswer:aiCustomerAnswer};
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse,aiPaymentAnswer:aiPaymentAnswer,aiStaffAnswer:aiStaffAnswer,aiDeadAnswer:aiDeadAnswer,aiCustomerAnswer:aiCustomerAnswer,aiPeakAnswer:aiPeakAnswer};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -17300,7 +17411,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v167',
+    mode:state.settings.membershipMode,appVersion:'v168',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
