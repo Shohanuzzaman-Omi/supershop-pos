@@ -3116,3 +3116,51 @@ html[data-theme="dark"] .pos-sec-actions{background:#171d33}
   #hist-summary .stat-card strong{font-size:16.5px;white-space:nowrap}
   #hist-summary .stat-card small{display:none}
 }
+
+/* v161 mobile Inventory list page (mobile layout run 3/3): the 14 task
+   cards become one horizontal chip rail on phones, so the stock list is
+   the main part of the page on the first screen. Desktop hub unchanged;
+   only the list head + empty state are shared. */
+.inv-list-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 10px}
+.inv-list-head strong{font-size:17px}
+.inv-list-meta{color:var(--muted);font-size:13px;font-weight:600}
+.inv-new-product{margin-left:auto;min-height:44px;padding:9px 16px;border-radius:11px;font-size:14.5px}
+.inv-empty{text-align:center;padding:30px 16px 26px}
+.inv-empty-ico{font-size:44px;line-height:1;margin-bottom:10px}
+.inv-empty strong{display:block;font-size:17px;color:var(--ink);margin-bottom:6px}
+.inv-empty p{color:var(--muted);font-size:14px;margin:0 auto 16px;max-width:420px;line-height:1.55}
+.inv-empty-cta{min-height:46px;padding:10px 22px;font-size:15px}
+@media (max-width:700px){
+  #screen-inventory h1{font-size:21px;margin-bottom:10px}
+  #screen-inventory .inv-intro{display:none}
+  /* task hub = one chip rail, active task filled */
+  #screen-inventory .inv-hub{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;
+    margin:0 -2px 12px;padding:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #screen-inventory .inv-hub::-webkit-scrollbar{display:none}
+  #screen-inventory .inv-task{flex:0 0 auto;min-height:48px;padding:9px 14px;gap:8px;
+    border-width:1.5px;border-radius:999px}
+  #screen-inventory .inv-task-icon{font-size:19px}
+  #screen-inventory .inv-task-text strong{font-size:14.5px;white-space:nowrap}
+  #screen-inventory .inv-task-text small{display:none}
+  #screen-inventory .inv-task.is-active{background:var(--primary);border-color:var(--primary);
+    color:#fff;box-shadow:0 2px 10px rgba(14,107,58,.25)}
+  /* stock panel: compact top, the list is the page */
+  #inv-table-panel{padding:13px 12px 8px;min-height:44dvh}
+  #inv-table-panel>h3,#inv-table-panel>.muted{display:none}
+  #inv-table-panel .inv-stock-tools{grid-template-columns:1fr 1fr;gap:9px;margin:0 0 10px}
+  #inv-table-panel .inv-stock-search-wrap{grid-column:1/-1}
+  #inv-table-panel .inv-stock-search{min-height:50px;font-size:16px;border-radius:12px}
+  #inv-table-panel .inv-stock-select{min-height:48px;font-size:15px;border-radius:11px}
+  #inv-table-panel .inv-stock-clear{grid-column:1/-1;min-height:44px}
+  #inv-table-panel .inv-filter-row{flex-wrap:nowrap;overflow-x:auto;margin:0 0 4px;
+    padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #inv-table-panel .inv-filter-row::-webkit-scrollbar{display:none}
+  #inv-table-panel .inv-filter-row .btn{flex:0 0 auto;min-height:44px;padding:9px 16px;
+    border-radius:999px;font-size:14.5px;white-space:nowrap}
+  #inv-table-panel .inv-stock-summary{font-size:13.5px;margin:6px 0 0;line-height:1.5}
+  .inv-list-head{margin:10px 0 8px}
+  .inv-list-head strong{font-size:18px}
+  .inv-new-product{min-height:46px}
+  .inv-empty{padding:40px 12px 36px}
+  .inv-empty-cta{width:100%;max-width:320px}
+}

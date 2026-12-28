@@ -13192,6 +13192,11 @@ function renderInventory(){renderMarginGuard();renderPriceTags();renderPairs();r
       LB(' · বিক্রয়মূল্যে ',' · at selling price ')+money(ss.retailValue)+
       (ss.lowCount?LB(' · কম স্টক ',' · low ')+bnDigits(ss.lowCount):'')+
       (ss.outCount?LB(' · স্টক শেষ ',' · out of stock ')+bnDigits(ss.outCount):'');}
+  var issMeta=$('inv-list-meta');
+  if(issMeta){var ss2=stockSearchSummary(list);
+    issMeta.textContent=bnDigits(ss2.count)+LB('টি পণ্য · ',' products · ')+money(ss2.costValue)+LB(' ক্রয়মূল্যে',' at cost');}
+  var issNew=$('inv-new-product');
+  if(issNew)issNew.onclick=function(){showInvPanel('add',true);};
   var issClear=$('inv-stock-clear');
   if(issClear)issClear.hidden=!String(stockQuery||'').trim();
   var exactCode=stockSearchNorm(stockQuery);
@@ -13203,7 +13208,11 @@ function renderInventory(){renderMarginGuard();renderPriceTags();renderPairs();r
     '<td>'+(nearest?esc(nearest.id)+' · '+nearest.expiry+' ('+daysTo(nearest.expiry)+'d)':'—')+'<br><small>FEFO first</small></td>'+
     '<td><button class="mini-btn" data-adj="'+p.id+':1">+1</button> <button class="mini-btn" data-adj="'+p.id+':-1">−1</button> <button class="mini-btn" data-label="'+p.id+'">🏷 Label</button> <button class="mini-btn" data-photo="'+p.id+'">📷 '+LB('ছবি','Photo')+'</button></td></tr>';
   }).join('')
-  :'<tr><td colspan="8" class="inv-no-result">'+LB('🔎 কোনো পণ্য পাওয়া যায়নি — নাম, বারকোড বা ক্যাটাগরি বদলে লিখুন, অথবা “মুছুন” চেপে সব পণ্য দেখুন।','🔎 No product found — try another name, barcode or category, or tap Clear to see all products.')+'</td></tr>';
+  :'<tr><td colspan="8" class="inv-no-result"><div class="inv-empty"><div class="inv-empty-ico" aria-hidden="true">'+(state.products.length?'🔎':'📦')+'</div><strong>'+(state.products.length?LB('কোনো পণ্য পাওয়া যায়নি','No product found'):LB('এখনো কোনো পণ্য নেই','No products yet'))+'</strong><p>'+(state.products.length?LB('নাম, বারকোড বা ক্যাটাগরি বদলে লিখুন, অথবা ফিল্টার মুছে সব পণ্য দেখুন।','Try another name, barcode or category, or clear the filters to see all products.'):LB('প্রথম পণ্যটা যোগ করুন — নাম, দাম আর স্টক দিলেই বিক্রি শুরু করা যাবে।','Add your first product — name, price and stock is all you need to start selling.'))+'</p>'+(state.products.length?'<button class="btn btn-primary inv-empty-cta" type="button" data-inv-empty-clear>'+LB('ফিল্টার মুছুন','Clear filters')+'</button>':'<button class="btn btn-primary inv-empty-cta" type="button" data-inv-empty-add>'+LB('+ নতুন পণ্য যোগ করুন','+ Add a new product')+'</button>')+'</div></td></tr>';
+  document.querySelectorAll('[data-inv-empty-clear]').forEach(function(b){b.onclick=function(){
+    if(issBox)issBox.value='';invFilter='all';if(issCat)issCat.value='';renderInventory();};});
+  document.querySelectorAll('[data-inv-empty-add]').forEach(function(b){b.onclick=function(){
+    showInvPanel('add',true);};});
   document.querySelectorAll('[data-adj]').forEach(function(b){b.onclick=function(){
     var parts=b.dataset.adj.split(':');var p=productById(parts[0]);
     var delta=(+parts[1])*(isFractionalUnit(p.unit)?0.5:1);
@@ -16654,7 +16663,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v160',
+    mode:state.settings.membershipMode,appVersion:'v161',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
