@@ -9407,6 +9407,24 @@ function receiptFormatSpec(format){
    quotation-style A4 inspired by a customer sample — no sample branding or
    data is copied; every field comes from this shop/sale). */
 function memoDesignOf(settings){return settings&&settings.memoDesign==='modern'?'modern':'current';}
+/* Visible Print button on the memo page itself (quotation + sale A4 memo,
+   both designs). Screen-only: @media print hides the bar, so the button
+   never appears on the printed memo. Lets the user reprint after closing
+   the auto print dialog, or print manually where auto-print did not fire. */
+function memoPrintBarCss(){
+  return '.memo-print-bar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:12px;flex-wrap:wrap;'+
+    'padding:10px 12px;margin:0 0 14px;background:#063d22;border-radius:12px;color:#eafff2;'+
+    'font-family:Inter,"Hind Siliguri",Arial,sans-serif;font-size:13px;box-shadow:0 4px 14px rgba(6,61,34,.35)}'+
+    '.memo-print-btn{appearance:none;border:0;cursor:pointer;background:#f59e0b;color:#1a1200;font-weight:800;'+
+    'font-size:16px;line-height:1;padding:14px 26px;min-height:48px;border-radius:999px}'+
+    '.memo-print-btn:hover{background:#fbbf24}.memo-print-btn:active{transform:scale(.98)}'+
+    '.memo-print-bar span{opacity:.92}'+
+    '@media print{.memo-print-bar,.no-print{display:none!important}}';
+}
+function memoPrintBarHtml(){
+  return '<div class="memo-print-bar no-print"><button type="button" class="memo-print-btn" onclick="window.print()">🖨 Print / ছাপান</button>'+
+    '<span>Print dialog বন্ধ হয়ে গেলে এই button চাপুন · If the print dialog closed, tap Print</span></div>';
+}
 function modernMemoHtml(sale,settings,customer,products){
   var s=settings||{},d=sale||{},c=customer||{};
   function e(x){return String(x==null?'':x).replace(/[&<>"']/g,function(ch){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
@@ -9448,8 +9466,8 @@ function modernMemoHtml(sale,settings,customer,products){
     'table{width:100%;border-collapse:collapse;overflow:hidden}th{background:#063d22;color:#fff;text-transform:uppercase;letter-spacing:.6px;font-size:11px}th,td{border:1px solid #cbd8cf;padding:8px;vertical-align:middle}tbody tr:nth-child(even){background:#f5faf7}td small{display:block;color:#5b6f62;margin-top:2px}.c{text-align:center}.r{text-align:right;white-space:nowrap}.pic{width:58px;text-align:center}.mm-pic{width:46px;height:46px;object-fit:cover;border-radius:8px}'+
     '.bottom{display:flex;justify-content:space-between;gap:28px;margin-top:16px}.words{max-width:55%}.totals{width:42%;min-width:260px}.trow{display:flex;justify-content:space-between;gap:18px;padding:6px 2px;border-bottom:1px solid #dbe5dd}.grand{background:#063d22;color:#fff;border-radius:10px;padding:11px;margin-top:7px;font-size:16px}.due{color:#b42318;font-size:15px}'+
     '.foot{margin-top:24px;border-top:3px solid #d97706;padding-top:12px}.addr{text-align:center;font-weight:700;color:#063d22}.terms{font-size:11px;color:#43564a;line-height:1.55}.sig{display:flex;justify-content:space-between;gap:40px;margin-top:48px}.sig div{width:38%;border-top:1px solid #14201a;padding-top:6px;text-align:center}'+
-    '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'+
-    '</style></head><body>'+
+    '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'+memoPrintBarCss()+
+    '</style></head><body>'+memoPrintBarHtml()+
     '<header class="head"><div class="brand">'+logoImgHtml(s.logo,'mm-logo',s.shopNameEn||s.shopName)+
       '<div><h1>'+e(s.shopNameEn||s.shopName||'Shop')+'</h1>'+(s.shopName&&s.shopNameEn?'<p>'+e(s.shopName)+'</p>':'')+
       '<p>'+e(s.address||'')+'</p>'+(s.bin?'<p>BIN: '+e(s.bin)+'</p>':'')+'</div></div>'+
@@ -9554,7 +9572,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
   productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
-  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml};
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -11363,7 +11381,8 @@ function printReceipt(sale,format,forceDesign){
     'th,td{border-bottom:1px solid #999;padding:'+spec.cellPad+';text-align:left} td:nth-child(n+2),th:nth-child(n+2){text-align:right}'+
     '.tot{text-align:right} .sig{margin-top:44px;display:flex;justify-content:space-between} .line{border-top:1px solid #111;padding-top:4px;width:40%}'+
     '.memo-prod-img{width:'+spec.imgPx+'px;height:'+spec.imgPx+'px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:6px}'+'.shop-logo-print{display:block;margin:0 auto 6px;max-width:'+spec.logoMaxW+';max-height:'+spec.logoMaxH+';object-fit:contain}'+
-    '</style></head><body>'+
+    (a4?memoPrintBarCss():'')+
+    '</style></head><body>'+(a4?memoPrintBarHtml():'')+
     logoImgHtml(s.logo,'shop-logo-print',s.shopName)+
     '<h1>'+esc(s.shopName)+' / '+esc(s.shopNameEn)+'</h1><div class="c">'+esc(s.address)+'<br>BIN: '+esc(s.bin)+'</div>'+
     '<h2 class="c">'+(a4?'কর চালানপত্র (Mushak 6.3-style) / Tax Invoice':'রসিদ / Receipt')+(sale.quotation?' — QUOTATION':'')+'</h2>'+
