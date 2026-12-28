@@ -572,6 +572,10 @@ var ROLE_ACTIONS={
   cashier:['sell']};
 function canAccess(role,screen){return (ROLE_SCREENS[role]||[]).indexOf(screen)>=0;}
 function canDo(role,action){return (ROLE_ACTIONS[role]||[]).indexOf(action)>=0;}
+/* Sales/Quotations page extras (date/status/payment filters, summary,
+   row actions, detail, discount/return watch): manager/owner only.
+   Cashier sees only the search box + Sales/Quotation list. */
+function canSeeHistoryExtras(role){return role==='manager'||role==='owner';}
 function defaultScreenFor(role){return role==='cashier'?'pos':'dashboard';}
 function pinHash(pin,salt){
   var s=String(salt||'')+'|'+String(pin||''),h1=0x811c9dc5,h2=0x01000193;
@@ -9509,7 +9513,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,quotationEditable:quotationEditable,updateQuotation:updateQuotation,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,productImgHtml:productImgHtml,canAccess:canAccess,canDo:canDo,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,returnWatch:returnWatch,makeReferral:makeReferral,referralSummary:referralSummary,normalizeReferCode:normalizeReferCode,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,quotationEditable:quotationEditable,updateQuotation:updateQuotation,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,productImgHtml:productImgHtml,canAccess:canAccess,canDo:canDo,canSeeHistoryExtras:canSeeHistoryExtras,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,returnWatch:returnWatch,makeReferral:makeReferral,referralSummary:referralSummary,normalizeReferCode:normalizeReferCode,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -11407,6 +11411,7 @@ function histDocs(){return histTab==='sales'?state.sales:state.quotations;}
 /* Run120: discount watch panel (Sales screen). Read-only. */
 function renderDiscountWatch(){
   var box=$('discount-watch-box'); if(!box)return;
+  if(!canSeeHistoryExtras(currentUser&&currentUser.role)){box.innerHTML='';return;}
   var today=new Date().toISOString().slice(0,10);
   var r=discountWatch(state.sales,today,30),s=r.summary;
   var head='<div class="exp-cards">'+
@@ -11444,6 +11449,7 @@ function renderDiscountWatch(){
 /* Run121: return watch panel (Sales screen). Read-only. */
 function renderReturnWatch(){
   var box=$('return-watch-box'); if(!box)return;
+  if(!canSeeHistoryExtras(currentUser&&currentUser.role)){box.innerHTML='';return;}
   var today=new Date().toISOString().slice(0,10);
   var r=returnWatch(state.returns,state.sales,today,30),s=r.summary;
   var head='<div class="exp-cards">'+
@@ -11480,6 +11486,13 @@ function renderReturnWatch(){
     window.open(state.lang==='en'?rr.whatsappUrlEn:rr.whatsappUrlBn,'_blank');};
 }
 function renderHistory(){
+  var extras=canSeeHistoryExtras(currentUser&&currentUser.role);
+  ['hist-from','hist-to','hist-status'].forEach(function(id){var el=$(id);
+    if(el&&el.parentElement)el.parentElement.style.display=extras?'':'none';});
+  ['hist-method-wrap','hist-clear','hist-summary','hist-detail',
+   'discount-watch-panel','return-watch-panel'].forEach(function(id){var el=$(id);
+    if(el)el.style.display=extras?'':'none';});
+  if(!extras&&$('hist-detail'))$('hist-detail').innerHTML='';
   renderDiscountWatch();
   renderReturnWatch();
   document.querySelectorAll('[data-histtab]').forEach(function(b){
@@ -11492,12 +11505,13 @@ function renderHistory(){
     :[['','All statuses'],['open','Open'],['converted','Converted'],['expired','Expired'],['cancelled','Cancelled']];
   statusSel.innerHTML=opts.map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join('');
   statusSel.value=opts.some(function(o){return o[0]===curStatus;})?curStatus:'';
-  $('hist-method-wrap').style.display=histTab==='sales'?'':'none';
-  var docs=searchDocuments(histDocs(),{query:$('hist-search').value,from:$('hist-from').value,
-    to:$('hist-to').value,status:statusSel.value,
-    method:histTab==='sales'?$('hist-method').value:''});
+  $('hist-method-wrap').style.display=extras&&histTab==='sales'?'':'none';
+  var docs=searchDocuments(histDocs(),{query:$('hist-search').value,
+    from:extras?$('hist-from').value:'',to:extras?$('hist-to').value:'',
+    status:extras?statusSel.value:'',
+    method:extras&&histTab==='sales'?$('hist-method').value:''});
   var sum=summarizeDocuments(docs);
-  $('hist-summary').innerHTML=
+  $('hist-summary').innerHTML=!extras?'':
     card(histTab==='sales'?'Invoices':'Quotations',sum.count,'matching filters')+
     card('Total',money(sum.total),'VAT '+money(sum.vat)+' · discount '+money(sum.discount))+
     (histTab==='sales'
@@ -11505,17 +11519,17 @@ function renderHistory(){
       :card('Open value',money(summarizeDocuments(state.quotations.filter(function(q){
           return quotationStatus(q)==='open';})).total),'open quotations, not yet sales'));
   $('hist-head').innerHTML='<tr><th>'+(histTab==='sales'?'Invoice':'Quotation')+'</th><th>Date</th><th>Customer</th>'+
-    '<th>Items</th><th>Total</th><th>'+(histTab==='sales'?'Paid / Baki':'Valid till')+'</th><th>Status</th><th>Actions</th></tr>';
+    '<th>Items</th><th>Total</th><th>'+(histTab==='sales'?'Paid / Baki':'Valid till')+'</th><th>Status</th>'+(extras?'<th>Actions</th>':'')+'</tr>';
   $('hist-table').innerHTML=docs.map(function(d){
     var st=d.quotation?quotationStatus(d):docPaymentSummary(d).status;
     var pay=docPaymentSummary(d);
     var chipCls=(st==='paid'||st==='open')?'chip-on':(st==='partial'||st==='expired')?'chip-amber':'chip-off';
     var waRow=invoiceWhatsAppMemo(d,state.settings);
-    var acts='<button class="mini-btn" data-hview="'+esc(d.invoice)+'">View</button> '+
+    var acts=!extras?'':'<button class="mini-btn" data-hview="'+esc(d.invoice)+'">View</button> '+
       '<button class="mini-btn" data-hprint="'+esc(d.invoice)+'">Print</button> '+
       '<a class="mini-btn" target="_blank" rel="noopener" href="'+esc(state.lang==='en'?waRow.whatsappUrlEn:waRow.whatsappUrlBn)+'">💬 WhatsApp</a> ';
-    if(histTab==='sales')acts+='<button class="mini-btn" data-hreturn="'+esc(d.invoice)+'">Return</button>';
-    else{
+    if(extras&&histTab==='sales')acts+='<button class="mini-btn" data-hreturn="'+esc(d.invoice)+'">Return</button>';
+    else if(extras){
       if(st==='open'||st==='expired')acts+='<button class="mini-btn" data-hedit="'+esc(d.invoice)+'">✏️ '+LB('এডিট','Edit')+'</button> <button class="mini-btn" data-hconvert="'+esc(d.invoice)+'">Convert to sale</button> ';
       acts+='<button class="mini-btn" data-hdup="'+esc(d.invoice)+'">Duplicate</button> ';
       if(st==='open')acts+='<button class="mini-btn" data-hcancel="'+esc(d.invoice)+'">Cancel</button>';
@@ -11524,8 +11538,8 @@ function renderHistory(){
       '</td><td>'+esc(d.date)+'</td><td>'+esc(d.customerName)+(d.customerPhone?'<br><small>'+esc(d.customerPhone)+'</small>':'')+(d.referral?'<br><small>🤝 '+esc(d.referral.name)+' · '+esc(d.referral.code)+'</small>':'')+
       '</td><td>'+(d.items||[]).reduce(function(a,l){return a+(Number(l.qty)||0);},0)+'</td><td>'+money(d.total)+'</td><td>'+
       (histTab==='sales'?money(pay.paidNow)+(pay.baki?' / <span class="danger">'+money(pay.baki)+' baki</span>':''):esc(d.validUntil||'—'))+
-      '</td><td><span class="chip '+chipCls+'">'+esc(st)+'</span></td><td class="hist-acts">'+acts+'</td></tr>';
-  }).join('')||'<tr><td colspan="8" class="muted">No '+(histTab==='sales'?'sales':'quotations')+
+      '</td><td><span class="chip '+chipCls+'">'+esc(st)+'</span></td>'+(extras?'<td class="hist-acts">'+acts+'</td>':'')+'</tr>';
+  }).join('')||'<tr><td colspan="'+(extras?8:7)+'" class="muted">No '+(histTab==='sales'?'sales':'quotations')+
     ' match — '+(histDocs().length?'try clearing the filters.':'make one from the POS screen first.')+'</td></tr>';
   function findDoc(inv){return histDocs().find(function(d){return d.invoice===inv;});}
   document.querySelectorAll('[data-hview]').forEach(function(b){b.onclick=function(){viewDocument(findDoc(b.dataset.hview));};});
@@ -11543,6 +11557,7 @@ function renderHistory(){
   renderStatus();
 }
 function viewDocument(d){
+  if(!canSeeHistoryExtras(currentUser&&currentUser.role)){toast(LB('এই অপশন শুধু Manager / Owner-এর জন্য','This option is for Manager / Owner only'));return;}
   if(!d)return;
   var pay=docPaymentSummary(d);
   $('hist-detail').innerHTML='<h3>'+esc(d.invoice)+' · '+esc(d.customerName)+
@@ -11566,6 +11581,7 @@ function viewDocument(d){
   $('hist-detail').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 function editQuotation(q){
+  if(!canSeeHistoryExtras(currentUser&&currentUser.role)){toast(LB('এই অপশন শুধু Manager / Owner-এর জন্য','This option is for Manager / Owner only'));return;}
   if(!q||!quotationEditable(q)){toast(LB('শুধু খোলা কোটেশন এডিট করা যাবে — মেমো/বিক্রি এডিট হয় না','Only an open quotation can be edited — memos/sales cannot'));return;}
   if(cart.length&&!confirm(LB('কার্টে পণ্য আছে। কোটেশন এডিট করলে কার্ট বদলে যাবে — চলবে?','Cart has items. Editing the quotation will replace the cart — continue?')))return;
   cart=JSON.parse(JSON.stringify(q.items||[]));
@@ -11580,6 +11596,7 @@ function editQuotation(q){
   toast(LB('✏️ ','✏️ ')+q.invoice+LB(' এডিট হচ্ছে — পণ্য কম-বেশি বা নতুন পণ্য যোগ করে আপডেট করুন',' editing — change quantities or add products, then update'));
 }
 function convertQuotation(q){
+  if(!canSeeHistoryExtras(currentUser&&currentUser.role)){toast(LB('এই অপশন শুধু Manager / Owner-এর জন্য','This option is for Manager / Owner only'));return;}
   if(!q)return;
   var chk=quotationConversionCheck(q,state.products);
   if(!chk.ok){
@@ -11600,6 +11617,7 @@ function convertQuotation(q){
     ' — checkout to complete the sale');
 }
 function duplicateQuotation(q){
+  if(!canSeeHistoryExtras(currentUser&&currentUser.role)){toast(LB('এই অপশন শুধু Manager / Owner-এর জন্য','This option is for Manager / Owner only'));return;}
   if(!q)return;
   var copy=JSON.parse(JSON.stringify(q));
   state.quoteSeq=(state.quoteSeq||0)+1;
