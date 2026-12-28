@@ -1134,6 +1134,18 @@
         </div>
         <label>Address <input id="set-address"></label>
         <label>BIN <input id="set-bin"></label>
+        <label><span data-bn="🧾 মেমোর ডিজাইন (A4)" data-en="🧾 Memo design (A4)">🧾 মেমোর ডিজাইন (A4)</span>
+          <select id="set-memo-design">
+            <option value="current" data-bn="বর্তমান মেমো (Mushak-style)" data-en="Current memo (Mushak-style)">বর্তমান মেমো (Mushak-style)</option>
+            <option value="modern" data-bn="✨ Modern Memo (ছবিসহ টেবিল)" data-en="✨ Modern Memo (picture table)">✨ Modern Memo (ছবিসহ টেবিল)</option>
+          </select></label>
+        <label><span data-bn="দোকানের ফোন (মেমোতে)" data-en="Shop phone (on memo)">দোকানের ফোন (মেমোতে)</span> <input id="set-shop-phone" inputmode="tel" placeholder="01XXXXXXXXX"></label>
+        <label><span data-bn="দোকানের ইমেইল (মেমোতে)" data-en="Shop email (on memo)">দোকানের ইমেইল (মেমোতে)</span> <input id="set-shop-email" type="email"></label>
+        <label><span data-bn="ওয়েবসাইট (মেমোতে)" data-en="Website (on memo)">ওয়েবসাইট (মেমোতে)</span> <input id="set-shop-website"></label>
+        <label class="span-2"><span data-bn="Modern Memo শর্তাবলি (প্রতি লাইনে একটি)" data-en="Modern Memo terms (one per line)">Modern Memo শর্তাবলি (প্রতি লাইনে একটি)</span>
+          <textarea id="set-memo-terms" rows="3"></textarea></label>
+        <div class="span-2"><button id="memo-preview" class="btn btn-ghost" type="button"><span data-bn="👁 মেমো Preview দেখুন" data-en="👁 Preview memo">👁 মেমো Preview দেখুন</span></button>
+        <p class="muted"><span data-bn="A4 মেমো/কোটেশন ছাপায় বাছা ডিজাইন যাবে। 58mm/80mm থার্মাল রসিদ আগের মতোই থাকবে।" data-en="A4 memo/quotation printing uses the selected design. 58mm/80mm thermal receipts stay as before.">A4 মেমো/কোটেশন ছাপায় বাছা ডিজাইন যাবে। 58mm/80mm থার্মাল রসিদ আগের মতোই থাকবে।</span></p></div>
         <label>Default VAT % <input id="set-vat" type="number" step="any"></label>
         <label><span data-bn="⭐ লয়্যালটি পয়েন্ট (প্রতি ৳১০০-এ)" data-en="⭐ Loyalty earn (pts / ৳100)">⭐ লয়্যালটি পয়েন্ট (প্রতি ৳১০০-এ)</span> <input id="set-loyalty-earn" type="number" step="any" min="0"></label>
         <label>Loyalty point value ৳ <input id="set-loyalty-value" type="number" step="any" min="0"></label>
@@ -1533,6 +1545,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=135"></script>
+<script src="app.js?v=136"></script>
 </body>
 </html>
