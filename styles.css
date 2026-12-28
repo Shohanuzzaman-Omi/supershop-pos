@@ -2691,3 +2691,189 @@ html[data-theme="dark"] .help-tip{background:#2a2410;border-color:#5c4d16;color:
     font-size:17px;cursor:pointer}
 }
 html[data-theme="dark"] body[data-screen="pos"] .pos-topbar{background:linear-gradient(120deg,#04240f,#0a4a28 62%,#0e5c33)}
+
+/* v153 dark-theme contrast pass (2026-12-29): the v152 dark block only
+   covered part of the UI, so many light-theme surfaces (reports,
+   dashboard groups, payment methods, login rows, table row states,
+   badges) stayed near-white while text switched to light ink and
+   became invisible. This block completes the pass with layered dark
+   surfaces + tinted state colours, all aimed at WCAG AA in dark.
+   Light theme is untouched; print stays light (see @media print). */
+html[data-theme="dark"]{
+  --bg:#0c1410;--card:#16211a;--surface:#16211a;--surface2:#1b2a20;
+  --surface3:#24382a;--ink:#eef6f0;--muted:#b7c9bb;--line:#33473a;
+  --border:#33473a;--primary:#2fbf71;--danger:#ff9a92;color-scheme:dark}
+html[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+/* primary-coloured backgrounds keep white text readable */
+html[data-theme="dark"] .btn-primary,html[data-theme="dark"] .btn-checkout,
+html[data-theme="dark"] .cat-btn.active,html[data-theme="dark"] .hist-tab.active,
+html[data-theme="dark"] .rep-chip.active,html[data-theme="dark"] .pos-page-btn.active,
+html[data-theme="dark"] .side-nav button.active,html[data-theme="dark"] .ai-tab.active{
+  background:#147a43;color:#fff;border-color:#147a43}
+html[data-theme="dark"] .btn-checkout{background:linear-gradient(120deg,#0a5c30,#147a43)}
+html[data-theme="dark"] .bar{background:#2fbf71}
+/* generic text that carried hardcoded dark colours */
+html[data-theme="dark"] .hist-filters label,html[data-theme="dark"] .form-grid label,
+html[data-theme="dark"] .pos-kbd-hint,html[data-theme="dark"] .setup-pct,
+html[data-theme="dark"] .tile-initial,html[data-theme="dark"] .pos-count,
+html[data-theme="dark"] .login-attempts,html[data-theme="dark"] .login-shop-status.is-ok{
+  color:#a9dfba}
+html[data-theme="dark"] .login-shop-status.is-err,html[data-theme="dark"] .acct-table td.acct-neg{
+  color:#ff9a92}
+html[data-theme="dark"] .pos-sec-products,html[data-theme="dark"] .acct-warn{color:#ffd98a}
+html[data-theme="dark"] .pos-hold-summary{color:#bcc7f5}
+html[data-theme="dark"] label,html[data-theme="dark"] legend{color:var(--ink)}
+html[data-theme="dark"] small{color:inherit}
+/* uncovered plain surfaces -> card surface */
+html[data-theme="dark"] .exp-sec,html[data-theme="dark"] .exp-card,
+html[data-theme="dark"] .rep-group,html[data-theme="dark"] .pos-products-head,
+html[data-theme="dark"] .totals .strip-cell,html[data-theme="dark"] .hold-card,
+html[data-theme="dark"] .pos-kbd-hint,html[data-theme="dark"] .hist-btn-print,
+html[data-theme="dark"] .lbl-step-btn,html[data-theme="dark"] .lbl-toggle,
+html[data-theme="dark"] .pos-cart .btn-row,html[data-theme="dark"] .denom-box,
+html[data-theme="dark"] .field-hint,html[data-theme="dark"] .dash-head,
+html[data-theme="dark"] .owner-summary,html[data-theme="dark"] .alerts-centre,
+html[data-theme="dark"] .login-trust,html[data-theme="dark"] .login-shield-row,
+html[data-theme="dark"] .login-notice span{
+  background:var(--card);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .hist-btn-print:hover,html[data-theme="dark"] .lbl-step-btn:active,
+html[data-theme="dark"] .rep-chip:hover,html[data-theme="dark"] .rep-toggle:hover,
+html[data-theme="dark"] .cat-btn:hover{background:var(--surface3);color:var(--ink)}
+html[data-theme="dark"] .rep-chip,html[data-theme="dark"] .rep-toggle,
+html[data-theme="dark"] .pos-page-btn{background:var(--surface2);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .field-hint{color:var(--muted)}
+html[data-theme="dark"] .field-hint b{color:var(--ink)}
+/* tinted section families -> dark tints with matching light text */
+html[data-theme="dark"] .exp-add,html[data-theme="dark"] .rep-money,
+html[data-theme="dark"] .dash-g-money,html[data-theme="dark"] .pay-m-cash,
+html[data-theme="dark"] .acct-card,html[data-theme="dark"] .fr-good,
+html[data-theme="dark"] .chip-on{background:#17301f;color:#cdeeda;border-color:#2f5c3d}
+html[data-theme="dark"] .exp-summary,html[data-theme="dark"] .pay-m-card,
+html[data-theme="dark"] .acct-bank,html[data-theme="dark"] .asset-pill{
+  background:#16283d;color:#cfe4fb;border-color:#2c4a6b}
+html[data-theme="dark"] .exp-budget,html[data-theme="dark"] .pay-m-loyalty,
+html[data-theme="dark"] .dash-g-system{background:#2a1e40;color:#e2d4fb;border-color:#4a3570}
+html[data-theme="dark"] .exp-recurring,html[data-theme="dark"] .rep-sales,
+html[data-theme="dark"] .dash-g-stock,html[data-theme="dark"] .pay-m-baki,
+html[data-theme="dark"] .acct-nagad,html[data-theme="dark"] .fr-watch,
+html[data-theme="dark"] .bs-warn,html[data-theme="dark"] .hold-card.hold-stale{
+  background:#33270d;color:#ffe1a0;border-color:#8a6a20}
+html[data-theme="dark"] .exp-list,html[data-theme="dark"] .rep-dayend,
+html[data-theme="dark"] .pay-m-tendered,html[data-theme="dark"] .pos-sec-returns{
+  background:#1e2a30;color:#d7e4ea;border-color:#3a4a52}
+html[data-theme="dark"] .rep-profit,html[data-theme="dark"] .dash-g-baki,
+html[data-theme="dark"] .pos-sec-actions{background:#1d2440;color:#dbe1fb;border-color:#39477a}
+html[data-theme="dark"] .rep-expense,html[data-theme="dark"] .pay-m-gift,
+html[data-theme="dark"] .pay-m-bkash,html[data-theme="dark"] .acct-bkash{
+  background:#3a1e2c;color:#fbd7e6;border-color:#6b3550}
+html[data-theme="dark"] .pay-m-nagad{background:#38250f;color:#ffe3c2;border-color:#7a5220}
+html[data-theme="dark"] .fr-risk,html[data-theme="dark"] .dh-critical,
+html[data-theme="dark"] .hold-card.hold-expired,html[data-theme="dark"] .login-pin-status.is-blocked{
+  background:#3a1d1a;color:#ffb4ac;border-color:#7a3a34}
+html[data-theme="dark"] .rep-money .rep-group-titles h2{color:#a9dfba}
+html[data-theme="dark"] .rep-profit .rep-group-titles h2{color:#bcc7f5}
+html[data-theme="dark"] .rep-sales .rep-group-titles h2{color:#ffd98a}
+html[data-theme="dark"] .rep-expense .rep-group-titles h2{color:#f5bcd3}
+html[data-theme="dark"] .rep-dayend .rep-group-titles h2{color:#c3d2da}
+html[data-theme="dark"] .rep-money{--rep-c:#2fbf71;--rep-tint:#17301f}
+html[data-theme="dark"] .rep-profit{--rep-c:#8fa2f0;--rep-tint:#1d2440}
+html[data-theme="dark"] .rep-sales{--rep-c:#f0b43c;--rep-tint:#33270d}
+html[data-theme="dark"] .rep-expense{--rep-c:#e58bb0;--rep-tint:#3a1e2c}
+html[data-theme="dark"] .rep-dayend{--rep-c:#9fb4c0;--rep-tint:#1e2a30}
+html[data-theme="dark"] .rep-group .panel>h3:first-child{color:var(--ink)}
+html[data-theme="dark"] .rep-group .panel>h3:first-child+.muted{background:var(--card)}
+html[data-theme="dark"] .rep-toolbar{background:var(--surface2);color:var(--ink)}
+html[data-theme="dark"] .alerts-count{background:#33270d;color:#ffe1a0}
+html[data-theme="dark"] .alerts-row{border-color:var(--line)}
+html[data-theme="dark"] .ai-top-ico{background:#17301f;color:#a9dfba}
+/* POS workspace + cart sections */
+html[data-theme="dark"] .pos-workspace{
+  background:linear-gradient(160deg,#12241a 0%,#0c1410 220px,#141d2b 100%);
+  border-color:var(--line)}
+html[data-theme="dark"] .pos-workspace.pos-mode-quotation{
+  background:linear-gradient(160deg,#2b2110 0%,#17130c 220px,#141d2b 100%)}
+html[data-theme="dark"] .pos-cart{border-color:var(--line);background:var(--card)}
+html[data-theme="dark"] .pos-sec-customer{background:#2b2110;color:var(--ink)}
+html[data-theme="dark"] .pos-sec-items{background:#14231a;color:var(--ink)}
+html[data-theme="dark"] .pos-sec-charges,html[data-theme="dark"] .pos-sec-totals{
+  background:#16283d;color:var(--ink)}
+html[data-theme="dark"] .pos-sec-customer .pos-sec-icon{background:#33270d;border-color:#8a6a20}
+html[data-theme="dark"] .pos-sec-items .pos-sec-icon{background:#17301f;border-color:#2f5c3d}
+html[data-theme="dark"] .pos-sec-charges .pos-sec-icon{background:#16283d;border-color:#2c4a6b}
+html[data-theme="dark"] .pos-sec-actions .pos-sec-icon{background:#1d2440;border-color:#39477a}
+html[data-theme="dark"] .pos-sec-returns .pos-sec-icon{background:#1e2a30;border-color:#3a4a52}
+html[data-theme="dark"] .pos-mode-btn.active{background:#eef6f0;color:#0a3d22}
+html[data-theme="dark"] #pos-mode-quote.active{background:#f0b43c;color:#231a05}
+html[data-theme="dark"] .pos-pill-cart{background:#eef6f0;color:#0a3d22;border-color:#eef6f0}
+html[data-theme="dark"] .cart-empty{background:#111b14;color:var(--muted);border-color:#3a5041}
+html[data-theme="dark"] .cart-empty strong{color:var(--ink)}
+html[data-theme="dark"] .btn-hold{background:linear-gradient(180deg,#3a2d10,#33270d);
+  color:#ffe1a0;border-color:#c98f1e}
+html[data-theme="dark"] .pay-box #quote-terms{background:#33270d;color:#ffe1a0;border-color:#8a6a20}
+html[data-theme="dark"] #pay-balance{background:#17301f;color:#cdeeda}
+/* tables: zebra, hover and state rows (td-level rules beat tr rules) */
+html[data-theme="dark"] .table tbody tr:hover td,
+html[data-theme="dark"] .rep-group .table tbody tr:hover td{background:#1e3024}
+html[data-theme="dark"] .rep-group .table tbody tr:nth-child(even) td{background:#18261d}
+html[data-theme="dark"] .pl-table .pl-sub td{background:#18261d;color:var(--ink)}
+html[data-theme="dark"] .pl-table .pl-total td{background:#1d3a28;color:#eaf7ee}
+html[data-theme="dark"] .reg-table tr.reg-neg td,
+html[data-theme="dark"] .chq-table tr.chq-bad td{background:#3a1d1a;color:#ffd9d4}
+html[data-theme="dark"] .reg-table tr.reg-neg:hover td{background:#47241f}
+html[data-theme="dark"] .chq-table tr.chq-soon td{background:#33270d;color:#ffe9bd}
+html[data-theme="dark"] .heat-table .heat-day{background:var(--card);color:var(--ink)}
+html[data-theme="dark"] .heat-table td.heat-cell{color:#eef6f0}
+/* sync / status pills */
+html[data-theme="dark"] .auto-sync-status{background:#1e2a30;color:#d7e4ea;border-color:#3a4a52}
+html[data-theme="dark"] .auto-sync-state.is-off{background:#2a3438;color:#c3d2da}
+html[data-theme="dark"] .auto-sync-status.auto-sync-synced,
+html[data-theme="dark"] .auto-sync-status.auto-sync-pending{
+  background:#17301f;color:#cdeeda;border-color:#2f5c3d}
+html[data-theme="dark"] .auto-sync-status.auto-sync-offline,
+html[data-theme="dark"] .auto-sync-status.auto-sync-retry{
+  background:#33270d;color:#ffe1a0;border-color:#8a6a20}
+html[data-theme="dark"] .auto-sync-status.auto-sync-no-url{
+  background:#3a1d1a;color:#ffb4ac;border-color:#7a3a34}
+html[data-theme="dark"] .qw-row .qw-on{color:#eef6f0}
+html[data-theme="dark"] .wiz-dot.done{background:#1d3a28;color:#cdeeda}
+/* login leftovers */
+html[data-theme="dark"] .login-box{background:linear-gradient(180deg,#18261d,#111b14);
+  color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .login-trust,html[data-theme="dark"] .login-shield-row{color:#a9dfba}
+html[data-theme="dark"] .login-box #login-pin:focus{
+  background:#0f1a13;color:var(--ink)}
+html[data-theme="dark"] .login-pin-status.is-cleared{background:#33270d;color:#ffe1a0}
+/* print-preview surfaces stay paper-white, so their text stays dark */
+html[data-theme="dark"] .label-preview{background:#fff;color:#17211a}
+html[data-theme="dark"] .label-preview .lbl-name-en{color:#5c6b60}
+html[data-theme="dark"] .label-preview-wrap{background:#1b2a20;border-color:var(--line)}
+html[data-theme="dark"] .logo-preview,html[data-theme="dark"] .shop-logo,
+html[data-theme="dark"] .login-head .login-crest .login-logo{background:#fff}
+/* scrollbars + focus */
+html[data-theme="dark"] .table-wrap{scrollbar-color:#3a5041 transparent}
+html[data-theme="dark"] .table-wrap::-webkit-scrollbar-thumb{background:#3a5041}
+html[data-theme="dark"] .ai-chips{scrollbar-color:#3a5041 transparent}
+html[data-theme="dark"] .ai-chips::-webkit-scrollbar-thumb{background:#3a5041}
+html[data-theme="dark"] .cat-rail::-webkit-scrollbar-thumb{background:#3a5041}
+html[data-theme="dark"] .cat-rail::-webkit-scrollbar-track{background:#16211a}
+html[data-theme="dark"] .dhm-filter-card input:focus,
+html[data-theme="dark"] .dhm-filter-card select:focus{
+  outline-color:rgba(167,139,250,.55);border-color:#a78bfa}
+html[data-theme="dark"] #toast{background:#1d3a28;color:#eaf7ee;
+  box-shadow:0 10px 28px rgba(0,0,0,.5)}
+html[data-theme="dark"] .modal{background:rgba(0,0,0,.68)}
+@media print{
+  html[data-theme="dark"]{--bg:#fff;--ink:#111;--muted:#444;--line:#ccc;
+    --card:#fff;--surface:#fff;--surface2:#fff;--surface3:#fff;
+    --primary:#0e6b3a;--danger:#b3261e;color-scheme:light}
+  html[data-theme="dark"] body,html[data-theme="dark"] .main,
+  html[data-theme="dark"] .panel,html[data-theme="dark"] .stat-card,
+  html[data-theme="dark"] .table th,html[data-theme="dark"] .pos-workspace,
+  html[data-theme="dark"] .exp-sec,html[data-theme="dark"] .rep-group{
+    background:#fff!important;color:#111!important}
+  html[data-theme="dark"] .muted{color:#444!important}
+}
+html[data-theme="dark"] .pos-cart .btn-row.pos-actions{background:#1d2440;color:var(--ink)}
+html[data-theme="dark"] .void-btn:hover{background:#47241f;color:#ffb4ac}
+html[data-theme="dark"] .discount-row input,html[data-theme="dark"] .coupon-row input{
+  background:#0f1a13;color:var(--ink);border-color:#3a5041}

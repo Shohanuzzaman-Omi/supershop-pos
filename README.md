@@ -206,6 +206,14 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-29 — v153 dark-theme contrast pass
+- Completed the Dark Mode colour pass across the whole shop POS:
+  reports, dashboard groups, payment methods, login rows, table
+  zebra/hover/state rows, badges, sync pills, scrollbars and focus
+  states now use layered dark surfaces with readable text (WCAG AA
+  target) instead of leftover light-theme surfaces. Light theme is
+  unchanged and print/memo output stays light.
+
 ### 2026-12-29 — v152 mega update: theme, English default, Salesman Settings
 - **Light / Dark / System theme** across the shop POS, persisted per
   device/user; print/memo output stays light and print-safe.
