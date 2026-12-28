@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=108">
+<link rel="stylesheet" href="styles.css?v=109">
 </head>
 <body>
 <div class="layout">
@@ -702,9 +702,10 @@
     <!-- Sales List + Quotation List -->
     <section id="screen-history" class="screen">
       <h1 data-i18n="history">বিক্রি / কোটেশন</h1>
-      <div class="btn-row">
+      <div class="btn-row hist-topbar">
         <button class="btn btn-ghost hist-tab" data-histtab="sales">Sales List</button>
         <button class="btn btn-ghost hist-tab" data-histtab="quotations">Quotation List</button>
+        <button id="hist-new-doc-desktop" class="btn btn-primary hist-new-doc-desktop" type="button">+ <span id="hist-new-doc-desktop-label">New quotation</span></button>
       </div>
       <div class="panel hist-filters dhm-filter-card">
         <label class="hist-search-wrap"><span data-bn="🔎 খুঁজুন — invoice / customer / phone / item / txn" data-en="🔎 Search invoice / customer / phone / item / txn">🔎 Search invoice / customer / phone / item / txn</span>
@@ -1715,6 +1716,6 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=162"></script>
+<script src="app.js?v=163"></script>
 </body>
 </html>

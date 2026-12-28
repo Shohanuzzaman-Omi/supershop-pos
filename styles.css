@@ -3164,3 +3164,86 @@ html[data-theme="dark"] .pos-sec-actions{background:#171d33}
   .inv-empty{padding:40px 12px 36px}
   .inv-empty-cta{width:100%;max-width:320px}
 }
+
+/* v163 desktop Sales / Quotation list page (desktop layout run 1/5):
+   on a computer the list is the main part of the page — compact filter
+   card and summary strip on top, then a tall list panel with a sticky
+   header, zebra rows and readable totals. Scoped to wide screens only;
+   the phone sheet layout (v159) and tablet layout are untouched. */
+.hist-new-doc-desktop{display:none}
+@media (min-width:1025px){
+  #screen-history h1{margin-bottom:10px}
+  #screen-history .hist-topbar{align-items:center;margin:0 0 12px}
+  #screen-history .hist-tab{padding:10px 24px;border-radius:999px;font-weight:700}
+  #screen-history .hist-new-doc-desktop{display:inline-flex;align-items:center;gap:6px;
+    margin-left:auto;padding:11px 22px;border-radius:999px;font-size:15px;
+    box-shadow:0 3px 10px rgba(14,107,58,.28)}
+  #screen-history .hist-new-doc-desktop:hover{filter:brightness(1.08)}
+  /* compact filter card: search on one line, tighter rows, small labels */
+  #screen-history .hist-filters{padding:14px 16px 12px;margin-bottom:12px;border-radius:14px}
+  #screen-history .hist-search-wrap{display:flex;align-items:center;gap:14px;margin-bottom:11px}
+  #screen-history .hist-search-wrap>span{white-space:nowrap;font-size:13.5px}
+  #screen-history .hist-search-wrap input{flex:1;height:40px;font-size:15px;border-radius:9px}
+  #screen-history .dhm-filter-row{gap:11px;margin-bottom:11px}
+  #screen-history .hist-filters label{font-size:12px;letter-spacing:.01em}
+  #screen-history .dhm-filter-row label{gap:4px}
+  #screen-history .dhm-filter-card input,#screen-history .dhm-filter-card select{
+    height:38px;border-radius:8px}
+  #screen-history .dhm-filter-actions .btn{height:38px;padding:0 20px;border-radius:8px}
+  #screen-history .hist-presets{margin:0 0 11px;gap:7px}
+  #screen-history .hist-preset{padding:5px 14px;font-size:13.5px;font-weight:600}
+  #screen-history .hist-filter-more{padding-top:11px}
+  #screen-history .hist-more-toggle{min-height:36px;padding:7px 14px}
+  /* summary = one compact strip, value beside its label */
+  #hist-summary.cards{gap:11px;margin-bottom:12px}
+  #hist-summary .stat-card{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;
+    padding:11px 18px;border-top-width:3px}
+  #hist-summary .stat-card span{font-size:11.5px;font-weight:800;letter-spacing:.05em;
+    text-transform:uppercase}
+  #hist-summary .stat-card strong{display:inline;font-size:22px;margin:0}
+  #hist-summary .stat-card small{margin-left:auto;font-size:12.5px;text-align:right}
+  /* the list is the page: tall panel, sticky header, zebra, clear totals */
+  #screen-history .hist-list-panel{padding:0;min-height:440px;
+    max-height:calc(100dvh - 132px);overflow:auto;border-radius:14px}
+  #screen-history .hist-list-head{position:sticky;top:0;z-index:3;margin:0;
+    padding:15px 20px 11px;background:var(--card);border-bottom:2px solid var(--line)}
+  #screen-history .hist-list-head strong{font-size:19px}
+  #screen-history .hist-list-meta{font-size:13.5px;font-weight:700;color:var(--primary)}
+  #screen-history .hist-list-panel .table th{top:52px;z-index:2;padding:10px 16px;
+    font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;
+    color:var(--sidebar);border-bottom:2px solid var(--line)}
+  #screen-history .hist-list-panel .table td{padding:11px 16px;font-size:14px;
+    vertical-align:middle}
+  #screen-history .hist-list-panel .table tbody tr:nth-child(even) td{background:#f5f9f5}
+  #screen-history .hist-list-panel .table tbody tr:hover td{background:#e9f4ec}
+  #screen-history .hist-list-panel .table td:first-child strong{color:var(--primary);
+    font-size:14.5px;letter-spacing:.01em}
+  #screen-history .hist-list-panel .table td:nth-child(4),
+  #screen-history .hist-list-panel .table th:nth-child(4){text-align:center}
+  #screen-history .hist-list-panel .table td:nth-child(5),
+  #screen-history .hist-list-panel .table th:nth-child(5){text-align:right;
+    font-weight:800;font-size:15px;white-space:nowrap}
+  #screen-history .hist-acts .mini-btn{padding:6px 12px;border-radius:8px}
+  #screen-history .hist-acts .mini-btn:hover{background:#dff2e2;border-color:var(--primary)}
+  #screen-history .hist-empty{padding:84px 20px 76px}
+  #screen-history .hist-empty-ico{font-size:58px}
+  #screen-history .hist-empty strong{font-size:20px}
+  html[data-theme="dark"] #screen-history .hist-list-panel .table tbody tr:nth-child(even) td{
+    background:rgba(255,255,255,.035)}
+  html[data-theme="dark"] #screen-history .hist-list-panel .table tbody tr:hover td{
+    background:rgba(143,208,165,.13)}
+  html[data-theme="dark"] #screen-history .hist-list-panel .table th{color:#bfe3cc}
+  html[data-theme="dark"] #hist-summary .stat-card small{color:var(--muted)}
+}
+@media (min-width:1025px){
+  /* presets and More filters share one line; expanding More takes full width */
+  #screen-history #hist-filter-extra{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center}
+  #screen-history .dhm-filter-row{flex:1 1 100%}
+  #screen-history .hist-presets{flex:0 1 auto;margin:0}
+  #screen-history .hist-filter-more{flex:1 1 280px;border-top:0;padding-top:0}
+  #screen-history .hist-filter-more:has(.hist-more-panel.open){flex-basis:100%;margin-top:11px}
+  #screen-history .hist-list-panel .table td:nth-child(1),
+  #screen-history .hist-list-panel .table td:nth-child(2),
+  #screen-history .hist-list-panel .table td:nth-child(6){white-space:nowrap}
+  #hist-summary .stat-card small{white-space:nowrap;font-size:12px}
+}

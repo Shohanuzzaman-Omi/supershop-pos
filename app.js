@@ -13120,6 +13120,8 @@ function renderHistory(){
   if(sheetBadge){sheetBadge.hidden=!activeN;sheetBadge.textContent=activeN?bnDigits(activeN):'';}
   if($('hist-new-doc-label'))$('hist-new-doc-label').textContent=
     histTab==='sales'?LB('নতুন বিক্রি','New sale'):LB('নতুন কোটেশন','New quotation');
+  if($('hist-new-doc-desktop-label'))$('hist-new-doc-desktop-label').textContent=
+    histTab==='sales'?LB('নতুন বিক্রি','New sale'):LB('নতুন কোটেশন','New quotation');
   syncHistMoreFilters(canFilter?historyMoreFilterActiveCount(
     [statusSel.value,histTab==='sales'?$('hist-method').value:'',
      catVal,custVal,soldVal]):0);
@@ -16811,7 +16813,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v162',
+    mode:state.settings.membershipMode,appVersion:'v163',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -17526,6 +17528,7 @@ document.addEventListener('DOMContentLoaded',function(){
   document.addEventListener('keydown',function(e){if(e.key==='Escape')closeHistSheet();});
   function histNewDoc(){showScreen('pos');setPosMode(histTab!=='sales',false);}
   if($('hist-new-doc'))$('hist-new-doc').onclick=histNewDoc;
+  if($('hist-new-doc-desktop'))$('hist-new-doc-desktop').onclick=histNewDoc;
   document.addEventListener('click',function(e){
     if(e.target.closest&&e.target.closest('[data-hist-new]'))histNewDoc();
     if(e.target.closest&&e.target.closest('[data-hist-reset]')&&$('hist-clear'))$('hist-clear').click();});
