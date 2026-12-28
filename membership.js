@@ -763,12 +763,55 @@
         (r.ownerName ? ' (' + r.ownerName + ')' : '');
       return { shopCode: r.shopCode, shopName: r.shopName,
         ownerName: r.ownerName, phone: r.phone, address: r.address,
-        status: r.status, planMonths: r.planMonths,
+        status: r.status, planMonths: r.planMonths, amount: r.amount, method: r.method,
+        lastPayment: r.lastPayment,
         expiresAt: r.expiresAt, daysLeft: r.daysLeft,
         urgent: r.urgent, label: label };
     });
   }
 
+
+  /* Automate bridges (admin): one selected shop fills every related form.
+     Amount is only a suggestion scaled from that shop's last plan
+     (9999 for 12mo -> 2499.75 rounds to 2500 for 3mo); the page keeps a
+     manually typed amount/method/start untouched. Pure/read-only. */
+  function adminBridgeDefaults(input, code, today, planMonths) {
+    var c = normalizeShopCode(code); today = isoDate(today);
+    var row = adminShopView(input || {}, today, {}).allRows.filter(function (r) {
+      return r.shopCode === c; })[0] || null;
+    if (!row) return null;
+    var plan = PLAN_MONTHS.indexOf(Number(planMonths)) >= 0 ? Number(planMonths)
+      : (PLAN_MONTHS.indexOf(row.planMonths) >= 0 ? row.planMonths : 12);
+    var amount = (row.amount > 0 && row.planMonths > 0)
+      ? Math.round(row.amount * plan / row.planMonths) : 0;
+    var method = String((row.lastPayment && row.lastPayment.method) || row.method || '');
+    if (['bKash', 'Nagad', 'Bank', 'Cash'].indexOf(method) < 0) method = 'bKash';
+    return { shopCode: c, shopName: row.shopName, ownerName: row.ownerName,
+      phone: row.phone, address: row.address, status: row.status,
+      planMonths: plan, lastPlanMonths: row.planMonths, lastAmount: row.amount,
+      amount: amount, method: method, startDate: today,
+      extendStart: (row.expiresAt && today && dayDiff(today, row.expiresAt) >= 0)
+        ? row.expiresAt : today,
+      expiresAt: row.expiresAt, reduceDate: row.expiresAt,
+      reportMonth: today ? today.slice(0, 7) : '' };
+  }
+  function addDays(dateStr, days) {
+    var d = isoDate(dateStr); if (!d) return '';
+    var t = new Date(Date.parse(d + 'T00:00:00Z') + Number(days || 0) * 86400000);
+    return t.toISOString().slice(0, 10);
+  }
+  /* Reduce amount/unit <-> exact expiry date, both directions. */
+  function adminReduceBridge(expiresAt, amount, unit, date) {
+    var expiry = isoDate(expiresAt), target = isoDate(date), n = Number(amount);
+    if (!expiry) return { expiresAt: '', date: target, amount: n > 0 ? n : '', unit: unit || 'days', days: null };
+    if (target) { var diff = dayDiff(target, expiry);
+      return { expiresAt: expiry, date: target, amount: diff > 0 ? diff : '',
+        unit: 'days', days: diff }; }
+    if (!(n > 0)) return { expiresAt: expiry, date: '', amount: '', unit: unit || 'days', days: null };
+    var next = unit === 'months' ? addMonths(expiry, -n) : addDays(expiry, -n);
+    return { expiresAt: expiry, date: next, amount: n, unit: unit || 'days',
+      days: dayDiff(next, expiry) };
+  }
 
   /* Monthly/yearly backend report: collection, new/renewed/expired
      shops, plan + method breakdown. Period 'yyyy-mm' or 'yyyy'. Pure. */
@@ -883,6 +926,7 @@
     adminDataHealth: adminDataHealth, adminEntryCheck: adminEntryCheck,
     adminShopDetail: adminShopDetail, adminExpiryCalendar: adminExpiryCalendar,
     adminShopOptions: adminShopOptions, adminPeriodReport: adminPeriodReport,
+    adminBridgeDefaults: adminBridgeDefaults, adminReduceBridge: adminReduceBridge,
     normalizeVerifyShop: normalizeVerifyShop, normalizeVerifyPin: normalizeVerifyPin,
     renewalWhatsAppText: renewalWhatsAppText, paymentReceiptText: paymentReceiptText };
 });

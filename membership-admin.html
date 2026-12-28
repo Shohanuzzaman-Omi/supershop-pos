@@ -434,6 +434,7 @@ td{border-bottom:1px solid #e6efe7}
       <label><span data-bn="Txn ID (যদি থাকে)" data-en="Txn ID (if any)">Txn ID (if any)</span><input id="sub-txn" autocomplete="off" placeholder="Optional"></label>
     </div>
     <p class="muted" id="sub-preview"></p>
+    <p class="muted" data-bn="🔗 দোকান/প্ল্যান বদলালে টাকা, মাধ্যম, তারিখ, রিপোর্ট নিজে মিলে যায় — হাতে বদলালে সেটাই থাকবে।" data-en="🔗 Shop/plan changes auto-fill amount, method, dates and reports — anything you type by hand stays.">🔗 Shop/plan changes auto-fill amount, method, dates and reports — anything you type by hand stays.</p>
     <p class="warnbox" id="dup-warning" hidden></p>
     <div class="row">
       <button type="button" id="sub-add" data-bn="সাবস্ক্রিপশন যোগ" data-en="Add subscription">Add subscription</button>
@@ -448,6 +449,7 @@ td{border-bottom:1px solid #e6efe7}
       <label><span data-bn="একক" data-en="Unit">Unit</span><select id="reduce-unit"><option value="days" data-bn="দিন" data-en="Days">Days</option><option value="months" data-bn="মাস" data-en="Months">Months</option></select></label>
       <label><span data-bn="অথবা মেয়াদের তারিখ" data-en="Or set expiry date">Or set expiry date</span><input id="reduce-date" type="date"></label>
     </div>
+    <p class="muted" id="reduce-preview"></p>
     <div class="row">
       <button type="button" class="ghost" id="sub-reduce" data-bn="➖ মেয়াদ কমান" data-en="➖ Reduce expiry">➖ Reduce expiry</button>
       <button type="button" class="ghost" id="sub-set-expiry" data-bn="তারিখ বসান" data-en="Set expiry date">Set expiry date</button>
@@ -550,7 +552,7 @@ td{border-bottom:1px solid #e6efe7}
 </div>
 </div>
 </main>
-<script src="membership.js?v=10"></script>
+<script src="membership.js?v=11"></script>
 <script>
 'use strict';
 document.getElementById('help-jump').onclick=function(){if(token)showScreen('sec-help');else{document.getElementById('sec-help').hidden=false;document.getElementById('sec-help').scrollIntoView({behavior:'smooth'});}};
@@ -578,7 +580,7 @@ function busy(ids,fn){
 }
 function setLang(next){lang=next;document.documentElement.lang=next;
   document.querySelectorAll('[data-bn]').forEach(function(el){el.textContent=el.dataset[next];});
-  $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateShopPickers();updateDupWarning();updateBackupStatus();}
+  $('lang-btn').textContent=next==='bn'?'EN':'বাংলা';updatePreview();renderList();updateShopPickers();updateDupWarning();updateBackupStatus();if(typeof updateReducePreview==='function')updateReducePreview();}
 $('lang-btn').onclick=function(){setLang(lang==='bn'?'en':'bn');};setLang('en');
 function api(action,extra){
   /* Normalise pasted URL: strip spaces/quotes, force the /exec web-app path. */
@@ -681,7 +683,7 @@ function lock(manual){
   $('calendar-wrap').innerHTML='';$('detail-wrap').innerHTML='';detailCode='';$('report-wrap').innerHTML='';
   $('renewal-summary').innerHTML='';$('dup-warning').hidden=true;$('dup-warning').textContent='';
   $('payments-summary').textContent='';$('sub-preview').textContent='';$('backup-status').textContent='';
-  $('report-type').value='month';writeBusy=false;
+  $('report-type').value='month';writeBusy=false;selectedCode='';autoField={amount:true,method:true,start:true};$('reduce-preview').textContent='';
   ['shop-save','sub-add','sub-extend','pay-add','sub-reduce','sub-set-expiry','refresh-btn',
    'export-json','export-csv'].forEach(function(id){if($(id)){$(id).disabled=false;$(id).classList.remove('busy');}});
   if(sessionTimer)clearInterval(sessionTimer);
@@ -767,21 +769,69 @@ function updateShopPickers(){
   if(dl)dl.innerHTML=shopOptions.map(function(o){
     return '<option value="'+esc(o.shopCode)+'" label="'+esc(o.label)+'"></option>';}).join('');}
 function setShopCode(inputId,code){$(inputId).value=code||'';syncShopPicker(inputId);}
+
+/* ---- Automate bridges: one selected shop drives every form ----
+   Selecting/typing a saved shop syncs shop form + renew/reduce +
+   detail + shared search (payments/audit). Plan change rescales the
+   suggested amount. Manual amount/method/start are never overwritten. */
+var selectedCode='',autoField={amount:true,method:true,start:true};
+function bridgeDefaults(plan){
+  return (lastList&&window.PosMembership&&PosMembership.adminBridgeDefaults)
+    ?PosMembership.adminBridgeDefaults(lastList,selectedCode,localToday(),
+      plan==null?Number($('sub-months').value):plan):null;}
+function applyPlanBridge(){
+  var d=bridgeDefaults();if(!d)return;
+  if(autoField.amount)$('sub-amount').value=d.amount>0?d.amount:'';
+  if(autoField.method)$('sub-method').value=d.method;
+  if(autoField.start)$('sub-start').value=d.startDate;
+  updatePreview();updateDupWarning();}
+function updateReducePreview(){
+  var d=bridgeDefaults(),el=$('reduce-preview');if(!el)return;
+  if(!d||!d.expiresAt){el.textContent='';return;}
+  var target=$('reduce-date').value;
+  el.textContent=(lang==='bn'?'📅 বর্তমান মেয়াদ ':'📅 Current expiry ')+d.expiresAt+
+    (target&&target!==d.expiresAt?' → '+target:'');}
+function bridgeSelect(code,opts){
+  opts=opts||{};var opt=savedShop(code);if(!opt)return false;
+  var changed=selectedCode!==opt.shopCode;selectedCode=opt.shopCode;
+  setShopCode('shop-code',opt.shopCode);setShopCode('sub-shop',opt.shopCode);
+  if(opts.fillShop!==false&&changed){
+    $('shop-name').value=opt.shopName||'';$('owner-name').value=opt.ownerName||'';
+    $('shop-phone').value=opt.phone||'';$('shop-address').value=opt.address||'';
+    $('owner-pin').value='';}
+  if(changed){autoField={amount:true,method:true,start:true};
+    $('sub-txn').value='';$('reduce-amount').value='';}
+  if(['1','3','6','12','24'].indexOf(String(opt.planMonths))>=0)
+    $('sub-months').value=String(opt.planMonths);
+  var d=bridgeDefaults();
+  if(d)$('reduce-date').value=d.reduceDate||'';
+  detailCode=opt.shopCode;
+  if(opts.search!==false)$('shop-search').value=opt.shopCode;
+  applyPlanBridge();updateReducePreview();
+  if(opts.render!==false&&lastList)renderList();
+  return true;}
+function syncPeriod(month){
+  if(!/^\d{4}-\d{2}$/.test(month||''))return;
+  $('pay-month').value=month;$('report-month').value=month;
+  $('report-year').value=month.slice(0,4);}
 $('sub-shop-pick').addEventListener('change',function(){
-  var opt=savedShop(this.value);if(!opt)return;
-  setShopCode('sub-shop',opt.shopCode);
-  if(['1','3','6','12','24'].indexOf(String(opt.planMonths))>=0)$('sub-months').value=String(opt.planMonths);
-  updatePreview();updateDupWarning();
-  msg((lang==='bn'?'🏪 বেছে নিয়েছেন: ':'🏪 Selected: ')+opt.label,true);});
+  if(!bridgeSelect(this.value))return;
+  msg((lang==='bn'?'🏪 বেছে নিয়েছেন: ':'🏪 Selected: ')+selectedCode,true);});
 $('shop-code-pick').addEventListener('change',function(){
-  var opt=savedShop(this.value);if(!opt)return;
-  setShopCode('shop-code',opt.shopCode);
-  $('shop-name').value=opt.shopName||'';$('owner-name').value=opt.ownerName||'';
-  $('shop-phone').value=opt.phone||'';$('shop-address').value=opt.address||'';
-  $('owner-pin').value='';
-  msg((lang==='bn'?'✏️ Saved দোকান: ':'✏️ Saved shop: ')+opt.label,true);});
-$('sub-shop').addEventListener('input',function(){syncShopPicker('sub-shop');updatePreview();});
-$('shop-code').addEventListener('input',function(){syncShopPicker('shop-code');});
+  if(!bridgeSelect(this.value))return;
+  msg((lang==='bn'?'✏️ Saved দোকান: ':'✏️ Saved shop: ')+selectedCode,true);});
+function bridgeDiverge(input){
+  /* Typing a different/unknown code must not keep the previous shop's
+     name/amount on screen — that is how wrong-shop saves happen. */
+  var v=String(input.value||'').trim().toUpperCase();
+  if(!selectedCode||v===selectedCode||savedShop(v))return;
+  var old=selectedCode;selectedCode='';detailCode='';
+  ['shop-name','owner-name','shop-phone','shop-address','owner-pin','sub-amount','sub-txn','reduce-amount'].forEach(function(id){$(id).value='';});
+  autoField={amount:true,method:true,start:true};
+  if($('shop-search').value.trim().toUpperCase()===old)$('shop-search').value='';
+  updateReducePreview();}
+$('sub-shop').addEventListener('input',function(){syncShopPicker('sub-shop');bridgeDiverge(this);if(!bridgeSelect(this.value,{render:true}))updatePreview();});
+$('shop-code').addEventListener('input',function(){syncShopPicker('shop-code');bridgeDiverge(this);bridgeSelect(this.value);});
 function updateBackupStatus(){
   var el=$('backup-status');if(!el)return;
   var last='';try{last=localStorage.getItem('posLastExportAt')||'';}catch(e){}
@@ -793,11 +843,11 @@ function updateBackupStatus(){
 }
 function markExported(){try{localStorage.setItem('posLastExportAt',new Date().toISOString());}catch(e){}updateBackupStatus();}
 $('renewal-filter').onchange=function(){renderList();};
-$('plan-filter').onchange=function(){renderList();};
-$('shop-search').addEventListener('input',function(){renderList();});
-$('clear-filter').onclick=function(){$('shop-search').value='';$('renewal-filter').value='all';$('plan-filter').value='all';renderList();};
-$('pay-month').addEventListener('change',function(){renderList();});
-$('pay-method').addEventListener('change',function(){renderList();});
+$('plan-filter').onchange=function(){if(['1','3','6','12','24'].indexOf(this.value)>=0){$('sub-months').value=this.value;applyPlanBridge();}renderList();};
+$('shop-search').addEventListener('input',function(){var opt=savedShop(this.value);if(opt&&opt.shopCode!==selectedCode)bridgeSelect(opt.shopCode,{search:false,render:false});renderList();});
+$('clear-filter').onclick=function(){$('shop-search').value='';$('renewal-filter').value='all';$('plan-filter').value='all';detailCode='';renderList();};
+$('pay-month').addEventListener('change',function(){syncPeriod(this.value);renderList();});
+$('pay-method').addEventListener('change',function(){if(this.value!=='all'){$('sub-method').value=this.value;autoField.method=false;updatePreview();}renderList();});
 $('pay-clear').onclick=function(){$('pay-month').value='';$('pay-method').value='all';renderList();};
 function updatePreview(){
   var start=$('sub-start').value, months=Number($('sub-months').value);
@@ -811,12 +861,24 @@ function updatePreview(){
       PosMembership.addMonths(opt.expiresAt,months);
   var amt=Number($('sub-amount').value)||0;
   if(amt>0)text+='  ·  ৳'+fmt(amt)+' · '+$('sub-method').value;
+  if(autoField.amount&&amt>0)text+='  ·  '+(lang==='bn'?'টাকা আগের প্ল্যান থেকে auto — বদলাতে চাইলে লিখুন':'amount auto from last plan — type to change');
   $('sub-preview').textContent=text;
 }
-$('sub-start').addEventListener('change',updatePreview);
-$('sub-months').addEventListener('change',updatePreview);
-$('sub-amount').addEventListener('input',updatePreview);
-$('sub-method').addEventListener('change',updatePreview);
+$('sub-start').addEventListener('change',function(){autoField.start=false;updatePreview();});
+$('sub-months').addEventListener('change',function(){applyPlanBridge();});
+$('sub-amount').addEventListener('input',function(){autoField.amount=false;updatePreview();});
+$('sub-method').addEventListener('change',function(){autoField.method=false;$('pay-method').value=this.value;updatePreview();if(lastList)renderList();});
+
+function reduceBridge(fromDate){
+  var d=bridgeDefaults();if(!d||!window.PosMembership)return;
+  var r=PosMembership.adminReduceBridge(d.expiresAt,$('reduce-amount').value,
+    $('reduce-unit').value,fromDate?$('reduce-date').value:'');
+  if(fromDate){if(r.amount!==''){$('reduce-amount').value=r.amount;$('reduce-unit').value='days';}}
+  else if(r.date)$('reduce-date').value=r.date;
+  updateReducePreview();}
+$('reduce-amount').addEventListener('input',function(){reduceBridge(false);});
+$('reduce-unit').addEventListener('change',function(){reduceBridge(false);});
+$('reduce-date').addEventListener('change',function(){reduceBridge(true);});
 $('refresh-btn').onclick=function(){busy(['refresh-btn'],function(){return refresh();}).catch(function(e){msg('❌ '+e.message,false);});};
 /* Pre-save guard: errors block, warnings confirm once (combined). */
 function entryGuard(kind,payload,extraWarnings){
@@ -839,10 +901,10 @@ $('shop-save').onclick=function(){
   if(!entryGuard('shop',payload))return;
   busy(['shop-save'],function(){return api('adminUpsertShop',payload)
   .then(function(){ $('owner-pin').value='';
-    setShopCode('sub-shop',String(payload.shopCode||'').trim().toUpperCase());updatePreview();
+    var code=String(payload.shopCode||'').trim().toUpperCase();
     msg(lang==='bn'?'✅ দোকান সেভ হয়েছে — এবার Add / Renew-তে মেম্বারশিপ যোগ করুন'
       :'✅ Shop saved — now add its membership in Add / Renew',true);
-    return refresh().then(function(){showScreen('sec-renew');});})
+    return refresh().then(function(){selectedCode='';bridgeSelect(code);showScreen('sec-renew');});})
   .catch(function(e){msg('❌ '+e.message,false);});});
 };
 function subPayload(){return {shopCode:$('sub-shop').value,planMonths:Number($('sub-months').value),
@@ -881,8 +943,9 @@ function subAction(action,okBn,okEn){
   busy(['sub-add','sub-extend','pay-add'],function(){return api(action,payload).then(function(j){
     var until=(j.subscription&&j.subscription.expiresAt)||String(j.expiresAt||'').slice(0,10);
     msg('✅ '+(lang==='bn'?okBn:okEn)+(until?' — '+(lang==='bn'?'মেয়াদ ':'until ')+until:''),true);
-    $('sub-amount').value='';$('sub-txn').value='';updateDupWarning();
-    return refresh();
+    $('sub-amount').value='';$('sub-txn').value='';autoField.amount=true;
+    syncPeriod(localToday().slice(0,7));$('pay-method').value=payload.method;
+    return refresh().then(function(){var c=selectedCode;selectedCode='';bridgeSelect(c||payload.shopCode);});
   }).catch(function(e){msg('❌ '+e.message,false);});});
 }
 $('sub-add').onclick=function(){subAction('adminAddSubscription','সাবস্ক্রিপশন যোগ হয়েছে','Subscription added');};
@@ -905,7 +968,8 @@ function reduceAction(setDate){
   if(!confirm((lang==='bn'?'নিশ্চিত? এতে ':'Are you sure? This will ')+what+(lang==='bn'?' হবে। দোকানের মেয়াদ আগেই শেষ হতে পারে।':'. The shop may expire sooner.')))return;
   busy(['sub-reduce','sub-set-expiry'],function(){return api(setDate?'adminSetExpiry':'adminReduceSubscription',payload).then(function(j){
     msg((lang==='bn'?'✅ মেয়াদ আপডেট হয়েছে — ':'✅ Expiry updated — ')+(j.oldExpiresAt||'')+' → '+String(j.expiresAt||'').slice(0,10),true);
-    return refresh();
+    $('reduce-amount').value='';
+    return refresh().then(function(){var c=selectedCode;selectedCode='';bridgeSelect(c||code);});
   }).catch(function(e){
     msg('❌ '+( /unknown-action|Unknown admin action/i.test(e.message)
       ?(lang==='bn'?'Reduce চালু করতে নতুন Membership.gs redeploy লাগবে।':'Backend needs the new Membership.gs redeploy before Reduce works.')
@@ -914,16 +978,12 @@ function reduceAction(setDate){
 $('sub-reduce').onclick=function(){reduceAction(false);};
 $('sub-set-expiry').onclick=function(){reduceAction(true);};
 function goRenew(code,plan){
-  setShopCode('sub-shop',code);
-  if(['1','3','6','12','24'].indexOf(String(plan))>=0)$('sub-months').value=String(plan);
-  $('sub-start').value=localToday();updatePreview();updateDupWarning();
+  bridgeSelect(code);
+  if(['1','3','6','12','24'].indexOf(String(plan))>=0){$('sub-months').value=String(plan);applyPlanBridge();}
   showScreen('sec-renew');
-  msg((lang==='bn'?'🔄 রিনিউ: ':'🔄 Renew: ')+code+(lang==='bn'?' — টাকা বসিয়ে “মেয়াদ বাড়ান” চাপুন':' — enter amount, then Extend'),true);}
+  msg((lang==='bn'?'🔄 রিনিউ: ':'🔄 Renew: ')+code+(lang==='bn'?' — টাকা auto বসেছে, যাচাই করে “মেয়াদ বাড়ান” চাপুন':' — amount auto-filled, check it, then Extend'),true);}
 function fillShopForm(code,verbBn,verbEn){
-  var sh=((lastList&&lastList.shops)||[]).filter(function(x){return x.shopCode===code;})[0]||{};
-  setShopCode('shop-code',sh.shopCode||code);$('shop-name').value=sh.shopName||'';
-  $('owner-name').value=sh.ownerName||'';$('shop-phone').value=sh.phone||'';
-  $('shop-address').value=sh.address||'';$('owner-pin').value='';
+  bridgeSelect(code);
   showScreen('sec-shops');$('shop-card').scrollIntoView({behavior:'smooth'});
   msg((lang==='bn'?verbBn:verbEn)+code,true);}
 function statusLabel(code){
@@ -1067,7 +1127,7 @@ function renderList(){
     return '<button type="button" class="chip money'+($('pay-month').value===mo.month?' on':'')+'" aria-pressed="'+($('pay-month').value===mo.month)+'" data-month-chip="'+mo.month+'">📅 '+mo.month+
       ' · ৳'+fmt(mo.total)+' ('+mo.count+')</button>';}).join('');
   $('monthly-chips').querySelectorAll('[data-month-chip]').forEach(function(b){
-    b.onclick=function(){$('pay-month').value=b.dataset.monthChip;renderList();};});
+    b.onclick=function(){syncPeriod(b.dataset.monthChip);renderList();};});
   var pays=payView.rows.slice(0,100);
   $('payments-summary').textContent=(lang==='bn'?'দেখানো হচ্ছে ':'Showing ')+pays.length+' / '+payView.count+
     ' · '+(lang==='bn'?'ফিল্টার করা মোট ৳':'Filtered total ৳')+fmt(payView.total);
@@ -1086,7 +1146,7 @@ function renderList(){
   wrap.querySelectorAll('[data-renew]').forEach(function(btn){btn.onclick=function(){
     goRenew(btn.dataset.renew,btn.dataset.plan);};});
   wrap.querySelectorAll('[data-detail]').forEach(function(btn){btn.onclick=function(){
-    detailCode=btn.dataset.detail;renderList();
+    bridgeSelect(btn.dataset.detail,{search:false});
     $('detail-wrap').scrollIntoView({behavior:'smooth'});};});
   wrap.querySelectorAll('[data-edit]').forEach(function(btn){btn.onclick=function(){
     fillShopForm(btn.dataset.edit,'✏️ এডিট: ','✏️ Edit: ');};});
@@ -1095,7 +1155,7 @@ function renderList(){
       var suspend=btn.dataset.status==='suspended';
       if(suspend&&!confirm(lang==='bn'?'এই দোকান স্থগিত করবেন? তারা POS-এ ঢুকতে পারবে না।':'Suspend this shop? They will not be able to sign in to the POS.'))return;
       busy([btn],function(){return api('adminSetStatus',{subscriptionId:btn.dataset.id,shopCode:btn.dataset.code,status:btn.dataset.status})
-        .then(function(){msg(lang==='bn'?'✅ অবস্থা বদলেছে':'✅ Status updated',true);return refresh();})
+        .then(function(){msg(lang==='bn'?'✅ অবস্থা বদলেছে':'✅ Status updated',true);return refresh().then(function(){var c=selectedCode;selectedCode='';bridgeSelect(c||btn.dataset.code);});})
         .catch(function(e){msg('❌ '+e.message,false);});});
     };
   });
@@ -1108,6 +1168,7 @@ function renderList(){
        older builds confirmCode. */
     busy([btn],function(){return api('adminDeleteShop',{shopCode:code,confirmCode:code,confirmShopCode:code}).then(function(){
       if(detailCode===code)detailCode='';
+      if(selectedCode===code){selectedCode='';['shop-code','shop-name','owner-name','shop-phone','shop-address','sub-shop','sub-amount','sub-txn'].forEach(function(id){$(id).value='';});$('shop-search').value='';}
       msg((lang==='bn'?'🗑 মুছে গেছে: ':'🗑 Deleted: ')+code,true);return refresh();
     }).catch(function(e){msg('❌ '+e.message+(lang==='bn'?' — Membership.gs redeploy লাগতে পারে':' — Membership.gs may need redeploy'),false);});});
   };});
@@ -1146,7 +1207,13 @@ function renderReport(){
     (r.methods.map(function(x){return '<tr><td>'+esc(x.method)+'</td><td>'+x.count+'</td><td>৳'+fmt(x.amount)+'</td></tr>';}).join('')||'<tr><td colspan="3" class="muted">—</td></tr>')+'</table></div>';
 }
 ['report-type','report-month','report-year'].forEach(function(id){
-  $(id).addEventListener('change',renderReport);$(id).addEventListener('input',renderReport);});
+  $(id).addEventListener('change',function(){
+    if(id==='report-month')syncPeriod(this.value);
+    if(id==='report-year'&&this.value)syncPeriod(this.value+'-'+(localToday().slice(5,7)));
+    if(id==='report-type'&&this.value==='year'&&$('report-month').value)
+      $('report-year').value=$('report-month').value.slice(0,4);
+    renderList();});
+  $(id).addEventListener('input',renderReport);});
 $('report-csv').onclick=function(){var r=currentReport();if(!r)return;
   download('backend-report-'+r.period+'.csv',csvOf(r.payments.length?r.payments:[{period:r.period,collection:r.collection}]),'text/csv;charset=utf-8');};
 $('report-print').onclick=function(){window.print();};
