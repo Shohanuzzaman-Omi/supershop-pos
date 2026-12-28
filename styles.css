@@ -2902,3 +2902,97 @@ html[data-theme="dark"] .hist-more-toggle{background:var(--surface2);color:var(-
 html[data-theme="dark"] .hist-more-toggle:hover{background:var(--surface3);color:var(--ink)}
 html[data-theme="dark"] .hist-more-toggle:focus-visible{outline-color:rgba(167,139,250,.6)}
 html[data-theme="dark"] .hist-more-active{background:#7c3aed;color:#fff}
+
+/* v155 AI Assistant: futuristic-but-usable chat — gradient orb, soft
+   reply bubble, typing dots, one-line follow-up chips under the
+   latest reply. Dark + reduced-motion covered. */
+.ai-top-ico{background:linear-gradient(135deg,#0b6b3a,#0ea5a4);color:#fff;
+  box-shadow:0 8px 22px rgba(11,107,58,.35)}
+.ai-msg-a{background:linear-gradient(180deg,#f4faf5,#edf6ef);
+  box-shadow:0 4px 14px rgba(23,33,26,.06)}
+.ai-msg-q{background:linear-gradient(135deg,#0b6b3a,#0a7d5c);
+  box-shadow:0 4px 14px rgba(11,107,58,.28)}
+.ai-typing{display:flex;gap:6px;align-items:center;min-height:52px}
+.ai-typing span{width:9px;height:9px;border-radius:50%;background:#0b6b3a;
+  opacity:.35;animation:aiTyping 1s infinite ease-in-out}
+.ai-typing span:nth-child(2){animation-delay:.15s}
+.ai-typing span:nth-child(3){animation-delay:.3s}
+@keyframes aiTyping{0%,100%{transform:translateY(0);opacity:.35}
+  50%{transform:translateY(-4px);opacity:1}}
+.ai-followups{display:flex;flex-wrap:nowrap;gap:8px;max-width:100%;
+  overflow-x:auto;overflow-y:hidden;padding:2px 2px 8px;
+  -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+  scrollbar-color:#bcd8c3 transparent}
+.ai-followup{flex:0 0 auto;white-space:nowrap;min-height:44px;
+  padding:9px 14px;border:1px solid #bcd8c3;border-radius:999px;
+  background:#fff;color:#0b6b3a;font:inherit;font-size:15px;font-weight:600;
+  cursor:pointer}
+.ai-followup:hover{background:#eef7f0}
+html[data-theme="dark"] .ai-msg-a{background:linear-gradient(180deg,#1d2f23,#182820);
+  border-color:#334a3a}
+html[data-theme="dark"] .ai-followup{background:#1a2a20;color:#9fd8b4;
+  border-color:#334a3a}
+html[data-theme="dark"] .ai-followup:hover{background:#22382a}
+html[data-theme="dark"] .ai-typing span{background:#9fd8b4}
+html[data-theme="dark"] .ai-followups{scrollbar-color:#3a5041 transparent}
+@media (prefers-reduced-motion:reduce){.ai-typing span{animation:none;opacity:.7}}
+
+/* ===== v156 mobile navigation (2026-12-29, অমি) =====
+   Bottom nav STAYS floating/sticky. Shop header no longer sticky on
+   mobile (it overlapped scrolled content). Owner/Manager bottom nav:
+   5 primary items (Dashboard, POS, Stock, Sales, More); Purchase,
+   Customers/Due, Reports, AI Assistant, Settings move to the More
+   bottom sheet with full labels. Cashier nav unchanged. */
+#bottom-more-btn{display:none}
+.more-sheet{display:none}
+@media (max-width:900px){
+  .mobile-brand{position:static}
+  .main{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
+  body.role-owner .bottom-nav button[data-nav="customers"],
+  body.role-owner .bottom-nav button[data-nav="reports"],
+  body.role-owner .bottom-nav button[data-nav="ai"],
+  body.role-owner .bottom-nav button[data-nav="settings"],
+  body.role-manager .bottom-nav button[data-nav="customers"],
+  body.role-manager .bottom-nav button[data-nav="reports"],
+  body.role-manager .bottom-nav button[data-nav="ai"],
+  body.role-manager .bottom-nav button[data-nav="settings"]{display:none!important}
+  body.role-owner #bottom-more-btn,body.role-manager #bottom-more-btn{
+    display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;
+    gap:2px;padding:7px 2px;border-radius:16px;font-size:10.5px;line-height:1.15;
+    background:transparent;border:0;color:#cfe5d4;font-weight:600;white-space:nowrap}
+  #bottom-more-btn .bn-ico{display:block;font-size:19px;line-height:1.1}
+  #bottom-more-btn.active{background:rgba(232,160,32,.25);color:#fff;
+    box-shadow:inset 0 0 0 1px rgba(232,160,32,.55)}
+  #bottom-more-btn:active{transform:scale(.96)}
+  .bottom-nav button{font-size:11px}
+  /* More bottom sheet */
+  .more-sheet{display:block;position:fixed;inset:0;z-index:60}
+  .more-sheet[hidden]{display:none}
+  .more-sheet-backdrop{position:absolute;inset:0;background:rgba(6,25,14,.55)}
+  .more-sheet-panel{position:absolute;left:0;right:0;bottom:0;background:#fff;
+    border-radius:22px 22px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));
+    box-shadow:0 -12px 36px rgba(6,61,34,.35);animation:screenIn .2s ease}
+  .more-sheet-head{display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:12px;font-size:16px}
+  .more-sheet-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .more-sheet-grid button{display:flex;flex-direction:column;align-items:center;gap:6px;
+    min-height:84px;padding:14px 6px;border:1.5px solid #d9e8dc;border-radius:16px;
+    background:#f4faf5;color:#12351f;font-size:13.5px;font-weight:700;text-align:center}
+  .more-sheet-grid button.active{border-color:#e8a020;background:#fff6e0}
+  .more-sheet-grid .more-ico{font-size:26px;line-height:1}
+  html[data-theme="dark"] .more-sheet-panel{background:#14231a;color:#e8f2ea}
+  html[data-theme="dark"] .more-sheet-grid button{background:#1b2f22;
+    border-color:#2c4a36;color:#e8f2ea}
+  html[data-theme="dark"] .more-sheet-grid button.active{background:#3a2f14;
+    border-color:#e8a020}
+  /* Held pill row: fade hint that the row scrolls */
+  .pos-top-pills{position:relative;mask-image:linear-gradient(90deg,#000 92%,transparent);
+    -webkit-mask-image:linear-gradient(90deg,#000 92%,transparent)}
+}
+/* Dark POS section headings readable (CUSTOMER was dark-on-dark) */
+html[data-theme="dark"] .pos-sec-head{color:#e8f2ea}
+html[data-theme="dark"] .pos-sec-customer{background:#2e2410}
+html[data-theme="dark"] .pos-sec-items{background:#12241a}
+html[data-theme="dark"] .pos-sec-charges{background:#12202e}
+html[data-theme="dark"] .pos-sec-actions{background:#171d33}
+@media (prefers-reduced-motion:reduce){.more-sheet-panel{animation:none}}

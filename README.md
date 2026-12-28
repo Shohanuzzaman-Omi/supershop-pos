@@ -1792,3 +1792,33 @@ real auto.
 - Cashier keeps full filters incl. the toggle; summary/detail/
   watch/Print stay Manager/Owner only. Light+dark contrast kept.
   app.js?v=154, styles.css?v=103, sw supershop-pos-v158.
+
+## v155 — AI Assistant understanding engine (run 1/10)
+- Same store question understood in Bangla, English and Banglish,
+  with synonyms (আয়/মুনাফা/পাওনা/ফুরিয়ে যাবে), indirect phrasing
+  and latin typos (profitt, expnese, stok). Intents are scored,
+  not first-keyword-wins.
+- Periods: গত সপ্তাহ/গত বছর/গত পরশু, শেষ N সপ্তাহ/মাস added.
+- Follow-ups inherit context: "আজকের বিক্রি কত?" then "আর গতকাল?"
+  or "লাভটা?" answers correctly. Comparisons: "আজ গতকালের চেয়ে
+  বিক্রি বাড়লো কিনা?" with diff + % (profit/expense compare stays
+  Manager/Owner only).
+- Chat feel: typing dots, follow-up question chips in one line
+  under the latest reply, gradient orb/bubbles, dark + reduced
+  motion covered. Suggested chips above the typing box unchanged.
+  Still free/rule-based over shop data, no external AI/API.
+  app.js?v=155, styles.css?v=104, sw supershop-pos-v159.
+
+## v156 — mobile navigation (অমি, 2026-12-29)
+- Bottom nav stays floating/sticky; shop header no longer sticky on
+  mobile (it overlapped scrolled content).
+- Owner/Manager bottom nav: 5 primary items — Home, POS, Stock,
+  Sales, More. "More" opens a bottom sheet with Purchase,
+  Customers/Due, Reports, AI Assistant, Settings (full BN/EN labels,
+  close on select/backdrop/✕/Esc; More highlights when the current
+  page lives inside it). Cashier nav unchanged (POS, Sales, Due, AI,
+  Settings already fit).
+- Dark POS section headings readable; extra bottom padding under
+  floating nav; Held pill row fade hint; shorter Sales filter
+  defaults (All Products/All Customers, QTN / INV No.).
+  app.js?v=156, styles.css?v=105, sw supershop-pos-v160.

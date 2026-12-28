@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=103">
+<link rel="stylesheet" href="styles.css?v=105">
 </head>
 <body>
 <div class="layout">
@@ -715,7 +715,7 @@
             <label><span data-bn="শেষের তারিখ" data-en="End Date">End Date</span>
               <input id="hist-to" type="datetime-local"></label>
             <label><span data-bn="কোটেশন / ইনভয়েস নং" data-en="Quotation / Invoice No">Quotation / Invoice No</span>
-              <input id="hist-docno" type="search" placeholder="QTN / INV number" autocomplete="off"></label>
+              <input id="hist-docno" type="search" placeholder="QTN / INV No." autocomplete="off"></label>
             <label><span data-bn="পণ্য বাছুন" data-en="Select Product">Select Product</span>
               <select id="hist-product"></select></label>
           </div>
@@ -1678,18 +1678,33 @@
 </div>
 
 <nav class="bottom-nav">
-  <button data-nav="dashboard"><span class="bn-ico" aria-hidden="true">🏠</span><span data-i18n="dashboard">ড্যাশবোর্ড</span></button>
-  <button data-nav="pos"><span class="bn-ico" aria-hidden="true">🧾</span><span data-i18n="pos">POS</span></button>
-  <button data-nav="inventory"><span class="bn-ico" aria-hidden="true">📦</span><span data-i18n="inventory">ইনভেন্টরি</span></button>
-  <button data-nav="history"><span class="bn-ico" aria-hidden="true">📋</span><span data-i18n="history">বিক্রি/কোটেশন</span></button>
-  <button data-nav="customers"><span class="bn-ico" aria-hidden="true">👥</span><span data-i18n="customers">Due</span></button>
-  <button data-nav="reports"><span class="bn-ico" aria-hidden="true">📊</span><span data-i18n="reports">রিপোর্ট</span></button>
-  <button data-nav="ai"><span class="bn-ico" aria-hidden="true">🤖</span><span data-i18n="ai">AI</span></button>
-  <button data-nav="settings"><span class="bn-ico" aria-hidden="true">⚙️</span><span data-i18n="settings">সেটিংস</span></button>
-  <button data-nav="personal-settings"><span class="bn-ico" aria-hidden="true">⚙️</span><span data-i18n="settings">সেটিংস</span></button>
+  <button data-nav="dashboard"><span class="bn-ico" aria-hidden="true">🏠</span><span data-bn="হোম" data-en="Home">হোম</span></button>
+  <button data-nav="pos"><span class="bn-ico" aria-hidden="true">🧾</span><span>POS</span></button>
+  <button data-nav="inventory"><span class="bn-ico" aria-hidden="true">📦</span><span data-bn="স্টক" data-en="Stock">স্টক</span></button>
+  <button data-nav="history"><span class="bn-ico" aria-hidden="true">📋</span><span data-bn="বিক্রি" data-en="Sales">বিক্রি</span></button>
+  <button data-nav="customers"><span class="bn-ico" aria-hidden="true">👥</span><span>Due</span></button>
+  <button data-nav="reports"><span class="bn-ico" aria-hidden="true">📊</span><span data-bn="রিপোর্ট" data-en="Reports">রিপোর্ট</span></button>
+  <button data-nav="ai"><span class="bn-ico" aria-hidden="true">🤖</span><span>AI</span></button>
+  <button data-nav="settings"><span class="bn-ico" aria-hidden="true">⚙️</span><span data-bn="সেটিংস" data-en="Settings">সেটিংস</span></button>
+  <button data-nav="personal-settings"><span class="bn-ico" aria-hidden="true">⚙️</span><span data-bn="সেটিংস" data-en="Settings">সেটিংস</span></button>
+  <button type="button" id="bottom-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="more-sheet"><span class="bn-ico" aria-hidden="true">☰</span><span data-bn="আরো" data-en="More">আরো</span></button>
 </nav>
+<div id="more-sheet" class="more-sheet" hidden>
+  <div class="more-sheet-backdrop" data-more-close></div>
+  <div class="more-sheet-panel" role="dialog" aria-modal="true" aria-label="More">
+    <div class="more-sheet-head"><strong data-bn="আরো অপশন" data-en="More options">আরো অপশন</strong>
+      <button type="button" class="mini-btn" data-more-close aria-label="Close">✕</button></div>
+    <div class="more-sheet-grid">
+      <button data-nav="purchase"><span class="more-ico" aria-hidden="true">🛒</span><span data-bn="ক্রয়" data-en="Purchase">ক্রয়</span></button>
+      <button data-nav="customers"><span class="more-ico" aria-hidden="true">👥</span><span data-bn="কাস্টমার / Due" data-en="Customers / Due">কাস্টমার / Due</span></button>
+      <button data-nav="reports"><span class="more-ico" aria-hidden="true">📊</span><span data-bn="রিপোর্ট" data-en="Reports">রিপোর্ট</span></button>
+      <button data-nav="ai"><span class="more-ico" aria-hidden="true">🤖</span><span>AI Assistant</span></button>
+      <button data-nav="settings"><span class="more-ico" aria-hidden="true">⚙️</span><span data-bn="সেটিংস" data-en="Settings">সেটিংস</span></button>
+    </div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=154"></script>
+<script src="app.js?v=156"></script>
 </body>
 </html>
