@@ -9923,6 +9923,8 @@ var AI_SUGGESTIONS=[
   {id:'demand',bn:'কাস্টমার কী চেয়ে পায়নি?',en:'What did customers ask for and not get?'},
   {id:'why',bn:'এই মাসে লাভ কম কেন?',en:'Why is profit down this month?'},
   {id:'forecast',bn:'মাস শেষে বিক্রি কত হতে পারে?',en:'What might sales reach by month end?'},
+  {id:'payment',bn:'আজ ক্যাশ কত, bKash কত এসেছে?',en:'How much cash and bKash came in today?'},
+  {id:'staff',bn:'এই মাসে কে সবচেয়ে বেশি বিক্রি করেছে?',en:'Who sold the most this month?'},
   {id:'help',bn:'তুমি কী কী পারো?',en:'What can you do?'}];
 
 /* v155 understanding engine: the same store question arrives in Bangla,
@@ -9972,7 +9974,10 @@ function aiNorm(q){
     forecast:'forecast',projection:'forecast',predict:'forecast',
     prediction:'forecast',agami:'আগামী',porer:'পরের',samne:'সামনে',
     cholle:'চললে',darabe:'দাঁড়াবে',hote:'হতে',pare:'পারে',
-    masher:'মাসের',sheshe:'শেষে',seshe:'শেষে',anumani:'আনুমানিক'};
+    masher:'মাসের',sheshe:'শেষে',seshe:'শেষে',anumani:'আনুমানিক',
+    bikash:'bkash',nogod:'nagad',kormi:'কর্মী',staff:'কর্মী',salesman:'কর্মী',
+    adai:'আদায়',aday:'আদায়',pelam:'পেলাম',esheche:'এসেছে',joma:'জমা',
+    collected:'আদায়',collection:'আদায়',ke:'কে'};
   s=s.split(' ').map(function(w){return words[w]||w;}).join(' ');
   return s;}
 function aiNear(a,b){ /* typo tolerance: edit distance <=1, incl. swap */
@@ -10112,6 +10117,8 @@ function aiFollowUps(intent){
     customer:[['কার Due সবচেয়ে বেশি?','Who owes the most due?'],['আজকের বিক্রি কত?','Sales today?']],
     forecast:[['এই মাসে লাভ কম কেন?','Why is profit down this month?'],['আগামী মাসে বিক্রি কেমন হতে পারে?','How might sales look next month?'],['কোন পণ্য শেষ হবে? order list দাও','What will run out? Order list']],
     why:[['এই মাসের লাভ কত?','Profit this month?'],['খরচ কত হয়েছে?','How much were expenses?'],['সবচেয়ে বেশি বিক্রি কোন পণ্যের?','Which product sells most?']],
+    payment:[['এই মাসে ক্যাশ কত, bKash কত এসেছে?','Cash vs bKash this month?'],['কার Due সবচেয়ে বেশি?','Who owes the most due?'],['আজকের বিক্রি কত?','Sales today?']],
+    staff:[['এই মাসে ক্যাশ কত, bKash কত এসেছে?','Cash vs bKash this month?'],['এই মাসের লাভ কত?','Profit this month?'],['সবচেয়ে বেশি বিক্রি কোন পণ্যের?','Which product sells most?']],
     clarify:[['আজকের বিক্রি কত?','Sales today?'],['কার Due সবচেয়ে বেশি?','Who owes the most due?']],
     unknown:[['আজকের বিক্রি কত?','How much did we sell today?'],
       ['কোন পণ্য শেষ হবে?','What will run out?'],
@@ -10525,6 +10532,152 @@ function aiForecastAnswer(question,data,today,role,context){
   return out(bn.join('\n'),en.join('\n'));}
 
 
+
+/* v164 money-in + staff understanding (run 5/10): a shopkeeper asks
+   "আজ ক্যাশ কত, bKash কত?", "টাকা কীভাবে এসেছে?", "বাকি আদায় কত হলো?",
+   "কে সবচেয়ে বেশি বিক্রি করেছে?", "রহিম কত বিক্রি করেছে?" — however
+   phrased. Payment split counts sale payments by method for any period,
+   plus Due collections (customer ledger payments) and refunds by method,
+   so collected money is separated from Due given. Staff ranking reuses
+   cashierPerformance attribution (soldBy) and stays Manager/Owner only,
+   like profit. Still free/rule-based over shop data. */
+var AI_PAY_METHODS=[['cash','নগদ (ক্যাশ)','Cash',/ক্যাশ|নগদ|cash/],
+  ['bkash','bKash','bKash',/bkash|বিকাশ/],
+  ['nagad','Nagad','Nagad',/nagad/],
+  ['card','কার্ড','Card',/কার্ড|card/],
+  ['baki','Due (বাকি)','Due',/due|বাকি/]];
+function aiPaymentAnswer(question,data,today,role,context){
+  var s=aiNorm(question);
+  var asked=AI_PAY_METHODS.filter(function(m){return m[3].test(s);})
+    .map(function(m){return m[0];});
+  var splitQ=/কোন মাধ্যমে|কীভাবে টাকা|টাকা কীভাবে|payment|মাধ্যমে কত|ভাগ করে/.test(s);
+  var collectQ=/আদায়/.test(s);
+  var moneyCtx=/কত|পেলাম|এসেছে|জমা|ঢুকেছে|উঠেছে|বিক্রি|টাকা/.test(s);
+  if(!splitQ&&!collectQ&&!(asked.length>=2)&&!(asked.length===1&&moneyCtx))
+    return null;
+  /* "রহিমের বাকি কত?" is a customer-Due question, not a payment split. */
+  if(!splitQ&&!collectQ&&asked.length===1&&asked[0]==='baki')return null;
+  if(/মেয়াদ|শেষ হবে|order/.test(s))return null;
+  var per=aiPeriod(question,today);
+  if(context&&context.period&&context.intent==='payment'&&!aiHasPeriod(s))
+    per=context.period;
+  function inPer(d){d=String(d||'').slice(0,10);return d>=per.start&&d<=per.end;}
+  var pay={cash:0,bkash:0,nagad:0,card:0,baki:0,loyalty:0,giftcard:0,other:0};
+  var invoices=0,salesTotal=0;
+  (data.sales||[]).forEach(function(x){
+    if(!x||x.quotation||!inPer(x.date))return;
+    invoices++;salesTotal=round2(salesTotal+(+x.total||0));
+    (x.payments||[]).forEach(function(p){
+      var m=String(p.method||'other').toLowerCase();
+      if(!Object.prototype.hasOwnProperty.call(pay,m))m='other';
+      pay[m]=round2(pay[m]+(+p.amount||0));});});
+  var coll={cash:0,bkash:0,nagad:0,card:0,other:0},collTotal=0;
+  (data.customers||[]).forEach(function(c){(c.ledger||[]).forEach(function(l){
+    if(!l||l.type!=='payment'||!inPer(l.date))return;
+    var m=String(l.method||'cash').toLowerCase();
+    if(!Object.prototype.hasOwnProperty.call(coll,m))m='other';
+    coll[m]=round2(coll[m]+(+l.amount||0));
+    collTotal=round2(collTotal+(+l.amount||0));});});
+  var refunds=0,cashRefunds=0;
+  (data.returns||[]).forEach(function(r){
+    if(!r||!inPer(r.date))return;
+    refunds=round2(refunds+(+r.refundTotal||0));
+    if(String(r.method||'cash').toLowerCase()==='cash')
+      cashRefunds=round2(cashRefunds+(+r.refundTotal||0));});
+  var collected=round2(pay.cash+pay.bkash+pay.nagad+pay.card+pay.other);
+  var digital=round2(pay.bkash+pay.nagad+pay.card);
+  var digitalPct=collected>0?round2(digital/collected*100):0;
+  var label={cash:['নগদ (ক্যাশ)','Cash'],bkash:['bKash','bKash'],
+    nagad:['Nagad','Nagad'],card:['কার্ড','Card'],baki:['Due (বাকি)','Due'],
+    loyalty:['Loyalty','Loyalty'],giftcard:['Gift card','Gift card'],
+    other:['অন্যান্য','Other']};
+  var bn=[],en=[];
+  bn.push(per.labelBn+' টাকা এসেছে এভাবে (বিক্রি '+aiTk(salesTotal)+' · '+
+    invoices+'টি বিল):');
+  en.push('Money in '+per.labelEn+' (sales '+aiTk(salesTotal)+' · '+
+    invoices+' bills):');
+  ['cash','bkash','nagad','card','baki','loyalty','giftcard','other']
+    .forEach(function(m){
+      if(pay[m]>0||asked.indexOf(m)>=0){
+        var pct=salesTotal>0?round2(pay[m]/salesTotal*100):0;
+        bn.push('• '+label[m][0]+' '+aiTk(pay[m])+' ('+pct+'%)');
+        en.push('• '+label[m][1]+' '+aiTk(pay[m])+' ('+pct+'%)');}});
+  bn.push('• হাতে/অ্যাকাউন্টে জমা পড়েছে '+aiTk(collected)+
+    ' — এর মধ্যে digital (bKash/Nagad/কার্ড) '+aiTk(digital)+
+    ' ('+digitalPct+'%)'+(pay.baki?' · Due দেওয়া '+aiTk(pay.baki)+' এখনো ওঠেনি':'')+'।');
+  en.push('• Actually collected '+aiTk(collected)+' — of that, digital '+
+    '(bKash/Nagad/card) '+aiTk(digital)+' ('+digitalPct+'%)'+
+    (pay.baki?' · '+aiTk(pay.baki)+' given as due is not in yet':'')+'.');
+  if(collTotal>0||collectQ){
+    var partsBn=[],partsEn=[];
+    ['cash','bkash','nagad','card','other'].forEach(function(m){
+      if(coll[m]>0){partsBn.push(label[m][0]+' '+aiTk(coll[m]));
+        partsEn.push(label[m][1]+' '+aiTk(coll[m]));}});
+    bn.push('• পুরোনো বাকি আদায় হয়েছে '+aiTk(collTotal)+
+      (partsBn.length?' ('+partsBn.join(' · ')+')':'')+'।');
+    en.push('• Old due collected '+aiTk(collTotal)+
+      (partsEn.length?' ('+partsEn.join(' · ')+')':'')+'.');}
+  if(refunds>0){
+    bn.push('• ফেরত গেছে '+aiTk(refunds)+
+      (cashRefunds?' (নগদ ফেরত '+aiTk(cashRefunds)+')':'')+'।');
+    en.push('• Refunds out '+aiTk(refunds)+
+      (cashRefunds?' (cash refunds '+aiTk(cashRefunds)+')':'')+'.');}
+  return {intent:'payment',answerBn:bn.join('\n'),answerEn:en.join('\n'),
+    go:'reports',period:per,followUps:aiFollowUps('payment')};}
+function aiStaffAnswer(question,data,today,role,context){
+  var s=aiNorm(question);
+  var staffQ=/কর্মী|cashier/.test(s)||
+    (/(^|\s)(কে|কার)(\s|$)/.test(s)&&/বিক্রি/.test(s)&&/বেশি|সবচেয়ে|কত|করেছে|করলো/.test(s))||
+    /কার বিক্রি/.test(s);
+  var named=null;
+  if(!staffQ&&/বিক্রি|বিল/.test(s)&&!/বাকি|due/.test(s)){
+    var seen={};
+    (data.sales||[]).forEach(function(x){
+      var st=parseStaffLabel(x&&x.soldBy);
+      if(st.known&&st.name)seen[st.name]=1;});
+    Object.keys(seen).forEach(function(name){
+      var toks=aiEntityNorm(name).split(' ').filter(function(t){
+        return t.length>=3;});
+      if(toks.length&&toks.some(function(t){
+        return aiEntityNorm(question).split(' ').indexOf(t)>=0;}))
+        named=name;});
+    if(named)staffQ=true;}
+  if(!staffQ)return null;
+  var per=aiPeriod(question,today);
+  if(context&&context.period&&context.intent==='staff'&&!aiHasPeriod(s))
+    per=context.period;
+  function out(bn,en){return {intent:'staff',answerBn:bn,answerEn:en,
+    go:'reports',period:per,followUps:aiFollowUps('staff')};}
+  if(!aiCanSeeMoney(role))
+    return out('কর্মীদের বিক্রির ranking Manager/Owner দেখতে পারবেন — আপনার role-এ এই হিসাব দেখানো হয় না।',
+      'Staff sales ranking is for Manager/Owner — not shown for your role.');
+  var perf=cashierPerformance(data.sales||[],data.returns||[],[],[],
+    per.start,per.end);
+  var rows=(perf.rows||perf.list||[]).filter(function(r){return r.invoices>0;})
+    .sort(function(a,b){return b.gross-a.gross;});
+  if(named)rows=rows.filter(function(r){return r.name===named;});
+  if(!rows.length)
+    return out(per.labelBn+' কর্মী অনুযায়ী বিক্রির হিসাব নেই — বিক্রি হলে কে বিল করেছে তা এখানে দেখাবে।',
+      'No staff-attributed sales '+per.labelEn+' yet — once bills are made, who sold will show here.');
+  var total=rows.reduce(function(a,r){return round2(a+r.gross);},0);
+  function line(r,i){
+    var share=total>0?round2(r.gross/total*100):0;
+    return [(i+1)+'. '+r.name+(r.role?' ('+r.role+')':'')+' — '+
+      aiTk(r.gross)+' ('+share+'%) · '+r.invoices+'টি বিল · গড় বিল '+
+      aiTk(r.avgBasket)+(r.payments.baki?' · Due দিয়েছে '+aiTk(r.payments.baki):'')+
+      ((r.discount+r.couponDiscount)>0?' · ছাড় '+aiTk(round2(r.discount+r.couponDiscount)):''),
+      (i+1)+'. '+r.name+(r.role?' ('+r.role+')':'')+' — '+
+      aiTk(r.gross)+' ('+share+'%) · '+r.invoices+' bills · average bill '+
+      aiTk(r.avgBasket)+(r.payments.baki?' · due given '+aiTk(r.payments.baki):'')+
+      ((r.discount+r.couponDiscount)>0?' · discount '+aiTk(round2(r.discount+r.couponDiscount)):'')];}
+  var bn=[per.labelBn+' কর্মীদের বিক্রি (মোট '+aiTk(total)+'):'],
+      en=['Staff sales '+per.labelEn+' (total '+aiTk(total)+'):'];
+  rows.slice(0,5).forEach(function(r,i){var l=line(r,i);
+    bn.push(l[0]);en.push(l[1]);});
+  if(rows.length>5){bn.push('…আরও '+(rows.length-5)+' জন Reports-এ আছে।');
+    en.push('…'+(rows.length-5)+' more in Reports.');}
+  return out(bn.join('\n'),en.join('\n'));}
+
 function aiAnswer(question,data,today,role,context){
   data=data||{};today=String(today||new Date().toISOString().slice(0,10)).slice(0,10);
   var intent=aiIntent(question,context),money=aiCanSeeMoney(role);
@@ -10542,14 +10695,18 @@ function aiAnswer(question,data,today,role,context){
   if(whyAns)return whyAns;
   var fcAns=aiForecastAnswer(question,data,today,role,context);
   if(fcAns)return fcAns;
+  var staffAns=aiStaffAnswer(question,data,today,role,context);
+  if(staffAns)return staffAns;
+  var payAns=aiPaymentAnswer(question,data,today,role,context);
+  if(payAns)return payAns;
   var r=aiAssistantInsights(data,today,role);
   var entAns=aiEntityAnswer(question,data,today,role);
   if(entAns&&(intent==='unknown'||intent==='due'||intent==='reorder'||
      intent==='expiry'||intent==='top'||intent==='today'||intent==='profit'||entAns.intent==='clarify'||
      /দাম|আছে|পাওয়া|price|ache|dam/.test(aiNorm(question))))return entAns;
   if(intent==='help'){
-    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), মাস শেষে/আগামী মাসে কত হতে পারে (“মাস শেষে বিক্রি কত দাঁড়াবে?” — দৈনিক গতি থেকে rangeসহ অনুমান), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
-      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what it may reach by month end or next month ("what might sales reach by month end?" — a range from your daily pace), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
+    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), মাস শেষে/আগামী মাসে কত হতে পারে (“মাস শেষে বিক্রি কত দাঁড়াবে?” — দৈনিক গতি থেকে rangeসহ অনুমান), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। ক্যাশ/bKash/Nagad/কার্ডে কত এসেছে ও বাকি আদায় (“আজ ক্যাশ কত, bKash কত?”), কে সবচেয়ে বেশি বিক্রি করেছে (Manager/Owner)। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
+      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what it may reach by month end or next month ("what might sales reach by month end?" — a range from your daily pace), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. how much came in by cash/bKash/Nagad/card and due collected (\"cash vs bKash today?\"), who sold the most (Manager/Owner). You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
   if(intent==='compare'){
     var sN=aiNorm(question);
     var metric=/লাভ/.test(sN)?'profit':(/খরচ/.test(sN)?'expenses':'total');
@@ -10721,7 +10878,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
   productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
-  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse};
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse,aiPaymentAnswer:aiPaymentAnswer,aiStaffAnswer:aiStaffAnswer};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -16813,7 +16970,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v163',
+    mode:state.settings.membershipMode,appVersion:'v164',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
