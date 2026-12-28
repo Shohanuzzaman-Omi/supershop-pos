@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=106">
+<link rel="stylesheet" href="styles.css?v=107">
 </head>
 <body>
 <div class="layout">
@@ -708,7 +708,14 @@
       <div class="panel hist-filters dhm-filter-card">
         <label class="hist-search-wrap"><span data-bn="🔎 খুঁজুন — invoice / customer / phone / item / txn" data-en="🔎 Search invoice / customer / phone / item / txn">🔎 Search invoice / customer / phone / item / txn</span>
           <input id="hist-search" type="search" placeholder="e.g. Rahim, QTN, চাল, bkash…" autocomplete="off"></label>
+        <div class="hist-mobile-bar">
+          <button id="hist-sheet-toggle" class="hist-sheet-toggle" type="button" aria-expanded="false" aria-controls="hist-filter-extra">🎛️ <span data-bn="ফিল্টার" data-en="Filters">Filters</span><span id="hist-sheet-badge" class="hist-sheet-badge" hidden></span></button>
+          <button id="hist-new-doc" class="hist-new-doc" type="button">+ <span id="hist-new-doc-label">New quotation</span></button>
+        </div>
+        <div id="hist-sheet-backdrop" class="hist-sheet-backdrop" hidden></div>
         <div id="hist-filter-extra">
+          <div class="hist-sheet-head"><strong data-bn="🎛️ ফিল্টার" data-en="🎛️ Filters">🎛️ Filters</strong>
+            <button id="hist-sheet-close" class="hist-sheet-close" type="button" aria-label="Close filters">✕</button></div>
           <div class="dhm-filter-row">
             <label><span data-bn="শুরুর তারিখ" data-en="Start Date">Start Date</span>
               <input id="hist-from" type="datetime-local"></label>
@@ -769,7 +776,9 @@
         </div>
       </div>
       <div id="hist-summary" class="cards"></div>
-      <div class="panel table-wrap"><table class="table dense">
+      <div class="panel table-wrap hist-list-panel">
+        <div id="hist-list-head" class="hist-list-head"></div>
+        <table class="table dense">
         <thead id="hist-head"></thead><tbody id="hist-table"></tbody></table></div>
       <div id="hist-detail" class="panel"></div>
       <div class="panel" id="return-panel" hidden>
@@ -1705,6 +1714,6 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=158"></script>
+<script src="app.js?v=159"></script>
 </body>
 </html>

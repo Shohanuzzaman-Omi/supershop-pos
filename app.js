@@ -8297,6 +8297,8 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+ ['New quotation','নতুন কোটেশন','New quotation'],
+ ['Close filters','ফিল্টার বন্ধ করুন','Close filters'],
  ['Camera scan','ক্যামেরা স্ক্যান','Camera scan'],
  ['AI Assistant and Help','AI Assistant ও সাহায্য','AI Assistant and Help'],
  ['🔎 কী জানতে চান লিখুন…','🔎 কী জানতে চান লিখুন…','🔎 Type what you want to know…'],
@@ -12821,6 +12823,10 @@ function renderHistory(){
     .filter(function(v){return !!v;}).length:0;
   if($('hist-active-filters'))$('hist-active-filters').textContent=activeN?
     '🎛️ '+bnDigits(activeN)+' '+LB('টি filter চালু আছে','filter(s) active'):'';
+  var sheetBadge=$('hist-sheet-badge');
+  if(sheetBadge){sheetBadge.hidden=!activeN;sheetBadge.textContent=activeN?bnDigits(activeN):'';}
+  if($('hist-new-doc-label'))$('hist-new-doc-label').textContent=
+    histTab==='sales'?LB('নতুন বিক্রি','New sale'):LB('নতুন কোটেশন','New quotation');
   syncHistMoreFilters(canFilter?historyMoreFilterActiveCount(
     [statusSel.value,histTab==='sales'?$('hist-method').value:'',
      catVal,custVal,soldVal]):0);
@@ -12829,6 +12835,11 @@ function renderHistory(){
   if($('hist-print'))$('hist-print').textContent='🖨 '+LB('ছাপান','Print');
   histLastDocs=docs;
   var sum=summarizeDocuments(docs);
+  if($('hist-list-head'))$('hist-list-head').innerHTML='<strong>'+
+    (histTab==='sales'?LB('বিক্রির তালিকা','Sales List'):LB('কোটেশনের তালিকা','Quotation List'))+'</strong>'+
+    '<span class="hist-list-meta">'+bnDigits(docs.length)+' '+
+    (histTab==='sales'?LB('টি invoice','invoice(s)'):LB('টি কোটেশন','quotation(s)'))+
+    ' · '+money(sum.total)+'</span>';
   $('hist-summary').innerHTML=!extras?'':
     card(histTab==='sales'?'Invoices':'Quotations',sum.count,'matching filters')+
     card('Total',money(sum.total),'VAT '+money(sum.vat)+' · discount '+money(sum.discount))+
@@ -12857,8 +12868,21 @@ function renderHistory(){
       '</td><td>'+(d.items||[]).reduce(function(a,l){return a+(Number(l.qty)||0);},0)+'</td><td>'+money(d.total)+'</td><td>'+
       (histTab==='sales'?money(pay.paidNow)+(pay.baki?' / <span class="danger">'+money(pay.baki)+' due</span>':''):esc(d.validUntil||'—'))+
       '</td><td><span class="chip '+chipCls+'">'+esc(st)+'</span></td>'+(extras?'<td class="hist-acts">'+acts+'</td>':'')+'</tr>';
-  }).join('')||'<tr><td colspan="'+(extras?8:7)+'" class="muted">No '+(histTab==='sales'?'sales':'quotations')+
-    ' match — '+(histDocs().length?'try clearing the filters.':'make one from the POS screen first.')+'</td></tr>';
+  }).join('')||'<tr class="hist-empty-row"><td colspan="'+(extras?8:7)+'"><div class="hist-empty">'+
+    '<div class="hist-empty-ico" aria-hidden="true">'+(histTab==='sales'?'🧾':'📋')+'</div>'+
+    '<strong>'+(histDocs().length
+      ?LB('কোনো ফলাফল মেলেনি','Nothing matches these filters')
+      :(histTab==='sales'?LB('এখনো কোনো বিক্রি নেই','No sales yet'):LB('এখনো কোনো কোটেশন নেই','No quotations yet')))+'</strong>'+
+    '<p>'+(histDocs().length
+      ?LB('ফিল্টার বদলে বা রিসেট করে আবার দেখুন।','Try changing or resetting the filters.')
+      :(histTab==='sales'
+        ?LB('POS screen থেকে প্রথম বিক্রিটা করুন — এখানে তালিকায় আসবে।','Make the first sale from the POS screen — it will appear here.')
+        :LB('POS screen-এ কোটেশন মোডে প্রথম কোটেশনটা বানান — এখানে তালিকায় আসবে।','Create the first quotation in POS quotation mode — it will appear here.')))+'</p>'+
+    (histDocs().length
+      ?'<button class="btn btn-ghost hist-empty-cta" type="button" data-hist-reset>'+LB('ফিল্টার রিসেট','Reset filters')+'</button>'
+      :'<button class="btn btn-primary hist-empty-cta" type="button" data-hist-new>+ '+
+        (histTab==='sales'?LB('নতুন বিক্রি','New sale'):LB('নতুন কোটেশন','New quotation'))+'</button>')+
+    '</div></td></tr>';
   function findDoc(inv){return histDocs().find(function(d){return d.invoice===inv;});}
   document.querySelectorAll('[data-hview]').forEach(function(b){b.onclick=function(){viewDocument(findDoc(b.dataset.hview));};});
   document.querySelectorAll('[data-hprint]').forEach(function(b){b.onclick=function(){var d=findDoc(b.dataset.hprint);if(d)printReceipt(d,true);};});
@@ -16485,7 +16509,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v158',
+    mode:state.settings.membershipMode,appVersion:'v159',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -17181,7 +17205,28 @@ document.addEventListener('DOMContentLoaded',function(){
      'hist-docno','hist-product','hist-customer','hist-barcode']
       .forEach(function(id){if($(id))$(id).value='';});
     renderHistory();};
-  if($('hist-filter-btn'))$('hist-filter-btn').onclick=function(){renderHistory();};
+  if($('hist-filter-btn'))$('hist-filter-btn').onclick=function(){renderHistory();closeHistSheet();};
+  /* v159 mobile list page: filters live in a bottom sheet on phones */
+  function closeHistSheet(){var p=document.querySelector('.hist-filters');
+    if(p)p.classList.remove('hist-sheet-open');
+    if($('hist-sheet-backdrop'))$('hist-sheet-backdrop').hidden=true;
+    if($('hist-sheet-toggle'))$('hist-sheet-toggle').setAttribute('aria-expanded','false');
+    document.body.classList.remove('hist-sheet-lock');}
+  window.__closeHistSheet=closeHistSheet;
+  if($('hist-sheet-toggle'))$('hist-sheet-toggle').onclick=function(){
+    var p=document.querySelector('.hist-filters');if(!p)return;
+    var open=p.classList.toggle('hist-sheet-open');
+    if($('hist-sheet-backdrop'))$('hist-sheet-backdrop').hidden=!open;
+    $('hist-sheet-toggle').setAttribute('aria-expanded',open?'true':'false');
+    document.body.classList.toggle('hist-sheet-lock',open);};
+  if($('hist-sheet-close'))$('hist-sheet-close').onclick=closeHistSheet;
+  if($('hist-sheet-backdrop'))$('hist-sheet-backdrop').onclick=closeHistSheet;
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeHistSheet();});
+  function histNewDoc(){showScreen('pos');setPosMode(histTab!=='sales',false);}
+  if($('hist-new-doc'))$('hist-new-doc').onclick=histNewDoc;
+  document.addEventListener('click',function(e){
+    if(e.target.closest&&e.target.closest('[data-hist-new]'))histNewDoc();
+    if(e.target.closest&&e.target.closest('[data-hist-reset]')&&$('hist-clear'))$('hist-clear').click();});
   if($('hist-print'))$('hist-print').onclick=function(){printHistoryList();};
   ['pur-qty','pur-cost'].forEach(function(id){var el=$(id);
     if(el)el.addEventListener('input',updatePurVatHint);});
