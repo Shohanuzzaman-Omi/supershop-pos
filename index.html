@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=92">
+<link rel="stylesheet" href="styles.css?v=93">
 </head>
 <body>
 <div class="layout">
@@ -710,41 +710,58 @@
         <button class="btn btn-ghost hist-tab" data-histtab="sales">Sales List</button>
         <button class="btn btn-ghost hist-tab" data-histtab="quotations">Quotation List</button>
       </div>
-      <div class="panel hist-filters">
+      <div class="panel hist-filters dhm-filter-card">
         <label class="hist-search-wrap"><span data-bn="🔎 খুঁজুন — invoice / customer / phone / item / txn" data-en="🔎 Search invoice / customer / phone / item / txn">🔎 Search invoice / customer / phone / item / txn</span>
           <input id="hist-search" type="search" placeholder="e.g. Rahim, QTN, চাল, bkash…" autocomplete="off"></label>
         <div id="hist-filter-extra">
+          <div class="dhm-filter-row">
+            <label><span data-bn="শুরুর তারিখ" data-en="Start Date">Start Date</span>
+              <input id="hist-from" type="datetime-local"></label>
+            <label><span data-bn="শেষের তারিখ" data-en="End Date">End Date</span>
+              <input id="hist-to" type="datetime-local"></label>
+            <label><span data-bn="কোটেশন / ইনভয়েস নং" data-en="Quotation / Invoice No">Quotation / Invoice No</span>
+              <input id="hist-docno" type="search" placeholder="QTN / INV number" autocomplete="off"></label>
+            <label><span data-bn="পণ্য বাছুন" data-en="Select Product">Select Product</span>
+              <select id="hist-product"></select></label>
+          </div>
+          <div class="dhm-filter-row">
+            <label><span data-bn="কাস্টমার বাছুন" data-en="Select Customer">Select Customer</span>
+              <select id="hist-customer"></select></label>
+            <label><span data-bn="বারকোড / সিরিয়াল লিখুন" data-en="Enter Barcode / Serial">Enter Barcode / Serial</span>
+              <input id="hist-barcode" type="search" placeholder="Barcode / serial" autocomplete="off"></label>
+            <label><span data-bn="Refer ID বাছুন" data-en="Select Refer ID">Select Refer ID</span>
+              <select id="hist-referral"></select></label>
+            <div class="dhm-filter-actions">
+              <button id="hist-filter-btn" class="btn hist-btn-filter" type="button">Filter</button>
+              <button id="hist-clear" class="btn hist-btn-reset" type="button">Reset</button>
+              <button id="hist-print" class="btn hist-btn-print" type="button">🖨 Print</button>
+            </div>
+          </div>
           <div class="hist-presets" role="group" aria-label="Time range">
             <button type="button" class="mini-btn hist-preset" data-histpreset="today">Today</button>
             <button type="button" class="mini-btn hist-preset" data-histpreset="yesterday">Yesterday</button>
             <button type="button" class="mini-btn hist-preset" data-histpreset="7d">Last 7 days</button>
             <button type="button" class="mini-btn hist-preset" data-histpreset="month">This month</button>
             <button type="button" class="mini-btn hist-preset" data-histpreset="all">All time</button>
-          </div>
-          <div class="hist-filter-grid">
-            <label><span data-bn="শুরুর তারিখ ও সময়" data-en="Start date &amp; time">Start date &amp; time</span>
-              <input id="hist-from" type="datetime-local"></label>
-            <label><span data-bn="শেষের তারিখ ও সময়" data-en="End date &amp; time">End date &amp; time</span>
-              <input id="hist-to" type="datetime-local"></label>
-            <label><span data-bn="🤝 Refer ID / সেলসম্যান" data-en="🤝 Refer ID / salesman">🤝 Refer ID / salesman</span>
-              <select id="hist-referral"></select></label>
-            <label><span data-bn="ক্যাটাগরি" data-en="Category">Category</span>
-              <select id="hist-category"></select></label>
-            <label><span data-bn="অবস্থা" data-en="Status">Status</span>
-              <select id="hist-status"></select></label>
-            <label id="hist-method-wrap"><span data-bn="পেমেন্ট মাধ্যম" data-en="Payment method">Payment method</span>
-              <select id="hist-method">
-              <option value="">Any method</option><option value="cash">Cash</option>
-              <option value="bkash">bKash</option><option value="nagad">Nagad</option>
-              <option value="card">Card</option><option value="baki">Baki</option></select></label>
-            <label><span data-bn="কাস্টমারের ধরন" data-en="Customer type">Customer type</span>
-              <select id="hist-custtype"></select></label>
-            <label><span data-bn="বিক্রি করেছেন" data-en="Sold by">Sold by</span>
-              <select id="hist-soldby"></select></label>
-          </div>
-          <div class="hist-filter-foot">
             <span id="hist-active-filters" class="muted"></span>
-            <button id="hist-clear" class="btn btn-ghost" type="button">Clear filters</button>
+          </div>
+          <div class="hist-filter-more">
+            <div class="hist-more-title"><span data-bn="আরও ফিল্টার" data-en="More filters">More filters</span></div>
+            <div class="hist-filter-grid hist-more-grid">
+              <label><span data-bn="ক্যাটাগরি" data-en="Category">Category</span>
+                <select id="hist-category"></select></label>
+              <label><span data-bn="অবস্থা" data-en="Status">Status</span>
+                <select id="hist-status"></select></label>
+              <label id="hist-method-wrap"><span data-bn="পেমেন্ট মাধ্যম" data-en="Payment method">Payment method</span>
+                <select id="hist-method">
+                <option value="">Any method</option><option value="cash">Cash</option>
+                <option value="bkash">bKash</option><option value="nagad">Nagad</option>
+                <option value="card">Card</option><option value="baki">Baki</option></select></label>
+              <label><span data-bn="কাস্টমারের ধরন" data-en="Customer type">Customer type</span>
+                <select id="hist-custtype"></select></label>
+              <label><span data-bn="বিক্রি করেছেন" data-en="Sold by">Sold by</span>
+                <select id="hist-soldby"></select></label>
+            </div>
           </div>
         </div>
       </div>
@@ -1571,6 +1588,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=140"></script>
+<script src="app.js?v=141"></script>
 </body>
 </html>

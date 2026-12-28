@@ -404,8 +404,8 @@ function searchDocuments(docs,opts){
   // product category, status, payment method, customer type, sold by.
   // `from`/`to` (date only) stay supported for older callers/tests.
   opts=opts||{}; var q=String(opts.query||'').trim().toLowerCase();
-  var catMap={};
-  (opts.products||[]).forEach(function(p){if(p&&p.id)catMap[p.id]=String(p.category||'');});
+  var catMap={},prodMap={};
+  (opts.products||[]).forEach(function(p){if(p&&p.id){catMap[p.id]=String(p.category||'');prodMap[p.id]=p;}});
   var fromMs=opts.fromAt?Date.parse(opts.fromAt):NaN;
   var toMs=opts.toAt?Date.parse(opts.toAt):NaN;
   if(!isNaN(toMs)&&String(opts.toAt).length===16)toMs+=59999; // end minute inclusive
@@ -436,6 +436,18 @@ function searchDocuments(docs,opts){
       if(opts.customerType==='named'&&walk)return false;
     }
     if(opts.soldBy&&String(d.soldBy||'')!==opts.soldBy)return false;
+    if(opts.invoiceNo&&String(d.invoice||'').toLowerCase().indexOf(String(opts.invoiceNo).trim().toLowerCase())<0)return false;
+    if(opts.productId&&!(d.items||[]).some(function(l){return String(l.productId||'')===String(opts.productId);}))return false;
+    if(opts.customerId&&String(d.customerId||'')!==String(opts.customerId))return false;
+    if(opts.barcode){
+      var bc=String(opts.barcode).trim().toLowerCase();
+      var bcHit=(d.items||[]).some(function(l){
+        var prod=prodMap[l.productId]||{};
+        var codes=[l.barcode,l.serial,l.imei,prod.barcode]
+          .concat((prod.variants||[]).map(function(v){return v.barcode;}));
+        return codes.some(function(c){return c&&String(c).toLowerCase().indexOf(bc)>=0;});});
+      if(!bcHit)return false;
+    }
     if(!q)return true;
     var hay=[d.invoice,d.customerName,d.customerPhone,d.convertedInvoice,
       (d.items||[]).map(function(l){return l.nameBn+' '+l.nameEn+' '+(l.category||catMap[l.productId]||'');}).join(' '),
@@ -445,7 +457,7 @@ function searchDocuments(docs,opts){
   });
   return out.sort(function(a,b){return docTimeMs(b)-docTimeMs(a);});
 }
-function historyFilterOptions(docs,products,referrals){
+function historyFilterOptions(docs,products,referrals,customers){
   // Dropdown values that actually exist — no empty/useless choices.
   var cats=[],refs=[],sellers=[];
   (products||[]).forEach(function(p){var c=String((p&&p.category)||'').trim();
@@ -460,9 +472,16 @@ function historyFilterOptions(docs,products,referrals){
   });
   (referrals||[]).forEach(function(r){if(r&&r.code&&!refs.some(function(x){return x.code===r.code;}))
     refs.push({code:r.code,name:r.name||r.code});});
+  var prodOpts=(products||[]).filter(function(p){return p&&p.id;}).map(function(p){
+    return {value:String(p.id),label:String(p.nameBn||p.nameEn||p.id)+(p.barcode?' · '+p.barcode:'')};});
+  var custOpts=[],custSeen={};
+  (customers||[]).forEach(function(c){if(c&&c.id&&!custSeen[c.id]){custSeen[c.id]=1;
+    custOpts.push({value:String(c.id),label:String(c.name||c.id)+(c.phone?' · '+c.phone:'')});}});
+  (docs||[]).forEach(function(d){if(d.customerId&&!custSeen[d.customerId]){custSeen[d.customerId]=1;
+    custOpts.push({value:String(d.customerId),label:String(d.customerName||d.customerId)+(d.customerPhone?' · '+d.customerPhone:'')});}});
   cats.sort();sellers.sort();
   refs.sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
-  return {categories:cats,referrals:refs,sellers:sellers};
+  return {categories:cats,referrals:refs,sellers:sellers,products:prodOpts,customers:custOpts};
 }
 function summarizeDocuments(docs){
   var s={count:0,total:0,vat:0,discount:0,paidNow:0,baki:0,profit:0};
@@ -8253,6 +8272,9 @@ var TR_PAIRS=[
 ["Cashier শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; Manager সব screen (staff বাদে); Owner সবকিছু, staff PIN reset/deactivate সহ। PIN hashed হয়ে save হয়, ৫ বার ভুল PIN-এ ৫ মিনিট lock; ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টা সেশন (idle auto-lock নেই, হাতে লক করা যাবে), ম্যানেজার/মালিক প্রতিবার লগইন ও ১৫ মিনিট idle হলে auto-lock। Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (আসল দোকানে বদলে নিন)।","ক্যাশিয়ার শুধু POS, বিক্রি/কোটেশন ও কাস্টমার/বাকি দেখবে; ম্যানেজার সব স্ক্রিন (স্টাফ বাদে); মালিক সবকিছু, স্টাফ PIN রিসেট/নিষ্ক্রিয় করাসহ। PIN হ্যাশ হয়ে সেভ হয়, ৫ বার ভুল PIN-এ ৫ মিনিট লক; ক্যাশিয়ার একবার লগইনে ১২ ঘণ্টার সেশন (নিষ্ক্রিয় অটো-লক নেই, হাতে লক করা যাবে), ম্যানেজার/মালিক প্রতিবার লগইন ও ১৫ মিনিট নিষ্ক্রিয় থাকলে অটো-লক। ডেমো PIN — মালিক 1234 · ম্যানেজার 2222 · ক্যাশিয়ার 1111 (আসল দোকানে বদলে নিন)।","Cashier will only see POS, sales/quotations and customers/due; Manager all screens (except staff); Owner everything, including staff PIN reset/deactivate. PIN is saved hashed, 5 wrong PINs lock for 5 minutes; a cashier signs in once for a 12-hour session (no idle auto-lock, manual lock still works), while manager/owner sign in every time and auto-lock after 15 minutes idle. Demo PIN — Owner 1234 · Manager 2222 · Cashier 1111 (change it in a real shop)."],
 ["Category","ক্যাটাগরি","Category"],
 ["Clear filters","ফিল্টার মুছুন","Clear filters"],
+["Reset","রিসেট","Reset"],["🖨 Print","🖨 ছাপান","🖨 Print"],
+["QTN / INV number","কোটেশন / ইনভয়েস নম্বর","QTN / INV number"],
+["Barcode / serial","বারকোড / সিরিয়াল","Barcode / serial"],
 ["Today","আজ","Today"],["Yesterday","গতকাল","Yesterday"],
 ["Last 7 days","শেষ ৭ দিন","Last 7 days"],["This month","এই মাস","This month"],
 ["All time","সব সময়","All time"],["Time range","সময়ের পরিসর","Time range"],
@@ -9897,7 +9919,7 @@ function emitEvent(type,entityId,payload,baseVersion){
   if(typeof queueAutoSync==='function')queueAutoSync(); // no-op while OFF
   return ev;
 }
-var labelQueue=[];var cart=[],activeCat='সব',posPage=1,posPageKey='',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,editingQuoteId=null,histTab='sales',appliedCouponCode='';
+var labelQueue=[];var cart=[],activeCat='সব',posPage=1,posPageKey='',invFilter='all',isQuotation=false,lastSale=null,pendingQuoteId=null,editingQuoteId=null,histTab='sales',histLastDocs=[],appliedCouponCode='';
 var I18N={
  bn:{dashboard:'ড্যাশবোর্ড',pos:'POS / বিক্রি',history:'বিক্রি / কোটেশন',inventory:'ইনভেন্টরি',purchase:'ক্রয়',customers:'কাস্টমার / বাকি',reports:'রিপোর্ট',settings:'সেটিংস',help:'সাহায্য',
   todaySales:'আজকের বিক্রি',stockValue:'স্টকের মূল্য',lowStock:'কম স্টক',expiring:'মেয়াদ শেষের পথে',search:'নাম / বারকোড খুঁজুন… (Enter = বারকোড)',
@@ -11596,11 +11618,13 @@ function renderHistory(){
   statusSel.value=opts.some(function(o){return o[0]===curStatus;})?curStatus:'';
   $('hist-method-wrap').style.display=extras&&histTab==='sales'?'':'none';
   /* Proper filter dropdowns: only values that actually exist. */
-  var fopts=historyFilterOptions(histDocs(),state.products,state.referrals);
+  var fopts=historyFilterOptions(histDocs(),state.products,state.referrals,state.customers);
   var refVal=fillHistSelect('hist-referral',
     fopts.referrals.map(function(r){return {value:r.code,label:r.name+' · '+r.code};})
       .concat([{value:'__none__',label:LB('— রেফার ছাড়া —','— No referral —')}]),
     LB('সব Refer ID','All Refer IDs'));
+  var prodVal=fillHistSelect('hist-product',fopts.products,LB('সব পণ্য','Select Product'));
+  var custIdVal=fillHistSelect('hist-customer',fopts.customers,LB('সব কাস্টমার','Select Customer'));
   var catVal=fillHistSelect('hist-category',
     fopts.categories.map(function(c){return {value:c,label:c};}),
     LB('সব ক্যাটাগরি','All categories'));
@@ -11624,13 +11648,19 @@ function renderHistory(){
     method:extras&&histTab==='sales'?$('hist-method').value:'',
     referral:extras?refVal:'',category:extras?catVal:'',
     customerType:extras?custVal:'',soldBy:extras?soldVal:'',
+    invoiceNo:extras?$('hist-docno').value:'',productId:extras?prodVal:'',
+    customerId:extras?custIdVal:'',barcode:extras?$('hist-barcode').value:'',
     products:state.products,walkInIds:walkIds});
   var activeN=extras?[$('hist-from').value,$('hist-to').value,statusSel.value,
-    histTab==='sales'?$('hist-method').value:'',refVal,catVal,custVal,soldVal]
+    histTab==='sales'?$('hist-method').value:'',refVal,catVal,custVal,soldVal,
+    $('hist-docno').value,prodVal,custIdVal,$('hist-barcode').value]
     .filter(function(v){return !!v;}).length:0;
   if($('hist-active-filters'))$('hist-active-filters').textContent=activeN?
     '🎛️ '+bnDigits(activeN)+' '+LB('টি filter চালু আছে','filter(s) active'):'';
-  if($('hist-clear'))$('hist-clear').textContent=LB('সব filter মুছুন','Clear filters');
+  if($('hist-clear'))$('hist-clear').textContent=LB('রিসেট','Reset');
+  if($('hist-filter-btn'))$('hist-filter-btn').textContent=LB('ফিল্টার','Filter');
+  if($('hist-print'))$('hist-print').textContent='🖨 '+LB('ছাপান','Print');
+  histLastDocs=docs;
   var sum=summarizeDocuments(docs);
   $('hist-summary').innerHTML=!extras?'':
     card(histTab==='sales'?'Invoices':'Quotations',sum.count,'matching filters')+
@@ -11676,6 +11706,26 @@ function renderHistory(){
     q.status='cancelled';emitEvent('QUOTATION_CANCELLED',q.invoice,{quotation:q.invoice});
     audit('quotation_cancelled',q.invoice);save();renderHistory();toast(LB('কোটেশন ','Quotation ')+q.invoice+LB(' বাতিল হয়েছে',' cancelled'));};});
   renderStatus();
+}
+function printHistoryList(){
+  if(!canSeeHistoryExtras(currentUser&&currentUser.role)){toast(LB('এই অপশন শুধু Manager / Owner-এর জন্য','This option is for Manager / Owner only'));return;}
+  var docs=histLastDocs||[],sum=summarizeDocuments(docs);
+  var title=histTab==='sales'?'Sales List':'Quotation List';
+  var rows=docs.map(function(d){
+    var st=d.quotation?quotationStatus(d):docPaymentSummary(d).status;
+    return '<tr><td>'+esc(d.invoice)+'</td><td>'+esc(d.date)+'</td><td>'+esc(d.customerName)+
+      (d.customerPhone?'<br><small>'+esc(d.customerPhone)+'</small>':'')+'</td><td>'+
+      (d.items||[]).map(function(l){return esc(l.nameBn||l.nameEn)+' ×'+l.qty;}).join('<br>')+
+      '</td><td style="text-align:right">'+money(d.total)+'</td><td>'+esc(st)+'</td></tr>';}).join('');
+  var w=window.open('','_blank');if(!w){toast(LB('Print window খুলতে পারেনি — popup allow করুন','Could not open print window — allow popups'));return;}
+  w.document.write('<html><head><title>'+esc(title)+'</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1{font-size:20px;margin:0 0 4px}.sub{color:#555;margin-bottom:14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #ddd;padding:7px;text-align:left;vertical-align:top}th{background:#f3f4f6}.tot{margin-top:12px;font-weight:700;text-align:right}@media print{body{padding:0}}</style></head><body>'+
+    '<h1>'+esc(state.settings.shopName||'Super Shop POS')+' — '+esc(title)+'</h1>'+
+    '<div class="sub">'+esc(new Date().toLocaleString())+' · '+docs.length+' '+(histTab==='sales'?'invoice(s)':'quotation(s)')+'</div>'+
+    '<table><thead><tr><th>'+(histTab==='sales'?'Invoice':'Quotation')+'</th><th>Date</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th></tr></thead><tbody>'+
+    (rows||'<tr><td colspan="6">No records match the filters.</td></tr>')+'</tbody></table>'+
+    '<div class="tot">Total: '+money(sum.total)+'</div>'+
+    '<scr'+'ipt>window.onload=function(){window.print();}</scr'+'ipt></body></html>');
+  w.document.close();
 }
 function viewDocument(d){
   if(!canSeeHistoryExtras(currentUser&&currentUser.role)){toast(LB('এই অপশন শুধু Manager / Owner-এর জন্য','This option is for Manager / Owner only'));return;}
@@ -15975,7 +16025,8 @@ document.addEventListener('DOMContentLoaded',function(){
   document.querySelectorAll('[data-histtab]').forEach(function(b){b.onclick=function(){
     histTab=b.dataset.histtab;$('hist-detail').innerHTML='';renderHistory();};});
   ['hist-search','hist-from','hist-to','hist-status','hist-method',
-   'hist-referral','hist-category','hist-custtype','hist-soldby'].forEach(function(id){
+   'hist-referral','hist-category','hist-custtype','hist-soldby',
+   'hist-docno','hist-product','hist-customer','hist-barcode'].forEach(function(id){
     var el=$(id);if(!el)return;
     el.addEventListener('input',renderHistory);el.addEventListener('change',renderHistory);});
   document.querySelectorAll('[data-histpreset]').forEach(function(b){
@@ -15983,9 +16034,12 @@ document.addEventListener('DOMContentLoaded',function(){
       $('hist-from').value=r.from;$('hist-to').value=r.to;renderHistory();};});
   $('hist-clear').onclick=function(){
     ['hist-search','hist-from','hist-to','hist-status','hist-method',
-     'hist-referral','hist-category','hist-custtype','hist-soldby']
+     'hist-referral','hist-category','hist-custtype','hist-soldby',
+     'hist-docno','hist-product','hist-customer','hist-barcode']
       .forEach(function(id){if($(id))$(id).value='';});
     renderHistory();};
+  if($('hist-filter-btn'))$('hist-filter-btn').onclick=function(){renderHistory();};
+  if($('hist-print'))$('hist-print').onclick=function(){printHistoryList();};
   ['pur-qty','pur-cost'].forEach(function(id){var el=$(id);
     if(el)el.addEventListener('input',updatePurVatHint);});
   var purVatEl=$('pur-vat-rate');
