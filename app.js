@@ -2276,7 +2276,12 @@ function subscriptionExpiredView(sub,shop){
     +(name?' দোকান: '+name+'.':'')+(sc?' Shop code: '+sc+'.':'');
   var msgEn='Hello, I want to renew my Super Shop POS subscription.'
     +(name?' Shop: '+name+'.':'')+(sc?' Shop code: '+sc+'.':'');
-  return {show:true,code:code,suspended:suspended,
+  return {show:true,code:code,suspended:suspended,shopName:name,shopCode:sc,
+    expiresAt:String(sub.expiresAt||''),
+    subtitleBn:suspended?'আপনার দোকানের তথ্য নিরাপদ আছে। রিনিউ হলেই আবার লগইন করা যাবে।'
+      :'আপনার দোকানের তথ্য নিরাপদ আছে — কিছুই মুছে যায়নি। রিনিউ হলেই আবার লগইন করা যাবে।',
+    subtitleEn:suspended?'Your shop data is safe. Renew to sign in again.'
+      :'Your shop data is safe — nothing was deleted. Renew to sign in again.',
     textBn:suspended?'আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন'
       :'আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন',
     textEn:suspended?'Your subscription is suspended. Please renew.'
@@ -10001,10 +10006,45 @@ function renderSubscriptionExpired(){
   var v=subscriptionExpiredView(membershipMode()==='real'?membershipSub():null,
     {shopName:state.settings.shopName,shopCode:state.settings.shopCode});
   if(!v.show){el.hidden=true;return false;}
+  var en=state.lang==='en';
   var t=$('subscription-expired-text'),a=$('subscription-renew-wa');
-  if(t)t.textContent=state.lang==='en'?v.textEn:v.textBn;
-  if(a)a.href=state.lang==='en'?v.whatsappEn:v.whatsappBn;
+  if(t)t.textContent=en?v.textEn:v.textBn;
+  var sub=$('subscription-expired-sub'); if(sub)sub.textContent=en?v.subtitleEn:v.subtitleBn;
+  var meta=$('subscription-expired-meta');
+  if(meta)meta.textContent=[v.shopName,v.shopCode,
+    v.expiresAt?(en?'Expired: ':'মেয়াদ শেষ: ')+v.expiresAt:''].filter(Boolean).join(' · ');
+  if(a)a.href=en?v.whatsappEn:v.whatsappBn;
   el.hidden=false; return true;}
+var subscriptionRecheckAt=0,subscriptionRecheckBusy=false;
+function setSubscriptionRecheckStatus(text){
+  var el=$('subscription-recheck-status'); if(el)el.textContent=text||'';}
+function recheckSubscription(source){
+  if(membershipMode()!=='real'||!state.settings.shopCode||
+     state.settings.shopCode==='DEMO')return Promise.resolve(false);
+  var now=Date.now();
+  if(subscriptionRecheckBusy)return Promise.resolve(false);
+  if(source!=='manual'&&now-subscriptionRecheckAt<15000)return Promise.resolve(false);
+  subscriptionRecheckAt=now;subscriptionRecheckBusy=true;
+  var btn=$('subscription-recheck');
+  if(btn){btn.disabled=true;btn.textContent=LB('⏳ যাচাই হচ্ছে…','⏳ Checking…');}
+  setSubscriptionRecheckStatus(LB('সার্ভারে নতুন করে যাচাই হচ্ছে…','Checking the server again…'));
+  var sc=$('login-shop-code'); if(sc)sc.value=state.settings.shopCode;
+  return verifyShopCode().then(function(ok){
+    subscriptionRecheckBusy=false;
+    if(btn){btn.disabled=false;btn.textContent=LB('🔄 আবার যাচাই করুন','🔄 Check again');}
+    var s=membershipSub()||{};
+    if(ok&&['expired','suspended','none'].indexOf(s.code)<0){
+      var el=$('subscription-expired'); if(el)el.hidden=true;
+      setSubscriptionRecheckStatus('');
+      toast(LB('✅ রিনিউ হয়েছে — এখন PIN দিয়ে লগইন করুন','✅ Renewed — sign in with your PIN'));
+      return true;}
+    if(ok)setSubscriptionRecheckStatus(LB(
+      'এখনো রিনিউ দেখা যাচ্ছে না। রিনিউ হয়ে থাকলে একটু পর আবার যাচাই করুন।',
+      'Renewal not visible yet. If you just renewed, check again shortly.'));
+    else setSubscriptionRecheckStatus(LB(
+      'যাচাই করা যায়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন।',
+      'Could not check — verify internet and try again.'));
+    renderSubscriptionExpired();return false;});}
 function renderMembershipBanner(){
   renderSubscriptionExpired();
   var el=$('membership-banner'); if(!el)return;
@@ -10083,6 +10123,7 @@ function verifyShopCode(){
       :{shopCode:code,shopName:(j.shop&&j.shop.shopName)||'',
         subscription:j.subscription||null,firstLogin:!!j.firstLogin,staff:j.staff||[]};
     switchShopState(code,membershipVerified.shopName,membershipVerified.subscription);
+    state.settings.subscription=membershipVerified.subscription;save();
     clearStoredSession();renderStatus();
     fillLoginStaffOptions(membershipVerified.staff);
     var s=membershipVerified.subscription||{};
@@ -16554,5 +16595,23 @@ document.addEventListener('DOMContentLoaded',function(){
   renderPwaStatus();
   applyLang();applyRoleUI();initReportsNav();initPeriodReports();
   if(currentUser)showScreen(defaultScreenFor(currentUser.role)); else lockApp();
+  /* Renewal must never be trapped by a cached expired state: every
+     fresh load of a real shop re-verifies against the server (POST
+     no-store), and the expired screen rechecks on return/online/60s. */
+  if(membershipMode()==='real'&&state.settings.shopCode&&state.settings.shopCode!=='DEMO')
+    setTimeout(function(){recheckSubscription('load');},300);
+  var recheckBtn=$('subscription-recheck');
+  if(recheckBtn)recheckBtn.onclick=function(){recheckSubscription('manual');};
+  window.addEventListener('pageshow',function(){
+    var el=$('subscription-expired');
+    if(el&&!el.hidden)recheckSubscription('pageshow');});
+  window.addEventListener('online',function(){
+    var el=$('subscription-expired');
+    if(el&&!el.hidden)recheckSubscription('online');});
+  document.addEventListener('visibilitychange',function(){
+    var el=$('subscription-expired');
+    if(!document.hidden&&el&&!el.hidden)recheckSubscription('visible');});
+  setInterval(function(){var el=$('subscription-expired');
+    if(el&&!el.hidden&&!document.hidden)recheckSubscription('interval');},60000);
 });
 }

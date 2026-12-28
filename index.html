@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, baki, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=90">
+<link rel="stylesheet" href="styles.css?v=91">
 </head>
 <body>
 <div class="layout">
@@ -1509,8 +1509,15 @@
 
 <div id="subscription-expired" class="subscription-expired" role="alertdialog" aria-modal="true" aria-labelledby="subscription-expired-text" hidden>
   <div class="subscription-expired-box">
-    <p id="subscription-expired-text">আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন</p>
+    <div class="subscription-expired-icon" aria-hidden="true">🔐</div>
+    <p class="subscription-expired-shop">Super Shop POS</p>
+    <h2 id="subscription-expired-text">আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন</h2>
+    <p id="subscription-expired-sub" class="subscription-expired-sub" data-bn="আপনার দোকানের তথ্য নিরাপদ আছে — কিছুই মুছে যায়নি। রিনিউ হলেই আবার লগইন করা যাবে।" data-en="Your shop data is safe — nothing was deleted. Renew to sign in again.">আপনার দোকানের তথ্য নিরাপদ আছে — কিছুই মুছে যায়নি। রিনিউ হলেই আবার লগইন করা যাবে।</p>
+    <p id="subscription-expired-meta" class="subscription-expired-meta"></p>
     <a id="subscription-renew-wa" class="btn subscription-renew-btn" href="https://wa.me/8801323579979" target="_blank" rel="noopener"><span data-bn="💬 WhatsApp-এ রিনিউ করুন" data-en="💬 Renew on WhatsApp">💬 WhatsApp-এ রিনিউ করুন</span></a>
+    <button id="subscription-recheck" class="btn subscription-recheck-btn" type="button"><span data-bn="🔄 আবার যাচাই করুন" data-en="🔄 Check again">🔄 আবার যাচাই করুন</span></button>
+    <p id="subscription-recheck-status" class="subscription-recheck-status" role="status"></p>
+    <p class="subscription-expired-note" data-bn="রিনিউ হয়ে গেলে এই পেজ নিজে থেকেই যাচাই করে লগইন খুলে দেবে।" data-en="After renewal this page checks by itself and opens sign-in.">রিনিউ হয়ে গেলে এই পেজ নিজে থেকেই যাচাই করে লগইন খুলে দেবে।</p>
   </div>
 </div>
 
@@ -1525,7 +1532,7 @@
   <button data-nav="help"><span data-i18n="help">সাহায্য</span></button>
 </nav>
 <div id="toast" role="status"></div>
-<script src="membership.js?v=10"></script>
-<script src="app.js?v=134"></script>
+<script src="membership.js?v=11"></script>
+<script src="app.js?v=135"></script>
 </body>
 </html>
