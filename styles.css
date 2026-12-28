@@ -2315,3 +2315,87 @@ details>summary:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
   .ai-ask-row .btn{width:100%}
   .ai-day-chip{font-size:13px;padding:6px 11px}
 }
+
+/* ===== Mobile app-like layer (2026-12-29) =====
+   Principles (own design, no competitor copy): sticky app header,
+   floating glass bottom nav with icon+label and active pill, soft
+   elevated cards, bottom-sheet modals, 48px touch targets, 16px
+   inputs (no focus zoom), safe-area insets, gentle screen fade.
+   Desktop layout untouched. */
+html{-webkit-tap-highlight-color:transparent}
+.bn-ico{display:none}
+@keyframes screenIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (max-width:900px){
+  body{overscroll-behavior-y:none;background:#eef3ee}
+  .main{padding:10px 12px calc(104px + env(safe-area-inset-bottom))}
+  .screen.active{animation:screenIn .22s ease}
+  h1{font-size:21px}
+  /* sticky app header */
+  .mobile-brand{position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:35;
+    background:linear-gradient(120deg,#063d22,#0e6b3a);border-radius:18px;
+    padding:12px 14px;margin-bottom:14px;
+    box-shadow:0 10px 24px rgba(6,61,34,.35)}
+  .mobile-brand .brand-logo,.mobile-brand .shop-logo{width:40px;height:40px;border-radius:12px}
+  .mobile-brand #mobile-lock-btn{min-height:44px;border-radius:12px;
+    background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35)}
+  /* soft elevated cards */
+  .panel{border-radius:18px;border-color:#e2eae3;padding:16px;margin-bottom:14px;
+    box-shadow:0 4px 16px rgba(23,33,26,.07)}
+  .stat-card{border-radius:18px;border-color:#e2eae3;padding:14px;
+    box-shadow:0 4px 14px rgba(23,33,26,.07)}
+  .stat-card strong{font-size:23px}
+  .cards{gap:10px}
+  .dash-head{border-radius:18px;box-shadow:0 4px 16px rgba(23,33,26,.07)}
+  .dash-quick{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .dash-quick .btn{min-height:56px;border-radius:16px;font-size:15.5px}
+  /* touch + no focus zoom */
+  input,select,textarea{font-size:16px;min-height:48px;border-radius:12px}
+  .btn{min-height:48px;border-radius:12px}
+  .mini-btn{min-height:42px;border-radius:10px;padding:8px 12px}
+  .chip{min-height:32px;display:inline-flex;align-items:center}
+  /* POS app feel */
+  .product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tile{border-radius:16px;border-color:#e2eae3;box-shadow:0 3px 10px rgba(23,33,26,.06)}
+  .tile:active{transform:scale(.98)}
+  .tile-img{height:84px}
+  .cat-rail{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none;
+    scroll-snap-type:x proximity}
+  .cat-rail::-webkit-scrollbar{display:none}
+  .cat-btn{flex:0 0 auto;min-height:44px;scroll-snap-align:start}
+  .pos-cart .btn-row.pos-actions{bottom:calc(96px + env(safe-area-inset-bottom));
+    border-radius:16px;box-shadow:0 -4px 18px rgba(23,33,26,.12)}
+  .qty-ctrl button{width:40px;height:40px;border-radius:10px}
+  /* tables */
+  .table-wrap{border-radius:14px}
+  .table{font-size:13px}
+  /* bottom-sheet modals */
+  .modal{align-items:flex-end;padding:0}
+  .modal-box{border-radius:22px 22px 0 0;max-height:94dvh;max-width:100%;
+    padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+  /* floating glass bottom nav */
+  .bottom-nav{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));
+    border-radius:22px;padding:6px;gap:2px;overflow-x:auto;scrollbar-width:none;
+    background:rgba(6,61,34,.92);backdrop-filter:blur(14px);
+    -webkit-backdrop-filter:blur(14px);
+    box-shadow:0 14px 34px rgba(6,61,34,.45)}
+  .bottom-nav::-webkit-scrollbar{display:none}
+  .bottom-nav button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;
+    gap:2px;padding:7px 2px;border-radius:16px;font-size:10.5px;line-height:1.15;color:#cfe5d4}
+  .bottom-nav button span:last-child{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bottom-nav button .bn-ico{display:block;font-size:19px;line-height:1.1}
+  .bottom-nav button.active{background:rgba(232,160,32,.25);color:#fff;border-top:0;
+    box-shadow:inset 0 0 0 1px rgba(232,160,32,.55)}
+  .bottom-nav button:active{transform:scale(.96)}
+  #toast{bottom:calc(100px + env(safe-area-inset-bottom));border-radius:999px}
+  .ai-card{border-radius:18px}
+}
+@media (max-width:420px){
+  .bottom-nav button{font-size:10.5px;padding:7px 6px}
+  .stat-card strong{font-size:20px}
+  .dash-head h1{font-size:22px}
+}
+@media (prefers-reduced-motion:reduce){
+  .screen.active{animation:none}
+  .tile:active,.bottom-nav button:active{transform:none}
+}
+@media print{.mobile-brand{display:none!important}}
