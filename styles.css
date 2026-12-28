@@ -3424,3 +3424,83 @@ html[data-theme="dark"] .pos-sec-actions{background:#171d33}
   #screen-dashboard>*{margin-bottom:14px}
   #screen-dashboard .dash-group-head{grid-column:1/-1}
 }
+
+/* v169 desktop Reports hierarchy (desktop layout run 4/5): the 7 big
+   hub cards (169px tall, mostly empty) pushed the first report panel
+   to 875px, below the fold. Desktop only (>=1025px); phone/tablet
+   reports untouched. Hub becomes one row of compact grouped tiles,
+   intro line hidden (tiles + group description explain), group head
+   and toolbar tighten, sub-report buttons become pills, panels get
+   DHM-style heading separation, tables zebra + right-aligned tabular
+   numbers with a strong total row. No new strings. */
+@media (min-width:1025px){
+  #screen-reports>h1{font-size:26px;margin:2px 0 12px}
+  #screen-reports .rep-intro{display:none}
+  #screen-reports .rep-hub{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px;padding:0}
+  #screen-reports .rep-task{flex-direction:column;align-items:flex-start;gap:7px;
+    min-height:116px;padding:12px 13px;border-radius:14px;
+    transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+  #screen-reports .rep-task:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(23,33,26,.12)}
+  #screen-reports .rep-task.active,#screen-reports .rep-task.is-active{
+    box-shadow:inset 0 3px 0 var(--primary),0 4px 14px rgba(14,107,58,.14)}
+  #screen-reports .rep-task-ico{font-size:21px;width:38px;height:38px;display:grid;
+    place-items:center;background:#eef6f0;border-radius:11px}
+  #screen-reports .rep-task-text strong{font-size:14.5px;line-height:1.3}
+  #screen-reports .rep-task-text small{font-size:11.5px;line-height:1.4;margin-top:2px;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  #screen-reports .rep-group{padding:14px 18px 6px;border-radius:16px;margin-bottom:16px}
+  #screen-reports .rep-group-head{align-items:center;margin-bottom:10px}
+  #screen-reports .rep-group-ico{font-size:24px;width:46px;height:46px;display:grid;
+    place-items:center;background:#eef6f0;border-radius:12px}
+  #screen-reports .rep-group-titles h2{font-size:19px;margin:0 0 2px}
+  #screen-reports .rep-group-titles p{font-size:13px;line-height:1.5;max-width:105ch}
+  #screen-reports .rep-toggle{min-height:38px;padding:6px 14px}
+  #screen-reports .rep-toggle:focus-visible,
+  #screen-reports .rep-subbtn:focus-visible{outline:3px solid #f5b921;outline-offset:2px}
+  #screen-reports .rep-toolbar{padding:10px 12px;gap:10px 12px;margin-bottom:12px;
+    grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
+  #screen-reports .rep-toolbar label{margin:0;font-size:12.5px}
+  #screen-reports .rep-toolbar input,#screen-reports .rep-toolbar select{min-height:40px}
+  #screen-reports .rep-toolbar .btn{min-height:40px}
+  #screen-reports .rep-subnav{gap:8px;margin:2px 0 12px}
+  #screen-reports .rep-subnav-hint{font-size:13.5px;color:var(--muted)}
+  #screen-reports .rep-subbtn{min-height:42px;padding:8px 16px;font-size:14px;border-radius:999px;
+    transition:border-color .15s ease,background .15s ease}
+  #screen-reports .rep-subbtn:hover{border-color:var(--primary);background:#eef6f0}
+  #screen-reports .rep-group .panel{padding:16px 18px;margin-bottom:14px;border-radius:14px}
+  #screen-reports .rep-group .panel>h3{font-size:16.5px;margin:0 0 10px;padding-bottom:8px;
+    border-bottom:1px solid var(--line)}
+  #screen-reports .rep-group .panel .muted{font-size:13.5px;line-height:1.6;max-width:115ch}
+  #screen-reports .rep-group .form-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+    gap:10px 12px}
+  #screen-reports .rep-group .form-grid label{font-size:13px}
+  #screen-reports .rep-group .form-grid input,
+  #screen-reports .rep-group .form-grid select{min-height:42px}
+  #screen-reports .rep-purpose{font-size:13.5px;padding:9px 12px;margin:0 0 11px}
+  #screen-reports .rep-step{margin:14px 0 8px}
+  #screen-reports .rep-step-no{width:28px;height:28px;flex-basis:28px;font-size:15px}
+  #screen-reports .rep-step strong{font-size:15px}
+  #screen-reports .rep-step small{font-size:13px;max-width:95ch}
+  #screen-reports .rep-group .table th{padding:8px 10px;font-size:12.5px;letter-spacing:.02em}
+  #screen-reports .rep-group .table td{padding:7px 10px;font-variant-numeric:tabular-nums}
+  #screen-reports .rep-group .table tbody tr:nth-child(even) td{background:#f5f9f5}
+  #screen-reports .rep-group .table tbody tr:hover td{background:#eaf4ec}
+  #screen-reports .rep-group .table td.num{font-weight:600}
+  #screen-reports .rep-group .table tfoot td{font-weight:800;background:#eef6f0;
+    border-top:2px solid var(--primary)}
+  html[data-theme="dark"] #screen-reports .rep-task-ico,
+  html[data-theme="dark"] #screen-reports .rep-group-ico{background:rgba(255,255,255,.07)}
+  html[data-theme="dark"] #screen-reports .rep-task:hover{box-shadow:0 8px 20px rgba(0,0,0,.45)}
+  html[data-theme="dark"] #screen-reports .rep-subbtn:hover{background:rgba(255,255,255,.07)}
+  html[data-theme="dark"] #screen-reports .rep-group .table tbody tr:nth-child(even) td{background:rgba(255,255,255,.04)}
+  html[data-theme="dark"] #screen-reports .rep-group .table tbody tr:hover td{background:rgba(255,255,255,.08)}
+  html[data-theme="dark"] #screen-reports .rep-group .table tfoot td{background:rgba(255,255,255,.07)}
+}
+@media (min-width:1280px){
+  #screen-reports .rep-hub{grid-template-columns:repeat(7,minmax(0,1fr))}
+}
+@media print{
+  #screen-reports .rep-hub,#screen-reports .rep-subnav{display:none}
+  #screen-reports .rep-group{border-left-width:2px;padding:10px 12px}
+  #screen-reports .rep-group .table tbody tr:nth-child(even) td{background:#fff}
+}
