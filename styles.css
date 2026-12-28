@@ -115,14 +115,23 @@ label{display:block;margin:8px 0;font-weight:500}
 
 /* Sales / Quotation List */
 .hist-tab.active{background:var(--primary);color:#fff;border-color:var(--primary)}
-.hist-filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:12px;align-items:end}
+.hist-filters{display:block}
 .hist-filters label{margin:0}
+.hist-search-wrap{display:block}
+.hist-search-wrap input{width:100%}
+#hist-filter-extra{margin-top:12px;border-top:1px dashed var(--border,#d8e2da);padding-top:12px}
+.hist-presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.hist-preset{padding:7px 12px;border-radius:999px}
+.hist-preset.active{background:var(--primary);color:#fff;border-color:var(--primary)}
+.hist-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.hist-filter-grid label{min-width:0}
+.hist-filter-grid input,.hist-filter-grid select{width:100%;min-width:0}
+.hist-filter-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
 .hist-acts{white-space:normal;min-width:150px}
 .hist-acts .mini-btn{margin:2px 2px 2px 0}
 #hist-detail:empty{display:none}
 @media (max-width:900px){
-  .hist-filters{grid-template-columns:1fr 1fr}
-  .hist-filters label:first-child{grid-column:1/-1}
+  .hist-filter-grid{grid-template-columns:1fr 1fr}
   .hist-acts{min-width:120px}
 }
 
