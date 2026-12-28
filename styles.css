@@ -697,9 +697,6 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
 .coupon-row label{font-weight:700}
 .coupon-row input{border:2px dashed #d98a00;border-radius:11px;background:#fffdf6;
   text-transform:uppercase;font-weight:700;letter-spacing:.04em}
-.pos-quote-check{background:#fff3d6;border:1.5px solid #ecc96a;border-radius:11px;
-  padding:11px 14px;font-weight:700;min-height:48px}
-.pos-quote-check input{width:22px;height:22px;accent-color:#a87400}
 .totals-strip{gap:8px}
 .strip-cell{border-radius:11px;padding:10px 12px}
 .strip-cell b{font-size:17px}
@@ -902,8 +899,7 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .coupon-row input{min-height:44px}
   .coupon-row .btn{min-height:44px}
   #coupon-status{margin:3px 0 0}
-  .pos-quote-check{min-height:38px;padding:6px 11px;margin:6px 0 0}
-  .totals{margin:7px 0 0}
+    .totals{margin:7px 0 0}
   .totals>div{padding:2px 0;font-size:13.5px}
   .totals-strip{margin-bottom:6px}
   .strip-cell{padding:6px 10px}
@@ -930,8 +926,7 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
     .pos-sec-charges #coupon-status,
     .pos-sec-charges .totals{grid-column:1/-1}
     .pos-sec-charges .coupon-row{flex-wrap:nowrap}
-    .pos-sec-charges .pos-quote-check{margin-top:5px;min-height:44px}
-  }
+    .pos-sec-charges   }
   /* short desktop windows: tighten, never clip checkout */
   @media (max-height:860px){
     .pos-sec{padding:6px 14px 7px}
@@ -1038,8 +1033,7 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
     .pos-sec-items .pos-sec-head{margin-bottom:4px}
     .discount-row label{font-size:11.5px}
     .discount-row input,.coupon-row input,.coupon-row .btn{min-height:40px}
-    .pos-quote-check{min-height:40px;margin-top:5px}
-    .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+        .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
       gap:5px 8px;align-items:stretch;margin-top:6px}
     .totals>div{padding:1px 0;font-size:12.5px}
     .totals-strip{grid-column:1/-1;margin-bottom:0}
@@ -1069,8 +1063,7 @@ details.pos-sec-returns[open] summary.pos-sec-head{margin-bottom:10px}
   .pos-sec-charges{flex:0 1 auto;min-height:0;overflow-y:auto;
     overscroll-behavior:contain;scrollbar-width:thin}
   /* quotation checkbox duplicates the top segmented switch on desktop */
-  .pos-quote-check{display:none}
-  .pos-sec-charges{display:block}
+    .pos-sec-charges{display:block}
   .coupon-row{flex-wrap:nowrap;align-items:stretch}
   .coupon-row label{flex:1 1 auto;min-width:0}
   .pos-sec-actions .pos-hold-details,
@@ -2160,8 +2153,7 @@ tr.inv-exact td{background:#eaf5ec}
 .variant-btn:disabled{opacity:.45;cursor:not-allowed}
 
 /* Run98 Bangla voice */
-.voice-mic-btn{flex:0 0 auto;min-height:58px;margin-bottom:14px;border:1px solid var(--line,#d7e3da);background:var(--card,#fff);border-radius:999px;padding:6px 12px;font:inherit;cursor:pointer}
-.voice-mic-btn.listening{background:#b91c1c;color:#fff;border-color:#b91c1c;animation:voice-pulse 1s ease-in-out infinite}
+.camera-scan-btn{flex:0 0 auto;min-height:58px;margin-bottom:14px;border:1px solid var(--line,#d7e3da);background:var(--card,#fff);color:inherit;border-radius:999px;padding:6px 14px;font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
 @keyframes voice-pulse{50%{opacity:.65}}
 .pos-search-wrap{display:flex;gap:8px;align-items:center}
 .pos-search-wrap .search{flex:1 1 auto;min-width:0}
@@ -2485,7 +2477,7 @@ html{-webkit-tap-highlight-color:transparent}
   .pos-top-pills{overflow-x:auto;overflow-y:hidden}
   .pos-pill{max-width:100%}
   .pos-search-wrap .search{min-width:0}
-  .voice-mic-btn{flex:0 1 auto;min-width:0;max-width:42%;overflow-wrap:anywhere}
+  .camera-scan-btn{flex:0 1 auto;min-width:0;max-width:46%;overflow-wrap:anywhere;white-space:normal}
   .tile{min-width:0;max-width:100%}
   .tile-name,.tile-meta{overflow-wrap:anywhere}
   .pos-cart-title{min-width:0}
@@ -2525,3 +2517,177 @@ html{-webkit-tap-highlight-color:transparent}
   .line-fields label{flex-basis:58px}
   .totals .grand{font-size:22px}
 }
+
+/* v152 mega update: Light/Dark/System theme, personal font size,
+   product grid/list and Salesman limited Settings. Print stays light. */
+.personal-settings-panel{border-top:4px solid var(--amber)}
+.personal-settings-grid{align-items:end}
+.personal-settings-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px;margin:14px 0}
+.personal-settings-checks .switch-row{min-height:44px;align-items:center}
+.personal-settings-checks input{width:20px;height:20px;flex:0 0 auto}
+.personal-pin-details{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.personal-pin-details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+.personal-pin-details .btn{min-height:48px}
+html[data-font-size="large"] body{font-size:17px}
+html[data-font-size="xlarge"] body{font-size:19px}
+html[data-font-size="large"] .panel,html[data-font-size="xlarge"] .panel,
+html[data-font-size="large"] .table,html[data-font-size="xlarge"] .table,
+html[data-font-size="large"] input,html[data-font-size="xlarge"] input,
+html[data-font-size="large"] select,html[data-font-size="xlarge"] select,
+html[data-font-size="large"] textarea,html[data-font-size="xlarge"] textarea,
+html[data-font-size="large"] .btn,html[data-font-size="xlarge"] .btn,
+html[data-font-size="large"] .tile-name,html[data-font-size="xlarge"] .tile-name{font-size:1em}
+html[data-font-size="large"] .muted,html[data-font-size="xlarge"] .muted{font-size:.92em}
+.product-grid.list-view{grid-template-columns:minmax(0,1fr)}
+.product-grid.list-view .tile{flex-direction:row;align-items:stretch;min-height:82px}
+.product-grid.list-view .tile-img{flex:0 0 104px;width:104px;height:auto;min-height:82px}
+.product-grid.list-view .tile-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;justify-content:center}
+@media (max-width:900px){
+  .product-grid.list-view .tile-img{flex-basis:84px;width:84px}
+  .personal-settings-checks{grid-template-columns:minmax(0,1fr)}
+}
+html[data-theme="dark"]{
+  --sidebar:#07130d;--primary:#1d9a55;--amber:#f0b43c;--bg:#0d1511;
+  --ink:#edf5ef;--muted:#b9cabd;--line:#2d4034;--card:#16211a;--danger:#ff9a92;
+  --border:#2d4034;--surface:#16211a;color-scheme:dark}
+html[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+html[data-theme="dark"] .main{background:var(--bg);color:var(--ink)}
+html[data-theme="dark"] a{color:#8fd0a5}
+html[data-theme="dark"] .btn-primary{background:#147a43;color:#fff}
+html[data-theme="dark"] h1,html[data-theme="dark"] h2,html[data-theme="dark"] h3,
+html[data-theme="dark"] h4,html[data-theme="dark"] .help-head-text strong,
+html[data-theme="dark"] .wiz-step h4,html[data-theme="dark"] .owner-sum-grid strong,
+html[data-theme="dark"] .ho-card b,html[data-theme="dark"] .dh-ok,
+html[data-theme="dark"] .setup-checklist li,html[data-theme="dark"] .form-grid label{color:var(--ink)}
+html[data-theme="dark"] .muted,html[data-theme="dark"] .help-head-text small,
+html[data-theme="dark"] .owner-sum-grid span,html[data-theme="dark"] .owner-sum-grid small,
+html[data-theme="dark"] .tile-meta,html[data-theme="dark"] .cart-line small{color:var(--muted)}
+html[data-theme="dark"] .panel,html[data-theme="dark"] .stat-card,
+html[data-theme="dark"] .modal-box,html[data-theme="dark"] .tile,
+html[data-theme="dark"] .dhm-filter-card,html[data-theme="dark"] .ai-panel,
+html[data-theme="dark"] .help-card,html[data-theme="dark"] .logo-field,
+html[data-theme="dark"] .cart-line,html[data-theme="dark"] .owner-summary,
+html[data-theme="dark"] .alerts-centre,html[data-theme="dark"] .owner-sum-grid>div,
+html[data-theme="dark"] .alerts-row,html[data-theme="dark"] .snapshot-row,
+html[data-theme="dark"] .dh-row,html[data-theme="dark"] .ho-card,
+html[data-theme="dark"] .variant-btn,html[data-theme="dark"] .tag-card,
+html[data-theme="dark"] .lbl-step,html[data-theme="dark"] .subscription-expired-box,
+html[data-theme="dark"] .login-box{background:#16211a;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea,
+html[data-theme="dark"] .dhm-filter-card input,html[data-theme="dark"] .dhm-filter-card select,
+html[data-theme="dark"] .rep-toolbar input,html[data-theme="dark"] .rep-toolbar select,
+html[data-theme="dark"] .inv-stock-select,html[data-theme="dark"] #pos-customer{
+  background:#0f1a13;color:var(--ink);border-color:#3a5041}
+html[data-theme="dark"] input::placeholder,html[data-theme="dark"] textarea::placeholder{color:#93a89a}
+html[data-theme="dark"] input:disabled,html[data-theme="dark"] select:disabled,
+html[data-theme="dark"] textarea:disabled,html[data-theme="dark"] button:disabled{opacity:.55}
+html[data-theme="dark"] .table th{background:#1d2c22;color:var(--ink)}
+html[data-theme="dark"] .table th,html[data-theme="dark"] .table td{border-bottom-color:var(--line)}
+html[data-theme="dark"] .table tbody tr:hover,html[data-theme="dark"] details>summary:hover,
+html[data-theme="dark"] .rep-group .table tbody tr:nth-child(even),
+html[data-theme="dark"] tr.inv-exact td{background:#1a2a20}
+html[data-theme="dark"] .btn-ghost,html[data-theme="dark"] .mini-btn,
+html[data-theme="dark"] .cat-btn,html[data-theme="dark"] .ai-chip,
+html[data-theme="dark"] .ai-speak-btn,html[data-theme="dark"] .camera-scan-btn,
+html[data-theme="dark"] .alerts-chip,html[data-theme="dark"] .qty-ctrl button,
+html[data-theme="dark"] .lbl-result,html[data-theme="dark"] .lbl-quick,
+html[data-theme="dark"] .lbl-size-card,html[data-theme="dark"] .rep-subbtn{
+  background:#1b2a20;color:var(--ink);border-color:#3a5041}
+html[data-theme="dark"] .btn-ghost:hover,html[data-theme="dark"] .mini-btn:hover,
+html[data-theme="dark"] .ai-chip:hover,html[data-theme="dark"] .ai-speak-btn:hover,
+html[data-theme="dark"] .qty-ctrl button:hover{background:#24382a}
+html[data-theme="dark"] .inv-task,html[data-theme="dark"] .rep-task{
+  background:#16211a;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .inv-task.is-active,html[data-theme="dark"] .rep-task.is-active,
+html[data-theme="dark"] .rep-task.active,html[data-theme="dark"] .lbl-result.is-selected,
+html[data-theme="dark"] .lbl-quick.is-selected,html[data-theme="dark"] .lbl-size-card.is-selected,
+html[data-theme="dark"] .rep-subbtn.is-active{background:#1d3a28;color:var(--ink);border-color:var(--primary)}
+html[data-theme="dark"] .chip,html[data-theme="dark"] .pos-count,
+html[data-theme="dark"] .dh-count,html[data-theme="dark"] .login-badge,
+html[data-theme="dark"] .login-clock,html[data-theme="dark"] .login-pin-status{
+  background:#1d3a28;color:#cdeeda;border-color:#3a6b4a}
+html[data-theme="dark"] .chip-off,html[data-theme="dark"] .tile-stock-out,
+html[data-theme="dark"] .membership-banner.is-blocked{background:#3a1d1a;color:#ffb4ac;border-color:#7a3a34}
+html[data-theme="dark"] .chip-amber,html[data-theme="dark"] .tile-stock-low,
+html[data-theme="dark"] .warn,html[data-theme="dark"] .help-tip,
+html[data-theme="dark"] .setup-banner,html[data-theme="dark"] .membership-banner,
+html[data-theme="dark"] .lbl-status.is-warn,html[data-theme="dark"] .dh-attention{
+  background:#33270d;color:#ffe1a0;border-color:#8a6a20}
+html[data-theme="dark"] .danger,html[data-theme="dark"] .dh-sev-error{color:#ff9a92}
+html[data-theme="dark"] .pos-sec-customer,html[data-theme="dark"] .pos-sec-items,
+html[data-theme="dark"] .pos-sec-charges,html[data-theme="dark"] .pos-sec-actions,
+html[data-theme="dark"] .pos-sec-returns,html[data-theme="dark"] .pos-sec-totals,
+html[data-theme="dark"] .pay-method,html[data-theme="dark"] .quote-terms,
+html[data-theme="dark"] #pay-balance{background:#18261d;color:var(--ink)}
+html[data-theme="dark"] .pos-sec-icon{background:#223529;color:var(--ink)}
+html[data-theme="dark"] .coupon-row input{background:#1a2413;color:var(--ink)}
+html[data-theme="dark"] html[data-theme="dark"] .cart-empty{background:#131f17;color:var(--muted);border-color:#3a5041}
+html[data-theme="dark"] .void-btn{background:#3a1d1a;color:#ffb4ac}
+html[data-theme="dark"] .tile-img{background:linear-gradient(150deg,#1d3325,#14241a)}
+html[data-theme="dark"] .tile-stock-in{background:#1d3a28;color:#a9dfba;border-color:#3a6b4a}
+html[data-theme="dark"] .mobile-products-toggle{background:#1d3a28;color:#eaf7ee;border-color:#3a6b4a}
+html[data-theme="dark"] .mobile-products-panel.open{background:#111b14;border-color:var(--line)}
+html[data-theme="dark"] .ai-msg-a{background:#1a2a20;color:var(--ink);border-color:#334a3a}
+html[data-theme="dark"] .ai-share{border-top-color:var(--line)}
+html[data-theme="dark"] .rep-purpose,html[data-theme="dark"] .dh-score,
+html[data-theme="dark"] .setup-checklist li,html[data-theme="dark"] .auto-sync-status{
+  background:#18261d;color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .setup-checklist li.setup-todo{background:#2b2110;color:#ffe1a0}
+html[data-theme="dark"] .setup-progress{background:#24382a}
+html[data-theme="dark"] .wiz-dot{background:#24382a;color:#cdeeda}
+html[data-theme="dark"] .login-box .login-head-text h3{color:var(--ink)}
+html[data-theme="dark"] .login-box .login-sub,html[data-theme="dark"] .login-field>span{color:var(--muted)}
+html[data-theme="dark"] .login-box .login-badge{background:#1d3a28;color:#cdeeda;border-color:#3a6b4a}
+html[data-theme="dark"] .login-box .login-badge-gold{background:#33270d;color:#ffe1a0;border-color:#8a6a20}
+html[data-theme="dark"] .login-notice span{color:var(--muted)}
+html[data-theme="dark"] .login-box #login-pin:disabled{background:#241a16;color:#c9a58f}
+html[data-theme="dark"] .pay-box>.pay-actions{background:#16211a;border-top-color:var(--line)}
+html[data-theme="dark"] .subscription-expired-box h2{color:var(--ink)}
+html[data-theme="dark"] .subscription-expired-sub,html[data-theme="dark"] .subscription-expired-meta,
+html[data-theme="dark"] .subscription-expired-note{color:var(--muted)}
+html[data-theme="dark"] .subscription-recheck-btn{background:#1d3a28;color:#cdeeda;border-color:#3a6b4a}
+html[data-theme="dark"] .sidebar{background:linear-gradient(180deg,#071a10,#041008)}
+html[data-theme="dark"] .bottom-nav{background:rgba(5,18,11,.94)}
+html[data-theme="dark"] .mobile-brand{background:#071a10;color:#eaf7ee}
+html[data-theme="dark"] ::selection{background:#2c5c3d;color:#fff}
+@media print{
+  html[data-theme="dark"]{--bg:#fff;--ink:#111;--muted:#444;--line:#ccc;--card:#fff;color-scheme:light}
+  html[data-theme="dark"] body,html[data-theme="dark"] .main,
+  html[data-theme="dark"] .panel,html[data-theme="dark"] .stat-card,
+  html[data-theme="dark"] .table th{background:#fff!important;color:#111!important}
+  html[data-theme="dark"] .muted{color:#444!important}
+}
+
+/* v152 AI Assistant | Help tabs + camera scan in search row */
+.ai-tabs{display:flex;gap:8px;margin:0 0 14px}
+.ai-tab{flex:1 1 0;min-width:0;min-height:52px;border:1px solid var(--line,#d7e3da);background:var(--card,#fff);color:inherit;border-radius:14px;padding:10px 8px;font:inherit;font-weight:700;font-size:1.02em;cursor:pointer;overflow-wrap:anywhere}
+.ai-tab.active{background:#0b6b38;border-color:#0b6b38;color:#fff}
+.help-top h2{margin:0;font-size:1.5em}
+html[data-theme="dark"] .ai-tab{background:#16241b;border-color:#2c4234;color:#e8f2ea}
+html[data-theme="dark"] .ai-tab.active{background:#147a43;border-color:#147a43;color:#fff}
+html[data-theme="dark"] .help-card{background:#16241b;border-color:#2c4234}
+html[data-theme="dark"] .help-head-text strong{color:#e8f2ea}
+html[data-theme="dark"] .help-head-text small{color:#a9bfae}
+html[data-theme="dark"] .help-tip{background:#2a2410;border-color:#5c4d16;color:#f2e6bd}
+@media (max-width:480px){.ai-tab{min-height:48px;padding:8px 4px}}
+
+/* v152 mobile POS: no separate shop/role/lock header row on the Sell
+   screen — the POS banner sits flush at the very top, full-bleed,
+   no side margin, no floating curved card. Lock lives discreetly in
+   the banner corner. Other screens keep the mobile header; desktop
+   is untouched. */
+.pos-lock-btn{display:none}
+@media (max-width:900px){
+  body[data-screen="pos"] .mobile-brand{display:none!important}
+  body[data-screen="pos"] .main{padding:0 0 calc(104px + env(safe-area-inset-bottom))}
+  body[data-screen="pos"] .membership-banner{margin:0;border-radius:0;border-left:0;border-right:0}
+  body[data-screen="pos"] #screen-pos.pos-workspace{padding:0;border:0;border-radius:0;background:transparent}
+  body[data-screen="pos"] .pos-topbar{border-radius:0;margin:0;width:100%;box-shadow:none;
+    padding:calc(12px + env(safe-area-inset-top)) 14px 12px}
+  body[data-screen="pos"] .pos-layout{padding:10px 12px 0}
+  body[data-screen="pos"] .pos-lock-btn{display:inline-flex;align-items:center;justify-content:center;
+    flex:0 0 auto;width:44px;height:44px;min-height:44px;border-radius:50%;
+    background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);
+    font-size:17px;cursor:pointer}
+}
+html[data-theme="dark"] body[data-screen="pos"] .pos-topbar{background:linear-gradient(120deg,#04240f,#0a4a28 62%,#0e5c33)}

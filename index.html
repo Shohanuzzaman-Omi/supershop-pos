@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=100">
+<link rel="stylesheet" href="styles.css?v=101">
 </head>
 <body>
 <div class="layout">
@@ -50,7 +50,7 @@
       <button data-nav="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="reports">রিপোর্ট</span></button>
       <button data-nav="ai"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8V4M8 4h8" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="13" r="1.3" fill="currentColor"/><circle cx="15" cy="13" r="1.3" fill="currentColor"/></svg><span data-i18n="ai">AI Assistant</span></button>
       <button data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="settings">সেটিংস</span></button>
-      <button data-nav="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.7-.9 1.7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="17.2" r="1.3" fill="currentColor"/></svg><span data-i18n="help">সাহায্য</span></button>
+      <button data-nav="personal-settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="settings">সেটিংস</span></button>
     </nav>
     <div class="side-foot">
       <span id="net-chip" class="chip chip-on">● Online</span>
@@ -108,6 +108,7 @@
             <p data-bn="কার্ট বাঁয়ে, পণ্য ডানে — বারকোড স্ক্যান করুন অথবা পণ্যে চাপ দিন" data-en="Cart on the left, products on the right — scan a barcode or tap a product">কার্ট বাঁয়ে, পণ্য ডানে — বারকোড স্ক্যান করুন অথবা পণ্যে চাপ দিন</p>
           </div>
         </div>
+        <button id="pos-lock-btn" class="pos-lock-btn" type="button" aria-label="Lock"><span aria-hidden="true">🔒</span></button>
         <div class="pos-mode-switch" role="group" aria-label="Sale or quotation mode">
           <button id="pos-mode-sale" class="pos-mode-btn active" type="button" aria-pressed="true"><span data-bn="🧾 বিক্রি" data-en="🧾 Sale">🧾 বিক্রি</span></button>
           <button id="pos-mode-quote" class="pos-mode-btn" type="button" aria-pressed="false"><span data-bn="📋 কোটেশন" data-en="📋 Quotation">📋 কোটেশন</span></button>
@@ -117,14 +118,13 @@
           <span id="pos-online-pill" class="pos-pill"></span>
           <span id="pos-held-pill" class="pos-pill"></span>
           <span id="pos-cart-pill" class="pos-pill pos-pill-cart"></span>
-          <button id="pos-barcode-btn" class="pos-pill pos-pill-btn" type="button"><span data-bn="📷 ক্যামেরা স্ক্যান" data-en="📷 Camera scan">📷 ক্যামেরা স্ক্যান</span></button>
         </div>
       </div>
       <div class="pos-layout">
         <div class="pos-left">
           <div class="pos-products-head">
             <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span id="pos-product-count" class="pos-count"></span><span class="pos-kbd-hint" data-bn="Enter = বারকোড" data-en="Enter = barcode">Enter = বারকোড</span></div>
-            <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">📷</span><input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"><button id="voice-search-btn" class="voice-mic-btn" type="button" aria-label="Voice search"><span data-bn="🎤 বলুন" data-en="🎤 Speak">🎤 বলুন</span></button></div>
+            <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">🔎</span><input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"><button id="pos-barcode-btn" class="camera-scan-btn" type="button" aria-label="Camera scan"><span data-bn="📷 ক্যামেরা স্ক্যান" data-en="📷 Camera scan">📷 ক্যামেরা স্ক্যান</span></button></div>
             <div id="cat-rail" class="cat-rail"></div>
             <button id="mobile-products-toggle" class="mobile-products-toggle" type="button" aria-expanded="false" aria-controls="mobile-products-panel"><span id="mobile-products-toggle-label" data-bn="🛍️ সাজেস্টেড পণ্য দেখুন" data-en="🛍️ Show suggested products">🛍️ সাজেস্টেড পণ্য দেখুন</span><span class="mobile-products-chevron" aria-hidden="true">⌄</span></button>
           </div>
@@ -162,7 +162,6 @@
             <button id="coupon-remove" class="btn btn-ghost" type="button"><span data-bn="সরান" data-en="Remove">সরান</span></button>
           </div>
           <p id="coupon-status" class="muted" role="status"></p>
-          <label class="check-row pos-quote-check"><input type="checkbox" id="quotation-toggle"> <span data-i18n="quotation">কোটেশন (স্টক কমবে না)</span></label>
           </div>
           <div class="pos-sec pos-sec-totals"><div id="cart-totals" class="totals"></div></div>
           <div class="pos-sec pos-sec-actions">
@@ -1148,6 +1147,11 @@
           <p data-bn="দোকানের হিসাব সহজে জিজ্ঞেস করুন।" data-en="Ask about your shop accounts in simple words.">দোকানের হিসাব সহজে জিজ্ঞেস করুন।</p>
         </div>
       </div>
+      <div class="ai-tabs" role="tablist" aria-label="AI Assistant and Help">
+        <button type="button" class="ai-tab active" role="tab" aria-selected="true" data-ai-tab="assistant" id="ai-tab-btn-assistant" aria-controls="ai-tab-panel-assistant"><span data-bn="🤖 AI Assistant" data-en="🤖 AI Assistant">🤖 AI Assistant</span></button>
+        <button type="button" class="ai-tab" role="tab" aria-selected="false" data-ai-tab="help" id="ai-tab-btn-help" aria-controls="ai-tab-panel-help"><span data-bn="❓ Help" data-en="❓ Help">❓ Help</span></button>
+      </div>
+      <div id="ai-tab-panel-assistant" role="tabpanel" aria-labelledby="ai-tab-btn-assistant">
       <div class="panel ai-panel">
         <h3><span data-bn="কী জানতে চান?" data-en="What do you want to know?">কী জানতে চান?</span></h3>
         <div id="ai-chat" class="ai-chat" aria-live="polite"></div>
@@ -1165,24 +1169,82 @@
         </details>
       </div>
       </div>
+      <div id="ai-tab-panel-help" role="tabpanel" aria-labelledby="ai-tab-btn-help" hidden>
+        <div class="help-top">
+          <span class="help-top-ico" aria-hidden="true">❓</span>
+          <div>
+            <h2 data-i18n="help">সাহায্য</h2>
+            <p data-bn="কোন কাজটা কীভাবে করবেন — সহজ ভাষায়, ধাপে ধাপে। বিষয়ে চাপ দিলেই খুলবে।" data-en="How to do each job — plain words, step by step. Tap a topic to open it.">কোন কাজটা কীভাবে করবেন — সহজ ভাষায়, ধাপে ধাপে। বিষয়ে চাপ দিলেই খুলবে।</p>
+          </div>
+          <a id="help-pdf-link" class="btn btn-primary help-pdf" href="USER-MANUAL-BN.pdf" target="_blank" rel="noopener"><span data-bn="📕 PDF ম্যানুয়াল" data-en="📕 PDF manual">📕 PDF ম্যানুয়াল</span></a>
+        </div>
+        <input id="help-search" class="search help-search" type="search" autocomplete="off" placeholder="🔎 কী জানতে চান লিখুন…">
+        <div id="help-list" class="help-list"></div>
+      </div>
+      </div>
     </section>
 
-        <!-- Help / সাহায্য (run87: same topics as the PDF manual) -->
-    <section id="screen-help" class="screen">
-      <div class="help-top">
-        <span class="help-top-ico" aria-hidden="true">❓</span>
-        <div>
-          <h1 data-i18n="help">সাহায্য</h1>
-          <p data-bn="কোন কাজটা কীভাবে করবেন — সহজ ভাষায়, ধাপে ধাপে। বিষয়ে চাপ দিলেই খুলবে।" data-en="How to do each job — plain words, step by step. Tap a topic to open it.">কোন কাজটা কীভাবে করবেন — সহজ ভাষায়, ধাপে ধাপে। বিষয়ে চাপ দিলেই খুলবে।</p>
-        </div>
-        <a class="btn btn-primary help-pdf" href="USER-MANUAL-BN.pdf" target="_blank" rel="noopener"><span data-bn="📕 PDF ম্যানুয়াল" data-en="📕 PDF manual">📕 PDF ম্যানুয়াল</span></a>
-      </div>
-      <input id="help-search" class="search help-search" type="search" autocomplete="off" placeholder="🔎 কী জানতে চান লিখুন… (যেমন: Due, বারকোড, রিপোর্ট)">
-      <div id="help-list" class="help-list"></div>
+
+    <section id="screen-personal-settings" class="screen">
+      <h1 data-i18n="settings">সেটিংস</h1>
+      <p class="muted"><span data-bn="Salesman-এর জন্য শুধু নিজের পছন্দের সেটিংস। দোকানের সেটিংস Manager/Owner বদলাতে পারবেন।" data-en="For a Salesman, only personal preferences. Shop settings are changed by Manager/Owner.">Salesman-এর জন্য শুধু নিজের পছন্দের সেটিংস। দোকানের সেটিংস Manager/Owner বদলাতে পারবেন।</span></p>
+      <div id="personal-settings-slot-cashier"></div>
     </section>
 
 <section id="screen-settings" class="screen">
       <h1 data-i18n="settings">সেটিংস</h1>
+
+      <div id="personal-settings-slot-admin">
+      <div class="panel personal-settings-panel" id="personal-settings-panel">
+        <h3><span data-bn="👤 আমার সেটিংস" data-en="👤 My settings">👤 আমার সেটিংস</span></h3>
+        <p class="muted"><span data-bn="এগুলো শুধু আপনার নিজের পছন্দ — এই ডিভাইসে আপনার নামে সেভ থাকে। দোকানের দাম, VAT, স্টক, কর্মী, ব্যাকআপ, সিঙ্ক বা সাবস্ক্রিপশন এখান থেকে বদলানো যায় না।" data-en="These are only your own preferences — saved for you on this device. Shop prices, VAT, stock, staff, backup, sync or subscription cannot be changed here.">এগুলো শুধু আপনার নিজের পছন্দ — এই ডিভাইসে আপনার নামে সেভ থাকে। দোকানের দাম, VAT, স্টক, কর্মী, ব্যাকআপ, সিঙ্ক বা সাবস্ক্রিপশন এখান থেকে বদলানো যায় না।</span></p>
+        <div class="form-grid personal-settings-grid">
+          <label><span data-bn="ভাষা" data-en="Language">ভাষা</span>
+            <select id="pref-lang"><option value="en">English</option><option value="bn">বাংলা</option></select></label>
+          <label><span data-bn="থিম" data-en="Theme">থিম</span>
+            <select id="pref-theme">
+              <option value="system" data-bn="সিস্টেম অনুযায়ী" data-en="System">সিস্টেম অনুযায়ী</option>
+              <option value="light" data-bn="লাইট মোড" data-en="Light Mode">লাইট মোড</option>
+              <option value="dark" data-bn="ডার্ক মোড" data-en="Dark Mode">ডার্ক মোড</option>
+            </select></label>
+          <label><span data-bn="লেখার আকার" data-en="Font size">লেখার আকার</span>
+            <select id="pref-font-size">
+              <option value="normal" data-bn="স্বাভাবিক" data-en="Normal">স্বাভাবিক</option>
+              <option value="large" data-bn="বড়" data-en="Large">বড়</option>
+              <option value="xlarge" data-bn="আরও বড়" data-en="Extra large">আরও বড়</option>
+            </select></label>
+          <label><span data-bn="পণ্য দেখানোর ধরন" data-en="Product view">পণ্য দেখানোর ধরন</span>
+            <select id="pref-product-view">
+              <option value="grid" data-bn="গ্রিড (কার্ড)" data-en="Grid (cards)">গ্রিড (কার্ড)</option>
+              <option value="list" data-bn="লিস্ট (সারি)" data-en="List (rows)">লিস্ট (সারি)</option>
+            </select></label>
+          <label><span data-bn="ডিফল্ট পেমেন্ট মাধ্যম" data-en="Default payment method">ডিফল্ট পেমেন্ট মাধ্যম</span>
+            <select id="pref-default-payment">
+              <option value="cash" data-bn="নগদ" data-en="Cash">নগদ</option>
+              <option value="bkash">bKash</option>
+              <option value="nagad">Nagad</option>
+              <option value="card" data-bn="কার্ড" data-en="Card">কার্ড</option>
+            </select></label>
+        </div>
+        <div class="personal-settings-checks">
+          <label class="switch-row"><input type="checkbox" id="pref-suggested-open"> <span data-bn="মোবাইলে সাজেস্টেড পণ্য খোলা রাখুন" data-en="Keep suggested products open on mobile">মোবাইলে সাজেস্টেড পণ্য খোলা রাখুন</span></label>
+          <label class="switch-row"><input type="checkbox" id="pref-add-sound"> <span data-bn="কার্টে পণ্য যোগ হলে শব্দ করুন" data-en="Play a sound when adding to cart">কার্টে পণ্য যোগ হলে শব্দ করুন</span></label>
+          <label class="switch-row"><input type="checkbox" id="pref-voice-total"> <span data-bn="বিলের মোট ভয়েসে বলুন" data-en="Speak the bill total">বিলের মোট ভয়েসে বলুন</span></label>
+          <label class="switch-row"><input type="checkbox" id="pref-barcode-focus"> <span data-bn="বারকোড খোঁজার ঘরে ফোকাস রাখুন" data-en="Keep focus in the barcode search box">বারকোড খোঁজার ঘরে ফোকাস রাখুন</span></label>
+        </div>
+        <p id="personal-settings-status" class="muted" role="status"></p>
+        <details class="personal-pin-details" id="personal-pin-details">
+          <summary><span data-bn="🔐 নিজের PIN বদলান" data-en="🔐 Change my PIN">🔐 নিজের PIN বদলান</span></summary>
+          <p class="muted" id="personal-pin-note"></p>
+          <form id="personal-pin-form" class="form-grid">
+            <label><span data-bn="বর্তমান PIN" data-en="Current PIN">বর্তমান PIN</span> <input id="pref-pin-current" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6"></label>
+            <label><span data-bn="নতুন PIN (৪–৬ সংখ্যা)" data-en="New PIN (4–6 digits)">নতুন PIN (৪–৬ সংখ্যা)</span> <input id="pref-pin-new" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></label>
+            <label><span data-bn="নতুন PIN আবার দিন" data-en="Repeat new PIN">নতুন PIN আবার দিন</span> <input id="pref-pin-confirm" type="password" inputmode="numeric" autocomplete="new-password" maxlength="6"></label>
+            <button class="btn btn-primary" type="submit"><span data-bn="PIN বদলান" data-en="Change PIN">PIN বদলান</span></button>
+          </form>
+        </details>
+      </div>
+      </div>
       <div class="panel setup-panel" id="setup-panel">
         <h3><span data-bn="🧭 দোকান সেটআপ উইজার্ড (নতুন দোকান)" data-en="🧭 Shop setup wizard (new shop)">🧭 দোকান সেটআপ উইজার্ড (নতুন দোকান)</span></h3>
         <p class="muted"><span data-bn="৫টি সহজ ধাপে দোকানের নাম, শাখা, VAT, প্রিন্টার ও পণ্য বসান। যেকোনো সময় আবার খোলা যাবে — কিছু মুছবে না।" data-en="Five easy steps for shop name, branch, VAT, printer and products. Reopen anytime — nothing is erased.">৫টি সহজ ধাপে দোকানের নাম, শাখা, VAT, প্রিন্টার ও পণ্য বসান। যেকোনো সময় আবার খোলা যাবে — কিছু মুছবে না।</span></p>
@@ -1226,7 +1288,7 @@
         <label>Loyalty min redeem pts <input id="set-loyalty-min" type="number" step="1" min="0"></label>
         <label>Loyalty max redeem % of bill <input id="set-loyalty-max" type="number" step="any" min="0" max="100"></label>
         <label><span data-i18n="language">ভাষা</span>
-          <select id="set-lang"><option value="bn">বাংলা</option><option value="en">English</option></select></label>
+          <select id="set-lang"><option value="en">English</option><option value="bn">বাংলা</option></select></label>
         <label>Branch ID (শাখা) <input id="set-branch-id" placeholder="e.g. MIRPUR-01" maxlength="12"></label>
         <label>Branch name <input id="set-branch-name" placeholder="e.g. Mirpur 10 Branch"></label>
         <label>Device <span id="device-id" class="muted"></span></label>
@@ -1317,7 +1379,7 @@
 
       <div class="panel" id="voice-panel">
         <h3><span data-bn="🔊 বাংলা ভয়েস" data-en="🔊 Bangla voice">🔊 বাংলা ভয়েস</span></h3>
-        <p class="muted"><span data-bn="চেকআউট শেষে মোট, ফেরত আর Due বাংলায় বলে দেবে; POS-এ 🎤 চাপ দিয়ে পণ্যের নাম বললেও খুঁজে দেবে। ভয়েস শুধু এই ডিভাইসেই বাজে/শোনে — POS কোথাও রেকর্ড পাঠায় না।" data-en="After checkout it speaks the total, change and due in Bangla; in POS, tap 🎤 and say a product name to search. Voice plays and listens on this device only — the POS sends no recording anywhere.">চেকআউট শেষে মোট, ফেরত আর Due বাংলায় বলে দেবে; POS-এ 🎤 চাপ দিয়ে পণ্যের নাম বললেও খুঁজে দেবে। ভয়েস শুধু এই ডিভাইসেই বাজে/শোনে — POS কোথাও রেকর্ড পাঠায় না।</span></p>
+        <p class="muted"><span data-bn="চেকআউট শেষে মোট, ফেরত আর Due বাংলায় বলে দেবে। ভয়েস শুধু এই ডিভাইসেই বাজে — POS কোথাও রেকর্ড পাঠায় না।" data-en="After checkout it speaks the total, change and due in Bangla. Voice plays on this device only — the POS sends no recording anywhere.">চেকআউট শেষে মোট, ফেরত আর Due বাংলায় বলে দেবে। ভয়েস শুধু এই ডিভাইসেই বাজে — POS কোথাও রেকর্ড পাঠায় না।</span></p>
         <label class="switch-row"><input type="checkbox" id="voice-toggle"> <span data-bn="চেকআউটে ভয়েসে বলুন (মোট / ফেরত / Due)" data-en="Speak at checkout (total / change / due)">চেকআউটে ভয়েসে বলুন (মোট / ফেরত / Due)</span> <strong id="voice-state" class="auto-sync-state is-off">OFF</strong></label>
         <p id="voice-support" class="muted" role="status"></p>
         <div class="btn-row"><button id="voice-test" class="btn btn-ghost" type="button"><span data-bn="🔊 শুনে দেখুন" data-en="🔊 Hear a sample">🔊 শুনে দেখুন</span></button></div>
@@ -1427,7 +1489,7 @@
         <label><span data-bn="মেমো প্রিন্টারের মাপ" data-en="Memo printer size">মেমো প্রিন্টারের মাপ</span>
           <select id="wiz-receipt"><option value="58">58mm</option><option value="80">80mm</option><option value="a4">A4</option></select></label>
         <label><span data-bn="ভাষা" data-en="Language">ভাষা</span>
-          <select id="wiz-lang"><option value="bn">বাংলা</option><option value="en">English</option></select></label>
+          <select id="wiz-lang"><option value="en">English</option><option value="bn">বাংলা</option></select></label>
       </div>
       <p class="muted"><span data-bn="ছোট থার্মাল প্রিন্টার সাধারণত 58mm, বড়টা 80mm। পরে বদলানো যাবে।" data-en="Small thermal printers are usually 58mm, wider ones 80mm. Changeable later.">ছোট থার্মাল প্রিন্টার সাধারণত 58mm, বড়টা 80mm। পরে বদলানো যাবে।</span></p>
     </div>
@@ -1616,10 +1678,10 @@
   <button data-nav="reports"><span class="bn-ico" aria-hidden="true">📊</span><span data-i18n="reports">রিপোর্ট</span></button>
   <button data-nav="ai"><span class="bn-ico" aria-hidden="true">🤖</span><span data-i18n="ai">AI</span></button>
   <button data-nav="settings"><span class="bn-ico" aria-hidden="true">⚙️</span><span data-i18n="settings">সেটিংস</span></button>
-  <button data-nav="help"><span class="bn-ico" aria-hidden="true">❓</span><span data-i18n="help">সাহায্য</span></button>
+  <button data-nav="personal-settings"><span class="bn-ico" aria-hidden="true">⚙️</span><span data-i18n="settings">সেটিংস</span></button>
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=151"></script>
+<script src="app.js?v=152"></script>
 </body>
 </html>

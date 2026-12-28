@@ -206,6 +206,21 @@ conflict, rollup, legacy v1 payload).
 
 ## Changelog
 
+### 2026-12-29 — v152 mega update: theme, English default, Salesman Settings
+- **Light / Dark / System theme** across the shop POS, persisted per
+  device/user; print/memo output stays light and print-safe.
+- **Default language English** for new/no-preference users; Bangla/English
+  conversion remains and an existing saved language is never reset.
+- **Salesman/Cashier Settings** with personal preferences only: language,
+  theme, font size, product grid/list, suggested-products open/closed,
+  add-to-cart sound, voice bill total, default payment method, barcode
+  search focus, and own-PIN change on local/demo accounts (real-shop PIN
+  stays server-side; Owner reset required). Price rules, discount limit,
+  VAT, stock edit/delete, shop info, staff, profit reports, backup, sync,
+  subscription and backend machinery stay Manager/Owner-only.
+- v151 mobile cart stability, simple AI Assistant, horizontal suggested
+  chips and per-reply voice preserved.
+
 ### 2026-12-26 (81) — Product Excel/CSV import
 - **📥 Inventory → Excel/CSV থেকে পণ্য তুলুন / Import products:** upload
   Excel (.xlsx/.xls) or CSV, or paste (copying from Excel works).
@@ -1739,3 +1754,22 @@ real auto.
   nothing, proves barcode scanning will work. Help topic 23, PDF rebuilt.
 - Nothing removed; clean login (blank shop code, no demo PIN line),
   membership/admin separate, demo sync OFF, real auto, hubs/cart/10-page kept.
+
+## v152 mega update (local, not published)
+- Light / Dark / System theme per device-user, print stays light;
+  English default for new/no-preference users, saved language kept.
+- Salesman limited personal Settings only (language, theme, font,
+  grid/list, suggested open/closed, add sound, voice bill total,
+  default payment, barcode focus, own PIN on demo/local only).
+- Help moved inside AI Assistant as two tabs (AI Assistant | Help);
+  no separate Help nav/screen. Manager/Owner: all 43 topics + PDF
+  manual. Cashier: allow-list of 9 cashier-job topics only
+  (`helpTopicsForRole`, fail-closed), no PDF link.
+- Voice product-add/search button removed; 📷 Camera Scan now sits
+  in that search-row slot (same `pos-barcode-btn`/`openCameraScan`).
+  AI reply voice and bill-total voice unchanged.
+- Mobile POS: no shop/role/lock header row on Sell screen; POS
+  banner full-bleed from the top (safe-area aware), discreet lock
+  in the banner corner, desktop unchanged.
+- Cart duplicate quotation checkbox removed; top Sale/Quotation
+  switch is the only mode control (quotation: no stock, no payment).

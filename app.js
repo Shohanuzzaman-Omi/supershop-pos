@@ -642,13 +642,13 @@ function logoImgHtml(dataUrl,cls,alt){
    text. This is a client-side gate for a local-first demo — a production
    deployment must enforce the same roles server-side. */
 var ROLE_SCREENS={
-  owner:['dashboard','pos','inventory','purchase','history','customers','reports','ai','settings','help'],
-  manager:['dashboard','pos','inventory','purchase','history','customers','reports','ai','settings','help'],
-  cashier:['pos','history','customers','ai','help']};
+  owner:['dashboard','pos','inventory','purchase','history','customers','reports','ai','settings'],
+  manager:['dashboard','pos','inventory','purchase','history','customers','reports','ai','settings'],
+  cashier:['pos','history','customers','ai','personal-settings']};
 var ROLE_ACTIONS={
-  owner:['sell','return','override','stock','purchase','reports','settings','users','shift','cash'],
-  manager:['sell','return','override','stock','purchase','reports','settings','shift','cash'],
-  cashier:['sell']};
+  owner:['sell','return','override','stock','purchase','reports','settings','personalSettings','users','shift','cash'],
+  manager:['sell','return','override','stock','purchase','reports','settings','personalSettings','shift','cash'],
+  cashier:['sell','personalSettings']};
 function canAccess(role,screen){return (ROLE_SCREENS[role]||[]).indexOf(screen)>=0;}
 function canDo(role,action){return (ROLE_ACTIONS[role]||[]).indexOf(action)>=0;}
 /* Sales/Quotations DHM filter card: cashier, manager and owner can all
@@ -658,6 +658,55 @@ function canUseHistoryFilters(role){
   return role==='cashier'||role==='manager'||role==='owner';}
 function canSeeHistoryExtras(role){return role==='manager'||role==='owner';}
 function defaultScreenFor(role){return role==='cashier'?'pos':'dashboard';}
+/* v152 personal preferences: device/user only, never shop machinery.
+   The allow-list is the security boundary for Salesman Settings — a
+   patch carrying VAT, price, stock, staff, sync, backup, subscription
+   or backend keys is dropped, not saved. */
+var PERSONAL_PREF_KEYS=['lang','theme','fontSize','productView','suggestedOpen',
+  'addSound','voiceBillTotal','defaultPayment','barcodeFocus'];
+function normalizeLanguagePreference(value,fallback){
+  if(value==='bn'||value==='en')return value;
+  return fallback==='bn'?'bn':'en';}
+function normalizePersonalPrefs(input,base){
+  input=input&&typeof input==='object'?input:{};
+  base=base&&typeof base==='object'?base:{};
+  function pick(key,allowed,fallback){
+    if(allowed.indexOf(input[key])>=0)return input[key];
+    if(allowed.indexOf(base[key])>=0)return base[key];
+    return fallback;}
+  function pickBool(key,fallback){
+    if(typeof input[key]==='boolean')return input[key];
+    if(typeof base[key]==='boolean')return base[key];
+    return fallback;}
+  return {
+    lang:normalizeLanguagePreference(input.lang,base.lang),
+    theme:pick('theme',['system','light','dark'],'system'),
+    fontSize:pick('fontSize',['normal','large','xlarge'],'normal'),
+    productView:pick('productView',['grid','list'],'grid'),
+    suggestedOpen:pickBool('suggestedOpen',false),
+    addSound:pickBool('addSound',false),
+    voiceBillTotal:pickBool('voiceBillTotal',false),
+    defaultPayment:pick('defaultPayment',['cash','bkash','nagad','card'],'cash'),
+    barcodeFocus:pickBool('barcodeFocus',false)};}
+function sanitizePersonalPrefsPatch(patch){
+  var out={}; if(!patch||typeof patch!=='object')return out;
+  PERSONAL_PREF_KEYS.forEach(function(k){
+    if(Object.prototype.hasOwnProperty.call(patch,k))out[k]=patch[k];});
+  return out;}
+function resolveThemePreference(theme,systemDark){
+  if(theme==='dark')return 'dark';
+  if(theme==='light')return 'light';
+  return systemDark?'dark':'light';}
+function personalPrefStorageKey(shopCode,userId){
+  return String(shopCode||'DEMO').toUpperCase()+':'+String(userId||'device');}
+function ownPinChangeCheck(user,currentPin,newPin,confirmPin,realMode){
+  if(realMode)return {ok:false,error:'real-mode'};
+  if(!user||!user.active||!user.pinHash)return {ok:false,error:'no-local-pin'};
+  if(!verifyPin(user,currentPin))return {ok:false,error:'current-pin'};
+  if(!/^\d{4,6}$/.test(String(newPin||'')))return {ok:false,error:'pin-format'};
+  if(String(newPin)!==String(confirmPin||''))return {ok:false,error:'pin-mismatch'};
+  if(String(newPin)===String(currentPin||''))return {ok:false,error:'pin-same'};
+  return {ok:true,error:''};}
 function pinHash(pin,salt){
   var s=String(salt||'')+'|'+String(pin||''),h1=0x811c9dc5,h2=0x01000193;
   for(var round=0;round<2000;round++){
@@ -2294,21 +2343,9 @@ function pickVoice(voices,lang){
   }
   return null; // no matching voice: caller still speaks with lang set
 }
-function normalizeVoiceQuery(text){
-  var q=String(text||'').trim();
-  q=q.replace(/[০-৯]/g,function(d){return String('০১২৩৪৫৬৭৮৯'.indexOf(d));});
-  q=q.replace(/[।.!?]+$/,'').trim();
-  return q.slice(0,80);
-}
-function voiceSearchDecision(o){
-  o=o||{};
-  if(o.listening)return {state:'listening',canStart:false};
-  if(o.supported)return {state:'ready',canStart:true};
-  return {state:'unsupported',canStart:false};
-}
 
 /* Device check (run100): one installation checklist for the pilot shop —
-   internet, installed app, camera scan, Bangla voice/mic, storage, screen.
+   internet, installed app, camera scan, Bangla bill voice, storage, screen.
    Pure: caller gathers device facts; nothing is recorded or sent. */
 function deviceCheckSummary(o){
   o=o||{}; var items=[];
@@ -2325,9 +2362,6 @@ function deviceCheckSummary(o){
   add('voice',(o.voiceSupported&&o.banglaVoice)?'ok':(o.voiceSupported?'info':'warn'),
     o.voiceSupported?(o.banglaVoice?'বাংলা ভয়েস আছে':'ভয়েস আছে, বাংলা ভয়েস নেই — কাছাকাছি ভয়েসে বলবে'):'এই ডিভাইসে ভয়েস নেই',
     o.voiceSupported?(o.banglaVoice?'Bangla voice available':'Voice available, no Bangla voice — closest voice speaks'):'No voice on this device');
-  add('mic',o.micSupported?'ok':'info',
-    o.micSupported?'🎤 বলে পণ্য খোঁজা চলবে':'🎤 বলে খোঁজা নেই — লিখে খুঁজুন',
-    o.micSupported?'🎤 Voice product search available':'🎤 No voice search — type instead');
   var used=Number(o.storageUsed)||0,quota=Number(o.storageQuota)||0;
   var pct=quota>0?Math.round(used/quota*100):null;
   add('storage',pct===null?'info':(pct>=80?'warn':'ok'),
@@ -2617,12 +2651,12 @@ var HELP_TOPICS=[
  purposeEn:'Read the striped code on a product to add it to the cart instantly.',
  steps:[
  ['USB বারকোড স্ক্যানার থাকলে: POS পর্দায় থাকা অবস্থায় পণ্যের বারকোড স্ক্যান করুন — পণ্য নিজে কার্টে উঠবে।','With a USB scanner: scan the product barcode while on the POS screen — it lands in the cart by itself.'],
- ['ফোনের ক্যামেরা দিয়ে: POS-এর উপরে 📷 ক্যামেরা স্ক্যান চাপুন। অনুমতি চাইলে Allow দিন।','With the phone camera: tap 📷 Camera scan at the top of POS. Tap Allow if asked.'],
+ ['ফোনের ক্যামেরা দিয়ে: POS-এ পণ্য খোঁজার ঘরের পাশে 📷 ক্যামেরা স্ক্যান চাপুন। অনুমতি চাইলে Allow দিন।','With the phone camera: tap 📷 Camera scan beside the product search box in POS. Tap Allow if asked.'],
  ['ক্যামেরা বারকোডের দিকে ধরুন। পড়া হলেই পণ্য কার্টে উঠবে ও ফোন হালকা কাঁপবে। একটার পর একটা স্ক্যান করা যায়।','Point the camera at the barcode. When read, the product enters the cart and the phone vibrates. Keep scanning one after another.'],
  ['একই পণ্যের আরেক পিস নিতে একটু অপেক্ষা করে আবার স্ক্যান করুন (ভুল করে দুইবার ওঠা ঠেকাতে)। শেষে হয়ে গেছে চাপুন।','For a second piece of the same product, wait a moment and scan again (this prevents accidental doubles). Tap Done at the end.'],
  ['ক্যামেরা না চললে বারকোডের সংখ্যা লিখে Enter দিন (F2 চাপলেও হবে)।','If the camera does not work, type the barcode numbers and press Enter (or press F2).']],
- tipBn:'পণ্যের গায়ে বারকোড না থাকলে ইনভেন্টরি থেকে নিজের বারকোড লেবেল বানিয়ে ছাপিয়ে লাগিয়ে নিন।',
- tipEn:'If a product has no barcode, make and print your own barcode label from Inventory and stick it on.',
+ tipBn:'পণ্যের গায়ে বারকোড না থাকলে নাম লিখে খুঁজুন, আর Manager/Owner-কে বলুন বারকোড লেবেল বানিয়ে লাগিয়ে দিতে।',
+ tipEn:'If a product has no barcode, search by name and ask the Manager/Owner to make and stick a barcode label on it.',
  kw:'barcode camera scan usb label বারকোড স্ক্যান ক্যামেরা লেবেল'},
 {id:'product-add',icon:'➕',bn:'নতুন পণ্য যোগ করা',en:'Adding a new product',
  purposeBn:'দোকানে নতুন পণ্য এলে নাম, দাম ও স্টক দিয়ে তালিকায় তোলা।',
@@ -2821,18 +2855,17 @@ var HELP_TOPICS=[
  tipBn:'যে রঙ শেষ, POS তালিকায় সেটা স্টক শেষ দেখাবে — অন্য রঙ থাকলেও ভুল করে বিক্রি হবে না।',
  tipEn:'A sold-out colour shows as out of stock in the picker — it cannot be sold by mistake while other colours remain.',
  kw:'saree variant colour color size cloth শাড়ি রঙ সাইজ ভ্যারিয়েন্ট'},
-{id:'voice',icon:'🔊',bn:'বাংলা ভয়েস (শুনে মোট জানা, বলে খোঁজা)',en:'Bangla voice (hear the total, search by speaking)',
- purposeBn:'চেকআউট শেষে মোট, ফেরত আর Due বাংলায় শোনা যাবে; POS-এ 🎤 চাপ দিয়ে পণ্যের নাম বললেই খুঁজে দেবে — হাত ব্যস্ত থাকলে কাজে লাগে।',
- purposeEn:'After checkout the total, change and due are spoken in Bangla; tap 🎤 in POS and say a product name to search — handy when your hands are busy.',
+{id:'voice',icon:'🔊',bn:'বাংলা ভয়েস (বিলের মোট শোনা)',en:'Bangla voice (hear the bill total)',
+ purposeBn:'চেকআউট শেষে মোট, ফেরত আর Due বাংলায় শোনা যাবে — টাকা গুনতে গুনতেই হিসাব মিলিয়ে নেওয়া যায়।',
+ purposeEn:'After checkout the total, change and due are spoken in Bangla — check the figures while counting the cash.',
  steps:[
  ['সেটিংস → 🔊 বাংলা ভয়েস ঘরে “চেকআউটে ভয়েসে বলুন” চালু করুন। 🔊 শুনে দেখুন চাপলে নমুনা শোনা যাবে — ফোনে বাংলা ভয়েস না থাকলে কাছাকাছি ভয়েসে বলবে।','Open Settings → 🔊 Bangla voice and switch on “Speak at checkout”. Tap 🔊 Hear a sample to test — if the phone has no Bangla voice it uses the closest one.'],
  ['ভয়েস চালু থাকলে প্রতিটি বিক্রির পর মোট টাকা, ফেরত দিতে হবে কত আর Due কত — সব বলে দেবে। কোটেশন সেভ হলেও মোট বলবে।','With voice on, every sale speaks the total, the change to return and any due left. Saving a quotation speaks its total too.'],
  ['কার্টের মোট যেকোনো সময় শুনতে POS কার্টের পাশে 🔊 বোতাম চাপুন — ভয়েস বন্ধ থাকলেও এই বোতামে শোনা যাবে।','Tap the 🔊 button beside the POS cart any time to hear the cart total — it works even when checkout voice is off.'],
- ['পণ্য খুঁজতে সার্চ বাক্সের পাশে 🎤 চাপ দিয়ে পণ্যের নাম বলুন (যেমন: “চাল”)। যা শুনবে তা সার্চ বাক্সে বসে পণ্য দেখাবে।','To find a product, tap 🎤 beside the search box and say its name (e.g. “চাল”). What it hears goes into the search box and the products show.'],
- ['🎤 কাজ না করলে বুঝবেন এই ব্রাউজারে ভয়েস সার্চ নেই — তখন লিখে বা বারকোড স্ক্যান করে খুঁজুন, বাকি সব আগের মতোই চলবে।','If 🎤 does not work, this browser has no voice search — type or scan the barcode instead; everything else works as before.']],
- tipBn:'ভয়েস শুধু এই ডিভাইসেই বাজে/শোনে — POS কোথাও রেকর্ড পাঠায় না। দোকানে শব্দ বেশি হলে 🎤-এর বদলে বারকোড স্ক্যানই দ্রুত।',
- tipEn:'Voice plays and listens on this device only — the POS sends no recording anywhere. In a noisy shop, barcode scanning beats 🎤.',
- kw:'voice bangla speak tts microphone search total change due ভয়েস কণ্ঠ বলুন শুনুন মাইক'},
+ ['নিজের জন্য বিলের মোট ভয়েস চালু/বন্ধ করতে Settings → 👤 আমার সেটিংস → বিলের মোট ভয়েস বাছুন — এটা শুধু আপনার পছন্দ।','To switch bill-total voice on or off for yourself, use Settings → 👤 My settings → Voice bill total — it is your personal preference only.']],
+ tipBn:'ভয়েস শুধু এই ডিভাইসেই বাজে — POS কোথাও রেকর্ড পাঠায় না।',
+ tipEn:'Voice plays on this device only — the POS sends no recording anywhere.',
+ kw:'voice bangla speak tts total change due ভয়েস কণ্ঠ শুনুন মোট'},
 {id:'remote',icon:'🔗',bn:'মালিকের রিমোট ভিউ লিংক (দূর থেকে হিসাব)',en:'Owner remote view link (accounts from afar)',
  purposeBn:'মালিক দোকানে না থাকলেও আজকের বিক্রি, লাভ, Due আর সতর্কতা এক লিংকে দেখতে পারবেন — লগইন ছাড়াই, শুধু ওই মুহূর্তের ছবি (snapshot)।',
  purposeEn:'Even away from the shop, the owner can see today’s sales, profit, due and alerts in one link — no login, just a snapshot of that moment.',
@@ -3025,13 +3058,87 @@ var HELP_TOPICS=[
 {id:'ai-assistant',icon:'🤖',bn:'AI Assistant — হিসাব জিজ্ঞেস করুন',en:'AI Assistant — ask your accounts',
  purposeBn:'দোকানের নিজের হিসাব থেকে উত্তর — কোন পণ্য শেষ হবে, কার Due বেশি, আজকের লাভ কত। বাইরের AI নয়, internet লাগে না, খরচ নেই।',
  purposeEn:'Answers from your own shop records — what will run out, who owes the most due, today\'s profit. No external AI, no internet, no cost.',
- steps:[['বাঁয়ের মেনু / নিচের বার থেকে 🤖 AI Assistant খুলুন। পর্দাটা সহজ chat-এর মতো — লেখার ঘরের ঠিক উপরে এক লাইনে তৈরি প্রশ্ন থাকে, পাশাপাশি সরিয়ে (swipe করে) সবগুলো দেখে চাপ দিন, অথবা নিজে লিখে জিজ্ঞেস করুন।','Open 🤖 AI Assistant from the side menu / bottom bar. It is a simple chat page — ready questions sit in one line just above the typing box; swipe sideways to see them all and tap one, or type your own.'],
+ steps:[['বাঁয়ের মেনু / নিচের বার থেকে 🤖 AI Assistant খুলুন। উপরে দুটি tab — AI Assistant আর Help; কাজ শিখতে Help tab চাপুন। Salesman Help tab-এ শুধু নিজের কাজের বিষয় দেখবেন, Manager/Owner সব বিষয় ও PDF ম্যানুয়াল দেখবেন।','Open 🤖 AI Assistant from the side menu / bottom bar. Two tabs sit at the top — AI Assistant and Help; tap Help to learn a job. A Salesman sees only cashier topics there; Manager/Owner see every topic and the PDF manual.'],
+ ['বাঁয়ের মেনু / নিচের বার থেকে 🤖 AI Assistant খুলুন। পর্দাটা সহজ chat-এর মতো — লেখার ঘরের ঠিক উপরে এক লাইনে তৈরি প্রশ্ন থাকে, পাশাপাশি সরিয়ে (swipe করে) সবগুলো দেখে চাপ দিন, অথবা নিজে লিখে জিজ্ঞেস করুন।','Open 🤖 AI Assistant from the side menu / bottom bar. It is a simple chat page — ready questions sit in one line just above the typing box; swipe sideways to see them all and tap one, or type your own.'],
  ['প্রতিটি উত্তরের ঠিক নিচে 🔊 শুনুন চাপ দিলে উত্তরটা ভয়েসে শুনতে পাবেন; আবার চাপ দিলে থেমে যাবে।','Tap 🔊 Listen directly below any reply to hear that reply aloud; tap again to stop.'],
  ['নিচের “আজকের ছবি পাঠান” খুলে 📋 Copy / 💬 WhatsApp দিয়ে আজকের ছবি মালিককে পাঠাতে পারবেন। Assistant নিজে থেকে stock, দাম বা টাকা বদলায় না।','Open “Send today\'s brief” below to copy or WhatsApp the day picture to the owner. The assistant changes no stock, price or money by itself.'],
  ['উত্তরের নিচে ➡ খুলুন চাপ দিলে সরাসরি সেই পর্দায় যাবেন — যেমন order list থেকে Purchase পর্দায়।','Tap ➡ Open under an answer to jump straight to that screen — for example from the order list to Purchase.']],
  tipBn:'লাভের হিসাব Manager/Owner-ই দেখতে পাবেন; Cashier stock, Due আর মেয়াদের উত্তর পাবেন।',
  tipEn:'Profit figures are Manager/Owner only; a cashier gets stock, due and expiry answers.',
- kw:'ai assistant robot ask question profit reorder due expiry chat voice listen speaker হিসাব জিজ্ঞেস প্রশ্ন লাভ ভয়েস শুনুন'}];
+ kw:'ai assistant robot ask question profit reorder due expiry chat voice listen speaker হিসাব জিজ্ঞেস প্রশ্ন লাভ ভয়েস শুনুন'},
+{id:'hold-recall',icon:'⏸️',bn:'কার্ট Hold ও Recall',en:'Hold & recall a cart',
+ purposeBn:'কাস্টমার মাঝপথে অন্য কিছু আনতে গেলে কার্টটা রেখে পরের কাস্টমারকে বিক্রি করা, পরে আগের কার্ট ফেরত আনা।',
+ purposeEn:'Park a cart when a customer steps away, serve the next customer, then bring the first cart back.',
+ steps:[
+ ['কার্টে পণ্য তোলা অবস্থায় ⏸ হোল্ড চাপুন (কীবোর্ডে F9)। চাইলে হোল্ডের নাম/নোট লিখে রাখুন — যেমন কাস্টমারের নাম।','With products in the cart, tap ⏸ Hold (F9 on a keyboard). Add a hold name/note if you like — for example the customer name.'],
+ ['কার্ট খালি হয়ে যাবে; পরের কাস্টমারের বিক্রি আগের মতোই করুন।','The cart clears; serve the next customer as usual.'],
+ ['আগের কাস্টমার ফিরলে POS-এর নিচে হেল্ড কার্টের তালিকা থেকে নাম দেখে Recall চাপুন — পণ্য, পরিমাণ আর কাস্টমার ফিরে আসবে।','When the first customer returns, find their held cart in the held list under POS and tap Recall — products, quantities and customer come back.'],
+ ['ভুল করে Hold করা কার্ট মুছতে হলে Manager/Owner-এর PIN লাগবে — নিজে থেকে মুছবেন না।','Deleting a held cart needs a Manager/Owner PIN — do not delete one on your own.']],
+ tipBn:'Hold মানে বিক্রি শেষ নয় — টাকা নেওয়ার আগ পর্যন্ত স্টকও কমে না।',
+ tipEn:'Hold is not a finished sale — stock does not drop until payment is taken.',
+ kw:'hold recall park cart wait হোল্ড কার্ট রেখে ফেরত'},
+{id:'quotation',icon:'📋',bn:'কোটেশন বানানো',en:'Making a quotation',
+ purposeBn:'কাস্টমার দাম জানতে চাইলে কোটেশন দিন — এখন টাকা নেওয়া হবে না, স্টকও কমবে না।',
+ purposeEn:'Give a quotation when a customer asks for prices — no payment is taken now and stock does not change.',
+ steps:[
+ ['POS-এর উপরে 📋 কোটেশন mode বাছুন, তারপর বিক্রির মতোই পণ্য কার্টে তুলুন।','Pick 📋 Quotation mode at the top of POS, then add products to the cart as in a sale.'],
+ ['কাস্টমারের নাম থাকলে বেছে নিন, ছাড় থাকলে বসান, তারপর কোটেশন সেভ করুন (F8)।','Pick the customer if named, add any discount, then save the quotation (F8).'],
+ ['কোটেশন ছাপিয়ে বা WhatsApp-এ পাঠিয়ে কাস্টমারকে দিন। দাম ও স্টক কোটেশনের তারিখ থেকে ৭ দিন পর্যন্ত প্রযোজ্য (স্টক থাকা সাপেক্ষে)।','Print the quotation or send it on WhatsApp. Prices and stock hold for 7 days from the quotation date, subject to availability.'],
+ ['কাস্টমার পরে কিনতে এলে বিক্রি / কোটেশন তালিকা থেকে কোটেশনটা খুঁজুন; বিক্রিতে রূপান্তরের কাজটা Manager/Owner করবেন।','When the customer comes back to buy, find the quotation in the Sales / Quotations list; converting it to a sale is done by Manager/Owner.']],
+ tipBn:'কোটেশনে কখনো টাকা নেবেন না — টাকা নিলে সেটা বিক্রি, তখন 🧾 বিক্রি mode-এ নতুন করে বিল করুন।',
+ tipEn:'Never take money on a quotation — if money changes hands it is a sale, so bill it fresh in 🧾 Sale mode.',
+ kw:'quotation quote estimate price list কোটেশন দাম হিসাব'},
+{id:'payment-memo',icon:'🧾',bn:'পেমেন্ট ও মেমো',en:'Payment & memo',
+ purposeBn:'টাকা নেওয়া, ফেরত দেওয়া আর কাস্টমারকে মেমো দেওয়ার নিয়ম।',
+ purposeEn:'Taking payment, giving change and handing the customer a memo.',
+ steps:[
+ ['চেকআউটে নগদ, bKash, Nagad, কার্ড আর Due — ভাগ করে বসানো যায়। bKash/Nagad/কার্ডে Txn ID লিখতেই হবে।','At checkout, split across cash, bKash, Nagad, card and due if needed. bKash/Nagad/card need the Txn ID.'],
+ ['কাস্টমার কত টাকা দিলেন লিখলে ফেরত কত দিতে হবে নিজে দেখাবে — ফেরত গুনে তারপর দিন।','Type how much the customer handed over and the change shows itself — count it out before handing it over.'],
+ ['বিক্রির পর ছাপার বাটন আসবে: ছোট প্রিন্টার 58mm, বড় প্রিন্টার 80mm, কাগজে চাইলে A4। ছাপার জানালা না এলে ব্রাউজারের popup অনুমতি (Allow) দিন।','After a sale, print buttons appear: 58mm small printer, 80mm wider printer, A4 for paper. If the print window does not appear, allow popups in the browser.'],
+ ['কাগজ ছাড়া মেমো পাঠাতে 💬 WhatsApp মেমো চাপুন — লেখা তৈরি থাকবে, পাঠানো আপনার হাতে।','To send a paperless memo, tap 💬 WhatsApp memo — the text is ready and sending stays in your hands.'],
+ ['ভুল বিক্রি হয়ে গেলে নিজে ঠিক করার চেষ্টা না করে Manager/Owner-কে ডাকুন — ফেরত/refund-এ তাঁদের PIN লাগে।','If a sale goes wrong, call the Manager/Owner instead of fixing it yourself — returns/refunds need their PIN.']],
+ tipBn:'মেমো দেওয়ার আগে মোট টাকা আর ফেরতটা একবার চোখে মিলিয়ে নিন।',
+ tipEn:'Glance at the total and the change once before handing over the memo.',
+ kw:'payment memo receipt print change cash bkash nagad card txn পেমেন্ট মেমো ছাপা ফেরত টাকা'},
+{id:'own-settings',icon:'⚙️',bn:'আমার নিজের সেটিংস',en:'My own settings',
+ purposeBn:'Salesman নিজের পছন্দ বদলাতে পারবেন — দোকানের হিসাবের কিছু এখান থেকে বদলায় না।',
+ purposeEn:'A Salesman can change personal preferences — nothing in the shop accounts changes from here.',
+ steps:[
+ ['নিচের বার / বাঁয়ের মেনু থেকে ⚙️ সেটিংস খুলুন।','Open ⚙️ Settings from the bottom bar / side menu.'],
+ ['ভাষা (English/বাংলা), থিম (System/Light/Dark), লেখার আকার আর পণ্য grid/list বাছতে পারবেন।','Choose language (English/Bangla), theme (System/Light/Dark), font size and product grid/list.'],
+ ['মোবাইলে সাজেস্টেড পণ্য খোলা/বন্ধ, কার্টে যোগের শব্দ, বিলের মোট ভয়েস, default payment মাধ্যম আর বারকোড search focus-ও নিজের মতো রাখতে পারবেন।','You can also set suggested products open/closed on mobile, add-to-cart sound, voice bill total, default payment method and barcode search focus.'],
+ ['নিজের PIN বদলানো demo/local অ্যাকাউন্টে এখান থেকেই হয়; আসল দোকানে PIN সার্ভারে থাকে বলে Owner-কে reset করতে বলুন।','Changing your own PIN works here on a demo/local account; in a real shop the PIN lives on the server, so ask the Owner to reset it.']],
+ tipBn:'দাম, ছাড়ের সীমা, VAT, স্টক, কর্মী বা দোকানের তথ্য এখানে নেই — ওগুলো Manager/Owner-এর কাজ।',
+ tipEn:'Prices, discount limits, VAT, stock, staff and shop info are not here — those are Manager/Owner jobs.',
+ kw:'settings language theme dark light font pin নিজের সেটিংস ভাষা থিম'},
+{id:'common-errors',icon:'🛟',bn:'সাধারণ সমস্যা ও করণীয়',en:'Common problems & what to do',
+ purposeBn:'প্রতিদিনের ছোট সমস্যাগুলোতে কী করবেন — আর কখন Manager/Owner-কে ডাকবেন।',
+ purposeEn:'What to do for everyday hiccups — and when to call the Manager/Owner.',
+ steps:[
+ ['পণ্য খুঁজে পাচ্ছেন না: নামের বানান বদলে খুঁজুন, বারকোড লিখে Enter দিন, অথবা সার্চের পাশে 📷 ক্যামেরা স্ক্যান চাপুন। তবু না পেলে Manager/Owner-কে জানান — পণ্য তোলা তাঁদের কাজ।','Product not found: try another spelling, type the barcode and press Enter, or tap 📷 Camera scan beside search. Still missing? Tell the Manager/Owner — adding products is their job.'],
+ ['ক্যামেরা খুলছে না: অনুমতি চাইলে Allow দিন। তবু না চললে বারকোডের সংখ্যা লিখে Enter দিন, বিক্রি থামাবেন না।','Camera will not open: tap Allow when asked. If it still fails, type the barcode numbers and press Enter — do not stop the sale.'],
+ ['Manager PIN চাইছে: বড় ছাড়, কেনা দামের নিচে দাম, Due সীমা পার বা ফেরতের ক্ষেত্রে এটা স্বাভাবিক — Manager/Owner-কে ডেকে PIN বসাতে বলুন, অন্যের PIN নিজে ব্যবহার করবেন না।','It asks for a manager PIN: that is normal for a big discount, a below-cost price, crossing the due limit or a return — call the Manager/Owner to enter it; never use someone else\u2019s PIN yourself.'],
+ ['মেমো ছাপছে না: প্রিন্টার চালু ও কাগজ আছে কিনা দেখুন, popup Allow দিন, তারপর আবার ছাপুন। তবু না হলে 💬 WhatsApp মেমো পাঠিয়ে দিন আর Manager/Owner-কে জানান।','Memo will not print: check the printer is on with paper, allow popups, then print again. Still stuck? Send a 💬 WhatsApp memo and tell the Manager/Owner.'],
+ ['PIN ভুলে গেছেন বা লক হয়ে গেছে: ৫ বার ভুল PIN-এ ৫ মিনিট লক থাকে। PIN মনে না থাকলে Owner-কে reset করতে বলুন।','Forgot your PIN or locked out: 5 wrong PINs lock the screen for 5 minutes. If you cannot remember it, ask the Owner to reset it.'],
+ ['ইন্টারনেট নেই: বিক্রি অফলাইনেই চলবে, হিসাব পরে নিজে পাঠিয়ে দেবে — বিক্রি বন্ধ করবেন না।','No internet: billing keeps working offline and accounts send themselves later — do not stop selling.']],
+ tipBn:'সমস্যা যাই হোক, কাস্টমারকে দাঁড় করিয়ে রাখবেন না — আগে বিক্রি শেষ করুন, তারপর Manager/Owner-কে জানান।',
+ tipEn:'Whatever the problem, do not keep the customer waiting — finish the sale first, then tell the Manager/Owner.',
+ kw:'problem error camera pin print offline help সমস্যা ভুল ক্যামেরা প্রিন্টার লক'}];
+/* v152 Help lives inside AI Assistant (two tabs). Manager/Owner see
+   every topic + the PDF manual; a Cashier/Salesman sees ONLY this
+   allow-list of cashier-job topics — profit, reports, staff,
+   backup/sync, subscription, shop settings and stock/purchase/
+   supplier management help never reach the cashier tab. Unknown or
+   signed-out roles see nothing (fail closed). */
+var CASHIER_HELP_TOPIC_IDS=['login','sale','barcode','baki','hold-recall',
+  'quotation','payment-memo','own-settings','common-errors'];
+function helpTopicsForRole(role,topics){
+  var all=topics||HELP_TOPICS;
+  if(role==='owner'||role==='manager')return all.slice();
+  if(role==='cashier')return all.filter(function(tp){
+    return CASHIER_HELP_TOPIC_IDS.indexOf(tp.id)>=0;});
+  return [];
+}
 function helpSearch(topics,q){
   q=String(q||'').trim().toLowerCase(); if(!q)return (topics||[]).slice();
   var words=q.split(/\s+/);
@@ -8186,6 +8293,10 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+ ['Camera scan','ক্যামেরা স্ক্যান','Camera scan'],
+ ['AI Assistant and Help','AI Assistant ও সাহায্য','AI Assistant and Help'],
+ ['🔎 কী জানতে চান লিখুন…','🔎 কী জানতে চান লিখুন…','🔎 Type what you want to know…'],
+ ['Lock','লক করুন','Lock'],
 ["AI Assistant","AI Assistant","AI Assistant"],
 ["AI","AI","AI"],
 ["জিজ্ঞেস করুন… যেমন: কোন পণ্য শেষ হবে?","জিজ্ঞেস করুন… যেমন: কোন পণ্য শেষ হবে?","Ask… e.g. what will run out?"],
@@ -8195,7 +8306,6 @@ var TR_PAIRS=[
 ["আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন","আপনার সাবস্ক্রিপশন স্থগিত আছে। রিনিউ করুন","Your subscription is suspended. Please renew."],
 ["💬 WhatsApp-এ রিনিউ করুন","💬 WhatsApp-এ রিনিউ করুন","💬 Renew on WhatsApp"],
 ["হিসাব এই ডিভাইসেই নিরাপদে থাকে।","হিসাব এই ডিভাইসেই নিরাপদে থাকে।","Your accounts stay safely on this device."],
-["Voice search","Voice search","Voice search"],
 ["লাল | Red | 8901001 | 5 | 1350","লাল | লাল | 8901001 | 5 | 1350","Red | Red | 8901001 | 5 | 1350"],
 ["সাহায্য","সাহায্য","Help"],
 ["🔎 কী জানতে চান লিখুন… (যেমন: Due, বারকোড, রিপোর্ট)","🔎 কী জানতে চান লিখুন… (যেমন: Due, বারকোড, রিপোর্ট)","🔎 Type what you want to know… (e.g. due, barcode, reports)"],
@@ -9962,7 +10072,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,historyFilterOptions:historyFilterOptions,docIsWalkIn:docIsWalkIn,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,quotationEditable:quotationEditable,updateQuotation:updateQuotation,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,productImgHtml:productImgHtml,canAccess:canAccess,canDo:canDo,canUseHistoryFilters:canUseHistoryFilters,canSeeHistoryExtras:canSeeHistoryExtras,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,normalizeVoiceQuery:normalizeVoiceQuery,voiceSearchDecision:voiceSearchDecision,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,returnWatch:returnWatch,makeReferral:makeReferral,referralSummary:referralSummary,normalizeReferCode:normalizeReferCode,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,historyFilterOptions:historyFilterOptions,docIsWalkIn:docIsWalkIn,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,quotationEditable:quotationEditable,updateQuotation:updateQuotation,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,productImgHtml:productImgHtml,canAccess:canAccess,canDo:canDo,PERSONAL_PREF_KEYS:PERSONAL_PREF_KEYS,normalizeLanguagePreference:normalizeLanguagePreference,normalizePersonalPrefs:normalizePersonalPrefs,sanitizePersonalPrefsPatch:sanitizePersonalPrefsPatch,resolveThemePreference:resolveThemePreference,personalPrefStorageKey:personalPrefStorageKey,ownPinChangeCheck:ownPinChangeCheck,canUseHistoryFilters:canUseHistoryFilters,canSeeHistoryExtras:canSeeHistoryExtras,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,pwaInstallDecision:pwaInstallDecision,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,CASHIER_HELP_TOPIC_IDS:CASHIER_HELP_TOPIC_IDS,helpTopicsForRole:helpTopicsForRole,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,returnWatch:returnWatch,makeReferral:makeReferral,referralSummary:referralSummary,normalizeReferCode:normalizeReferCode,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -10096,7 +10206,7 @@ function seed(){
     handovers:[],handoverSeq:0,lostSales:[{id:'DMND-MAIN-000001',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:2,estPrice:140,estValue:280,reason:'not_stocked',note:'demo',date:d(-2),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000002',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:1,estPrice:140,estValue:140,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000003',name:'ডায়াপার M সাইজ',key:'ডায়াপার m সাইজ',qty:1,estPrice:650,estValue:650,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000004',name:'চিনি ১ কেজি',key:'চিনি ১ কেজি',qty:3,estPrice:125,estValue:375,reason:'out_of_stock',note:'demo',date:d(0),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''}],lostSaleSeq:4,fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',receiptSize:'',memoDesign:'current',shopPhone:'',shopEmail:'',shopWebsite:'',memoTerms:'',setupDoneAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
-    lang:'bn',onlineOverride:true
+    lang:'en',onlineOverride:true
   };
 }
 var ACTIVE_SHOP_KEY='supershop_pos_active_shop';
@@ -10121,12 +10231,13 @@ function loadShopState(code,shopName,subscription){
   if(code!=='DEMO'&&isDemoSeedContamination(st)){
     var keepUsers=(st.users||[]).filter(function(u){return u.membershipShopCode===code;});
     var fresh=blankShopState(code,shopName||st.settings.shopName,subscription||st.settings.subscription);
-    fresh.users=keepUsers;fresh.lang=st.lang||'bn';return fresh;}
+    fresh.users=keepUsers;fresh.lang=normalizeLanguagePreference(st.lang,'en');return fresh;}
   return st;}
 var state;
 var _activeCode='DEMO';
 try{_activeCode=normalizeShopCodeKey(localStorage.getItem(ACTIVE_SHOP_KEY)||'DEMO');}catch(e){}
 state=loadShopState(_activeCode);
+state.lang=normalizeLanguagePreference(state.lang,'en'); /* saved bn/en kept; new/no-preference = English */
 if(_activeCode==='DEMO'&&(!state.products||!state.products.length))state=seed();
 state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p.stock);p.variants=normalizeVariants(p.variants,p.id);
   var rc=reorderCfg(p);p.parLevel=rc.parLevel;p.leadDays=rc.leadDays;p.packSize=rc.packSize;
@@ -10240,6 +10351,7 @@ function switchShopState(code,shopName,subscription){
   else{state.settings.membershipMode='real';state.settings.shopCode=code;if(!state.settings.branchId||state.settings.branchId==='MAIN')state.settings.branchId=code.slice(0,12);
     if(shopName)state.settings.shopName=shopName;
     if(subscription!==undefined)state.settings.subscription=subscription;}
+  state.lang=normalizeLanguagePreference(state.lang,'en');
   cart=[];labelQueue=[];lastSale=null;pendingQuoteId=null;editingQuoteId=null;appliedCouponCode='';posPage=1;
   if(typeof currentUser!=='undefined')currentUser=null;
   try{localStorage.setItem(ACTIVE_SHOP_KEY,code);}catch(e){}
@@ -10268,6 +10380,175 @@ function persistSession(){
       localStorage.setItem(CASHIER_SESSION_KEY,JSON.stringify(rec));}catch(e){}
   }else clearStoredSession();
 }
+/* v152 personal preferences (browser layer): stored apart from shop
+   data, keyed by shop + user (device fallback before sign-in). Only
+   PERSONAL_PREF_KEYS can be written — see sanitizePersonalPrefsPatch. */
+var PERSONAL_PREFS_KEY='supershop_pos_personal_prefs_v1';
+var effectivePersonalPrefs=normalizePersonalPrefs({},{lang:state.lang});
+var personalVoiceExplicit=false,personalLangExplicit=false;
+function readPersonalPrefsStore(){
+  try{var v=JSON.parse(localStorage.getItem(PERSONAL_PREFS_KEY)||'{}');
+    return v&&typeof v==='object'?v:{};}catch(e){return {};}}
+function writePersonalPrefsStore(store){
+  try{localStorage.setItem(PERSONAL_PREFS_KEY,JSON.stringify(store));return true;}
+  catch(e){return false;}}
+function loadPersonalPrefsForCurrentUser(){
+  var store=readPersonalPrefsStore(),code=currentShopCode();
+  var device=sanitizePersonalPrefsPatch(store[personalPrefStorageKey(code,'device')]);
+  var mine=currentUser?sanitizePersonalPrefsPatch(
+    store[personalPrefStorageKey(code,currentUser.id)]):{};
+  personalLangExplicit=!!(mine.lang||device.lang);
+  personalVoiceExplicit=typeof mine.voiceBillTotal==='boolean'||
+    typeof device.voiceBillTotal==='boolean';
+  var base=Object.assign({},device,{
+    lang:device.lang||state.lang,
+    voiceBillTotal:typeof device.voiceBillTotal==='boolean'
+      ?device.voiceBillTotal:state.settings.voiceAnnounce===true});
+  effectivePersonalPrefs=normalizePersonalPrefs(mine,base);
+  if(personalLangExplicit)state.lang=effectivePersonalPrefs.lang;
+  else effectivePersonalPrefs.lang=state.lang;
+  applyPersonalPrefs();
+  return effectivePersonalPrefs;}
+function applyPersonalPrefs(){
+  var prefs=effectivePersonalPrefs||normalizePersonalPrefs({},{lang:state.lang});
+  var systemDark=false;
+  try{systemDark=!!(window.matchMedia&&
+    window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(e){}
+  var resolved=resolveThemePreference(prefs.theme,systemDark);
+  document.documentElement.setAttribute('data-theme',resolved);
+  document.documentElement.setAttribute('data-theme-pref',prefs.theme);
+  document.documentElement.setAttribute('data-font-size',prefs.fontSize);
+  document.documentElement.style.colorScheme=resolved;
+  var meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',resolved==='dark'?'#0d1511':'#063d22');
+  if(prefs.suggestedOpen){mobileProductsManualOpen=true;mobileProductsManualClosed=false;}
+  var grid=$('product-grid');
+  if(grid)grid.classList.toggle('list-view',prefs.productView==='list');
+}
+function savePersonalPrefs(patch,opts){
+  opts=opts||{};
+  var clean=sanitizePersonalPrefsPatch(patch);
+  effectivePersonalPrefs=normalizePersonalPrefs(
+    Object.assign({},effectivePersonalPrefs,clean),effectivePersonalPrefs);
+  if(Object.prototype.hasOwnProperty.call(clean,'lang'))personalLangExplicit=true;
+  if(Object.prototype.hasOwnProperty.call(clean,'voiceBillTotal'))personalVoiceExplicit=true;
+  var store=readPersonalPrefsStore(),code=currentShopCode();
+  store[personalPrefStorageKey(code,'device')]=Object.assign({},
+    sanitizePersonalPrefsPatch(store[personalPrefStorageKey(code,'device')]),clean);
+  if(currentUser)store[personalPrefStorageKey(code,currentUser.id)]=Object.assign({},
+    sanitizePersonalPrefsPatch(store[personalPrefStorageKey(code,currentUser.id)]),clean);
+  writePersonalPrefsStore(store);
+  if(clean.lang&&state.lang!==clean.lang){state.lang=clean.lang;save();}
+  applyPersonalPrefs();
+  if(clean.lang&&!opts.skipLanguageApply&&typeof applyLang==='function'){
+    applyLang();
+    var active=document.querySelector('.screen.active');
+    if(active&&currentUser)showScreen(active.id.replace('screen-',''));}
+  if(clean.productView||typeof clean.suggestedOpen==='boolean'){
+    if($('product-grid'))renderPOS();}
+  renderPersonalSettings();
+  var st=$('personal-settings-status');
+  if(st)st.textContent=LB('✅ আপনার পছন্দ সেভ হয়েছে','✅ Your preferences are saved');
+  return effectivePersonalPrefs;}
+function guardShopSettings(){
+  if(currentUser&&canDo(currentUser.role,'settings'))return true;
+  toast(LB('দোকানের সেটিংস Manager/Owner বদলাতে পারবেন','Shop settings can be changed by Manager/Owner'));
+  return false;}
+function renderPersonalSettings(){
+  var panel=$('personal-settings-panel'); if(!panel)return;
+  var cashier=currentUser&&currentUser.role==='cashier';
+  var slot=$(cashier?'personal-settings-slot-cashier':'personal-settings-slot-admin');
+  if(slot&&panel.parentNode!==slot)slot.appendChild(panel);
+  var prefs=effectivePersonalPrefs;
+  var set=function(id,value){var el=$(id);if(el)el.value=value;};
+  var check=function(id,value){var el=$(id);if(el)el.checked=value===true;};
+  set('pref-lang',state.lang);set('pref-theme',prefs.theme);
+  set('pref-font-size',prefs.fontSize);set('pref-product-view',prefs.productView);
+  set('pref-default-payment',prefs.defaultPayment);
+  check('pref-suggested-open',prefs.suggestedOpen);
+  check('pref-add-sound',prefs.addSound);
+  check('pref-voice-total',personalVoiceExplicit?prefs.voiceBillTotal
+    :state.settings.voiceAnnounce===true);
+  check('pref-barcode-focus',prefs.barcodeFocus);
+  var real=membershipMode()==='real';
+  var canPin=!!(currentUser&&!real&&currentUser.pinHash);
+  var note=$('personal-pin-note');
+  if(note)note.textContent=real
+    ?LB('আসল দোকানে PIN সার্ভারে থাকে — নিরাপত্তার জন্য Owner-কে PIN reset করতে বলুন। এখান থেকে বদলানো যাবে না।',
+        'In a real shop your PIN lives on the server — for safety, ask the Owner to reset it. It cannot be changed here.')
+    :canPin?LB('বর্তমান PIN দিয়ে শুধু নিজের PIN বদলাতে পারবেন। অন্য কারো PIN এখান থেকে বদলানো যাবে না।',
+        'With your current PIN you can change only your own PIN. Nobody else’s PIN can be changed here.')
+    :LB('এই অ্যাকাউন্টের PIN এখান থেকে বদলানো যাবে না — Owner-কে বলুন।',
+        'This account’s PIN cannot be changed here — ask the Owner.');
+  ['pref-pin-current','pref-pin-new','pref-pin-confirm'].forEach(function(id){
+    var el=$(id);if(el)el.disabled=!canPin;});
+  var form=$('personal-pin-form');
+  if(form){var btn=form.querySelector('button[type="submit"]');
+    if(btn)btn.disabled=!canPin;}
+}
+function initPersonalSettings(){
+  loadPersonalPrefsForCurrentUser();
+  var bind=function(id,key,isBool){
+    var el=$(id);if(!el)return;
+    el.addEventListener('change',function(){
+      var patch={};patch[key]=isBool?el.checked===true:el.value;
+      savePersonalPrefs(patch);});};
+  bind('pref-lang','lang');bind('pref-theme','theme');
+  bind('pref-font-size','fontSize');bind('pref-product-view','productView');
+  bind('pref-default-payment','defaultPayment');
+  bind('pref-suggested-open','suggestedOpen',true);
+  bind('pref-add-sound','addSound',true);
+  bind('pref-voice-total','voiceBillTotal',true);
+  bind('pref-barcode-focus','barcodeFocus',true);
+  var form=$('personal-pin-form');
+  if(form)form.addEventListener('submit',function(e){
+    e.preventDefault();
+    var check=ownPinChangeCheck(currentUser,$('pref-pin-current').value,
+      $('pref-pin-new').value,$('pref-pin-confirm').value,membershipMode()==='real');
+    if(!check.ok){
+      toast(check.error==='current-pin'?LB('বর্তমান PIN ঠিক নয়','Current PIN is not correct')
+        :check.error==='pin-format'?LB('নতুন PIN ৪–৬ সংখ্যার হতে হবে','New PIN must be 4–6 digits')
+        :check.error==='pin-mismatch'?LB('দুইবার দেওয়া নতুন PIN মেলেনি','The two new PINs do not match')
+        :check.error==='pin-same'?LB('নতুন PIN আগেরটার থেকে আলাদা দিন','Choose a PIN different from the current one')
+        :LB('এখান থেকে PIN বদলানো যাবে না — Owner-কে বলুন','PIN cannot be changed here — ask the Owner'));
+      return;}
+    currentUser.salt='salt-'+currentUser.id+'-'+Date.now().toString(36);
+    currentUser.pinHash=pinHash($('pref-pin-new').value,currentUser.salt);
+    currentUser.fails=0;currentUser.lockedUntil=0;
+    audit('own_pin_changed',currentUser.name+' ('+currentUser.role+')');
+    save();persistSession();
+    form.reset();renderPersonalSettings();
+    toast(LB('✅ আপনার PIN বদলে গেছে','✅ Your PIN has been changed'));});
+  try{
+    var mq=window.matchMedia('(prefers-color-scheme: dark)');
+    var onSystemTheme=function(){
+      if(effectivePersonalPrefs.theme==='system')applyPersonalPrefs();};
+    if(mq.addEventListener)mq.addEventListener('change',onSystemTheme);
+    else if(mq.addListener)mq.addListener(onSystemTheme);
+  }catch(e){}
+  renderPersonalSettings();
+}
+var addSoundCtx=null;
+function playAddToCartSound(){
+  if(!effectivePersonalPrefs.addSound)return;
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    addSoundCtx=addSoundCtx||new AC();
+    if(addSoundCtx.state==='suspended')addSoundCtx.resume();
+    var osc=addSoundCtx.createOscillator(),gain=addSoundCtx.createGain();
+    osc.type='sine';osc.frequency.value=880;
+    gain.gain.setValueAtTime(0.08,addSoundCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,addSoundCtx.currentTime+0.12);
+    osc.connect(gain);gain.connect(addSoundCtx.destination);
+    osc.start();osc.stop(addSoundCtx.currentTime+0.13);
+  }catch(e){}}
+function maybeFocusBarcodeSearch(){
+  if(!effectivePersonalPrefs.barcodeFocus)return;
+  setTimeout(function(){
+    var pos=$('screen-pos'),search=$('pos-search');
+    if(!pos||!pos.classList.contains('active')||!search)return;
+    if(document.querySelector('.modal.open'))return;
+    search.focus();},0);}
 function audit(action,detail){state.audit.unshift({at:new Date().toISOString(),action:action,detail:detail,
   by:currentUser?currentUser.name+' ('+currentUser.role+')':'—'});state.audit=state.audit.slice(0,200);}
 function emitEvent(type,entityId,payload,baseVersion){
@@ -10334,19 +10615,20 @@ function showScreen(name){
   if(!canAccess(currentUser.role,name)){
     toast(LB('এই স্ক্রিনে আপনার অ্যাক্সেস নেই — ','You do not have access to this screen — ')+roleLabel(currentUser.role));
     name=defaultScreenFor(currentUser.role);}
+  document.body.setAttribute('data-screen',name);
   document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('active',s.id==='screen-'+name);});
   document.querySelectorAll('[data-nav]').forEach(function(b){b.classList.toggle('active',b.dataset.nav===name);});
   if(name!=='ai'&&typeof aiStopSpeaking==='function')aiStopSpeaking();
   if(name==='dashboard'){renderDashboard();renderSetupPanel();}
-  if(name==='pos')renderPOS();
+  if(name==='pos'){renderPOS();maybeFocusBarcodeSearch();}
   if(name==='inventory')renderInventory();
   if(name==='purchase')renderPurchase();
   if(name==='customers')renderCustomers();
   if(name==='history')renderHistory();
   if(name==='reports')renderReports();
-  if(name==='ai')renderAiAssistant();
-  if(name==='settings'){logoDirty=false;pendingLogo='';renderSettings();}
-  if(name==='help')renderHelp();
+  if(name==='ai'){renderAiAssistant();renderHelp();setAiTab('assistant');}
+  if(name==='settings'){logoDirty=false;pendingLogo='';renderSettings();renderPersonalSettings();}
+  if(name==='personal-settings')renderPersonalSettings();
 }
 
 /* LB(bn,en): pick the current language in render code (new UI text). */
@@ -10441,19 +10723,43 @@ function applyLang(){
    real screen when the role may open it. */
 var HELP_GO={sale:'pos',barcode:'pos','product-add':'inventory',import:'inventory',
   stock:'inventory',baki:'customers',reports:'reports','day-end':'reports',
-  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings','data-health':'settings',handover:'settings',owner:'dashboard',alerts:'dashboard','ai-assistant':'ai'};
+  sync:'settings',membership:'settings',print:'inventory',backup:'settings',setup:'settings','data-health':'settings',handover:'settings',owner:'dashboard',alerts:'dashboard','ai-assistant':'ai','hold-recall':'pos',quotation:'pos','payment-memo':'pos'};
 var helpOpenId='';
+/* v152: AI Assistant screen has two tabs — AI Assistant | Help.
+   Help content is role-filtered in renderHelp; the PDF manual link
+   is Manager/Owner only. */
+var aiActiveTab='assistant';
+function setAiTab(tab){
+  aiActiveTab=(tab==='help')?'help':'assistant';
+  var pa=$('ai-tab-panel-assistant'),ph=$('ai-tab-panel-help');
+  if(pa)pa.hidden=aiActiveTab!=='assistant';
+  if(ph)ph.hidden=aiActiveTab!=='help';
+  document.querySelectorAll('[data-ai-tab]').forEach(function(b){
+    var on=b.dataset.aiTab===aiActiveTab;
+    b.classList.toggle('active',on);
+    b.setAttribute('aria-selected',on?'true':'false');});
+  if(aiActiveTab==='help')renderHelp();
+}
+function openHelpTab(){showScreen('ai');setAiTab('help');}
 function renderHelp(){
   var box=$('help-list'); if(!box)return;
+  var role=currentUser?currentUser.role:'';
+  var topics=helpTopicsForRole(role);
+  var pdf=$('help-pdf-link');
+  if(pdf)pdf.hidden=!(role==='owner'||role==='manager');
   var qEl=$('help-search');
-  if(qEl)qEl.placeholder=LB('🔎 কী জানতে চান লিখুন… (যেমন: Due, বারকোড, রিপোর্ট)',
-    '🔎 Type what you want to know… (e.g. due, barcode, reports)');
-  var list=helpSearch(HELP_TOPICS,qEl?qEl.value:'');
+  if(qEl)qEl.placeholder=role==='cashier'
+    ?LB('🔎 কী জানতে চান লিখুন… (যেমন: Due, বারকোড, Hold)',
+        '🔎 Type what you want to know… (e.g. due, barcode, hold)')
+    :LB('🔎 কী জানতে চান লিখুন… (যেমন: Due, বারকোড, রিপোর্ট)',
+        '🔎 Type what you want to know… (e.g. due, barcode, reports)');
+  if(helpOpenId&&!topics.some(function(tp){return tp.id===helpOpenId;}))helpOpenId='';
+  var list=helpSearch(topics,qEl?qEl.value:'');
   if(!list.length){box.innerHTML='<p class="muted help-none">'+
     esc(LB('কিছু পাওয়া যায়নি — অন্য শব্দে খুঁজুন।','Nothing found — try another word.'))+'</p>';return;}
   box.innerHTML=list.map(function(tp){
     var open=helpOpenId===tp.id;
-    var go=HELP_GO[tp.id];
+    var go=tp.id==='own-settings'?(role==='cashier'?'personal-settings':'settings'):HELP_GO[tp.id];
     var goBtn=(go&&currentUser&&canAccess(currentUser.role,go))
       ?'<button type="button" class="btn btn-primary help-go" data-help-go="'+go+'">'+
         esc(LB('➡ এখনই খুলুন','➡ Open it now'))+'</button>':'';
@@ -10791,7 +11097,7 @@ function verifyShopCode(){
     membershipVerified=null;
     setLoginShopStatus('❌ '+e.message,false);return false;});}
 function finishLogin(user,note){
-  currentUser=user;lastActiveMs=Date.now();
+  currentUser=user;lastActiveMs=Date.now();loadPersonalPrefsForCurrentUser();
   var cs=makeCashierSession(user,lastActiveMs);
   sessionIssuedAt=cs?cs.issuedAt:0;sessionExpiresAt=cs?cs.expiresAt:0;
   persistSession();
@@ -11013,7 +11319,7 @@ function setLoginShield(on){
     else{el.removeAttribute('aria-hidden');el.inert=false;}});
 }
 function lockApp(reasonBn,reasonEn){
-  currentUser=null;sessionIssuedAt=0;sessionExpiresAt=0;persistSession();applyRoleUI();
+  currentUser=null;loadPersonalPrefsForCurrentUser();sessionIssuedAt=0;sessionExpiresAt=0;persistSession();applyRoleUI();
   var sel=$('login-user');
   if(sel)sel.innerHTML=(membershipMode()==='real'?[]:state.users.filter(function(u){return u.active&&!u.membershipShopCode&&!/^STF-/.test(String(u.id));})).map(function(u){
     var nm2=pickName(u.name),rl2=roleLabel(u.role);return '<option value="'+esc(u.id)+'">'+esc(nm2===rl2?nm2:nm2+' — '+rl2)+'</option>';}).join('');
@@ -11055,7 +11361,7 @@ function doLogin(){
     var box=document.querySelector('.login-box');
     if(box){box.classList.remove('login-shake');void box.offsetWidth;box.classList.add('login-shake');}
     return;}
-  currentUser=user;lastActiveMs=Date.now();
+  currentUser=user;lastActiveMs=Date.now();loadPersonalPrefsForCurrentUser();
   var cs=makeCashierSession(user,lastActiveMs);
   sessionIssuedAt=cs?cs.issuedAt:0;sessionExpiresAt=cs?cs.expiresAt:0;
   persistSession();
@@ -11180,7 +11486,7 @@ function renderOwnerSummary(){
     '<div class="owner-sum-btns"><a class="btn btn-primary" target="_blank" rel="noopener" href="'+(en?s.whatsappUrlEn:s.whatsappUrlBn)+'">'+LB('💬 WhatsApp-এ পাঠান','💬 Send on WhatsApp')+'</a>'+
     '<button type="button" class="btn btn-ghost" id="owner-sum-copy">'+LB('📋 Copy করুন','📋 Copy summary')+'</button>'+
     '<button type="button" class="btn btn-ghost" id="owner-remote-btn">'+LB('🔗 রিমোট ভিউ লিংক','🔗 Remote view link')+'</button>'+
-    '<button type="button" class="btn btn-ghost" data-nav="help">'+LB('❓ সাহায্য','❓ Help')+'</button></div>'+
+    '<button type="button" class="btn btn-ghost" data-open-help="1">'+LB('❓ সাহায্য','❓ Help')+'</button></div>'+
     '<div id="owner-remote-box" hidden></div>';
   var cp=$('owner-sum-copy');
   if(cp)cp.onclick=function(){var txt=en?s.textEn:s.textBn;
@@ -11189,6 +11495,7 @@ function renderOwnerSummary(){
       navigator.clipboard.writeText(txt).then(done,function(){toast(txt);});
     else toast(txt);};
   box.querySelectorAll('[data-nav]').forEach(function(b){b.onclick=function(){showScreen(b.dataset.nav);};});
+  box.querySelectorAll('[data-open-help]').forEach(function(b){b.onclick=function(){openHelpTab();};});
   var rb=$('owner-remote-btn');
   if(rb)rb.onclick=function(){
     var snap=ownerRemoteSnapshot(state,new Date().toISOString().slice(0,10),Date.now(),state.lang);
@@ -11287,6 +11594,7 @@ function renderPOS(){
     if(!q)return true;
     return (p.nameBn+' '+p.nameEn+' '+p.barcode+' '+productVariants(p).map(function(v){return v.labelBn+' '+v.labelEn+' '+v.barcode;}).join(' ')).toLowerCase().indexOf(q)>=0;
   });
+  $('product-grid').classList.toggle('list-view',effectivePersonalPrefs.productView==='list');
   var pd=$('pos-date');
   if(pd)pd.textContent='📅 '+new Date().toLocaleDateString(state.lang==='bn'?'bn-BD':'en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   var pc=$('pos-product-count');
@@ -11445,7 +11753,7 @@ function addToCart(id,qty,variantId){
     variantLabelBn:v?v.labelBn:'',variantLabelEn:v?v.labelEn:'',
     nameBn:dispBn,nameEn:dispEn,category:p.category||'',price:(v&&v.price>0)?v.price:p.price,
     cost:p.cost,vatRate:p.vatRate,unit:normalizeUnit(p.unit),qty:round3(qty)});
-  renderCart();
+  renderCart();playAddToCartSound();maybeFocusBarcodeSearch();
 }
 function currentCoupon(){var code=normalizeCouponCode(appliedCouponCode);
   return code?(state.coupons||[]).find(function(c){return normalizeCouponCode(c.code)===code;})||null:null;}
@@ -11549,7 +11857,7 @@ function clearCartState(){
   cart=[];appliedCouponCode='';pendingQuoteId=null;editingQuoteId=null;
   var ci=$('coupon-code');if(ci)ci.value='';
   $('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
-  isQuotation=false;var qt=$('quotation-toggle');if(qt)qt.checked=false;
+  isQuotation=false;
   var walk=state.customers.find(function(c){return c.walkIn;});
   if(walk)$('pos-customer').value=walk.id;
 }
@@ -11568,7 +11876,7 @@ function applyHold(h){
   $('pos-discount').value=h.discount||0;
   appliedCouponCode=h.couponCode||'';
   var ci=$('coupon-code');if(ci)ci.value=appliedCouponCode;
-  isQuotation=!!h.quotation;var qt=$('quotation-toggle');if(qt)qt.checked=isQuotation;
+  isQuotation=!!h.quotation;
   pendingQuoteId=null;editingQuoteId=null;
   if(h.customerId&&state.customers.some(function(c){return c.id===h.customerId;}))
     $('pos-customer').value=h.customerId;
@@ -11675,8 +11983,6 @@ function updatePosMode(){
   if(mq){mq.classList.toggle('active',isQuotation);mq.setAttribute('aria-pressed',String(isQuotation));}
   var scr=$('screen-pos');
   if(scr)scr.classList.toggle('pos-mode-quotation',isQuotation);
-  var qt=$('quotation-toggle');
-  if(qt&&qt.checked!==isQuotation)qt.checked=isQuotation;
 }
 /* One entry point for sale/quotation mode: segmented switch, checkbox
    and F-keys all land here so chip, tiles (out-of-stock), checkout
@@ -11702,8 +12008,9 @@ function openCheckout(){
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).value='';var tx=$('txn-'+m);if(tx)tx.value='';});
   var lp=$('pay-loyalty-points');if(lp)lp.value='';
   ['pay-gift-code','pay-gift-amount'].forEach(function(id){var el=$(id);if(el)el.value='';});var gh=$('gift-hint');if(gh)gh.textContent=LB('Code বসালে balance দেখাবে','Enter a code to see the balance');var cust0=state.customers.find(function(c){return c.id===$('pos-customer').value;});var lh=$('loyalty-hint');if(lh)lh.textContent=cust0&&!cust0.walkIn?('⭐ '+(cust0.points||0)+' points · min '+loyaltyCfg(state.settings).minRedeem+' · max '+loyaltyCfg(state.settings).maxPct+'% of bill'):'Named customer only';
-  $('pay-cash').value=isQuotation?'':tot.total;
-  $('pay-tendered').value=isQuotation?'':tot.total;
+  var defaultPay=['cash','bkash','nagad','card'].indexOf(effectivePersonalPrefs.defaultPayment)>=0?effectivePersonalPrefs.defaultPayment:'cash';
+  if(!isQuotation)$('pay-'+defaultPay).value=tot.total;
+  $('pay-tendered').value=isQuotation||defaultPay!=='cash'?'':tot.total;
   $('pay-confirm').textContent=isQuotation?(editingQuoteId?LB('কোটেশন আপডেট করুন','Update quotation'):LB('কোটেশন সেভ করুন (পেমেন্ট নয়)','Save quotation (no payment)')):LB('বিক্রি নিশ্চিত করুন','Confirm sale');
   $('pay-error').textContent='';updatePayBalance();
   $('pay-modal').classList.add('open');
@@ -11851,7 +12158,7 @@ function confirmCheckout(){
   lastSale=sale;cart=[];var refEl=$('pos-referral');if(refEl)refEl.value='';appliedCouponCode='';var ci2=$('coupon-code');if(ci2)ci2.value='';$('pos-discount').value=0;$('pos-discount-amt').value='';$('pos-payable').value='';
   $('pay-modal').classList.remove('open');save();renderPOS();renderStatus();
   toast((isQuotation?'Quotation ':'Sale ')+sale.invoice+' saved · '+money(sale.total)+(sale.change?' · Change '+money(sale.change):''));
-  if(state.settings.voiceAnnounce===true){
+  if(personalVoiceExplicit?effectivePersonalPrefs.voiceBillTotal===true:state.settings.voiceAnnounce===true){
     var bakiDue=(sale.payments||[]).filter(function(p){return p.method==='baki';})
       .reduce(function(a,p){return a+(Number(p.amount)||0);},0);
     speakAnnouncement(isQuotation?'quotation':'sale',
@@ -12257,7 +12564,6 @@ function editQuotation(q){
   if(cart.length&&!confirm(LB('কার্টে পণ্য আছে। কোটেশন এডিট করলে কার্ট বদলে যাবে — চলবে?','Cart has items. Editing the quotation will replace the cart — continue?')))return;
   cart=JSON.parse(JSON.stringify(q.items||[]));
   editingQuoteId=q.invoice;pendingQuoteId=null;isQuotation=true;
-  var qt=$('quotation-toggle');if(qt)qt.checked=true;
   appliedCouponCode=q.coupon?q.coupon.code:'';var ci=$('coupon-code');if(ci)ci.value=appliedCouponCode;
   showScreen('pos');
   if(q.customerId&&state.customers.some(function(c){return c.id===q.customerId;}))$('pos-customer').value=q.customerId;
@@ -12277,7 +12583,7 @@ function convertQuotation(q){
     viewDocument(q);return;
   }
   cart=JSON.parse(JSON.stringify(q.items));
-  pendingQuoteId=q.invoice;editingQuoteId=null;isQuotation=false;$('quotation-toggle').checked=false;
+  pendingQuoteId=q.invoice;editingQuoteId=null;isQuotation=false;
   showScreen('pos');
   if(q.customerId)$('pos-customer').value=q.customerId;var qRef=$('pos-referral');if(qRef)qRef.value=q.referral?q.referral.code:'';
   $('pos-discount').value=q.discountPct||0;
@@ -15751,7 +16057,6 @@ function speakText(text){
 function speakAnnouncement(kind,data){
   return speakText(voiceAnnouncement(kind,data,state.lang));
 }
-var voiceListening=false;
 function renderVoicePanel(){
   var tgl=$('voice-toggle'); if(!tgl)return;
   tgl.checked=state.settings.voiceAnnounce===true;
@@ -15761,44 +16066,11 @@ function renderVoicePanel(){
   var sup=$('voice-support');
   if(sup){
     var hasTts=('speechSynthesis' in window);
-    var hasMic=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
     var bnVoice=hasTts?pickVoice(window.speechSynthesis.getVoices(),'bn'):null;
     sup.textContent=LB(
-      'এই ডিভাইসে: '+(hasTts?(bnVoice?'বাংলা ভয়েস আছে ✓':'ভয়েস আছে (বাংলা ভয়েস নেই — কাছাকাছি ভয়েসে বলবে)'):'ভয়েস নেই ✗')+
-        ' · 🎤 বলে খোঁজা '+(hasMic?'আছে ✓':'নেই ✗ (লিখে/স্ক্যানে খুঁজুন)'),
-      'On this device: '+(hasTts?(bnVoice?'Bangla voice available ✓':'voice available (no Bangla voice — closest voice speaks)'):'no voice ✗')+
-        ' · 🎤 voice search '+(hasMic?'available ✓':'not available ✗ (type or scan instead)'));
+      'এই ডিভাইসে: '+(hasTts?(bnVoice?'বাংলা ভয়েস আছে ✓':'ভয়েস আছে (বাংলা ভয়েস নেই — কাছাকাছি ভয়েসে বলবে)'):'ভয়েস নেই ✗'),
+      'On this device: '+(hasTts?(bnVoice?'Bangla voice available ✓':'voice available (no Bangla voice — closest voice speaks)'):'no voice ✗'));
   }
-}
-function startVoiceSearch(){
-  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var d=voiceSearchDecision({supported:!!SR,listening:voiceListening});
-  if(d.state==='unsupported'){
-    toast(LB('🎤 এই ব্রাউজারে ভয়েস সার্চ নেই — লিখে বা বারকোড স্ক্যান করে খুঁজুন',
-             '🎤 Voice search is not in this browser — type or scan a barcode instead'));
-    return;
-  }
-  if(!d.canStart)return;
-  var rec=new SR();
-  rec.lang=state.lang==='en'?'en-GB':'bn-BD';
-  rec.interimResults=false; rec.maxAlternatives=1;
-  var btn=$('voice-search-btn');
-  voiceListening=true;
-  if(btn)btn.classList.add('listening');
-  toast(LB('🎤 বলুন… পণ্যের নাম বলুন','🎤 Listening… say the product name'));
-  rec.onresult=function(ev){
-    var q=normalizeVoiceQuery(ev.results&&ev.results[0]&&ev.results[0][0]
-      ?ev.results[0][0].transcript:'');
-    if(q){var s=$('pos-search'); if(s){s.value=q;mobileProductsManualClosed=false;renderPOS();}
-      toast(LB('🎤 শুনেছি: ','🎤 Heard: ')+q);}
-  };
-  rec.onerror=function(){
-    toast(LB('🎤 শোনা গেল না — আবার চেষ্টা করুন বা লিখে খুঁজুন',
-             '🎤 Could not hear that — try again or type instead'));};
-  rec.onend=function(){voiceListening=false;
-    if(btn)btn.classList.remove('listening');};
-  try{rec.start();}catch(e){voiceListening=false;
-    if(btn)btn.classList.remove('listening');}
 }
 var deviceCameraState='';
 function renderDeviceCheck(){
@@ -15809,7 +16081,6 @@ function renderDeviceCheck(){
     cameraSupported:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),
     voiceSupported:hasTts,
     banglaVoice:hasTts?!!pickVoice(window.speechSynthesis.getVoices(),'bn'):false,
-    micSupported:!!(window.SpeechRecognition||window.webkitSpeechRecognition),
     screenW:window.innerWidth||0};
   function paint(f){
     var r=deviceCheckSummary(f);
@@ -15852,7 +16123,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v151',
+    mode:state.settings.membershipMode,appVersion:'v152',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -16131,6 +16402,7 @@ function renderRemoteView(){
 }
 
 document.addEventListener('DOMContentLoaded',function(){
+  initPersonalSettings();
   initSidebar();
   renderRemoteView();
   window.addEventListener('hashchange',renderRemoteView);
@@ -16144,7 +16416,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var keepVerified=(lm0&&lm0.classList.contains('open'))?membershipVerified:null;
     var keepStatus=keepVerified?lastLoginShopStatus:null;
     var keepUser=(keepVerified&&$('login-user'))?$('login-user').value:'';
-    state.lang=state.lang==='bn'?'en':'bn';save();applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
+    state.lang=state.lang==='bn'?'en':'bn';save();savePersonalPrefs({lang:state.lang},{skipLanguageApply:true});applyLang();showScreen(document.querySelector('.screen.active').id.replace('screen-',''));
     if(keepVerified&&$('login-modal').classList.contains('open')){
       membershipVerified=keepVerified;fillLoginStaffOptions(keepVerified.staff);
       if(keepUser&&$('login-user'))$('login-user').value=keepUser;
@@ -16168,7 +16440,7 @@ document.addEventListener('DOMContentLoaded',function(){
   window.addEventListener('offline',function(){renderStatus();renderAutoSyncStatus();});
   /* Auto-sync toggle: visible in Settings, DEMO default OFF — only the
      user turning it ON enables it (persisted). Real build: always auto. */
-  if($('auto-sync-toggle'))$('auto-sync-toggle').onchange=function(e){
+  if($('auto-sync-toggle'))$('auto-sync-toggle').onchange=function(e){if(!guardShopSettings()){e.target.checked=autoSyncOn();return;}
     state.settings.autoSync=e.target.checked===true;
     audit(state.settings.autoSync?'auto_sync_on':'auto_sync_off','manual toggle in Settings');
     save();renderStatus();
@@ -16189,6 +16461,7 @@ document.addEventListener('DOMContentLoaded',function(){
     var open=panel&&panel.classList.contains('open');
     mobileProductsManualOpen=!open;
     mobileProductsManualClosed=open;
+    savePersonalPrefs({suggestedOpen:!open});
     syncMobileProductsToggle();};
   $('pos-search').addEventListener('keydown',function(e){
     if(e.key!=='Enter')return;
@@ -16322,7 +16595,6 @@ document.addEventListener('DOMContentLoaded',function(){
   $('pos-discount').addEventListener('input',function(){syncDiscountFrom('pct');});
   $('pos-discount-amt').addEventListener('change',function(){syncDiscountFrom('amount');});
   $('pos-payable').addEventListener('change',function(){syncDiscountFrom('total');});
-  $('quotation-toggle').onchange=function(e){setPosMode(e.target.checked,true);};
   if($('pos-mode-sale'))$('pos-mode-sale').onclick=function(){if(isQuotation)setPosMode(false,true);};
   if($('pos-mode-quote'))$('pos-mode-quote').onclick=function(){if(!isQuotation)setPosMode(true,true);};
   if($('pos-barcode-btn'))$('pos-barcode-btn').onclick=openCameraScan;
@@ -17010,13 +17282,13 @@ document.addEventListener('DOMContentLoaded',function(){
   if(removeCouponBtn)removeCouponBtn.onclick=function(){
     appliedCouponCode='';$('coupon-code').value='';renderCart();toast('Coupon সরানো হয়েছে');};
   var referralForm=$('add-referral-form');
-  if(referralForm)referralForm.onsubmit=function(e){e.preventDefault();
+  if(referralForm)referralForm.onsubmit=function(e){e.preventDefault();if(!guardShopSettings())return;
     var r=makeReferral({name:$('ref-name').value,code:$('ref-code').value},state.referrals,'REF-'+Date.now().toString(36).toUpperCase());
     if(!r.ok){toast(r.errors.join('; '));return;}
     state.referrals.unshift(r.referral);audit('referral_created',r.referral.code+' '+r.referral.name);
     save();e.target.reset();renderReferrals();renderPOS();toast('🤝 '+LB('রেফার আইডি যোগ হয়েছে: ','Refer ID added: ')+r.referral.name+' · '+r.referral.code);};
   var couponForm=$('add-coupon-form');
-  if(couponForm)couponForm.onsubmit=function(e){e.preventDefault();
+  if(couponForm)couponForm.onsubmit=function(e){e.preventDefault();if(!guardShopSettings())return;
     var r=makeCoupon({code:$('cp-code').value,type:$('cp-type').value,value:$('cp-value').value,
       minBill:$('cp-min').value,maxDiscount:$('cp-cap').value,startDate:$('cp-start').value,
       endDate:$('cp-end').value,usageLimit:$('cp-limit').value,perCustomerLimit:$('cp-per-customer').value},
@@ -17084,6 +17356,7 @@ document.addEventListener('DOMContentLoaded',function(){
     else{w.close();var keep=state.settings;state.settings=s;try{printReceipt(sample,true,'current');}finally{state.settings=keep;}}
   };
   $('settings-form').onsubmit=function(e){e.preventDefault();
+    if(!currentUser||!canDo(currentUser.role,'settings')){toast(LB('দোকানের সেটিংস Manager/Owner বদলাতে পারবেন','Shop settings can be changed by Manager/Owner'));return;}
     if(!guardMembershipWrite('settings'))return;
     state.settings.shopName=$('set-shop').value;state.settings.shopNameEn=$('set-shop-en').value;
     state.settings.address=$('set-address').value;state.settings.bin=$('set-bin').value;
@@ -17096,7 +17369,7 @@ document.addEventListener('DOMContentLoaded',function(){
     state.settings.branchId=sanitizeBranchId($('set-branch-id').value);
     state.settings.branchName=$('set-branch-name').value.trim();
     /* branchToken preserved: backend-configured */
-    state.lang=$('set-lang').value;
+    state.lang=$('set-lang').value;savePersonalPrefs({lang:state.lang},{skipLanguageApply:true});
     if(logoDirty){
       var previousLogo=state.settings.logo||'';
       state.settings.logo=pendingLogo;
@@ -17108,9 +17381,9 @@ document.addEventListener('DOMContentLoaded',function(){
     }
     if(!save()){toast('Could not save — browser storage is full');return;}
     applyLang();updateLogoPreview();toast('Settings saved');};
-  $('shift-open').onclick=function(){state.shift={open:true,float:Number($('shift-float').value)||0,openedAt:new Date().toISOString(),openedBy:currentUser?currentUser.name:''};
+  $('shift-open').onclick=function(){if(!guardShopSettings())return;state.shift={open:true,float:Number($('shift-float').value)||0,openedAt:new Date().toISOString(),openedBy:currentUser?currentUser.name:''};
     audit('shift_open','float '+state.shift.float);save();renderSettings();toast('Shift opened');};
-  $('shift-close').onclick=function(){
+  $('shift-close').onclick=function(){if(!guardShopSettings())return;
     var counted=Number($('shift-counted').value)||0;
     var expected=todayDrawer().expected,variance=round2(counted-expected);
     audit('shift_close','counted '+counted+' expected '+expected+' variance '+variance);
@@ -17148,7 +17421,7 @@ document.addEventListener('DOMContentLoaded',function(){
     state.cashMovements.unshift(m);emitEvent('CASH_MOVEMENT',m.id,m);audit('cash_'+m.type,money(m.amount)+' — '+m.reason);save();
     $('cash-move-amount').value='';$('cash-move-reason').value='';renderCashMovements();
     toast('Petty cash '+m.type+' saved: '+money(m.amount));};
-  $('backup-export').onclick=function(){
+  $('backup-export').onclick=function(){if(!guardShopSettings())return;
     if(!requirePin('backup export (contains due + staff PIN hashes)'))return;
     var bk=DataLayer.exportBackup(state);
     state.settings.lastBackupAt=bk.exportedAt;
@@ -17188,8 +17461,9 @@ document.addEventListener('DOMContentLoaded',function(){
       '🧺 Online order loaded into the POS cart — check out from the POS screen'));
     ecomPreview=null;var ta=$('ecom-order-json');if(ta)ta.value='';
     renderEcommerce();showScreen('pos');};
-  if($('voice-toggle'))$('voice-toggle').onchange=function(e){
+  if($('voice-toggle'))$('voice-toggle').onchange=function(e){if(!guardShopSettings()){renderVoicePanel();return;}
     state.settings.voiceAnnounce=e.target.checked===true;
+    if(!personalVoiceExplicit)effectivePersonalPrefs.voiceBillTotal=state.settings.voiceAnnounce;
     audit(state.settings.voiceAnnounce?'voice_on':'voice_off','manual toggle in Settings');
     save();renderVoicePanel();
     toast(state.settings.voiceAnnounce
@@ -17203,7 +17477,6 @@ document.addEventListener('DOMContentLoaded',function(){
   if($('device-camera-test'))$('device-camera-test').onclick=testCamera;
   if($('support-wa'))$('support-wa').onclick=sendSupportReport;
   if($('support-copy'))$('support-copy').onclick=copySupportReport;
-  if($('voice-search-btn'))$('voice-search-btn').onclick=startVoiceSearch;
   if($('cart-speak-btn'))$('cart-speak-btn').onclick=function(){
     if(!speakAnnouncement('cart',{total:cartTotals().total}))
       toast(LB('🔊 এই ডিভাইসে ভয়েস নেই','🔊 No voice on this device'));};
@@ -17213,7 +17486,7 @@ document.addEventListener('DOMContentLoaded',function(){
     takeSnapshot(true,'manual').then(function(ok){
       toast(ok?LB('📸 আজকের ব্যাকআপ রাখা হয়েছে','📸 Today’s backup saved')
               :LB('ব্যাকআপ রাখা গেল না — ডিভাইসে জায়গা আছে কিনা দেখুন','Could not save backup — check device storage'));});};
-  $('backup-import-file').onchange=function(e){
+  $('backup-import-file').onchange=function(e){if(!guardShopSettings()){e.target.value='';return;}
     var f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f)return;
     if(f.size>20*1024*1024){toast('Backup file too large (max 20MB)');return;}
     var reader=new FileReader();
@@ -17248,9 +17521,9 @@ document.addEventListener('DOMContentLoaded',function(){
     downloadTextFile('membership-plan.csv',
       planCsv(planSummary(state,new Date().toISOString().slice(0,10))));
     audit('plan_csv',state.plan.tier);save();};
-  $('sync-btn').onclick=syncNow;
-  if($('pull-btn'))$('pull-btn').onclick=pullNow;
-  $('reset-demo').onclick=function(){if(window.confirm(LB('ডেমো ডেটা রিসেট করবেন?','Reset demo data?'))){localStorage.removeItem(shopStorageKey('DEMO'));try{localStorage.setItem(ACTIVE_SHOP_KEY,'DEMO');}catch(e){}
+  $('sync-btn').onclick=function(){if(guardShopSettings())syncNow();};
+  if($('pull-btn'))$('pull-btn').onclick=function(){if(guardShopSettings())pullNow();};
+  $('reset-demo').onclick=function(){if(!guardShopSettings())return;if(window.confirm(LB('ডেমো ডেটা রিসেট করবেন?','Reset demo data?'))){localStorage.removeItem(shopStorageKey('DEMO'));try{localStorage.setItem(ACTIVE_SHOP_KEY,'DEMO');}catch(e){}
     clearStoredSession();location.reload();}};
   if($('mem-save'))$('mem-save').onclick=function(){
     if(!currentUser||currentUser.role!=='owner'){toast(LB('শুধু Owner মেম্বারশিপ সেটিং বদলাতে পারেন','Only the Owner can change membership settings'));return;}
@@ -17267,7 +17540,7 @@ document.addEventListener('DOMContentLoaded',function(){
     save();renderSettings();renderStatus();
     toast(mode==='real'?LB('✅ আসল মোড চালু — পরের লগইনে shop code Verify লাগবে, অটো সিঙ্ক সবসময় চালু','✅ Real mode on — next login verifies the shop code; auto-sync always on')
       :LB('✅ ডেমো মোড — অটো সিঙ্ক টগল বন্ধ থাকে','✅ Demo mode — auto-sync toggle stays OFF'));};
-  if($('exit-export-json'))$('exit-export-json').onclick=function(){
+  if($('exit-export-json'))$('exit-export-json').onclick=function(){if(!guardShopSettings())return;
     if(!requirePin('full exit export (all data, no PINs)'))return;
     var exp=exitExportObject(); if(!exp){toast('Export unavailable');return;}
     state.settings.lastBackupAt=exp.exportedAt;
@@ -17276,7 +17549,7 @@ document.addEventListener('DOMContentLoaded',function(){
     downloadTextFile('supershop-pos-exit-export-'+exp.exportedAt.slice(0,10)+'.json',
       JSON.stringify(exp,null,2));
     toast(LB('✅ Full exit export ডাউনলোড হয়েছে — PIN/hash/token নেই','✅ Full exit export downloaded — no PINs/hashes/tokens'));};
-  if($('exit-export-csv'))$('exit-export-csv').onclick=function(){
+  if($('exit-export-csv'))$('exit-export-csv').onclick=function(){if(!guardShopSettings())return;
     if(!requirePin('full exit export CSV (all data, no PINs)'))return;
     var M=memCore(),exp=exitExportObject(); if(!M||!exp){toast('Export unavailable');return;}
     var bundle=M.exportCsvBundle(exp);
@@ -17286,7 +17559,8 @@ document.addEventListener('DOMContentLoaded',function(){
     save();renderSettings();
     toast(LB('✅ প্রতি টেবিলের CSV ডাউনলোড হয়েছে','✅ Per-table CSVs downloaded'));};
   if($('help-search'))$('help-search').addEventListener('input',function(){renderHelp();});
-  if($('setup-open'))$('setup-open').onclick=openSetupWizard;
+  document.querySelectorAll('[data-ai-tab]').forEach(function(b){b.onclick=function(){setAiTab(b.dataset.aiTab);};});
+  if($('setup-open'))$('setup-open').onclick=function(){if(guardShopSettings())openSetupWizard();};
   if($('setup-banner-btn'))$('setup-banner-btn').onclick=function(){showScreen('settings');openSetupWizard();};
   if($('wiz-close'))$('wiz-close').onclick=closeSetupWizard;
   if($('wiz-back'))$('wiz-back').onclick=function(){wizShow(wizStep-1);};
@@ -17358,6 +17632,7 @@ document.addEventListener('DOMContentLoaded',function(){
       loginPinClearedNotice=true;clearLoginPin();}});
   $('lock-btn').onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
   var mlb=$('mobile-lock-btn'); if(mlb)mlb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
+  var plb=$('pos-lock-btn'); if(plb)plb.onclick=function(){audit('logout',currentUser?currentUser.name:'');save();lockApp('লক করা হয়েছে — PIN দিয়ে আবার ঢুকুন।','Locked — enter your PIN to sign in again.');};
   $('add-user-form').onsubmit=function(e){e.preventDefault();
     if(!currentUser||!canDo(currentUser.role,'users')){toast('শুধু Owner staff যোগ করতে পারেন');return;}
     var name=$('nu-name').value,role=$('nu-role').value,pin=$('nu-pin').value;
