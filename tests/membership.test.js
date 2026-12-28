@@ -105,7 +105,7 @@ ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'bn').in
 ok(M.paymentReceiptText(centre.rows[0].lastPayment, {shopName:'Alpha'}, 'en').includes('receipt'));
 const adminHtml = require('fs').readFileSync(__dirname + '/../membership-admin.html', 'utf8');
 ok(adminHtml.includes('id="renewal-filter"') && adminHtml.includes('id="payments-wrap"') &&
-   adminHtml.includes('membership.js?v=10'), 'admin renewal UI wired');
+   adminHtml.includes('membership.js?v=11'), 'admin renewal UI wired');
 
 
 /* Admin organised view: one row/shop, no-sub shops, urgent first, search/filter */
@@ -191,7 +191,7 @@ eq(monthly[0].total,0,'empty month kept as 0');
 eq(M.adminMonthlyPayments([],'2026-01-15',3).map(x=>x.month),
   ['2025-11','2025-12','2026-01'],'year boundary');
 ok(adminHtml.includes('id="followup-wrap"')&&adminHtml.includes('id="monthly-chips"')&&
-   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=10'),
+   adminHtml.includes('data-fu-renew')&&adminHtml.includes('membership.js?v=11'),
   'follow-up + monthly UI wired');
 
 /* Data-health check + pre-save entry guard (backend admin run 4) */
@@ -240,7 +240,7 @@ eq(M.adminEntryCheck('payment',{shopCode:'DHK-001',amount:0,method:'Cash'},healt
 eq(M.adminEntryCheck('subscription',{shopCode:'DHK-001',planMonths:12,startsAt:'2026-12-27',amount:9999,method:'bKash',txnId:'NEW1'},healthInput,'2026-12-27'),
   {ok:true,errors:[],warnings:[]},'clean entry passes silently');
 ok(adminHtml.includes('id="health-wrap"')&&adminHtml.includes('entryGuard')&&
-   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=10'),
+   adminHtml.includes('data-health-edit')&&adminHtml.includes('membership.js?v=11'),
   'health + guard UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'guard run: still no key/token stored');
 
@@ -273,7 +273,7 @@ ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-004'),'10d in 8-30 bucket');
 ok(cal.buckets[2].rows.some(r=>r.shopCode==='DHK-005'),'24d in 8-30 bucket');
 eq(cal.due60,3); eq(cal.later,0); eq(cal.total,5);
 ok(adminHtml.includes('id="calendar-wrap"')&&adminHtml.includes('id="detail-wrap"')&&
-   adminHtml.includes('data-detail')&&adminHtml.includes('membership.js?v=10'),
+   adminHtml.includes('data-detail')&&adminHtml.includes('membership.js?v=11'),
   'detail + calendar UI wired');
 ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'detail run: still no key/token stored');
 
@@ -360,7 +360,7 @@ ok(adminHtml.includes('Signed in, but data did not load'),
 ok(adminHtml.includes('id="sec-reports"')&&adminHtml.includes('data-target="sec-reports"')&&
    adminHtml.includes('report-csv')&&adminHtml.includes('report-print'),'reports section nav/csv/print');
 ok(adminHtml.includes('data-delete-shop')&&adminHtml.includes('adminDeleteShop')&&
-   adminHtml.includes('membership.js?v=10'),'delete shop UI wired');
+   adminHtml.includes('membership.js?v=11'),'delete shop UI wired');
 ok(adminHtml.includes('confirmCode:code,confirmShopCode:code')&&
    adminHtml.includes('token:token,adminToken:token')&&
    adminHtml.includes('j.token||j.adminToken'),
@@ -411,9 +411,9 @@ ok(adminHtml.includes('>1 month</option>')&&adminHtml.includes('>12 months</opti
    adminHtml.includes('data-en="24 months"'),'plan options labelled in months, English first');
 ok(adminHtml.includes('@media print')&&adminHtml.includes('#sec-reports{border:0')&&
    adminHtml.includes('prefers-reduced-motion'),'print shows report only; reduced motion respected');
-ok(adminHtml.includes("setShopCode('sub-shop',String(payload.shopCode")&&
+ok(adminHtml.includes('bridgeSelect(code);showScreen')&&
    adminHtml.includes("$('sub-amount').value='';$('sub-txn').value=''"),
-  'shop save carries code to Add/Renew; amount/Txn cleared after save');
+  'shop save bridges code to Add/Renew; amount/Txn cleared after save');
 ok(!adminHtml.includes("api-url').addEventListener('input'")&&
    adminHtml.includes('Type your Admin key first'),
   'partial API URL no longer saved while typing; empty key guarded');
@@ -433,7 +433,7 @@ ok(adminHtml.includes('function localToday()')&&
 ok(adminHtml.includes('Do not change the URL unless')&&
    adminHtml.includes('Txn ID (if any)')&&adminHtml.includes('placeholder="e.g. 6000"'),
   'English-first plain hints on sign-in and payment fields');
-ok(adminHtml.includes("amt>0")&&adminHtml.includes("$('sub-amount').addEventListener('input',updatePreview)")&&
+ok(adminHtml.includes("amt>0")&&adminHtml.includes("autoField.amount=false;updatePreview()")&&
    adminHtml.includes('preview line (expiry, amount and method)'),
   'preview shows amount and method before saving');
 ok(adminHtml.includes('function goRenew(code,plan)')&&adminHtml.includes('function fillShopForm(code')&&
@@ -452,4 +452,28 @@ ok(adminHtml.includes('report-month-label')&&adminHtml.includes("$('report-year-
 ok(adminHtml.includes("'\\ufeff'+[cols.map(cell)")&&
    adminHtml.includes("'sub-shop','sub-start'")&&adminHtml.includes("$('sub-months').value='12'"),
   'CSV BOM for Bangla in Excel; lock clears stale start date and resets choices');
+
+/* Automate bridges 2026-12-28: one change updates related values */
+const bridge=M.adminBridgeDefaults(adminInput,' dhk-001 ','2026-12-27');
+eq(bridge.planMonths,12); eq(bridge.amount,9999,'last plan amount suggested');
+eq(bridge.method,'bKash','last payment method suggested');
+eq(bridge.startDate,'2026-12-27'); eq(bridge.extendStart,'2027-01-01','extend keeps paid days');
+eq(bridge.reduceDate,'2027-01-01'); eq(bridge.reportMonth,'2026-12');
+eq(M.adminBridgeDefaults(adminInput,'DHK-001','2026-12-27',3).amount,2500,'plan change rescales amount');
+eq(M.adminBridgeDefaults(adminInput,'DHK-003','2026-12-27').amount,0,'no-sub shop: no invented amount');
+eq(M.adminBridgeDefaults(adminInput,'DHK-999','2026-12-27'),null,'unknown shop: no bridge');
+eq(M.adminReduceBridge('2027-01-01',7,'days','').date,'2026-12-25','reduce days -> date');
+eq(M.adminReduceBridge('2027-01-01',1,'months','').date,'2026-12-01','reduce months -> date');
+eq(M.adminReduceBridge('2027-01-01','','','2026-12-25').amount,7,'reduce date -> days');
+eq(JSON.stringify(adminInput),beforeAdmin,'bridge never mutates input');
+ok(adminHtml.includes('function bridgeSelect(code,opts)')&&
+   adminHtml.includes('function applyPlanBridge()')&&
+   adminHtml.includes('function syncPeriod(month)')&&
+   adminHtml.includes('function reduceBridge(fromDate)')&&
+   adminHtml.includes('autoField={amount:true,method:true,start:true}')&&
+   adminHtml.includes("bridgeSelect(this.value,{render:true})")&&
+   adminHtml.includes("syncPeriod(localToday().slice(0,7))")&&
+   adminHtml.includes('membership.js?v=11'),
+  'admin bridges wired: shop/plan/amount/method/dates/period/reduce');
+ok(!/localStorage\.setItem\([^)]*(admin|key|token)/i.test(adminHtml),'bridge run: still no key/token stored');
 console.log('membership tests: ' + n + ' passed');
