@@ -9922,6 +9922,7 @@ var AI_SUGGESTIONS=[
   {id:'top',bn:'সবচেয়ে বেশি বিক্রি কোন পণ্যের?',en:'Which product sells the most?'},
   {id:'demand',bn:'কাস্টমার কী চেয়ে পায়নি?',en:'What did customers ask for and not get?'},
   {id:'why',bn:'এই মাসে লাভ কম কেন?',en:'Why is profit down this month?'},
+  {id:'forecast',bn:'মাস শেষে বিক্রি কত হতে পারে?',en:'What might sales reach by month end?'},
   {id:'help',bn:'তুমি কী কী পারো?',en:'What can you do?'}];
 
 /* v155 understanding engine: the same store question arrives in Bangla,
@@ -9967,7 +9968,11 @@ function aiNorm(q){
     what:'কী',which:'কোন',who:'কার',ar:'আর',tahole:'তাহলে',hobe:'হবে',hobey:'হবে',lagbe:'লাগবে',
     then:'তাহলে',and:'আর',dam:'দাম',ache:'আছে',ase:'আছে',keno:'কেন',
     why:'কেন',karon:'কারণ',reason:'কারণ',komlo:'কমেছে',barlo:'বেড়েছে',
-    komeche:'কমেছে',bereche:'বেড়েছে',down:'কমেছে',dropped:'কমেছে'};
+    komeche:'কমেছে',bereche:'বেড়েছে',down:'কমেছে',dropped:'কমেছে',
+    forecast:'forecast',projection:'forecast',predict:'forecast',
+    prediction:'forecast',agami:'আগামী',porer:'পরের',samne:'সামনে',
+    cholle:'চললে',darabe:'দাঁড়াবে',hote:'হতে',pare:'পারে',
+    masher:'মাসের',sheshe:'শেষে',seshe:'শেষে',anumani:'আনুমানিক'};
   s=s.split(' ').map(function(w){return words[w]||w;}).join(' ');
   return s;}
 function aiNear(a,b){ /* typo tolerance: edit distance <=1, incl. swap */
@@ -10105,6 +10110,7 @@ function aiFollowUps(intent){
     top:[['এই মাসের লাভ কত?','Profit this month?'],['কোন পণ্য আটকে আছে?','What stock is stuck?']],
     product:[['কোন পণ্য শেষ হবে? order list দাও','What will run out? Order list'],['আজকের বিক্রি কত?','Sales today?']],
     customer:[['কার Due সবচেয়ে বেশি?','Who owes the most due?'],['আজকের বিক্রি কত?','Sales today?']],
+    forecast:[['এই মাসে লাভ কম কেন?','Why is profit down this month?'],['আগামী মাসে বিক্রি কেমন হতে পারে?','How might sales look next month?'],['কোন পণ্য শেষ হবে? order list দাও','What will run out? Order list']],
     why:[['এই মাসের লাভ কত?','Profit this month?'],['খরচ কত হয়েছে?','How much were expenses?'],['সবচেয়ে বেশি বিক্রি কোন পণ্যের?','Which product sells most?']],
     clarify:[['আজকের বিক্রি কত?','Sales today?'],['কার Due সবচেয়ে বেশি?','Who owes the most due?']],
     unknown:[['আজকের বিক্রি কত?','How much did we sell today?'],
@@ -10379,6 +10385,146 @@ function aiWhyAnswer(question,data,today,role,context){
   en.push('(These are drivers inside your records; the POS cannot see outside causes like market or weather.)');
   return out(bn.join('\n'),en.join('\n'));}
 
+/* v162 forecast (run 4/10): "মাস শেষে বিক্রি কত হতে পারে?", "ei bhabe cholle
+   labh koto darabe", "sales forecast this month", "আগামী মাসে কেমন হতে
+   পারে" — project period-end / next-period sales, profit or expenses from
+   the shop's own daily run-rate, with an honest range (period average vs
+   last-7-day vs last-30-day pace) instead of one fake-precise number.
+   Still free/rule-based; an estimate from records, never a guarantee. */
+function aiForecastParse(s,context){
+  if(/মেয়াদ|কোন পণ্য|কোন পন্য/.test(s))return null;
+  var marker=/forecast/.test(s)||
+    /(মাস|সপ্তাহ|বছর)(ের)? শেষে/.test(s)||
+    /হতে পারে|দাঁড়াবে|দাড়াবে/.test(s)||
+    /(এভাবে|এইভাবে|এই ধারায়|এই ধারায়|এই গতিতে|ei bhabe|evabe) চললে/.test(s)||
+    /চললে কত/.test(s)||
+    /(আগামী|পরের|সামনে|সামনের) (মাস|সপ্তাহ|বছর|\d+ দিন)/.test(s)&&
+      /কত|হবে|হতে|কেমন|forecast/.test(s)||
+    /আনুমানিক/.test(s)&&/কত|হবে/.test(s)||
+    /কত হবে/.test(s)&&/বিক্রি|লাভ|খরচ|মাস|সপ্তাহ|বছর/.test(s);
+  if(!marker)return null;
+  var marks=[['লাভ','profit'],['খরচ','expenses'],['বিক্রি','total']];
+  var metric=null,bestAt=1e9;
+  marks.forEach(function(m){var at=s.indexOf(m[0]);
+    if(at>=0&&at<bestAt){bestAt=at;metric=m[1];}});
+  if(!metric&&context&&['today','profit','expenses'].indexOf(context.intent)>=0)
+    metric=context.intent==='today'?'total':context.intent;
+  var horizon='monthEnd';
+  var nd=s.match(/(আগামী|পরের|সামনে|সামনের) (\d+) দিন/);
+  if(nd)horizon='nextDays:'+Math.max(1,Math.min(365,+nd[2]));
+  else if(/(আগামী|পরের|সামনে|সামনের) মাস/.test(s))horizon='nextMonth';
+  else if(/(আগামী|পরের|সামনে|সামনের) সপ্তাহ/.test(s))horizon='nextWeek';
+  else if(/(আগামী|পরের|সামনে|সামনের) বছর/.test(s))horizon='nextYear';
+  else if(/সপ্তাহ(ের)? শেষে/.test(s)||(/সপ্তাহ/.test(s)&&!/মাস/.test(s)))horizon='weekEnd';
+  else if(/বছর(ের)? শেষে/.test(s)||(/বছর/.test(s)&&!/মাস|সপ্তাহ/.test(s)))horizon='yearEnd';
+  return {metric:metric||'total',metricNamed:!!metric,horizon:horizon};}
+function aiForecastAnswer(question,data,today,role,context){
+  var s=aiNorm(question),fp=aiForecastParse(s,context);
+  if(!fp)return null;
+  /* A named product with no money metric ("মাস শেষে চিনি কত থাকবে") is a
+     stock question for the entity answer, not a sales forecast. */
+  if(!fp.metricNamed&&aiFindEntity(question,data))return null;
+  var metric=fp.metric,money=aiCanSeeMoney(role);
+  function out(bn,en){return {intent:'forecast',answerBn:bn,answerEn:en,
+    go:'reports',period:aiPeriod('এই মাস',today),
+    followUps:aiFollowUps('forecast')};}
+  if(metric!=='total'&&!money)
+    return out('লাভ/খরচের forecast Manager/Owner দেখতে পারবেন — আপনার role-এ এই হিসাব দেখানো হয় না।',
+      'Profit/expense forecasts are for Manager/Owner — not shown for your role.');
+  var endMs=Date.parse(today+'T00:00:00Z');
+  function dstr(ms){return new Date(ms).toISOString().slice(0,10);}
+  function val(per){var r=aiRangeSales(data,per);
+    return metric==='total'?r.total:r[metric];}
+  function dailyAvg(days){var per={start:dstr(endMs-(days-1)*864e5),end:today};
+    return round2(val(per)/days);}
+  var avg7=dailyAvg(7),avg30=dailyAvg(30);
+  var nameBn={total:'বিক্রি',profit:'লাভ',expenses:'খরচ'}[metric];
+  var nameEn={total:'Sales',profit:'Profit',expenses:'Expenses'}[metric];
+  var bn=[],en=[];
+  function bandLine(low,high){
+    if(low===high)return;
+    bn.push('• গতি অনুযায়ী range: '+aiTk(low)+' – '+aiTk(high)+
+      ' (শেষ ৭ দিনের গড় '+aiTk(avg7)+'/দিন, শেষ ৩০ দিনের গড় '+aiTk(avg30)+'/দিন)।');
+    en.push('• Range by pace: '+aiTk(low)+' – '+aiTk(high)+
+      ' (last-7-day average '+aiTk(avg7)+'/day, last-30-day average '+aiTk(avg30)+'/day).');}
+  function compareLine(prevVal,labelBn,labelEn,projected){
+    if(!prevVal)return;
+    var diff=round2(projected-prevVal);
+    var pct=round2(diff/Math.abs(prevVal)*100);
+    bn.push('• '+labelBn+' ছিল '+aiTk(prevVal)+' — এই গতিতে '+
+      (diff>0?'বেশি':'কম')+' হতে পারে '+aiTk(Math.abs(diff))+
+      ' ('+(diff>0?'+':'')+pct+'%)।');
+    en.push('• '+labelEn+' was '+aiTk(prevVal)+' — at this pace '+
+      aiTk(Math.abs(diff))+' '+(diff>0?'more':'less')+
+      ' ('+(diff>0?'+':'')+pct+'%).');}
+  if(fp.horizon.indexOf('nextDays:')===0||fp.horizon==='nextMonth'||
+     fp.horizon==='nextWeek'||fp.horizon==='nextYear'){
+    var d=new Date(endMs),days,labelBn,labelEn,prevVal,prevBn,prevEn;
+    if(fp.horizon.indexOf('nextDays:')===0){days=+fp.horizon.slice(9);
+      labelBn='আগামী '+days+' দিনে';labelEn='in the next '+days+' days';
+      prevVal=val({start:dstr(endMs-(days-1)*864e5),end:today});
+      prevBn='গত '+days+' দিনে';prevEn='the last '+days+' days';}
+    else if(fp.horizon==='nextMonth'){
+      days=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+2,0)).getUTCDate();
+      labelBn='আগামী মাসে';labelEn='next month';
+      var lm=aiPeriod('গত মাস',today);prevVal=val(lm);
+      prevBn='গত মাসে';prevEn='Last month';}
+    else if(fp.horizon==='nextWeek'){days=7;
+      labelBn='আগামী সপ্তাহে';labelEn='next week';
+      var lw=aiPeriod('গত সপ্তাহ',today);prevVal=val(lw);
+      prevBn='গত সপ্তাহে';prevEn='Last week';}
+    else{days=365;labelBn='আগামী বছরে';labelEn='next year';
+      var ly=aiPeriod('গত বছর',today);prevVal=val(ly);
+      prevBn='গত বছরে';prevEn='Last year';}
+    var proj=round2(avg30*days);
+    bn.push(labelBn+' '+nameBn+' হতে পারে আনুমানিক '+aiTk(proj)+
+      ' ('+days+' দিন × শেষ ৩০ দিনের দৈনিক গড় '+aiTk(avg30)+')।');
+    en.push(nameEn+' '+labelEn+' could be about '+aiTk(proj)+
+      ' ('+days+' days × last-30-day daily average '+aiTk(avg30)+').');
+    bandLine(round2(Math.min(avg7,avg30)*days),round2(Math.max(avg7,avg30)*days));
+    compareLine(prevVal,prevBn,prevEn,proj);
+  }else{
+    var per,labelBn2,labelEn2,prevQ,prevBn2,prevEn2;
+    if(fp.horizon==='weekEnd'){per=aiPeriod('এই সপ্তাহ',today);
+      var dow=new Date(endMs).getUTCDay(),back=(dow+1)%7;
+      per={start:per.start,end:dstr(endMs+(6-back)*864e5)};
+      labelBn2='সপ্তাহ শেষে';labelEn2='by week end';
+      prevQ='গত সপ্তাহ';prevBn2='গত সপ্তাহে';prevEn2='Last week';}
+    else if(fp.horizon==='yearEnd'){per=aiPeriod('এই বছর',today);
+      per={start:per.start,end:today.slice(0,5)+'12-31'};
+      labelBn2='বছর শেষে';labelEn2='by year end';
+      prevQ='গত বছর';prevBn2='গত বছরে';prevEn2='Last year';}
+    else{per=aiPeriod('এই মাস',today);
+      var dd=new Date(endMs);
+      var lastDay=new Date(Date.UTC(dd.getUTCFullYear(),dd.getUTCMonth()+1,0)).getUTCDate();
+      per={start:per.start,end:today.slice(0,8)+String(lastDay).padStart(2,'0')};
+      labelBn2='মাস শেষে';labelEn2='by month end';
+      prevQ='গত মাস';prevBn2='গত মাসে';prevEn2='Last month';}
+    var startMs=Date.parse(per.start+'T00:00:00Z');
+    var totalDays=Math.round((Date.parse(per.end+'T00:00:00Z')-startMs)/864e5)+1;
+    var elapsed=Math.round((endMs-startMs)/864e5)+1;
+    var remaining=Math.max(0,totalDays-elapsed);
+    var soFar=val({start:per.start,end:today});
+    var pace=elapsed>0?round2(soFar/elapsed):0;
+    var projected=round2(soFar+pace*remaining);
+    bn.push(labelBn2+' '+nameBn+' দাঁড়াতে পারে আনুমানিক '+aiTk(projected)+
+      '। এখন পর্যন্ত ('+elapsed+'/'+totalDays+' দিন) হয়েছে '+aiTk(soFar)+
+      ', দৈনিক গড় '+aiTk(pace)+', বাকি '+remaining+' দিন।');
+    en.push(nameEn+' '+labelEn2+' could reach about '+aiTk(projected)+
+      '. So far ('+elapsed+'/'+totalDays+' days) '+aiTk(soFar)+
+      ', daily average '+aiTk(pace)+', '+remaining+' days left.');
+    var alts=[projected,round2(soFar+avg7*remaining),round2(soFar+avg30*remaining)];
+    bandLine(Math.min.apply(null,alts),Math.max.apply(null,alts));
+    compareLine(val(aiPeriod(prevQ,today)),prevBn2,prevEn2,projected);
+  }
+  if(metric==='expenses'){
+    bn.push('(খরচ ভাড়ার মতো বড় খাতে একবারে আসে, তাই খরচের forecast বিক্রির চেয়ে কম নিশ্চিত।)');
+    en.push('(Expenses land in lump sums like rent, so this forecast is less certain than sales.)');}
+  bn.push('(এটা নিজের হিসাবের গতি থেকে অনুমান — গ্যারান্টি নয়; বড় order/ছুটি/বাজার বদলালে হিসাব বদলাবে।)');
+  en.push('(An estimate from your own pace — not a guarantee; a big order, holiday or market shift will change it.)');
+  return out(bn.join('\n'),en.join('\n'));}
+
+
 function aiAnswer(question,data,today,role,context){
   data=data||{};today=String(today||new Date().toISOString().slice(0,10)).slice(0,10);
   var intent=aiIntent(question,context),money=aiCanSeeMoney(role);
@@ -10394,14 +10540,16 @@ function aiAnswer(question,data,today,role,context){
       'This figure is for Manager/Owner — profit figures are not shown for your role.','');}
   var whyAns=aiWhyAnswer(question,data,today,role,context);
   if(whyAns)return whyAns;
+  var fcAns=aiForecastAnswer(question,data,today,role,context);
+  if(fcAns)return fcAns;
   var r=aiAssistantInsights(data,today,role);
   var entAns=aiEntityAnswer(question,data,today,role);
   if(entAns&&(intent==='unknown'||intent==='due'||intent==='reorder'||
      intent==='expiry'||intent==='top'||intent==='today'||intent==='profit'||entAns.intent==='clarify'||
      /দাম|আছে|পাওয়া|price|ache|dam/.test(aiNorm(question))))return entAns;
   if(intent==='help'){
-    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
-      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
+    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), মাস শেষে/আগামী মাসে কত হতে পারে (“মাস শেষে বিক্রি কত দাঁড়াবে?” — দৈনিক গতি থেকে rangeসহ অনুমান), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
+      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what it may reach by month end or next month ("what might sales reach by month end?" — a range from your daily pace), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
   if(intent==='compare'){
     var sN=aiNorm(question);
     var metric=/লাভ/.test(sN)?'profit':(/খরচ/.test(sN)?'expenses':'total');
@@ -10573,7 +10721,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
   productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
-  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric};
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -16663,7 +16811,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v161',
+    mode:state.settings.membershipMode,appVersion:'v162',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
