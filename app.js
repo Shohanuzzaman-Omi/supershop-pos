@@ -11819,7 +11819,7 @@ function findReturnSale(){
   returnSale=q?state.sales.find(function(s){return s.invoice.toLowerCase()===q;})||null:null;
   var box=$('return-box');
   if(!q){box.innerHTML='';return;}
-  if(!returnSale){box.innerHTML='<p class="danger">Invoice পাওয়া যায়নি — আগে একটি sale করুন, তারপর সেই invoice নম্বর দিন।</p>';return;}
+  if(!returnSale){box.innerHTML='<p class="danger">'+LB('Invoice পাওয়া যায়নি।','Invoice not found.')+'</p>';return;}
   var already={};
   state.returns.filter(function(r){return r.invoice===returnSale.invoice;})
     .forEach(function(r){r.items.forEach(function(l){already[l.productId]=(already[l.productId]||0)+l.qty;});});
@@ -11890,7 +11890,7 @@ function processReturn(){
   emitEvent('SALE_RETURNED',rec.invoice,{id:rec.id,invoice:rec.invoice,customerId:rec.customerId||'',items:rec.items,refundTotal:rec.refundTotal,method:method,reason:rec.reason||''});
   audit('sales_return',rec.id+' vs '+rec.invoice+' refund '+money(rec.refundTotal)+' via '+method+(rec.reason?' — '+rec.reason:''));
   save();returnSale=null;$('return-invoice').value='';$('return-box').innerHTML='';
-  renderPOS();toast(LB('ফেরত ','Return ')+rec.id+LB(' সেভ হয়েছে · ফেরত টাকা ',' saved · Refund ')+money(rec.refundTotal)+' ('+method+')'+(giftCode?' · 🎁 '+giftCode:''));
+  var rp2=$('return-panel');if(rp2)rp2.hidden=true;renderHistory();toast(LB('ফেরত ','Return ')+rec.id+LB(' সেভ হয়েছে · ফেরত টাকা ',' saved · Refund ')+money(rec.refundTotal)+' ('+method+')'+(giftCode?' · 🎁 '+giftCode:''));
 }
 
 /* print */
@@ -12140,7 +12140,9 @@ function renderHistory(){
   document.querySelectorAll('[data-hview]').forEach(function(b){b.onclick=function(){viewDocument(findDoc(b.dataset.hview));};});
   document.querySelectorAll('[data-hprint]').forEach(function(b){b.onclick=function(){var d=findDoc(b.dataset.hprint);if(d)printReceipt(d,true);};});
   document.querySelectorAll('[data-hreturn]').forEach(function(b){b.onclick=function(){
-    showScreen('pos');$('return-invoice').value=b.dataset.hreturn;findReturnSale();};});
+    var rp=$('return-panel');if(rp)rp.hidden=false;
+    $('return-invoice').value=b.dataset.hreturn;findReturnSale();
+    if(rp&&rp.scrollIntoView)rp.scrollIntoView({behavior:'smooth',block:'start'});};});
   document.querySelectorAll('[data-hedit]').forEach(function(b){b.onclick=function(){editQuotation(findDoc(b.dataset.hedit));};});
   document.querySelectorAll('[data-hconvert]').forEach(function(b){b.onclick=function(){convertQuotation(findDoc(b.dataset.hconvert));};});
   document.querySelectorAll('[data-hdup]').forEach(function(b){b.onclick=function(){duplicateQuotation(findDoc(b.dataset.hdup));};});
@@ -15796,7 +15798,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v146',
+    mode:state.settings.membershipMode,appVersion:'v147',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -16281,7 +16283,6 @@ document.addEventListener('DOMContentLoaded',function(){
   if($('hold-search'))$('hold-search').addEventListener('input',renderHolds);
   ['hold-name','hold-note'].forEach(function(id){var el=$(id);if(el)el.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();parkCart();}});});
   $('checkout-btn').onclick=openCheckout;
-  $('return-find').onclick=findReturnSale;
   document.querySelectorAll('[data-invpanel]').forEach(function(b){
     b.onclick=function(){showInvPanel(b.dataset.invpanel,true);};});
   if($('lbl-search'))$('lbl-search').addEventListener('input',renderLabels);
@@ -16368,7 +16369,6 @@ document.addEventListener('DOMContentLoaded',function(){
     if($(id))$(id).addEventListener('change',renderStockAdjust);});
   if($('trf-send'))$('trf-send').onclick=sendTransfer;
   if($('trf-receive'))$('trf-receive').onclick=receiveTransfer;
-  $('return-invoice').addEventListener('keydown',function(e){if(e.key==='Enter')findReturnSale();});
   $('pay-cancel').onclick=function(){$('pay-modal').classList.remove('open');};
   ['cash','bkash','nagad','card','baki'].forEach(function(m){$('pay-'+m).addEventListener('input',function(){
     if(m==='cash')$('pay-tendered').value=$('pay-cash').value;updatePayBalance();});});

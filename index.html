@@ -179,14 +179,6 @@
           <div id="hold-list" class="hold-list"></div>
           <div id="last-sale" class="last-sale"></div>
           </details>
-          <details class="pos-sec pos-sec-returns">
-          <summary class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">↩️</span><span data-bn="ফেরত" data-en="Returns">ফেরত</span><span class="pos-returns-hint" data-bn="খুলতে চাপ দিন" data-en="tap to open">খুলতে চাপ দিন</span></summary>
-          <label><span data-bn="আসল ইনভয়েস নম্বর" data-en="Original invoice number">আসল ইনভয়েস নম্বর</span>
-            <input id="return-invoice" placeholder="e.g. INV-12345678" autocomplete="off"></label>
-          <button id="return-find" class="btn btn-ghost"><span data-bn="ইনভয়েস খুঁজুন" data-en="Find invoice">ইনভয়েস খুঁজুন</span></button>
-          <div id="return-box"></div>
-          <p class="muted"><span data-bn="বাতিল, ১০%-এর বেশি ছাড়, সীমার বেশি Due ও ফেরতে ম্যানেজার/মালিক লাগবে; সেলসম্যান হলে সুপারভাইজার PIN চাইবে।" data-en="Void, discount over 10%, due over limit and returns need a manager/owner; a salesman will be asked for a supervisor PIN.">বাতিল, ১০%-এর বেশি ছাড়, সীমার বেশি Due ও ফেরতে ম্যানেজার/মালিক লাগবে; সেলসম্যান হলে সুপারভাইজার PIN চাইবে।</span></p>
-          </details>
           </div>
         </div>
       </div>
@@ -770,6 +762,12 @@
       <div class="panel table-wrap"><table class="table dense">
         <thead id="hist-head"></thead><tbody id="hist-table"></tbody></table></div>
       <div id="hist-detail" class="panel"></div>
+      <div class="panel" id="return-panel" hidden>
+        <h3><span data-bn="↩️ ফেরত" data-en="↩️ Returns">↩️ ফেরত</span></h3>
+        <input id="return-invoice" type="hidden">
+        <div id="return-box"></div>
+        <p class="muted"><span data-bn="বাতিল, ১০%-এর বেশি ছাড়, সীমার বেশি Due ও ফেরতে ম্যানেজার/মালিক লাগবে; সেলসম্যান হলে সুপারভাইজার PIN চাইবে।" data-en="Void, discount over 10%, due over limit and returns need a manager/owner; a salesman will be asked for a supervisor PIN.">বাতিল, ১০%-এর বেশি ছাড়, সীমার বেশি Due ও ফেরতে ম্যানেজার/মালিক লাগবে; সেলসম্যান হলে সুপারভাইজার PIN চাইবে।</span></p>
+      </div>
       <div class="panel" id="discount-watch-panel">
         <h3><span data-bn="🏷️ ছাড় নজর — লাভ কোথায় কমছে (শেষ ৩০ দিন)" data-en="🏷️ Discount watch — where margin leaks (last 30 days)">🏷️ ছাড় নজর — লাভ কোথায় কমছে (শেষ ৩০ দিন)</span></h3>
         <p class="muted"><span data-bn="মোট কত ছাড় (কুপনসহ) গেছে, বিক্রির কত শতাংশ, কোন বিলে সবচেয়ে বড় ছাড় আর কে দিয়েছেন। এটা শুধু হিসাবের ছবি — দাম বা ছাড় নিজে থেকে বদলায় না।" data-en="Total discount given (including coupons), its share of sales, the biggest-discount bills and who gave them. This is only a picture — no price or discount changes by itself.">মোট কত ছাড় (কুপনসহ) গেছে, বিক্রির কত শতাংশ, কোন বিলে সবচেয়ে বড় ছাড় আর কে দিয়েছেন। এটা শুধু হিসাবের ছবি — দাম বা ছাড় নিজে থেকে বদলায় না।</span></p>
@@ -1619,6 +1617,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=146"></script>
+<script src="app.js?v=147"></script>
 </body>
 </html>
