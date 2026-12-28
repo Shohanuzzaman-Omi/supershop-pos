@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=93">
+<link rel="stylesheet" href="styles.css?v=94">
 </head>
 <body>
 <div class="layout">
@@ -48,6 +48,7 @@
       <button data-nav="history"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12h6M9 16h6" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="history">বিক্রি / কোটেশন</span></button>
       <button data-nav="customers"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-3.5 3.5-5 7-5s6 1.5 7 5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="customers">কাস্টমার / Due</span></button>
       <button data-nav="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="reports">রিপোর্ট</span></button>
+      <button data-nav="ai"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8V4M8 4h8" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="13" r="1.3" fill="currentColor"/><circle cx="15" cy="13" r="1.3" fill="currentColor"/></svg><span data-i18n="ai">AI Assistant</span></button>
       <button data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="settings">সেটিংস</span></button>
       <button data-nav="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.7-.9 1.7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="17.2" r="1.3" fill="currentColor"/></svg><span data-i18n="help">সাহায্য</span></button>
     </nav>
@@ -1136,6 +1137,35 @@
     </section>
 
     <!-- Settings -->
+    <!-- AI Assistant (free, rule-based, own data) -->
+    <section id="screen-ai" class="screen">
+      <div class="ai-top">
+        <span class="ai-top-ico" aria-hidden="true">🤖</span>
+        <div>
+          <h1 data-i18n="ai">AI Assistant</h1>
+          <p data-bn="দোকানের নিজের হিসাব থেকে উত্তর দেয় — বাইরের AI নয়, internet লাগে না, খরচও নেই।" data-en="Answers from your own shop records — no external AI, no internet, no cost.">দোকানের নিজের হিসাব থেকে উত্তর দেয় — বাইরের AI নয়, internet লাগে না, খরচও নেই।</p>
+        </div>
+      </div>
+      <div id="ai-day" class="ai-day"></div>
+      <div class="panel">
+        <h3><span data-bn="⚡ আগে যা দেখবেন" data-en="⚡ Look at these first">⚡ আগে যা দেখবেন</span></h3>
+        <div id="ai-insights" class="ai-insights"></div>
+        <div class="btn-row ai-brief-row">
+          <button id="ai-copy-brief" class="btn btn-ghost" type="button"><span data-bn="📋 আজকের ছবি copy" data-en="📋 Copy today's brief">📋 আজকের ছবি copy</span></button>
+          <a id="ai-wa-brief" class="btn btn-ghost" href="https://wa.me/" target="_blank" rel="noopener"><span data-bn="💬 WhatsApp-এ পাঠান" data-en="💬 Send on WhatsApp">💬 WhatsApp-এ পাঠান</span></a>
+        </div>
+      </div>
+      <div class="panel">
+        <h3><span data-bn="💬 জিজ্ঞেস করুন" data-en="💬 Ask">💬 জিজ্ঞেস করুন</span></h3>
+        <div id="ai-chat" class="ai-chat" aria-live="polite"></div>
+        <div id="ai-chips" class="ai-chips"></div>
+        <div class="ai-ask-row">
+          <input id="ai-input" class="search" type="text" autocomplete="off" placeholder="জিজ্ঞেস করুন… যেমন: কোন পণ্য শেষ হবে?">
+          <button id="ai-ask" class="btn btn-primary" type="button"><span data-bn="জিজ্ঞেস করুন" data-en="Ask">জিজ্ঞেস করুন</span></button>
+        </div>
+      </div>
+    </section>
+
         <!-- Help / সাহায্য (run87: same topics as the PDF manual) -->
     <section id="screen-help" class="screen">
       <div class="help-top">
@@ -1583,11 +1613,12 @@
   <button data-nav="history"><span data-i18n="history">বিক্রি/কোটেশন</span></button>
   <button data-nav="customers"><span data-i18n="customers">Due</span></button>
   <button data-nav="reports"><span data-i18n="reports">রিপোর্ট</span></button>
+  <button data-nav="ai"><span data-i18n="ai">AI</span></button>
   <button data-nav="settings"><span data-i18n="settings">সেটিংস</span></button>
   <button data-nav="help"><span data-i18n="help">সাহায্য</span></button>
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=143"></script>
+<script src="app.js?v=144"></script>
 </body>
 </html>
