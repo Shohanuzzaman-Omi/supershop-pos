@@ -2996,3 +2996,48 @@ html[data-theme="dark"] .pos-sec-items{background:#12241a}
 html[data-theme="dark"] .pos-sec-charges{background:#12202e}
 html[data-theme="dark"] .pos-sec-actions{background:#171d33}
 @media (prefers-reduced-motion:reduce){.more-sheet-panel{animation:none}}
+
+/* v157 mobile table cards: on phones every data table row becomes a
+   clean app-style card (label : value) instead of a squeezed desktop
+   table that needs sideways scrolling. Desktop/tablet unchanged.
+   Heatmap matrix and .no-mcards opt out. Labels come from the table
+   header via data-m-label (set in app.js, follows BN/EN). */
+@media (max-width:700px){
+  .table-wrap:has(> table.table:not(.heat-table):not(.no-mcards)){overflow-x:visible}
+  .rep-group .table-wrap:has(> table.table:not(.heat-table):not(.no-mcards)){max-height:none;overflow:visible;border:0}
+  table.table:not(.heat-table):not(.no-mcards){display:block;width:100%}
+  table.table:not(.heat-table):not(.no-mcards) thead{display:none}
+  table.table:not(.heat-table):not(.no-mcards) tbody tr:first-child:has(> th){display:none}
+  table.table:not(.heat-table):not(.no-mcards) tbody,
+  table.table:not(.heat-table):not(.no-mcards) tfoot{display:block}
+  table.table:not(.heat-table):not(.no-mcards) tbody tr,
+  table.table:not(.heat-table):not(.no-mcards) tfoot tr{display:block;background:var(--card);
+    border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:0 0 10px;
+    box-shadow:0 1px 3px rgba(10,40,20,.06)}
+  table.table:not(.heat-table):not(.no-mcards) tfoot tr{background:#eef4ee;font-weight:700}
+  html[data-theme="dark"] table.table:not(.heat-table):not(.no-mcards) tfoot tr{background:#1b2f22}
+  table.table:not(.heat-table):not(.no-mcards) td{position:relative;display:block;
+    padding:5px 0 5px 40%;border:0;background:transparent!important;
+    text-align:right;font-size:14px;min-height:24px;overflow-wrap:break-word}
+  table.table:not(.heat-table):not(.no-mcards) td[data-m-label]:not([data-m-label=""])::before{
+    content:attr(data-m-label);position:absolute;left:0;top:6px;width:36%;
+    text-align:left;font-weight:600;color:var(--muted);font-size:13px;line-height:1.3}
+  table.table:not(.heat-table):not(.no-mcards) td:first-child:not(:has(> input[type="checkbox"]:only-child)){
+    padding:2px 0 8px;margin-bottom:4px;text-align:left;font-size:15.5px;font-weight:700;
+    line-height:1.35;border-bottom:1px dashed var(--line)}
+  table.table:not(.heat-table):not(.no-mcards) td:first-child[data-m-label]::before{content:none}
+  table.table:not(.heat-table):not(.no-mcards) td[colspan]{padding-left:0;text-align:center}
+  table.table:not(.heat-table):not(.no-mcards) td[colspan][data-m-label]::before{content:none}
+  table.table:not(.heat-table):not(.no-mcards) td:empty{display:none}
+  /* action cells: full width, buttons wrap as big touch targets */
+  table.table:not(.heat-table):not(.no-mcards) td:has(> .mini-btn),
+  table.table:not(.heat-table):not(.no-mcards) td:has(> button){padding-left:0;text-align:left}
+  table.table:not(.heat-table):not(.no-mcards) td:has(> .mini-btn)[data-m-label]:not([data-m-label=""])::before,
+  table.table:not(.heat-table):not(.no-mcards) td:has(> button)[data-m-label]:not([data-m-label=""])::before{
+    position:static;display:block;width:auto;margin:2px 0 6px}
+  table.table:not(.heat-table):not(.no-mcards) td .mini-btn{min-height:40px;padding:8px 14px;
+    margin:0 6px 6px 0;white-space:nowrap}
+  table.table:not(.heat-table):not(.no-mcards) td input,
+  table.table:not(.heat-table):not(.no-mcards) td select{min-height:44px;max-width:100%}
+  table.table:not(.heat-table):not(.no-mcards) td.num{white-space:normal}
+}

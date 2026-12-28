@@ -16348,7 +16348,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v156',
+    mode:state.settings.membershipMode,appVersion:'v157',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -17950,3 +17950,46 @@ document.addEventListener('DOMContentLoaded',function(){
     if(el&&!el.hidden&&!document.hidden)recheckSubscription('interval');},60000);
 });
 }
+
+/* v157 mobile table cards: copy each table's header text onto its body
+   cells as data-m-label so the phone card layout can show label:value.
+   Runs after every render (MutationObserver, debounced) and follows
+   BN/EN because it re-reads the live header text. Heatmap matrix and
+   .no-mcards tables are left as real tables. */
+(function(){
+  if(typeof document==='undefined'||typeof window==='undefined')return;
+  function labelMobileTables(){
+    var tables=document.querySelectorAll('table.table:not(.heat-table):not(.no-mcards)');
+    tables.forEach(function(table){
+      var headRow=table.querySelector('thead tr')||table.querySelector('tr');
+      if(!headRow)return;
+      var labels=[];
+      headRow.querySelectorAll('th,td').forEach(function(th){
+        var text=(th.textContent||'').replace(/\s+/g,' ').trim();
+        var span=parseInt(th.getAttribute('colspan')||'1',10)||1;
+        for(var i=0;i<span;i++)labels.push(text);
+      });
+      if(!labels.length)return;
+      table.querySelectorAll('tbody tr, tfoot tr').forEach(function(tr){
+        var col=0;
+        tr.querySelectorAll(':scope > td').forEach(function(td){
+          var span=parseInt(td.getAttribute('colspan')||'1',10)||1;
+          var label=(span>1||col===0)?'':(labels[col]||'');
+          if(td.getAttribute('data-m-label')!==label)td.setAttribute('data-m-label',label);
+          col+=span;
+        });
+      });
+    });
+  }
+  var timer=null;
+  function schedule(){if(timer)clearTimeout(timer);timer=setTimeout(labelMobileTables,150);}
+  function start(){
+    labelMobileTables();
+    if(window.MutationObserver){
+      new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);
+  else start();
+  window.labelMobileTables=labelMobileTables;
+})();
