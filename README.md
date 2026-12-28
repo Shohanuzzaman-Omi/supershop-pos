@@ -1781,3 +1781,14 @@ real auto.
   in the banner corner, desktop unchanged.
 - Cart duplicate quotation checkbox removed; top Sale/Quotation
   switch is the only mode control (quotation: no stock, no payment).
+
+## v154 — Sales More filters collapsible
+- Sales/Quotations basic filters stay visible as before; the
+  "More filters" group (Category, Status, Payment method,
+  Customer type, Sold by) is now collapsed by default behind a
+  "More filters / আরও ফিল্টার" toggle and expands below on click.
+- Active-count badge on the toggle while any More filter is set,
+  so a hidden applied filter is never forgotten; Reset clears it.
+- Cashier keeps full filters incl. the toggle; summary/detail/
+  watch/Print stay Manager/Owner only. Light+dark contrast kept.
+  app.js?v=154, styles.css?v=103, sw supershop-pos-v158.

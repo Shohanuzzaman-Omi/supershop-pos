@@ -137,7 +137,25 @@ label{display:block;margin:8px 0;font-weight:500}
 .hist-preset{padding:7px 12px;border-radius:999px}
 .hist-preset.active{background:#7c3aed;color:#fff;border-color:#7c3aed}
 .hist-filter-more{border-top:1px dashed #e5e7eb;padding-top:12px}
-.hist-more-title{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;margin-bottom:10px}
+/* v154: More filters collapsed by default, expands below on click */
+.hist-more-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;
+  padding:10px 14px;border:1px solid #d1d5db;border-radius:9px;background:#f9fafb;
+  color:#374151;font:inherit;font-size:13px;font-weight:700;letter-spacing:.02em;
+  cursor:pointer;text-align:left}
+.hist-more-toggle:hover{background:#f3f4f6}
+.hist-more-toggle:focus-visible{outline:2px solid rgba(124,58,237,.45);outline-offset:2px}
+.hist-more-active{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;
+  background:#7c3aed;color:#fff;font-size:12px;font-weight:700;letter-spacing:0}
+.hist-more-chevron{margin-left:auto;font-size:16px;line-height:1;transition:transform .25s ease}
+.hist-more-toggle[aria-expanded="true"] .hist-more-chevron{transform:rotate(180deg)}
+.hist-more-panel{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
+  transition:grid-template-rows .28s ease,opacity .28s ease,visibility 0s linear .28s}
+.hist-more-panel.open{grid-template-rows:1fr;opacity:1;visibility:visible;
+  transition:grid-template-rows .28s ease,opacity .28s ease}
+.hist-more-panel-inner{overflow:hidden;min-height:0}
+.hist-more-panel .hist-more-grid{padding-top:12px}
+@media (prefers-reduced-motion:reduce){
+  .hist-more-panel,.hist-more-chevron{transition:none}}
 .hist-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
 .hist-more-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 .hist-filter-grid label{min-width:0;display:flex;flex-direction:column;gap:6px}
@@ -2877,3 +2895,10 @@ html[data-theme="dark"] .pos-cart .btn-row.pos-actions{background:#1d2440;color:
 html[data-theme="dark"] .void-btn:hover{background:#47241f;color:#ffb4ac}
 html[data-theme="dark"] .discount-row input,html[data-theme="dark"] .coupon-row input{
   background:#0f1a13;color:var(--ink);border-color:#3a5041}
+
+/* v154 More filters toggle: dark surfaces keep AA contrast */
+html[data-theme="dark"] .hist-filter-more{border-top-color:var(--line)}
+html[data-theme="dark"] .hist-more-toggle{background:var(--surface2);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .hist-more-toggle:hover{background:var(--surface3);color:var(--ink)}
+html[data-theme="dark"] .hist-more-toggle:focus-visible{outline-color:rgba(167,139,250,.6)}
+html[data-theme="dark"] .hist-more-active{background:#7c3aed;color:#fff}

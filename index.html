@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=102">
+<link rel="stylesheet" href="styles.css?v=103">
 </head>
 <body>
 <div class="layout">
@@ -741,7 +741,13 @@
             <span id="hist-active-filters" class="muted"></span>
           </div>
           <div class="hist-filter-more">
-            <div class="hist-more-title"><span data-bn="আরও ফিল্টার" data-en="More filters">More filters</span></div>
+            <button id="hist-more-toggle" class="hist-more-toggle" type="button" aria-expanded="false" aria-controls="hist-more-panel">
+              <span data-bn="আরও ফিল্টার" data-en="More filters">More filters</span>
+              <span id="hist-more-active" class="hist-more-active" hidden></span>
+              <span class="hist-more-chevron" aria-hidden="true">▾</span>
+            </button>
+            <div id="hist-more-panel" class="hist-more-panel" aria-hidden="true">
+             <div class="hist-more-panel-inner">
             <div class="hist-filter-grid hist-more-grid">
               <label><span data-bn="ক্যাটাগরি" data-en="Category">Category</span>
                 <select id="hist-category"></select></label>
@@ -756,6 +762,8 @@
                 <select id="hist-custtype"></select></label>
               <label><span data-bn="বিক্রি করেছেন" data-en="Sold by">Sold by</span>
                 <select id="hist-soldby"></select></label>
+            </div>
+             </div>
             </div>
           </div>
         </div>
@@ -1682,6 +1690,6 @@
 </nav>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=153"></script>
+<script src="app.js?v=154"></script>
 </body>
 </html>
