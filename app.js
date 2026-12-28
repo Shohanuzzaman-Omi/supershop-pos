@@ -16970,7 +16970,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v164',
+    mode:state.settings.membershipMode,appVersion:'v165',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
