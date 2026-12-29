@@ -9931,6 +9931,7 @@ var AI_SUGGESTIONS=[
   {id:'peak',bn:'কোন সময়ে বিক্রি সবচেয়ে বেশি?',en:'When do we sell the most?'},
   {id:'ordercost',bn:'order দিতে কত টাকা লাগবে?',en:'How much will the reorder cost?'},
   {id:'supplier',bn:'কোন supplier-কে কত দিতে হবে?',en:'How much do we owe each supplier?'},
+  {id:'leak',bn:'এই মাসে ফেরত আর ছাড়ে কত গেছে?',en:'How much went to returns and discount this month?'},
   {id:'help',bn:'তুমি কী কী পারো?',en:'What can you do?'}];
 
 /* v155 understanding engine: the same store question arrives in Bangla,
@@ -9966,7 +9967,7 @@ function aiNorm(q){
     product:'পণ্য',products:'পণ্য',item:'পণ্য',items:'পণ্য',koto:'কত',
     kon:'কোন',kar:'কার',beshi:'বেশি',besi:'বেশি',kom:'কম',
     cholche:'চলছে',chole:'চলছে',anbo:'কিনতে হবে',kinbo:'কিনতে হবে',
-    kinte:'কিনতে',ferot:'ফেরত',return:'ফেরত',returns:'ফেরত',
+    kinte:'কিনতে',ferot:'ফেরত',return:'ফেরত',returns:'ফেরত',chhar:'ছাড়',kupon:'কুপন',coupon:'কুপন',
     refund:'ফেরত',char:'ছাড়',discount:'ছাড়',nosto:'নষ্ট',
     customer:'কাস্টমার',customers:'কাস্টমার',taka:'টাকা',holo:'হলো',
     hoyeche:'হয়েছে',hoiche:'হয়েছে',gese:'গেছে',geche:'গেছে',
@@ -10156,6 +10157,7 @@ function aiFollowUps(intent){
     peak:[['কোন দিনে বিক্রি সবচেয়ে বেশি?','Which weekday sells most?'],['শুক্রবারে বিক্রি কেমন হয়?','How are Fridays?'],['আজকের বিক্রি কত?','Sales today?']],
     reordercost:[['কোন supplier-কে কত দিতে হবে?','How much do we owe each supplier?'],['কোন পণ্য শেষ হবে? order list দাও','What will run out? Order list'],['৩০ দিনের জন্য order দিতে কত লাগবে?','What would a 30-day order cost?']],
     supplier:[['order দিতে কত টাকা লাগবে?','How much will the reorder cost?'],['কার কাছ থেকে সবচেয়ে বেশি মাল কিনি?','Who do we buy the most from?'],['আজকের বিক্রি কত?','Sales today?']],
+    leak:[['এই মাসে ফেরত আর ছাড়ে কত গেছে?','How much went to returns and discount this month?'],['কে সবচেয়ে বেশি ছাড় দিয়েছে?','Who gave the most discount?'],['কোন পণ্য বারবার ফেরত আসে?','Which product keeps coming back?']],
     clarify:[['আজকের বিক্রি কত?','Sales today?'],['কার Due সবচেয়ে বেশি?','Who owes the most due?']],
     unknown:[['আজকের বিক্রি কত?','How much did we sell today?'],
       ['কোন পণ্য শেষ হবে?','What will run out?'],
@@ -10438,6 +10440,7 @@ function aiWhyAnswer(question,data,today,role,context){
    Still free/rule-based; an estimate from records, never a guarantee. */
 function aiForecastParse(s,context){
   if(/মেয়াদ|কোন পণ্য|কোন পন্য/.test(s))return null;
+  if(/ফেরত|ছাড়/.test(s)&&!/বিক্রি|লাভ|খরচ/.test(s))return null;
   var marker=/forecast/.test(s)||
     /(মাস|সপ্তাহ|বছর)(ের)? শেষে/.test(s)||
     /হতে পারে|দাঁড়াবে|দাড়াবে/.test(s)||
@@ -11377,6 +11380,261 @@ function aiSupplierAnswer(question,data,today,role,context){
       ' — usable on the next purchase.');}
   return out(bn2.join('\n'),en2.join('\n'));}
 
+/* v173 returns + discount deep-dive (run 10/10, final): the last two
+   shallow answers. "ফেরত কত গেছে, কোন পণ্য বারবার ফিরছে?", "ছাড়ে কত
+   গেছে, কে বেশি ছাড় দিয়েছে?", "ferot ar chhare koto gelo", "how much
+   discount did we give" — however phrased, over the asked period
+   (default last 30 days). Returns: count, refund total and rate vs
+   sales, cash/mobile vs due/credit split, most-returned products with
+   bars, reasons, repeat customers, who processed, big refunds,
+   not-restocked loss. Discount: total (manual + coupon) and % of
+   gross, discounted bills, big-discount bills, who gave most, biggest
+   bills. Both together: total leak and its size beside profit, with
+   data-based next steps. Discount money stays Manager/Owner (as
+   before); a cashier keeps the returns count/total/product picture
+   they already had, never discount or profit figures. Causal "কেন"
+   stays with the why answer, expiry markdown with expiry, dead-stock
+   clearing with dead. Still free/rule-based over shop data. */
+function aiLeakAnswer(question,data,today,role,context){
+  var s=aiNorm(question);
+  var retQ=/ফেরত/.test(s),discQ=/ছাড়|কুপন/.test(s);
+  var inherit=context&&context.intent==='leak'&&
+    (/^(আর|তাহলে)\b/.test(s)||s.split(' ').length<=4)&&
+    !/বিক্রি|লাভ|খরচ|due|বাকি|কাস্টমার|order|মেয়াদ|ক্যাশ|bkash|supplier/.test(s);
+  if(!retQ&&!discQ&&!inherit)return null;
+  if(/(^| )কেন( |$)|কারণ/.test(s))return null;
+  if(/মেয়াদ|আটকে|চলে না|dead|slow/.test(s))return null;
+  /* "কত ছাড় দেব/দিলে ভালো হবে" asks advice on giving, not records. */
+  if(discQ&&!retQ&&/দিলে|দেব|দেওয়া উচিত|বসাব|কমাব/.test(s)&&
+     !/দিয়েছ|দেওয়া হয়েছ|গেছে/.test(s))return null;
+  var mode=retQ&&discQ?'both':(retQ?'returns':(discQ?'discount':'both'));
+  var money=aiCanSeeMoney(role);
+  var endMs=Date.parse(today+'T00:00:00Z');
+  var per;
+  if(aiHasPeriod(s)){var p=aiPeriod(question,today);
+    per={start:p.start,end:p.end,labelBn:p.labelBn,labelEn:p.labelEn,
+      days:Math.round((Date.parse(p.end+'T00:00:00Z')-
+        Date.parse(p.start+'T00:00:00Z'))/864e5)+1};}
+  else if(inherit&&context.period)per=context.period;
+  else per={start:new Date(endMs-29*864e5).toISOString().slice(0,10),
+    end:today,days:30,labelBn:'শেষ 30 দিনে',labelEn:'in the last 30 days'};
+  function out(bn,en){return {intent:'leak',answerBn:bn,answerEn:en,
+    go:'history',period:per,followUps:aiFollowUps('leak')};}
+  function inPer(d){d=String(d||'').slice(0,10);
+    return d>=per.start&&d<=per.end;}
+  function bar(v,max){var n=max>0?Math.max(1,Math.round(v/max*10)):1;
+    var out2='';for(var i=0;i<n;i++)out2+='█';return out2;}
+  /* --- sales side: gross, discount, coupon, profit, who gave --- */
+  var invoices=0,gross=0,salesTotal=0,profit=0,disc=0,coupon=0,
+    discInvoices=0,bigDisc=0,byGiver={},discBills=[];
+  (data.sales||[]).forEach(function(x){
+    if(!x||x.quotation||!inPer(x.date))return;
+    var dd=round2(Math.max(0,Number(x.discount)||0));
+    var cp=round2(Math.max(0,Number(x.coupon&&x.coupon.amount)||
+      Number(x.couponDiscount)||0));
+    var sub=round2(Number(x.subtotal)||
+      (Number(x.total)||0)+dd+cp);
+    invoices++;gross=round2(gross+sub);
+    salesTotal=round2(salesTotal+(Number(x.total)||0));
+    profit=round2(profit+(Number(x.profit)||0));
+    disc=round2(disc+dd);coupon=round2(coupon+cp);
+    var tot=round2(dd+cp);
+    if(tot>0){discInvoices++;
+      var pct=sub>0?round2(tot/sub*100):0;
+      var big=pct>=10||tot>=500;
+      if(big)bigDisc++;
+      discBills.push({date:String(x.date||'').slice(0,10),
+        invoice:String(x.invoice||''),
+        customer:String(x.customerName||'Walk-in'),
+        soldBy:String(x.soldBy||'').trim()||'—',
+        total:tot,pct:pct,big:big});}
+    var who=String(x.soldBy||'').trim()||'—';
+    if(!byGiver[who])byGiver[who]={name:who,invoices:0,gross:0,given:0};
+    byGiver[who].invoices++;
+    byGiver[who].gross=round2(byGiver[who].gross+sub);
+    byGiver[who].given=round2(byGiver[who].given+tot);});
+  var totalDisc=round2(disc+coupon);
+  var discPct=gross>0?round2(totalDisc/gross*100):0;
+  var givers=Object.keys(byGiver).map(function(k){return byGiver[k];})
+    .filter(function(g){return g.given>0;})
+    .sort(function(a,b){return b.given-a.given;});
+  discBills.sort(function(a,b){return b.total-a.total;});
+  /* --- returns side --- */
+  var retCount=0,refund=0,cashRefund=0,creditRefund=0,bigRet=0,
+    notRestockedQty=0,byProd={},byReason={},byCust={},byPerson={};
+  (data.returns||[]).forEach(function(r){
+    if(!r||!inPer(r.date))return;
+    var amt=round2(Math.max(0,Number(r.refundTotal)||0));
+    retCount++;refund=round2(refund+amt);
+    var method=String(r.method||'cash').toLowerCase();
+    if(method==='cash'||method==='bkash'||method==='nagad')
+      cashRefund=round2(cashRefund+amt);
+    else creditRefund=round2(creditRefund+amt);
+    if(amt>=1000)bigRet++;
+    var reason=String(r.reason||'').trim();
+    if(reason){if(!byReason[reason])byReason[reason]=
+        {reason:reason,count:0,refund:0};
+      byReason[reason].count++;
+      byReason[reason].refund=round2(byReason[reason].refund+amt);}
+    var cust=String(r.customerName||'').trim();
+    if(cust&&!/walk.?in|ওয়াক/i.test(cust)){
+      if(!byCust[cust])byCust[cust]={name:cust,count:0,refund:0};
+      byCust[cust].count++;
+      byCust[cust].refund=round2(byCust[cust].refund+amt);}
+    var who=String(r.processedBy||'').trim();
+    if(who){if(!byPerson[who])byPerson[who]={name:who,count:0,refund:0};
+      byPerson[who].count++;
+      byPerson[who].refund=round2(byPerson[who].refund+amt);}
+    (r.items||[]).forEach(function(l){
+      if(!l)return;
+      var qty=Number(l.qty)||0;
+      var key=String(l.productId||l.nameEn||l.nameBn||'—');
+      if(!byProd[key])byProd[key]={nameBn:String(l.nameBn||l.nameEn||key),
+        nameEn:String(l.nameEn||l.nameBn||key),qty:0,times:0,value:0,
+        notRestocked:0};
+      byProd[key].qty=round3(byProd[key].qty+qty);byProd[key].times++;
+      byProd[key].value=round2(byProd[key].value+
+        qty*(Number(l.price)||0));
+      if(l.restock===false){byProd[key].notRestocked=
+          round3(byProd[key].notRestocked+qty);
+        notRestockedQty=round3(notRestockedQty+qty);}});});
+  var refundPct=salesTotal>0?round2(refund/salesTotal*100):0;
+  var retProds=Object.keys(byProd).map(function(k){return byProd[k];})
+    .sort(function(a,b){return b.times-a.times||b.value-a.value;});
+  var reasons=Object.keys(byReason).map(function(k){return byReason[k];})
+    .sort(function(a,b){return b.count-a.count||b.refund-a.refund;});
+  var repeatCust=Object.keys(byCust).map(function(k){return byCust[k];})
+    .filter(function(c){return c.count>=2;})
+    .sort(function(a,b){return b.count-a.count;});
+  var processors=Object.keys(byPerson).map(function(k){return byPerson[k];})
+    .sort(function(a,b){return b.refund-a.refund;});
+  var bn=[],en=[];
+  function returnsBlock(){
+    if(!retCount){
+      bn.push('↩️ '+per.labelBn+' কোনো ফেরত হয়নি — বিক্রি '+
+        aiTk(salesTotal)+' ('+invoices+'টি বিল), ফেরতের হার 0%। 🎉');
+      en.push('↩️ No returns '+per.labelEn+' — sales '+aiTk(salesTotal)+
+        ' ('+invoices+' bills), return rate 0%. 🎉');return;}
+    bn.push('↩️ '+per.labelBn+' ফেরত '+retCount+'টি · মোট '+aiTk(refund)+
+      ' — বিক্রির '+refundPct+'% (বিক্রি '+aiTk(salesTotal)+', '+
+      invoices+'টি বিল)। নগদ/মোবাইলে ফেরত '+aiTk(cashRefund)+
+      (creditRefund?' · Due/স্টোর ক্রেডিটে '+aiTk(creditRefund):'')+
+      ' · গড় ফেরত '+aiTk(round2(refund/retCount))+
+      (bigRet?' · 🔴 বড় ফেরত (৳1,000+) '+bigRet+'টি':'')+'।');
+    en.push('↩️ Returns '+per.labelEn+': '+retCount+' · total '+
+      aiTk(refund)+' — '+refundPct+'% of sales (sales '+
+      aiTk(salesTotal)+', '+invoices+' bills). Cash/mobile refunds '+
+      aiTk(cashRefund)+(creditRefund?' · due/store credit '+
+      aiTk(creditRefund):'')+' · average refund '+
+      aiTk(round2(refund/retCount))+
+      (bigRet?' · 🔴 big refunds (৳1,000+) '+bigRet:'')+'.');
+    if(retProds.length){
+      var maxT=retProds[0].times;
+      retProds.slice(0,5).forEach(function(pr){
+        bn.push('• '+pr.nameBn+' '+bar(pr.times,maxT)+' '+pr.times+
+          'বার ফিরেছে · '+pr.qty+'টি · '+aiTk(pr.value)+
+          (pr.notRestocked?' · স্টকে ফেরেনি '+pr.notRestocked+'টি':''));
+        en.push('• '+pr.nameEn+' '+bar(pr.times,maxT)+' returned '+
+          pr.times+' time(s) · qty '+pr.qty+' · '+aiTk(pr.value)+
+          (pr.notRestocked?' · not restocked '+pr.notRestocked:''));});}
+    if(money&&reasons.length){
+      bn.push('• কারণ: '+reasons.slice(0,3).map(function(x){
+        return x.reason+' '+x.count+'বার ('+aiTk(x.refund)+')';
+      }).join(' · ')+'।');
+      en.push('• Reasons: '+reasons.slice(0,3).map(function(x){
+        return x.reason+' '+x.count+'x ('+aiTk(x.refund)+')';
+      }).join(' · ')+'.');}
+    if(money&&repeatCust.length){
+      bn.push('• বারবার ফেরত দিয়েছেন: '+repeatCust.slice(0,3).map(
+        function(c){return c.name+' '+c.count+'বার ('+aiTk(c.refund)+')';
+        }).join(' · ')+' — এদের বেলায় বিক্রির সময় যাচাই করে দিন।');
+      en.push('• Repeat returners: '+repeatCust.slice(0,3).map(
+        function(c){return c.name+' '+c.count+'x ('+aiTk(c.refund)+')';
+        }).join(' · ')+' — double-check at sale time for them.');}
+    if(money&&processors.length>1){
+      bn.push('• ফেরত করেছেন: '+processors.slice(0,3).map(function(x){
+        return x.name+' '+x.count+'টি ('+aiTk(x.refund)+')';
+      }).join(' · ')+'।');
+      en.push('• Processed by: '+processors.slice(0,3).map(function(x){
+        return x.name+' '+x.count+' ('+aiTk(x.refund)+')';
+      }).join(' · ')+'.');}
+    if(notRestockedQty>0){
+      bn.push('⚠️ ফেরতের '+notRestockedQty+
+        'টি পণ্য স্টকে ফেরেনি (নষ্ট/বাদ) — ওই ক্ষতি আলাদা করে দেখুন।');
+      en.push('⚠️ '+notRestockedQty+
+        ' returned item(s) were not restocked (damaged/written off) — count that loss separately.');}
+    if(refundPct>=3){
+      bn.push('⚠️ ফেরতের হার '+refundPct+
+        '% — সাধারণত 3%-এর বেশি হলে পণ্যের মান/প্যাকেজিং বা ভুল বিক্রি যাচাই করা দরকার'+
+        (retProds.length?', সবার আগে '+retProds[0].nameBn:'')+'।');
+      en.push('⚠️ Return rate is '+refundPct+
+        '% — above about 3% usually means checking product quality/packaging or mis-selling'+
+        (retProds.length?', starting with '+retProds[0].nameEn:'')+'.');}}
+  function discountBlock(){
+    if(!money){
+      bn.push('🏷️ ছাড়ের হিসাবটা Manager/Owner দেখতে পারবেন — আপনার role-এ ছাড়ের টাকার হিসাব দেখানো হয় না।');
+      en.push('🏷️ Discount figures are for Manager/Owner — not shown for your role.');
+      return;}
+    if(!invoices){
+      bn.push('🏷️ '+per.labelBn+' কোনো বিক্রি নেই — বিক্রি হলেই ছাড়ের ছবি এখানে দেখাবে।');
+      en.push('🏷️ No sales '+per.labelEn+' — the discount picture will show once you sell.');
+      return;}
+    if(!totalDisc){
+      bn.push('🏷️ '+per.labelBn+' কোনো ছাড় দেওয়া হয়নি — '+invoices+
+        'টি বিলের পুরো '+aiTk(gross)+' দামই উঠেছে। 🎉');
+      en.push('🏷️ No discount given '+per.labelEn+' — the full '+
+        aiTk(gross)+' was charged on all '+invoices+' bills. 🎉');
+      return;}
+    bn.push('🏷️ '+per.labelBn+' ছাড় গেছে '+aiTk(totalDisc)+' — মোট দামের '+
+      discPct+'% ('+discInvoices+'/'+invoices+' বিলে ছাড়'+
+      (coupon?' · কুপন '+aiTk(coupon)+'সহ':'')+
+      ' · ছাড়সহ বিলে গড়ে '+aiTk(round2(totalDisc/discInvoices))+
+      (bigDisc?' · 🔴 বড় ছাড় (10%+ বা ৳500+) '+bigDisc+'টি বিলে':'')+')।');
+    en.push('🏷️ Discount given '+per.labelEn+': '+aiTk(totalDisc)+
+      ' — '+discPct+'% of gross ('+discInvoices+'/'+invoices+
+      ' bills discounted'+(coupon?' · incl. coupons '+aiTk(coupon):'')+
+      ' · average '+aiTk(round2(totalDisc/discInvoices))+
+      ' per discounted bill'+(bigDisc?' · 🔴 big discount (10%+ or ৳500+) on '+
+      bigDisc+' bill(s)':'')+').');
+    if(givers.length){
+      var maxG=givers[0].given;
+      givers.slice(0,5).forEach(function(g){
+        var gp=g.gross>0?round2(g.given/g.gross*100):0;
+        bn.push('• '+g.name+' '+bar(g.given,maxG)+' ছাড় '+aiTk(g.given)+
+          ' (নিজের বিক্রির '+gp+'% · '+g.invoices+'টি বিল)');
+        en.push('• '+g.name+' '+bar(g.given,maxG)+' gave '+aiTk(g.given)+
+          ' ('+gp+'% of own sales · '+g.invoices+' bills)');});}
+    if(discBills.length){
+      bn.push('• সবচেয়ে বড় ছাড়ের বিল: '+discBills.slice(0,3).map(
+        function(b){return b.date+' '+b.invoice+' '+b.customer+' '+
+          aiTk(b.total)+' ('+b.pct+'%)';}).join(' · ')+'।');
+      en.push('• Biggest discount bills: '+discBills.slice(0,3).map(
+        function(b){return b.date+' '+b.invoice+' '+b.customer+' '+
+          aiTk(b.total)+' ('+b.pct+'%)';}).join(' · ')+'.');}
+    if(discPct>=5){
+      bn.push('⚠️ ছাড় মোট দামের '+discPct+
+        '% — 5%-এর বেশি হলে লাভে সরাসরি টান পড়ে; বড় ছাড়ে Manager-এর অনুমতি বা সীমা বেঁধে দেওয়ার কথা ভাবুন।');
+      en.push('⚠️ Discount is '+discPct+
+        '% of gross — above 5% it pulls straight on profit; consider a manager approval or a cap for big discounts.');}}
+  if(mode==='returns')returnsBlock();
+  else if(mode==='discount')discountBlock();
+  else{
+    returnsBlock();discountBlock();
+    if(money&&(refund>0||totalDisc>0)){
+      var leak=round2(refund+totalDisc);
+      var leakPct=gross>0?round2(leak/gross*100):0;
+      bn.push('💧 দুটো মিলিয়ে '+per.labelBn+' গেছে '+aiTk(leak)+
+        ' (ফেরত '+aiTk(refund)+' + ছাড় '+aiTk(totalDisc)+') — মোট দামের '+
+        leakPct+'%'+(profit>0?', এই সময়ের লাভ '+aiTk(profit)+
+        '-এর পাশে রাখলে ছবিটা পরিষ্কার হয়':'')+
+        '। অর্ধেক কমাতে পারলেও ওই টাকাটা সরাসরি লাভে যোগ হতো।');
+      en.push('💧 Together '+per.labelEn+' that is '+aiTk(leak)+
+        ' gone (returns '+aiTk(refund)+' + discount '+aiTk(totalDisc)+
+        ') — '+leakPct+'% of gross'+(profit>0?', beside profit of '+
+        aiTk(profit)+' for the same period':'')+
+        '. Even halving it would add that money straight to profit.');}}
+  return out(bn.join('\n'),en.join('\n'));}
+
 function aiAnswer(question,data,today,role,context){
   data=data||{};today=String(today||new Date().toISOString().slice(0,10)).slice(0,10);
   var intent=aiIntent(question,context),money=aiCanSeeMoney(role);
@@ -11400,6 +11658,8 @@ function aiAnswer(question,data,today,role,context){
   if(fcAns)return fcAns;
   var staffAns=aiStaffAnswer(question,data,today,role,context);
   if(staffAns)return staffAns;
+  var leakAns=aiLeakAnswer(question,data,today,role,context);
+  if(leakAns)return leakAns;
   var payAns=aiPaymentAnswer(question,data,today,role,context);
   if(payAns)return payAns;
   var peakAns=aiPeakAnswer(question,data,today,role,context);
@@ -11415,8 +11675,8 @@ function aiAnswer(question,data,today,role,context){
      intent==='dead'||intent==='customers'||entAns.intent==='clarify'||
      /দাম|আছে|পাওয়া|price|ache|dam/.test(aiNorm(question))))return entAns;
   if(intent==='help'){
-    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), মাস শেষে/আগামী মাসে কত হতে পারে (“মাস শেষে বিক্রি কত দাঁড়াবে?” — দৈনিক গতি থেকে rangeসহ অনুমান), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। ক্যাশ/bKash/Nagad/কার্ডে কত এসেছে ও বাকি আদায় (“আজ ক্যাশ কত, bKash কত?”), কে সবচেয়ে বেশি বিক্রি করেছে (Manager/Owner), কোন পণ্য একদম চলে না ও কত টাকা আটকে আছে (“কোন পণ্যে টাকা আটকে আছে?” — dead/slow পণ্য, শেষ বিক্রি, সরানোর পরামর্শ; টাকার হিসাব Manager/Owner), সেরা/নিয়মিত/হারানো কাস্টমার কারা (“সেরা কাস্টমার কারা?”, “যারা আসে না”)। কোন সময়ে/কোন বারে বিক্রি সবচেয়ে বেশি ও শুক্রবারে কেমন হয় (“কোন সময়ে বিক্রি বেশি?” — সেরা ঘণ্টা, সেরা বার, শান্ত সময়)। order দিতে কত টাকা লাগবে ও কোন supplier-কে কত দিতে হবে (“order দিতে কত টাকা লাগবে, কোন supplier-এর কাছে কত দেয়?” — supplier অনুযায়ী ভাগ, আগের দেয়সহ নগদ হিসাব; টাকার হিসাব Manager/Owner, Cashier শুধু পণ্য ও পরিমাণ)। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
-      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what it may reach by month end or next month ("what might sales reach by month end?" — a range from your daily pace), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. how much came in by cash/bKash/Nagad/card and due collected (\"cash vs bKash today?\"), who sold the most (Manager/Owner), which products do not sell and how much money is stuck ("which products have money stuck in them?" — dead/slow items, last sold, clearing advice; money figures Manager/Owner), and who your best/regular/inactive customers are ("who are our best customers?", "who has stopped coming?"). When you sell most and how a weekday does ("when do we sell the most?" — best hour, best weekday, quiet hour). How much a reorder will cost and how much you owe each supplier (\"how much will the reorder cost, and what do we owe suppliers?\" — split by supplier, with old payable added into the cash needed; money figures Manager/Owner, a cashier sees items and quantities only). You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
+    return ans('আমি দোকানের নিজের হিসাব থেকে উত্তর দিই — বাইরের AI নয়, internet লাগে না, খরচও নেই। বাংলা, English বা Banglish-এ যেভাবেই জিজ্ঞেস করুন: আজ/গতকাল/এই সপ্তাহ/গত মাস/শেষ ৭ দিনের বিক্রি, লাভ ও খরচ, তুলনা (আজ গতকালের চেয়ে বাড়লো কিনা), কেন বাড়লো/কমলো (“এই মাসে লাভ কম কেন?” — বিল, ছাড়, খরচের খাত, কোন পণ্য টেনেছে), মাস শেষে/আগামী মাসে কত হতে পারে (“মাস শেষে বিক্রি কত দাঁড়াবে?” — দৈনিক গতি থেকে rangeসহ অনুমান), কোন পণ্য শেষ হবে ও order list, কার Due বেশি, মেয়াদ শেষের পথে কী আছে, সবচেয়ে বেশি বিক্রি কোন পণ্যের, কাস্টমার কী চেয়ে পায়নি। ক্যাশ/bKash/Nagad/কার্ডে কত এসেছে ও বাকি আদায় (“আজ ক্যাশ কত, bKash কত?”), কে সবচেয়ে বেশি বিক্রি করেছে (Manager/Owner), কোন পণ্য একদম চলে না ও কত টাকা আটকে আছে (“কোন পণ্যে টাকা আটকে আছে?” — dead/slow পণ্য, শেষ বিক্রি, সরানোর পরামর্শ; টাকার হিসাব Manager/Owner), সেরা/নিয়মিত/হারানো কাস্টমার কারা (“সেরা কাস্টমার কারা?”, “যারা আসে না”)। কোন সময়ে/কোন বারে বিক্রি সবচেয়ে বেশি ও শুক্রবারে কেমন হয় (“কোন সময়ে বিক্রি বেশি?” — সেরা ঘণ্টা, সেরা বার, শান্ত সময়)। order দিতে কত টাকা লাগবে ও কোন supplier-কে কত দিতে হবে (“order দিতে কত টাকা লাগবে, কোন supplier-এর কাছে কত দেয়?” — supplier অনুযায়ী ভাগ, আগের দেয়সহ নগদ হিসাব; টাকার হিসাব Manager/Owner, Cashier শুধু পণ্য ও পরিমাণ)। ফেরত ও ছাড়ে কত গেছে, কোন পণ্য বারবার ফিরছে, কে বেশি ছাড় দিয়েছে (“এই মাসে ফেরত আর ছাড়ে কত গেছে?” — হার, কারণ, বারবার ফেরত দেওয়া কাস্টমার; ছাড়ের হিসাব Manager/Owner)। নির্দিষ্ট পণ্য/কাস্টমারের নাম ধরেও জিজ্ঞেস করা যায় — “চিনি আছে?”, “রহিমের বাকি কত?”। পরের প্রশ্ন ছোট হলেও চলবে — যেমন “আর গতকাল?”',
+      'I answer from your own shop records — no external AI, no internet, no cost. Ask in Bangla, English or Banglish: sales, profit and expenses today/yesterday/this week/last month/last 7 days, comparisons (did sales rise vs yesterday?), why it moved ("why is profit down this month?" — bills, discount, expense heads, which products pulled it), what it may reach by month end or next month ("what might sales reach by month end?" — a range from your daily pace), what will run out with an order list, who owes the most due, what is near expiry, your best-selling product, or what customers asked for and did not get. how much came in by cash/bKash/Nagad/card and due collected (\"cash vs bKash today?\"), who sold the most (Manager/Owner), which products do not sell and how much money is stuck ("which products have money stuck in them?" — dead/slow items, last sold, clearing advice; money figures Manager/Owner), and who your best/regular/inactive customers are ("who are our best customers?", "who has stopped coming?"). When you sell most and how a weekday does ("when do we sell the most?" — best hour, best weekday, quiet hour). How much a reorder will cost and how much you owe each supplier (\"how much will the reorder cost, and what do we owe suppliers?\" — split by supplier, with old payable added into the cash needed; money figures Manager/Owner, a cashier sees items and quantities only). how much went to returns and discount, which product keeps coming back, who gave the most discount (\"how much went to returns and discount this month?\" — rates, reasons, repeat returners; discount figures Manager/Owner). You can also name a product or customer — "is sugar in stock?", "how much does Rahim owe?". Short follow-ups work too — e.g. "and yesterday?"','');}
   if(intent==='compare'){
     var sN=aiNorm(question);
     var metric=/লাভ/.test(sN)?'profit':(/খরচ/.test(sN)?'expenses':'total');
@@ -11622,7 +11882,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
   productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
-  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse,aiPaymentAnswer:aiPaymentAnswer,aiStaffAnswer:aiStaffAnswer,aiDeadAnswer:aiDeadAnswer,aiCustomerAnswer:aiCustomerAnswer,aiPeakAnswer:aiPeakAnswer,aiReorderCostAnswer:aiReorderCostAnswer,aiSupplierAnswer:aiSupplierAnswer,aiAnswerHtml:aiAnswerHtml};
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse,aiPaymentAnswer:aiPaymentAnswer,aiStaffAnswer:aiStaffAnswer,aiDeadAnswer:aiDeadAnswer,aiCustomerAnswer:aiCustomerAnswer,aiPeakAnswer:aiPeakAnswer,aiReorderCostAnswer:aiReorderCostAnswer,aiSupplierAnswer:aiSupplierAnswer,aiLeakAnswer:aiLeakAnswer,aiAnswerHtml:aiAnswerHtml};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -17733,7 +17993,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v172',
+    mode:state.settings.membershipMode,appVersion:'v173',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
