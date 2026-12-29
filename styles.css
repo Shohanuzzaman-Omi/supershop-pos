@@ -3598,3 +3598,86 @@ html[data-theme="dark"] .ai-num{color:#9fd8b4}
 html[data-theme="dark"] .ai-bar{background:#334a3a}
 @media (max-width:640px){.ai-msg-a:has(.ai-orb){padding-left:46px}.ai-bar{width:64px}}
 @media (prefers-reduced-motion:reduce){.ai-in{animation:none}}
+
+/* ===== v174: PWA install visible + popup; collapsed sidebar foot fix =====
+   Omi 2026-12-29: install button out of Settings, popup after every login
+   until installed; collapsed sidebar language/user chip overlapped. */
+.pwa-side-btn{background:linear-gradient(135deg,#f5b921,#e8a020);color:#231a05;
+  font-weight:800;border-radius:999px;min-height:44px;padding:8px 14px;
+  box-shadow:0 4px 14px rgba(245,185,33,.35)}
+.pwa-side-btn:hover{filter:brightness(1.07)}
+.pwa-mobile-btn{background:#f5b921;color:#063d22;border:0;font-weight:800;
+  border-radius:999px;min-height:40px;padding:6px 12px;white-space:nowrap}
+#user-chip{display:flex;align-items:center;gap:8px;justify-content:center;
+  max-width:100%;overflow:hidden}
+#user-avatar{flex:0 0 28px;width:28px;height:28px;border-radius:50%;
+  background:linear-gradient(135deg,#0e8a47,#0a4f2b);color:#fff;font-weight:800;
+  display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+#user-chip-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* collapsed: every foot item icon-only, centred, fixed width — no overlap */
+.layout.sidebar-collapsed .side-foot{align-items:center;gap:8px}
+.layout.sidebar-collapsed .side-foot>*{width:48px;max-width:48px;flex:0 0 auto}
+.layout.sidebar-collapsed #lang-toggle,
+.layout.sidebar-collapsed #lock-btn,
+.layout.sidebar-collapsed .pwa-side-btn{width:48px;height:48px;min-height:48px;
+  padding:0;border-radius:14px;display:flex;align-items:center;justify-content:center;
+  font-size:15px}
+.layout.sidebar-collapsed #user-chip{width:48px;height:48px;padding:0;border-radius:14px;
+  background:rgba(255,255,255,.12)}
+.layout.sidebar-collapsed #user-chip-label{display:none}
+.layout.sidebar-collapsed #user-avatar{flex-basis:34px;width:34px;height:34px;font-size:16px}
+.layout.sidebar-collapsed .switch-row{width:48px}
+/* install popup */
+#pwa-popup{z-index:75}
+.pwa-popup-box{max-width:440px;text-align:center;background:var(--card);color:var(--ink)}
+.pwa-popup-icon{font-size:52px;line-height:1.1}
+.pwa-popup-box h2{margin:8px 0 12px;font-size:23px}
+.pwa-popup-points{text-align:left;margin:0 auto 12px;padding-left:22px;
+  display:grid;gap:8px;font-size:15.5px;line-height:1.45;max-width:360px}
+.pwa-popup-how{color:var(--muted);font-size:14.5px;line-height:1.5;margin:0 0 16px}
+.pwa-popup-actions{justify-content:center;gap:10px;flex-wrap:wrap}
+.pwa-popup-actions .btn{min-height:48px;padding:10px 22px;border-radius:12px;font-weight:800}
+@media (max-width:900px){.pwa-popup-box{max-width:94vw}}
+.layout.sidebar-collapsed #lang-toggle{font-size:11px;letter-spacing:0;
+  overflow:hidden;white-space:nowrap;padding:0 1px}
+
+/* ===== v174 cart user-friendly pass (same look, easier hands) ===== */
+.cart-line-name{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.cart-line-name strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.line-unit{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.void-btn{width:auto;flex:0 0 auto;min-height:44px;padding:6px 12px;border-radius:999px;
+  color:#b3261e;font-size:13.5px;display:inline-flex;align-items:center;gap:2px}
+.qty-stepper{display:flex;flex-direction:column;gap:4px}
+.qty-stepper-label{font-size:13px;font-weight:700;color:var(--muted)}
+.qty-ctrl{gap:0;border:2px solid #9fd3b4;border-radius:14px;overflow:hidden;background:#eef6f0}
+.qty-ctrl button{width:52px;height:52px;border:0;border-radius:0;font-size:24px;font-weight:800}
+.qty-ctrl button:active{background:#cdeeda}
+.qty-ctrl input{width:64px;min-height:52px;border:0;border-left:1.5px solid #cfe5d4;
+  border-right:1.5px solid #cfe5d4;border-radius:0;text-align:center;font-size:19px;
+  font-weight:800;font-variant-numeric:tabular-nums;background:#fff;color:var(--ink)}
+.line-fields{align-items:flex-end}
+.cart-empty{padding:34px 18px;gap:8px}
+.cart-empty-icon{font-size:54px}
+.cart-empty strong{font-size:19px}
+.cart-empty-hints{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.cart-empty-hints span{background:#e7f4ec;color:#0a5c2e;border:1px solid #9fd3b4;
+  border-radius:999px;padding:7px 13px;font-size:13.5px;font-weight:700}
+.disc-chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 2px}
+.disc-chip{min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid #a9cdec;
+  background:#fff;font-weight:800;font-size:15px;color:var(--ink)}
+.disc-chip.disc-on{background:#0e6b3a;border-color:#0e6b3a;color:#fff}
+.pos-actions .btn{min-height:68px}
+.btn-checkout{font-size:19px;font-weight:800}
+html[data-theme="dark"] .qty-ctrl{background:#16211a;border-color:#2d5c3e}
+html[data-theme="dark"] .qty-ctrl button{background:#1d2f23;color:#bfe6cc}
+html[data-theme="dark"] .qty-ctrl input{background:#101a13;color:var(--ink);
+  border-color:#2d4034}
+html[data-theme="dark"] .disc-chip{background:#16211a;border-color:#33506b}
+html[data-theme="dark"] .cart-empty-hints span{background:#1d2f23;color:#bfe6cc;border-color:#2d5c3e}
+@media (max-width:900px){
+  .qty-ctrl button{width:56px;height:56px}
+  .qty-ctrl input{min-height:56px;width:70px}
+  .void-btn{min-height:48px}
+  .pos-cart .btn-row.pos-actions{position:sticky;bottom:64px;z-index:6;
+    background:var(--card);padding:10px 0;box-shadow:0 -6px 18px rgba(23,33,26,.12)}
+}

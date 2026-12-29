@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=114">
+<link rel="stylesheet" href="styles.css?v=115">
 </head>
 <body>
 <div class="layout">
@@ -55,8 +55,9 @@
     <div class="side-foot">
       <span id="net-chip" class="chip chip-on">● Online</span>
       <label class="switch-row"><input type="checkbox" id="offline-toggle" checked> <span class="side-foot-label">Online mode</span></label>
+      <button id="pwa-install-side" class="lang-btn pwa-side-btn" type="button"><span aria-hidden="true">📲</span> <span class="side-foot-label" data-bn="App Install করুন" data-en="Install App">App Install করুন</span></button>
       <button id="lang-toggle" class="lang-btn">EN</button>
-      <span id="user-chip" class="chip"></span>
+      <span id="user-chip" class="chip"><span id="user-avatar" aria-hidden="true">👤</span><span id="user-chip-label"></span></span>
       <button id="lock-btn" class="lang-btn" type="button"><span aria-hidden="true">🔒</span> <span class="side-foot-label" data-bn="লক করুন" data-en="Lock">লক করুন</span></button>
       <small class="side-note"><span data-bn="হিসাব এই ডিভাইসেই নিরাপদে থাকে।" data-en="Your accounts stay safely on this device.">হিসাব এই ডিভাইসেই নিরাপদে থাকে।</span></small>
     </div>
@@ -68,6 +69,7 @@
       <img id="brand-icon-mobile" class="brand-logo" src="logo.svg" alt="Super Shop POS logo">
       <img id="shop-logo-mobile" class="shop-logo" alt="" style="display:none">
       <div><strong id="mobile-shop-title">আল-মদিনা সুপার শপ</strong><small>Super Shop POS · <span id="mobile-user-chip"></span></small></div>
+      <button id="pwa-install-mobile" class="mini-btn pwa-mobile-btn" type="button">📲 <span data-bn="App Install" data-en="Install App">App Install</span></button>
       <button id="mobile-lock-btn" class="mini-btn" type="button">🔒 Lock</button>
     </div>
     <!-- Dashboard -->
@@ -154,6 +156,11 @@
             <label><span data-bn="ছাড় %" data-en="Discount %">ছাড় %</span><input id="pos-discount" type="number" step="any" min="0" max="100" value="0"></label>
             <label><span data-bn="ছাড় ৳" data-en="Discount ৳">ছাড় ৳</span><input id="pos-discount-amt" type="number" step="any" min="0" placeholder="0"></label>
             <label><span data-bn="দেয় মোট ৳" data-en="Payable ৳">দেয় মোট ৳</span><input id="pos-payable" type="number" step="any" min="0" placeholder="0"></label>
+          </div>
+          <div class="disc-chips" role="group">
+            <button type="button" class="disc-chip" data-disc="0"><span data-bn="ছাড় নেই" data-en="No discount">ছাড় নেই</span></button>
+            <button type="button" class="disc-chip" data-disc="5">5%</button>
+            <button type="button" class="disc-chip" data-disc="10">10%</button>
           </div>
           <p class="muted pos-charge-note"><span data-bn="একটা বদলালেই বাকি দুটো নিজে মিলে যাবে।" data-en="Change one and the other two follow.">একটা বদলালেই বাকি দুটো নিজে মিলে যাবে।</span></p>
           <div class="coupon-row">
@@ -1714,8 +1721,20 @@
     </div>
   </div>
 </div>
+<div id="pwa-popup" class="modal" role="dialog" aria-modal="true" aria-labelledby="pwa-popup-title">
+  <div class="modal-box pwa-popup-box">
+    <div class="pwa-popup-icon" aria-hidden="true">📲</div>
+    <h2 id="pwa-popup-title"></h2>
+    <ul id="pwa-popup-points" class="pwa-popup-points"></ul>
+    <p id="pwa-popup-how" class="pwa-popup-how"></p>
+    <div class="btn-row pwa-popup-actions">
+      <button id="pwa-popup-install" class="btn btn-primary" type="button"></button>
+      <button id="pwa-popup-later" class="btn" type="button"></button>
+    </div>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=173"></script>
+<script src="app.js?v=174"></script>
 </body>
 </html>
