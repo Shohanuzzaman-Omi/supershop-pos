@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=116">
+<link rel="stylesheet" href="styles.css?v=117">
 </head>
 <body>
 <div class="layout">
@@ -813,15 +813,15 @@
     <!-- Online Sales -->
     <section id="screen-online" class="screen">
       <h1><span data-bn="🌐 অনলাইন বিক্রি" data-en="🌐 Online Sales">🌐 অনলাইন বিক্রি</span></h1>
-      <p class="muted"><span data-bn="ওয়েবসাইট (যেমন রঙিন ফ্যাশন) থেকে আসা অর্ডার এখানে সামলান। Website admin থেকে order JSON export করে import করুন — তারপর Confirm করলে স্টক কমবে ও বিক্রি তৈরি হবে, Delivered করলে COD টাকা নগদে যোগ হবে। ডেলিভারি চার্জ আলাদা দেখায়।" data-en="Handle orders from your website (e.g. Rongin Fashion) here. Export the order JSON from the website admin and import it — Confirm takes stock down and creates the sale, Delivered adds the COD cash. Delivery charge is shown separately.">ওয়েবসাইট থেকে আসা অর্ডার এখানে সামলান।</span></p>
+      <p class="muted"><span data-bn="ওয়েবসাইট (যেমন রঙিন ফ্যাশন) থেকে আসা অর্ডার এখানে সামলান। Confirm করলে স্টক কমবে ও বিক্রি তৈরি হবে, Delivered করলে COD টাকা নগদে যোগ হবে — Cashier-ও এ দুটো করতে পারবেন। নতুন অর্ডার import আর বাতিল শুধু Manager/Owner। ডেলিভারি চার্জ আলাদা দেখায়।" data-en="Handle orders from your website (e.g. Rongin Fashion) here. Confirm takes stock down and creates the sale, Delivered adds the COD cash — a Cashier can do both. Importing new orders and cancelling is Manager/Owner only. Delivery charge is shown separately.">ওয়েবসাইট থেকে আসা অর্ডার এখানে সামলান।</span></p>
       <div id="online-summary"></div>
       <div class="panel">
-        <h3><span data-bn="⬇ ওয়েবসাইট অর্ডার import করুন" data-en="⬇ Import website orders">⬇ ওয়েবসাইট অর্ডার import করুন</span></h3>
-        <label><span data-bn="Order JSON paste করুন (একটা অর্ডার বা পুরো export file)" data-en="Paste order JSON (one order or the whole export file)">Order JSON paste করুন</span>
+        <h3 id="online-import-title"><span data-bn="⬇ ওয়েবসাইট অর্ডার import করুন" data-en="⬇ Import website orders">⬇ ওয়েবসাইট অর্ডার import করুন</span></h3>
+        <label id="online-import-json-label"><span data-bn="Order JSON paste করুন (একটা অর্ডার বা পুরো export file)" data-en="Paste order JSON (one order or the whole export file)">Order JSON paste করুন</span>
           <textarea id="online-import-json" rows="4" placeholder='{"orderNo":"RF-...","customer":{"name":"...","phone":"01...","address":"..."},"items":[{"name":"...","size":"M","qty":1,"price":850}],"subtotal":850,"deliveryCharge":60,"total":910,"payment":"COD"}'></textarea></label>
         <div class="btn-row">
           <button id="online-import-btn" class="btn btn-primary" type="button"><span data-bn="🌐 অর্ডার import করুন" data-en="🌐 Import orders">🌐 অর্ডার import করুন</span></button>
-          <label class="btn btn-ghost"><span data-bn="📁 JSON file বেছে নিন" data-en="📁 Choose JSON file">📁 JSON file বেছে নিন</span><input id="online-import-file" type="file" accept=".json,application/json" hidden></label>
+          <label class="btn btn-ghost" id="online-import-file-label"><span data-bn="📁 JSON file বেছে নিন" data-en="📁 Choose JSON file">📁 JSON file বেছে নিন</span><input id="online-import-file" type="file" accept=".json,application/json" hidden></label>
           <label><span data-bn="অবস্থা" data-en="Status">অবস্থা</span>
             <select id="online-filter">
               <option value="all" data-bn="সব অর্ডার" data-en="All orders">সব অর্ডার</option>
@@ -1763,6 +1763,6 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=176"></script>
+<script src="app.js?v=177"></script>
 </body>
 </html>

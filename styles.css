@@ -2956,7 +2956,11 @@ html[data-theme="dark"] .ai-followups{scrollbar-color:#3a5041 transparent}
   body.role-manager .bottom-nav button[data-nav="reports"],
   body.role-manager .bottom-nav button[data-nav="ai"],
   body.role-manager .bottom-nav button[data-nav="settings"]{display:none!important}
-  body.role-owner #bottom-more-btn,body.role-manager #bottom-more-btn{
+  /* v177: cashier also gets the More sheet (Online Sales lives there);
+     AI moves into the sheet so the cashier bar stays 5 items. */
+  body.role-cashier .bottom-nav button[data-nav="ai"]{display:none!important}
+  body.role-owner #bottom-more-btn,body.role-manager #bottom-more-btn,
+  body.role-cashier #bottom-more-btn{
     display:flex;flex:1 1 0;min-width:0;flex-direction:column;align-items:center;
     gap:2px;padding:7px 2px;border-radius:16px;font-size:10.5px;line-height:1.15;
     background:transparent;border:0;color:#cfe5d4;font-weight:600;white-space:nowrap}

@@ -636,19 +636,21 @@ function logoImgHtml(dataUrl,cls,alt){
 }
 
 /* Security / RBAC: staff login with owner / manager / cashier roles.
-   Cashier sells (POS, sales/quotation list, customers/due); manager also
-   gets dashboard, inventory, purchase, reports and settings; only the owner
-   manages staff accounts. PINs are stored salted+hashed, never in plain
+   Cashier sells (POS, sales/quotation list, customers/due) and also sees
+   Online Sales, where they can confirm/deliver website orders (v177);
+   importing or cancelling/deleting online orders stays owner/manager.
+   Manager also gets dashboard, inventory, purchase, reports and settings;
+   only the owner manages staff accounts. PINs are stored salted+hashed, never in plain
    text. This is a client-side gate for a local-first demo — a production
    deployment must enforce the same roles server-side. */
 var ROLE_SCREENS={
   owner:['dashboard','pos','inventory','purchase','history','online','customers','reports','ai','settings'],
   manager:['dashboard','pos','inventory','purchase','history','online','customers','reports','ai','settings'],
-  cashier:['pos','history','customers','ai','personal-settings']};
+  cashier:['pos','history','online','customers','ai','personal-settings']};
 var ROLE_ACTIONS={
-  owner:['sell','return','override','stock','purchase','reports','settings','personalSettings','users','shift','cash'],
-  manager:['sell','return','override','stock','purchase','reports','settings','personalSettings','shift','cash'],
-  cashier:['sell','personalSettings']};
+  owner:['sell','return','override','stock','purchase','reports','settings','personalSettings','users','shift','cash','onlineStatus','onlineManage'],
+  manager:['sell','return','override','stock','purchase','reports','settings','personalSettings','shift','cash','onlineStatus','onlineManage'],
+  cashier:['sell','personalSettings','onlineStatus']};
 function canAccess(role,screen){return (ROLE_SCREENS[role]||[]).indexOf(screen)>=0;}
 function canDo(role,action){return (ROLE_ACTIONS[role]||[]).indexOf(action)>=0;}
 /* Sales/Quotations DHM filter card: cashier, manager and owner can all
@@ -657,6 +659,16 @@ function canDo(role,action){return (ROLE_ACTIONS[role]||[]).indexOf(action)>=0;}
 function canUseHistoryFilters(role){
   return role==='cashier'||role==='manager'||role==='owner';}
 function canSeeHistoryExtras(role){return role==='manager'||role==='owner';}
+/* v177 Online Sales RBAC: every role that can open the screen (owner,
+   manager, cashier) may move an order forward — Confirm (stock down +
+   sale) and Delivered (COD collected). Importing new orders and
+   cancelling/deleting one (stock back, sale voided) is owner/manager
+   only, so a cashier cannot bring orders in or erase them. */
+function canOnlineOrderAction(role,act){
+  if(act==='confirm'||act==='deliver')return canDo(role,'onlineStatus');
+  if(act==='import'||act==='cancel'||act==='delete')
+    return canDo(role,'onlineManage');
+  return false;}
 /* v154: count of active (non-default) More-filter values, so the
    collapsed toggle can warn that a hidden filter is applied. */
 function historyMoreFilterActiveCount(values){
@@ -12004,7 +12016,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
   syncQueue:syncQueue,generateUUID:generateUUID,sanitizeBranchId:sanitizeBranchId,branchInvoice:branchInvoice,
   fnv1a:fnv1a,makeEvent:makeEvent,verifyEvent:verifyEvent,enqueueEvent:enqueueEvent,applyAcks:applyAcks,
-  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,historyFilterOptions:historyFilterOptions,docIsWalkIn:docIsWalkIn,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,quotationEditable:quotationEditable,updateQuotation:updateQuotation,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,productImgHtml:productImgHtml,canAccess:canAccess,canDo:canDo,PERSONAL_PREF_KEYS:PERSONAL_PREF_KEYS,normalizeLanguagePreference:normalizeLanguagePreference,normalizePersonalPrefs:normalizePersonalPrefs,sanitizePersonalPrefsPatch:sanitizePersonalPrefsPatch,resolveThemePreference:resolveThemePreference,personalPrefStorageKey:personalPrefStorageKey,ownPinChangeCheck:ownPinChangeCheck,canUseHistoryFilters:canUseHistoryFilters,historyMoreFilterActiveCount:historyMoreFilterActiveCount,canSeeHistoryExtras:canSeeHistoryExtras,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,pwaInstallDecision:pwaInstallDecision,pwaPopupDecision:pwaPopupDecision,cartStripSummary:cartStripSummary,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,CASHIER_HELP_TOPIC_IDS:CASHIER_HELP_TOPIC_IDS,helpTopicsForRole:helpTopicsForRole,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,returnWatch:returnWatch,makeReferral:makeReferral,referralSummary:referralSummary,normalizeReferCode:normalizeReferCode,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
+  decideMasterUpdate:decideMasterUpdate,quotationNumber:quotationNumber,docPaymentSummary:docPaymentSummary,quotationStatus:quotationStatus,searchDocuments:searchDocuments,historyFilterOptions:historyFilterOptions,docIsWalkIn:docIsWalkIn,summarizeDocuments:summarizeDocuments,quotationConversionCheck:quotationConversionCheck,quotationEditable:quotationEditable,updateQuotation:updateQuotation,normalizeBdPhone:normalizeBdPhone,validateCustomer:validateCustomer,makeCustomer:makeCustomer,discountSync:discountSync,lineSync:lineSync,fillRemaining:fillRemaining,purchaseSync:purchaseSync,validateLogoDataUrl:validateLogoDataUrl,validateProductImageDataUrl:validateProductImageDataUrl,PRODUCT_IMAGE_MAX_CHARS:PRODUCT_IMAGE_MAX_CHARS,logoImgHtml:logoImgHtml,productImgHtml:productImgHtml,canAccess:canAccess,canDo:canDo,PERSONAL_PREF_KEYS:PERSONAL_PREF_KEYS,normalizeLanguagePreference:normalizeLanguagePreference,normalizePersonalPrefs:normalizePersonalPrefs,sanitizePersonalPrefsPatch:sanitizePersonalPrefsPatch,resolveThemePreference:resolveThemePreference,personalPrefStorageKey:personalPrefStorageKey,ownPinChangeCheck:ownPinChangeCheck,canUseHistoryFilters:canUseHistoryFilters,historyMoreFilterActiveCount:historyMoreFilterActiveCount,canSeeHistoryExtras:canSeeHistoryExtras,canOnlineOrderAction:canOnlineOrderAction,defaultScreenFor:defaultScreenFor,pinHash:pinHash,makeUser:makeUser,defaultUsers:defaultUsers,validateUserInput:validateUserInput,verifyPin:verifyPin,loginAttempt:loginAttempt,loginAttemptsLeft:loginAttemptsLeft,lastLoginFor:lastLoginFor,pinClearDue:pinClearDue,PIN_CLEAR_MS:PIN_CLEAR_MS,supervisorPinOk:supervisorPinOk,sessionExpired:sessionExpired,makeCashierSession:makeCashierSession,validateCashierSession:validateCashierSession,sessionFp:sessionFp,idleAutoLockDue:idleAutoLockDue,CASHIER_SESSION_MS:CASHIER_SESSION_MS,makeBackup:makeBackup,validateBackup:validateBackup,restoreBackup:restoreBackup,backupCounts:backupCounts,BACKUP_SCHEMA:BACKUP_SCHEMA,transferNumber:transferNumber,validateTransfer:validateTransfer,makeTransfer:makeTransfer,transferValue:transferValue,mergeCatalog:mergeCatalog,catalogPayload:catalogPayload,mergeCustomers:mergeCustomers,pendingInbound:pendingInbound,loyaltyCfg:loyaltyCfg,loyaltyEarn:loyaltyEarn,loyaltyRedeemCheck:loyaltyRedeemCheck,applyLoyalty:applyLoyalty,normalizeCouponCode:normalizeCouponCode,validateCouponInput:validateCouponInput,makeCoupon:makeCoupon,couponCheck:couponCheck,applyCouponUsage:applyCouponUsage,totalsWithCoupon:totalsWithCoupon,poNumber:poNumber,makePurchaseOrder:makePurchaseOrder,poStatus:poStatus,receivePurchaseOrder:receivePurchaseOrder,cancelPurchaseOrder:cancelPurchaseOrder,supplierPaymentCheck:supplierPaymentCheck,applySupplierPayment:applySupplierPayment,nextBackoffMs:nextBackoffMs,autoSyncRetryMs:autoSyncRetryMs,autoSyncDecision:autoSyncDecision,autoSyncStatus:autoSyncStatus,replayEvents:replayEvents,ean13CheckDigit:ean13CheckDigit,isValidEan13:isValidEan13,makeInternalBarcode:makeInternalBarcode,encodeCode128:encodeCode128,barcodeSvg:barcodeSvg,LABEL_SIZES:LABEL_SIZES,labelPlan:labelPlan,labelSearch:labelSearch,searchStock:searchStock,stockSearchSummary:stockSearchSummary,stockSearchNorm:stockSearchNorm,clampLabelQty:clampLabelQty,duplicateBarcodes:duplicateBarcodes,normalizeScannedCode:normalizeScannedCode,cameraScanDecision:cameraScanDecision,normalizeVariants:normalizeVariants,variantStockTotal:variantStockTotal,parseVariantLines:parseVariantLines,findVariantByBarcode:findVariantByBarcode,voiceMoneyText:voiceMoneyText,voiceAnnouncement:voiceAnnouncement,pickVoice:pickVoice,pwaInstallDecision:pwaInstallDecision,pwaPopupDecision:pwaPopupDecision,cartStripSummary:cartStripSummary,deviceCheckSummary:deviceCheckSummary,printerTestHtml:printerTestHtml,supportIssueMessage:supportIssueMessage,expiryMarkdownPlan:expiryMarkdownPlan,LOST_SALE_REASONS:LOST_SALE_REASONS,lostSaleKey:lostSaleKey,makeLostSale:makeLostSale,summarizeLostSales:summarizeLostSales,resolveLostSaleGroup:resolveLostSaleGroup,subscriptionExpiredView:subscriptionExpiredView,RENEW_WHATSAPP:RENEW_WHATSAPP,HELP_TOPICS:HELP_TOPICS,helpSearch:helpSearch,CASHIER_HELP_TOPIC_IDS:CASHIER_HELP_TOPIC_IDS,helpTopicsForRole:helpTopicsForRole,setupChecklist:setupChecklist,validateSetup:validateSetup,CAMERA_SCAN_COOLDOWN_MS:CAMERA_SCAN_COOLDOWN_MS,buildDayBook:buildDayBook,dayBookCsv:dayBookCsv,stockAdjustmentNumber:stockAdjustmentNumber,makeStockAdjustment:makeStockAdjustment,summarizeStockAdjustments:summarizeStockAdjustments,bulkCountSheetCsv:bulkCountSheetCsv,parseBulkCount:parseBulkCount,STOCK_WRITEOFF_REASONS:STOCK_WRITEOFF_REASONS,amountInWordsEn:amountInWordsEn,amountInWordsBn:amountInWordsBn,UNITS:UNITS,round3:round3,normalizeUnit:normalizeUnit,isFractionalUnit:isFractionalUnit,unitLabel:unitLabel,fmtQty:fmtQty,validateQtyForUnit:validateQtyForUnit,qtyForAmount:qtyForAmount,quickWeights:quickWeights,EXPENSE_HEADS:EXPENSE_HEADS,expenseHeadLabel:expenseHeadLabel,expenseHeadLabelLang:expenseHeadLabelLang,expenseNumber:expenseNumber,makeExpense:makeExpense,voidExpense:voidExpense,summarizeExpenses:summarizeExpenses,makeRecurringExpense:makeRecurringExpense,recurringDue:recurringDue,buildCustomerStatement:buildCustomerStatement,buildSupplierStatement:buildSupplierStatement,statementCsv:statementCsv,reorderCfg:reorderCfg,salesVelocity:salesVelocity,onOrderQty:onOrderQty,reorderPlan:reorderPlan,reorderGroups:reorderGroups,reorderCsv:reorderCsv,supplierOrderMessage:supplierOrderMessage,budgetBuyPlan:budgetBuyPlan,priceListShare:priceListShare,boughtTogether:boughtTogether,shelfPriceCards:shelfPriceCards,marginGuardPlan:marginGuardPlan,moneyPressurePlan:moneyPressurePlan,supplierPriceWatch:supplierPriceWatch,discountWatch:discountWatch,returnWatch:returnWatch,makeReferral:makeReferral,referralSummary:referralSummary,normalizeReferCode:normalizeReferCode,demoSupplierIdForCategory:demoSupplierIdForCategory,demoSareeProduct:demoSareeProduct,ensureDemoPilotData:ensureDemoPilotData,holdNumber:holdNumber,makeHold:makeHold,holdAge:holdAge,holdSummary:holdSummary,searchHolds:searchHolds,mergeCartLines:mergeCartLines,holdRecallCheck:holdRecallCheck,migrateHold:migrateHold,bakiDayDiff:bakiDayDiff,BAKI_BUCKETS:BAKI_BUCKETS,bakiAging:bakiAging,bakiAgingSummary:bakiAgingSummary,bakiReminder:bakiReminder,bakiAgingCsv:bakiAgingCsv,abcAnalysis:abcAnalysis,abcCsv:abcCsv,normalizeGiftCode:normalizeGiftCode,giftExpiryDate:giftExpiryDate,giftCardCode:giftCardCode,makeGiftCard:makeGiftCard,giftCardStatus:giftCardStatus,findGiftCard:findGiftCard,giftRedeemCheck:giftRedeemCheck,applyGiftRedeem:applyGiftRedeem,voidGiftCard:voidGiftCard,giftSummary:giftSummary,giftCsv:giftCsv,purchaseReturnNumber:purchaseReturnNumber,
   PURCHASE_RETURN_REASONS:PURCHASE_RETURN_REASONS,PURCHASE_RETURN_SETTLEMENTS:PURCHASE_RETURN_SETTLEMENTS,
   purchaseReturnReasonLabel:purchaseReturnReasonLabel,makePurchaseReturn:makePurchaseReturn,
   applyPurchaseReturnToSupplier:applyPurchaseReturnToSupplier,applySupplierCredit:applySupplierCredit,
@@ -13179,8 +13191,7 @@ function applyRoleUI(){
   document.body.classList.remove('role-owner','role-manager','role-cashier');
   if(currentUser)document.body.classList.add('role-'+currentUser.role);
   var moreBtn=$('bottom-more-btn');
-  if(moreBtn)moreBtn.style.display=
-    (currentUser&&(currentUser.role==='owner'||currentUser.role==='manager'))?'':'none';
+  if(moreBtn)moreBtn.style.display=currentUser?'':'none';
   document.querySelectorAll('[data-nav]').forEach(function(b){
     b.style.display=(currentUser&&canAccess(currentUser.role,b.dataset.nav))?'':'none';});
   var label=currentUser?pickName(currentUser.name)+' · '+roleLabel(currentUser.role):'';
@@ -18118,6 +18129,14 @@ function onlineStatusBadge(status){
 function renderOnlineSales(){
   var box=$('online-list'); if(!box||typeof state==='undefined'||!state)return;
   if(!Array.isArray(state.onlineOrders))state.onlineOrders=[];
+  /* v177: cashier sees orders + Confirm/Delivered, but the import
+     controls (paste/file/status) are owner/manager only. The status
+     filter stays visible for every role. */
+  var role=(typeof currentUser!=='undefined'&&currentUser)?currentUser.role:'';
+  var canManage=canOnlineOrderAction(role,'import');
+  ['online-import-title','online-import-json-label','online-import-btn',
+   'online-import-file-label','online-import-status'].forEach(function(id){
+    var el=$(id); if(el)el.style.display=canManage?'':'none';});
   var s=onlineOrderSummary(state.onlineOrders);
   var sum=$('online-summary');
   if(sum)sum.innerHTML=
@@ -18130,9 +18149,11 @@ function renderOnlineSales(){
   var list=state.onlineOrders.filter(function(o){
     return onlineFilter==='all'||o.status===onlineFilter;});
   if(!list.length){
-    box.innerHTML='<p class="muted">'+LB(
+    box.innerHTML='<p class="muted">'+(canManage?LB(
       'এখানে এখনো কোনো অনলাইন অর্ডার নেই। ওয়েবসাইটের admin থেকে order JSON export করে উপরে import করুন।',
-      'No online orders here yet. Export the order JSON from your website admin and import it above.')+'</p>';
+      'No online orders here yet. Export the order JSON from your website admin and import it above.')
+      :LB('এখানে এখনো কোনো অনলাইন অর্ডার নেই। নতুন অর্ডার এলে এখানেই দেখাবে — Confirm আর Delivered এখান থেকেই করতে পারবেন।',
+      'No online orders here yet. New orders will appear here — you can Confirm and mark Delivered from here.'))+'</p>';
     return;}
   box.innerHTML=list.map(function(o){
     var idx=state.onlineOrders.indexOf(o);
@@ -18143,12 +18164,14 @@ function renderOnlineSales(){
         (it.matched?'':' <span class="danger">⚠️ '+LB('POS পণ্য মেলেনি','not in POS')+'</span>')+
         '</div><b>'+money(it.total)+'</b></div>';}).join('');
     var actions='';
+    var cancelBtn=canManage
+      ?' <button class="btn btn-ghost" data-online-act="cancel" data-online-idx="'+idx+'">'+
+        LB(o.status==='confirmed'?'বাতিল (স্টক ফেরত)':'বাতিল',
+           o.status==='confirmed'?'Cancel (stock back)':'Cancel')+'</button>':'';
     if(o.status==='new')
-      actions='<button class="btn btn-primary" data-online-act="confirm" data-online-idx="'+idx+'">'+LB('✅ Confirm (স্টক কমবে)','✅ Confirm (stock down)')+'</button> '+
-        '<button class="btn btn-ghost" data-online-act="cancel" data-online-idx="'+idx+'">'+LB('বাতিল','Cancel')+'</button>';
+      actions='<button class="btn btn-primary" data-online-act="confirm" data-online-idx="'+idx+'">'+LB('✅ Confirm (স্টক কমবে)','✅ Confirm (stock down)')+'</button>'+cancelBtn;
     else if(o.status==='confirmed')
-      actions='<button class="btn btn-primary" data-online-act="deliver" data-online-idx="'+idx+'">'+LB('🚚 Delivered — COD টাকা পেয়েছি','🚚 Delivered — COD collected')+'</button> '+
-        '<button class="btn btn-ghost" data-online-act="cancel" data-online-idx="'+idx+'">'+LB('বাতিল (স্টক ফেরত)','Cancel (stock back)')+'</button>';
+      actions='<button class="btn btn-primary" data-online-act="deliver" data-online-idx="'+idx+'">'+LB('🚚 Delivered — COD টাকা পেয়েছি','🚚 Delivered — COD collected')+'</button>'+cancelBtn;
     return '<div class="panel"><div class="dh-row"><div class="dh-info"><strong>'+
       esc(o.orderNo||LB('অর্ডার','Order'))+'</strong> '+onlineStatusBadge(o.status)+
       ' <span class="muted">'+esc(o.source||'')+(o.date?' · '+esc(o.date):'')+'</span>'+
@@ -18167,6 +18190,11 @@ function renderOnlineSales(){
       Number(b.getAttribute('data-online-idx')));};});
 }
 function importOnlineOrdersFromText(text){
+  if(!canOnlineOrderAction(currentUser&&currentUser.role,'import')){
+    toast(LB('অর্ডার import শুধু Manager/Owner করতে পারবেন',
+      'Only Manager/Owner can import orders'));
+    return {ok:false,orders:[],added:0,duplicates:0,
+      errors:['Manager/Owner only'],warnings:[]};}
   var r=parseOnlineOrdersImport(text,state.products,state.onlineOrders);
   var now=new Date().toISOString();
   r.orders.forEach(function(o){o.importedAt=now;
@@ -18193,6 +18221,9 @@ function importOnlineOrdersFromText(text){
   return r;
 }
 function onlineOrderAction(act,idx){
+  if(!canOnlineOrderAction(currentUser&&currentUser.role,act)){
+    toast(LB('এই কাজটা শুধু Manager/Owner করতে পারবেন',
+      'Only Manager/Owner can do this'));return;}
   var o=state.onlineOrders[idx]; if(!o)return;
   var now=new Date().toISOString(),today=now.slice(0,10);
   if(act==='confirm'){
@@ -18339,7 +18370,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v176',
+    mode:state.settings.membershipMode,appVersion:'v177',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
