@@ -642,8 +642,8 @@ function logoImgHtml(dataUrl,cls,alt){
    text. This is a client-side gate for a local-first demo — a production
    deployment must enforce the same roles server-side. */
 var ROLE_SCREENS={
-  owner:['dashboard','pos','inventory','purchase','history','customers','reports','ai','settings'],
-  manager:['dashboard','pos','inventory','purchase','history','customers','reports','ai','settings'],
+  owner:['dashboard','pos','inventory','purchase','history','online','customers','reports','ai','settings'],
+  manager:['dashboard','pos','inventory','purchase','history','online','customers','reports','ai','settings'],
   cashier:['pos','history','customers','ai','personal-settings']};
 var ROLE_ACTIONS={
   owner:['sell','return','override','stock','purchase','reports','settings','personalSettings','users','shift','cash'],
@@ -867,7 +867,7 @@ function pageWindow(page,pages){
    on export; staff PINs travel only as salted hashes. */
 var BACKUP_APP='supershop-pos',BACKUP_SCHEMA=1;
 function backupCounts(data){data=data||{};var c={};
-  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers'].forEach(function(k){
+  ['products','customers','suppliers','sales','quotations','purchases','returns','users','outbox','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers','onlineOrders'].forEach(function(k){
     c[k]=Array.isArray(data[k])?data[k].length:0;});return c;}
 function makeBackup(state,meta){
   meta=meta||{};
@@ -915,7 +915,7 @@ function validateBackup(obj){
 function restoreBackup(obj){
   var v=validateBackup(obj); if(!v.ok)return {ok:false,errors:v.errors,state:null};
   var data=JSON.parse(JSON.stringify(obj.data));
-  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers'].forEach(function(k){
+  ['sales','quotations','purchases','returns','cashMovements','audit','outbox','deadLetter','holds','suppliers','transfers','coupons','purchaseOrders','supplierPayments','stockAdjustments','expenses','recurringExpenses','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers','onlineOrders'].forEach(function(k){
     if(!Array.isArray(data[k]))data[k]=[];});
   data.queue=[]; // legacy queue is migrated to outbox on load, never restored raw
   if(typeof data.deviceSeq!=='number')data.deviceSeq=0;
@@ -1505,6 +1505,169 @@ function ecommerceOrderImport(payload,products){
   return {ok:errors.length===0&&lines.length>0,errors:errors,warnings:warnings,
     lines:lines,unmatched:unmatched,customer:customer,total:total,
     orderRef:String(obj.orderRef||obj.orderId||obj.id||'').trim()};}
+
+
+/* Online Sales (v176): website orders (e.g. Rongin Fashion admin
+   export: {source,exportedAt,orders:[{orderNo,customer:{name,phone,
+   address},items:[{name,size,qty,price,total}],subtotal,
+   deliveryCharge,total,payment:'COD'}]}, or a single order payload)
+   are imported into state.onlineOrders and handled on their own
+   screen: New -> Confirmed (stock down + sale record, COD pending)
+   -> Delivered (COD cash collected) / Cancelled (stock restored,
+   sale voided). Delivery charge stays separate from the goods
+   subtotal everywhere. Pure helpers below; UI mutation is separate. */
+var ONLINE_ORDER_STATUSES=['new','confirmed','delivered','cancelled'];
+function onlineStatusLabel(status){
+  var m={new:['নতুন','New'],confirmed:['নিশ্চিত','Confirmed'],
+    delivered:['ডেলিভারি হয়েছে','Delivered'],cancelled:['বাতিল','Cancelled']};
+  return m[status]||[String(status||''),String(status||'')];}
+function normalizeOnlineOrder(raw,products,sourceHint){
+  raw=raw&&typeof raw==='object'?raw:{};
+  var byId={},byBarcode={},byName={};
+  (products||[]).forEach(function(p){if(!p)return;
+    if(p.id)byId[String(p.id)]=p;
+    if(p.barcode)byBarcode[String(p.barcode)]=p;
+    [p.nameBn,p.nameEn].forEach(function(n){
+      if(n)byName[String(n).trim().toLowerCase()]=p;});});
+  var rawItems=raw.items||raw.lines||raw.cart||raw.products||[];
+  var items=(Array.isArray(rawItems)?rawItems:[]).map(function(it){
+    it=it||{};
+    var name=String(it.nameBn||it.nameEn||it.name||'').trim();
+    var key=String(it.productId||it.id||'').trim();
+    var sku=String(it.sku||it.barcode||'').trim();
+    var p=(key&&byId[key])||(sku&&byBarcode[sku])||
+      (name&&byName[name.toLowerCase()])||null;
+    var qty=round3(Number(it.qty!=null?it.qty:
+      (it.quantity!=null?it.quantity:1))||0);
+    var price=round2(Number(it.price)||0);
+    return {name:name||(p?(p.nameEn||p.nameBn):''),
+      size:String(it.size||it.variant||'').trim(),
+      qty:qty,price:price,total:round2(price*qty),
+      productId:p?String(p.id):'',matched:!!p,
+      cost:p?round2(Number(p.cost)||0):0,
+      category:p?String(p.category||''):'',
+      unit:p?normalizeUnit(p.unit):'pcs',
+      vatRate:p?(Number(p.vatRate)||0):0};})
+    .filter(function(i){return i.qty>0&&(i.name||i.productId);});
+  var cust=raw.customer||{};
+  var subtotal=round2(items.reduce(function(a,i){return a+i.total;},0));
+  if(raw.subtotal!=null&&Number(raw.subtotal)>=0)
+    subtotal=round2(Number(raw.subtotal));
+  var delivery=round2(Number(raw.deliveryCharge!=null?raw.deliveryCharge:
+    (raw.delivery_charge!=null?raw.delivery_charge:
+    (raw.delivery!=null?raw.delivery:0)))||0);
+  var total=raw.total!=null?round2(Number(raw.total)||0)
+    :round2(subtotal+delivery);
+  var status=String(raw.status||'').toLowerCase();
+  if(ONLINE_ORDER_STATUSES.indexOf(status)<0)status='new';
+  return {orderNo:String(raw.orderNo||raw.orderRef||raw.orderId||
+      raw.no||raw.id||'').trim(),
+    source:String(raw.source||sourceHint||'Website').trim(),
+    date:String(raw.date||raw.createdAt||'').trim(),
+    customer:{name:String(cust.name||raw.customerName||raw.name||'').trim(),
+      phone:String(cust.phone||raw.customerPhone||raw.phone||'').trim(),
+      address:String(cust.address||raw.customerAddress||raw.addr||
+        raw.address||'').trim()},
+    area:String(raw.area||'').trim(),
+    items:items,subtotal:subtotal,deliveryCharge:delivery,total:total,
+    payment:String(raw.payment||raw.paymentMethod||'COD').trim()||'COD',
+    status:status,note:String(raw.note||'').trim(),
+    saleInvoice:'',importedAt:'',confirmedAt:'',deliveredAt:'',
+    cancelledAt:''};}
+function parseOnlineOrdersImport(payload,products,existingOrders){
+  var obj=payload;
+  if(typeof payload==='string'){
+    try{obj=JSON.parse(payload);}catch(e){obj=null;}}
+  if(!obj||typeof obj!=='object')
+    return {ok:false,orders:[],added:0,duplicates:0,
+      errors:['অর্ডারের JSON পড়া যায়নি / Order JSON could not be read'],
+      warnings:[]};
+  var list=null,sourceHint='';
+  if(Array.isArray(obj))list=obj;
+  else if(Array.isArray(obj.orders)){list=obj.orders;
+    sourceHint=String(obj.source||'');}
+  else if(obj.items||obj.lines||obj.cart)list=[obj];
+  if(!list||!list.length)
+    return {ok:false,orders:[],added:0,duplicates:0,
+      errors:['কোনো অর্ডার পাওয়া যায়নি (orders/items নেই) / No orders found'],
+      warnings:[]};
+  var seen={};
+  (existingOrders||[]).forEach(function(o){
+    if(o&&o.orderNo)seen[String(o.orderNo).toLowerCase()]=true;});
+  var orders=[],warnings=[],duplicates=0,skipped=0;
+  list.forEach(function(raw,i){
+    var o=normalizeOnlineOrder(raw,products,sourceHint);
+    if(!o.items.length){skipped++;
+      warnings.push('অর্ডার '+(o.orderNo||('#'+(i+1)))+
+        ': পণ্য নেই, বাদ / no items, skipped');return;}
+    if(o.orderNo&&seen[o.orderNo.toLowerCase()]){duplicates++;return;}
+    if(o.orderNo)seen[o.orderNo.toLowerCase()]=true;
+    var unmatched=o.items.filter(function(x){return !x.matched;});
+    if(unmatched.length)warnings.push((o.orderNo||'Order')+': '+
+      unmatched.map(function(x){return x.name;}).join(', ')+
+      ' — POS পণ্যের সঙ্গে মেলেনি, স্টক কমবে না / not matched to a POS product, stock will not change');
+    orders.push(o);});
+  return {ok:orders.length>0,orders:orders,added:orders.length,
+    duplicates:duplicates,skipped:skipped,
+    errors:orders.length?[]:['নতুন কোনো অর্ডার যোগ হয়নি / No new orders added'],
+    warnings:warnings};}
+function onlineOrderSummary(orders){
+  var s={total:0,newCount:0,confirmedCount:0,deliveredCount:0,
+    cancelledCount:0,newTotal:0,codPending:0,deliveredTotal:0,
+    deliveryTotal:0};
+  (orders||[]).forEach(function(o){if(!o)return;s.total++;
+    if(o.status==='new'){s.newCount++;s.newTotal=round2(s.newTotal+(Number(o.total)||0));}
+    else if(o.status==='confirmed'){s.confirmedCount++;
+      s.codPending=round2(s.codPending+(Number(o.total)||0));}
+    else if(o.status==='delivered'){s.deliveredCount++;
+      s.deliveredTotal=round2(s.deliveredTotal+(Number(o.total)||0));}
+    else if(o.status==='cancelled')s.cancelledCount++;
+    if(o.status!=='cancelled')
+      s.deliveryTotal=round2(s.deliveryTotal+(Number(o.deliveryCharge)||0));});
+  return s;}
+function onlineConfirmCheck(order,products){
+  var errors=[],warnings=[];
+  if(!order)return {ok:false,errors:['Order not found'],warnings:[]};
+  if(order.status!=='new')
+    errors.push('শুধু নতুন (New) অর্ডার confirm করা যায় / Only a New order can be confirmed');
+  var byId={};(products||[]).forEach(function(p){if(p&&p.id)byId[String(p.id)]=p;});
+  (order.items||[]).forEach(function(it){
+    if(!it.matched||!it.productId){
+      warnings.push(it.name+': POS পণ্য মেলেনি — স্টক কমবে না / not matched, stock unchanged');
+      return;}
+    var p=byId[it.productId];
+    if(!p){warnings.push(it.name+': পণ্যটি আর নেই / product no longer exists');return;}
+    if(it.qty>(Number(p.stock)||0))
+      errors.push((p.nameBn||p.nameEn)+': স্টক মাত্র '+(Number(p.stock)||0)+
+        ', অর্ডার '+it.qty+' / only '+(Number(p.stock)||0)+' in stock');});
+  return {ok:errors.length===0,errors:errors,warnings:warnings};}
+function buildOnlineSale(order,opts){
+  opts=opts||{};order=order||{};
+  var items=(order.items||[]).map(function(it){
+    var label=it.name+(it.size?' ('+it.size+')':'');
+    return {productId:it.productId||'',variantId:'',
+      variantLabelBn:it.size||'',variantLabelEn:it.size||'',
+      nameBn:label,nameEn:label,category:it.category||'',
+      price:round2(Number(it.price)||0),cost:round2(Number(it.cost)||0),
+      vatRate:Number(it.vatRate)||0,unit:normalizeUnit(it.unit),
+      qty:round3(Number(it.qty)||0)};});
+  var subtotal=round2(Number(order.subtotal)||0);
+  var delivery=round2(Number(order.deliveryCharge)||0);
+  var total=round2(Number(order.total)||round2(subtotal+delivery));
+  return {uuid:opts.uuid||'',branchId:opts.branchId||'MAIN',
+    invoice:opts.invoice||'',date:opts.date||'',at:opts.at||'',
+    customerId:'',customerName:(order.customer&&order.customer.name)||'Online customer',
+    customerPhone:(order.customer&&order.customer.phone)||'',
+    customerAddress:(order.customer&&order.customer.address)||'',
+    items:items,discountPct:0,subtotal:subtotal,discount:0,vat:0,
+    netExVat:subtotal,deliveryCharge:delivery,total:total,
+    payments:[{method:'cod',amount:total,txnId:order.orderNo||''}],
+    change:0,quotation:false,coupon:null,
+    soldBy:opts.soldBy||'',soldById:opts.soldById||'',referral:null,
+    source:'online',onlineOrderNo:order.orderNo||'',
+    onlineSource:order.source||'Website',
+    profit:round2(items.reduce(function(a,l){
+      return a+(l.price-l.cost)*l.qty;},0))};}
 
 /* WhatsApp memo per invoice (run94): ready-to-send memo text for one
    sale/quotation. Customer phone (BD mobile) goes straight to that
@@ -11850,7 +12013,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,ownerRemoteSnapshot:ownerRemoteSnapshot,encodeRemoteView:encodeRemoteView,decodeRemoteView:decodeRemoteView,remoteViewDecision:remoteViewDecision,REMOTE_VIEW_HOURS:REMOTE_VIEW_HOURS,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,ownerRemoteSnapshot:ownerRemoteSnapshot,encodeRemoteView:encodeRemoteView,decodeRemoteView:decodeRemoteView,remoteViewDecision:remoteViewDecision,REMOTE_VIEW_HOURS:REMOTE_VIEW_HOURS,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,ONLINE_ORDER_STATUSES:ONLINE_ORDER_STATUSES,onlineStatusLabel:onlineStatusLabel,normalizeOnlineOrder:normalizeOnlineOrder,parseOnlineOrdersImport:parseOnlineOrdersImport,onlineOrderSummary:onlineOrderSummary,onlineConfirmCheck:onlineConfirmCheck,buildOnlineSale:buildOnlineSale,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -11972,7 +12135,7 @@ function seed(){
       {id:'S03',name:'Fresh Foods BD',phone:'01977000013',due:0,creditBalance:0,ledger:[]}
     ],
     referrals:[],coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
-    handovers:[],handoverSeq:0,lostSales:[{id:'DMND-MAIN-000001',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:2,estPrice:140,estValue:280,reason:'not_stocked',note:'demo',date:d(-2),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000002',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:1,estPrice:140,estValue:140,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000003',name:'ডায়াপার M সাইজ',key:'ডায়াপার m সাইজ',qty:1,estPrice:650,estValue:650,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000004',name:'চিনি ১ কেজি',key:'চিনি ১ কেজি',qty:3,estPrice:125,estValue:375,reason:'out_of_stock',note:'demo',date:d(0),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''}],lostSaleSeq:4,fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
+    handovers:[],handoverSeq:0,onlineOrders:[],onlineSeq:0,lostSales:[{id:'DMND-MAIN-000001',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:2,estPrice:140,estValue:280,reason:'not_stocked',note:'demo',date:d(-2),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000002',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:1,estPrice:140,estValue:140,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000003',name:'ডায়াপার M সাইজ',key:'ডায়াপার m সাইজ',qty:1,estPrice:650,estValue:650,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000004',name:'চিনি ১ কেজি',key:'চিনি ১ কেজি',qty:3,estPrice:125,estValue:375,reason:'out_of_stock',note:'demo',date:d(0),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''}],lostSaleSeq:4,fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
     settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',receiptSize:'',memoDesign:'current',shopPhone:'',shopEmail:'',shopWebsite:'',memoTerms:'',setupDoneAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'en',onlineOverride:true
@@ -11981,7 +12144,7 @@ function seed(){
 var ACTIVE_SHOP_KEY='supershop_pos_active_shop';
 function blankShopState(code,shopName,subscription){
   var st=seed();
-  ['products','suppliers','coupons','sales','quotations','purchases','purchaseOrders','supplierPayments','returns','transfers','stockAdjustments','expenses','recurringExpenses','cashMovements','audit','queue','outbox','deadLetter','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers','referrals','lostSales','fixedAssets','lockOverrides','syncedUuids','inboundTransfers'].forEach(function(k){st[k]=[];});
+  ['products','suppliers','coupons','sales','quotations','purchases','purchaseOrders','supplierPayments','returns','transfers','stockAdjustments','expenses','recurringExpenses','cashMovements','audit','queue','outbox','deadLetter','holds','giftCards','purchaseReturns','priceChanges','dayClosings','cheques','payrolls','staffAdvances','moneyAccounts','accountTxns','handovers','referrals','lostSales','fixedAssets','lockOverrides','syncedUuids','inboundTransfers','onlineOrders'].forEach(function(k){st[k]=[];});
   Object.keys(st).forEach(function(k){if(/Seq$/.test(k))st[k]=0;});
   st.customers=[{id:'C05',name:'Walk-in Customer',phone:'',balance:0,limit:0,walkIn:true,points:0,loyaltyLedger:[],ledger:[],reminders:[]}];
   st.users=[];st.shift={open:false,float:0,openedAt:null};
@@ -12014,6 +12177,8 @@ state.products.forEach(function(p){p.unit=normalizeUnit(p.unit);p.stock=round3(p
 (function(){var pilot=ensureDemoPilotData(state.products,state.suppliers,state.settings);
   if(pilot.changed)state.products=pilot.products;})(); // run104 demo-only supplier backfill + saree demo
 state.customers.forEach(function(c){if(c.walkIn===undefined)c.walkIn=(c.id==='C05'||!c.phone);if(!Array.isArray(c.ledger))c.ledger=[];if(typeof c.points!=='number')c.points=0;if(!Array.isArray(c.loyaltyLedger))c.loyaltyLedger=[];if(!Array.isArray(c.reminders))c.reminders=[];});
+if(!Array.isArray(state.onlineOrders))state.onlineOrders=[]; // website orders start empty
+if(typeof state.onlineSeq!=='number'||state.onlineSeq<state.onlineOrders.length)state.onlineSeq=state.onlineOrders.length;
 if(!Array.isArray(state.lostSales))state.lostSales=[]; // demand log starts empty, never invented for a real shop
 if(typeof state.lostSaleSeq!=='number'||state.lostSaleSeq<state.lostSales.length)state.lostSaleSeq=state.lostSales.length;
 if(!Array.isArray(state.quotations))state.quotations=[]; // quotations now saved (Sales/Quotation List)
@@ -12409,7 +12574,7 @@ function showScreen(name){
   document.querySelectorAll('[data-nav]').forEach(function(b){b.classList.toggle('active',b.dataset.nav===name);});
   var moreBtn=$('bottom-more-btn');
   if(moreBtn)moreBtn.classList.toggle('active',
-    ['purchase','customers','reports','ai','settings'].indexOf(name)>=0);
+    ['purchase','online','customers','reports','ai','settings'].indexOf(name)>=0);
   closeMoreSheet();
   if(name!=='ai'&&typeof aiStopSpeaking==='function')aiStopSpeaking();
   if(name==='dashboard'){renderDashboard();renderSetupPanel();}
@@ -12418,6 +12583,7 @@ function showScreen(name){
   if(name==='purchase')renderPurchase();
   if(name==='customers')renderCustomers();
   if(name==='history')renderHistory();
+  if(name==='online')renderOnlineSales();
   if(name==='reports')renderReports();
   if(name==='ai'){renderAiAssistant();renderHelp();setAiTab('assistant');}
   if(name==='settings'){logoDirty=false;pendingLogo='';renderSettings();renderPersonalSettings();}
@@ -17939,6 +18105,156 @@ function renderEcommerce(){
   var load=$('ecom-load'); if(load)load.disabled=!r.ok;
 }
 
+
+/* Online Sales screen (v176): import website orders, then New ->
+   Confirmed (stock down + sale, COD pending) -> Delivered (COD cash
+   in) / Cancelled (stock back, sale voided). */
+var onlineFilter='all';
+function onlineStatusBadge(status){
+  var l=onlineStatusLabel(status);
+  var cls={new:'chip',confirmed:'chip chip-on',delivered:'chip chip-on',
+    cancelled:'chip'}[status]||'chip';
+  return '<span class="'+cls+'">'+esc(LB(l[0],l[1]))+'</span>';}
+function renderOnlineSales(){
+  var box=$('online-list'); if(!box||typeof state==='undefined'||!state)return;
+  if(!Array.isArray(state.onlineOrders))state.onlineOrders=[];
+  var s=onlineOrderSummary(state.onlineOrders);
+  var sum=$('online-summary');
+  if(sum)sum.innerHTML=
+    '<div class="cards dash-cards">'+
+    '<div class="card"><small>'+LB('নতুন অর্ডার','New orders')+'</small><strong>'+s.newCount+'</strong><span>'+money(s.newTotal)+'</span></div>'+
+    '<div class="card"><small>'+LB('COD বাকি (confirm করা)','COD pending (confirmed)')+'</small><strong>'+s.confirmedCount+'</strong><span>'+money(s.codPending)+'</span></div>'+
+    '<div class="card"><small>'+LB('ডেলিভারি হয়েছে','Delivered')+'</small><strong>'+s.deliveredCount+'</strong><span>'+money(s.deliveredTotal)+'</span></div>'+
+    '<div class="card"><small>'+LB('ডেলিভারি চার্জ (মোট)','Delivery charges (total)')+'</small><strong>'+money(s.deliveryTotal)+'</strong><span>'+LB('বাতিল ','Cancelled ')+s.cancelledCount+'</span></div>'+
+    '</div>';
+  var list=state.onlineOrders.filter(function(o){
+    return onlineFilter==='all'||o.status===onlineFilter;});
+  if(!list.length){
+    box.innerHTML='<p class="muted">'+LB(
+      'এখানে এখনো কোনো অনলাইন অর্ডার নেই। ওয়েবসাইটের admin থেকে order JSON export করে উপরে import করুন।',
+      'No online orders here yet. Export the order JSON from your website admin and import it above.')+'</p>';
+    return;}
+  box.innerHTML=list.map(function(o){
+    var idx=state.onlineOrders.indexOf(o);
+    var items=(o.items||[]).map(function(it){
+      return '<div class="dh-row"><div class="dh-info"><strong>'+esc(it.name)+
+        (it.size?' <span class="muted">('+esc(it.size)+')</span>':'')+
+        '</strong> × '+esc(it.qty)+' <span class="muted">'+money(it.price)+'</span>'+
+        (it.matched?'':' <span class="danger">⚠️ '+LB('POS পণ্য মেলেনি','not in POS')+'</span>')+
+        '</div><b>'+money(it.total)+'</b></div>';}).join('');
+    var actions='';
+    if(o.status==='new')
+      actions='<button class="btn btn-primary" data-online-act="confirm" data-online-idx="'+idx+'">'+LB('✅ Confirm (স্টক কমবে)','✅ Confirm (stock down)')+'</button> '+
+        '<button class="btn btn-ghost" data-online-act="cancel" data-online-idx="'+idx+'">'+LB('বাতিল','Cancel')+'</button>';
+    else if(o.status==='confirmed')
+      actions='<button class="btn btn-primary" data-online-act="deliver" data-online-idx="'+idx+'">'+LB('🚚 Delivered — COD টাকা পেয়েছি','🚚 Delivered — COD collected')+'</button> '+
+        '<button class="btn btn-ghost" data-online-act="cancel" data-online-idx="'+idx+'">'+LB('বাতিল (স্টক ফেরত)','Cancel (stock back)')+'</button>';
+    return '<div class="panel"><div class="dh-row"><div class="dh-info"><strong>'+
+      esc(o.orderNo||LB('অর্ডার','Order'))+'</strong> '+onlineStatusBadge(o.status)+
+      ' <span class="muted">'+esc(o.source||'')+(o.date?' · '+esc(o.date):'')+'</span>'+
+      '<br>👤 '+esc(o.customer.name||'')+' '+esc(o.customer.phone||'')+
+      (o.customer.address?'<br><span class="muted">📍 '+esc(o.customer.address)+
+        (o.area?' ('+esc(o.area)+')':'')+'</span>':'')+
+      (o.saleInvoice?'<br><span class="muted">🧾 '+esc(o.saleInvoice)+'</span>':'')+
+      (o.note?'<br><span class="muted">📝 '+esc(o.note)+'</span>':'')+
+      '</div><div style="text-align:right"><small class="muted">'+
+      LB('পণ্য ','Goods ')+money(o.subtotal)+'<br>'+
+      LB('ডেলিভারি ','Delivery ')+money(o.deliveryCharge)+'</small><br><b>'+
+      money(o.total)+'</b> <span class="muted">'+esc(o.payment||'COD')+'</span></div></div>'+
+      items+(actions?'<div class="btn-row">'+actions+'</div>':'')+'</div>';}).join('');
+  box.querySelectorAll('[data-online-act]').forEach(function(b){
+    b.onclick=function(){onlineOrderAction(b.getAttribute('data-online-act'),
+      Number(b.getAttribute('data-online-idx')));};});
+}
+function importOnlineOrdersFromText(text){
+  var r=parseOnlineOrdersImport(text,state.products,state.onlineOrders);
+  var now=new Date().toISOString();
+  r.orders.forEach(function(o){o.importedAt=now;
+    if(!o.orderNo){state.onlineSeq=(state.onlineSeq||0)+1;
+      o.orderNo='ONLINE-'+state.onlineSeq;}
+    state.onlineOrders.unshift(o);});
+  if(r.added){
+    emitEvent('ONLINE_ORDERS_IMPORTED',r.orders[0].orderNo,
+      {added:r.added,duplicates:r.duplicates});
+    audit('online_import',r.added+' orders, duplicates '+r.duplicates);
+    save();}
+  renderOnlineSales();
+  var msg=r.added?LB('🌐 '+r.added+'টি অনলাইন অর্ডার যোগ হয়েছে',
+      '🌐 '+r.added+' online order(s) imported')
+    :(r.errors[0]||LB('কোনো অর্ডার যোগ হয়নি','No orders imported'));
+  if(r.duplicates)msg+=LB(' · আগের '+r.duplicates+'টি বাদ (duplicate)',
+    ' · '+r.duplicates+' duplicate(s) skipped');
+  toast(msg);
+  var st=$('online-import-status');
+  if(st)st.innerHTML=(r.errors.map(function(e){
+      return '<p class="danger">⛔ '+esc(e)+'</p>';}).join('')+
+    r.warnings.map(function(w){
+      return '<p class="muted">⚠️ '+esc(w)+'</p>';}).join(''));
+  return r;
+}
+function onlineOrderAction(act,idx){
+  var o=state.onlineOrders[idx]; if(!o)return;
+  var now=new Date().toISOString(),today=now.slice(0,10);
+  if(act==='confirm'){
+    var chk=onlineConfirmCheck(o,state.products);
+    if(!chk.ok){toast(chk.errors.join(' · '));return;}
+    if(!guardClosedDate(today,'online sale'))return;
+    (o.items||[]).forEach(function(it){
+      if(!it.matched||!it.productId)return;
+      var p=productById(it.productId); if(!p)return;
+      var res=applyFefoToBatches(p.batches,it.qty);p.batches=res.batches;
+      p.stock=Math.max(0,round3(p.stock-it.qty));});
+    state.deviceSeq=(state.deviceSeq||0)+1;
+    var sale=buildOnlineSale(o,{uuid:generateUUID(),
+      branchId:sanitizeBranchId(state.settings.branchId),
+      invoice:branchInvoice(state.settings.branchId,state.deviceSeq),
+      date:today,at:now,
+      soldBy:currentUser?currentUser.name+' ('+currentUser.role+')':'',
+      soldById:currentUser?currentUser.id:''});
+    state.sales.unshift(sale);
+    o.status='confirmed';o.confirmedAt=now;o.saleInvoice=sale.invoice;
+    emitEvent('SALE_CREATED',sale.invoice,sale);
+    emitEvent('ONLINE_ORDER_CONFIRMED',o.orderNo,
+      {orderNo:o.orderNo,invoice:sale.invoice,total:o.total});
+    audit('online_confirm',o.orderNo+' -> '+sale.invoice+' '+money(o.total)+
+      ' (delivery '+money(o.deliveryCharge)+')');
+    save();renderOnlineSales();
+    toast(LB('✅ অর্ডার confirm হয়েছে — স্টক কমেছে, বিক্রি ','✅ Order confirmed — stock down, sale ')+
+      sale.invoice+LB(' তৈরি (COD বাকি)',' created (COD pending)'));
+  }else if(act==='deliver'){
+    if(o.status!=='confirmed')return;
+    o.status='delivered';o.deliveredAt=now;
+    var sale2=state.sales.find(function(x){return x.invoice===o.saleInvoice;});
+    if(sale2)(sale2.payments||[]).forEach(function(p){
+      if(p.method==='cod'){p.method='cash';p.note='COD collected';}});
+    emitEvent('ONLINE_ORDER_DELIVERED',o.orderNo,
+      {orderNo:o.orderNo,invoice:o.saleInvoice,total:o.total});
+    audit('online_delivered',o.orderNo+' COD collected '+money(o.total));
+    save();renderOnlineSales();
+    toast(LB('🚚 Delivered — COD ','🚚 Delivered — COD ')+money(o.total)+
+      LB(' নগদে যোগ হয়েছে',' added to cash'));
+  }else if(act==='cancel'){
+    if(o.status==='delivered'||o.status==='cancelled')return;
+    if(o.status==='confirmed'){
+      (o.items||[]).forEach(function(it){
+        if(!it.matched||!it.productId)return;
+        var p=productById(it.productId); if(!p)return;
+        p.stock=round3(p.stock+it.qty);});
+      var sale3=state.sales.find(function(x){return x.invoice===o.saleInvoice;});
+      if(sale3){sale3.voided=true;sale3.status='void';
+        sale3.voidReason='Online order cancelled: '+o.orderNo;
+        sale3.voidedAt=now;}
+    }
+    o.status='cancelled';o.cancelledAt=now;
+    emitEvent('ONLINE_ORDER_CANCELLED',o.orderNo,
+      {orderNo:o.orderNo,invoice:o.saleInvoice||'',total:o.total});
+    audit('online_cancel',o.orderNo+' '+money(o.total));
+    save();renderOnlineSales();
+    toast(LB('অর্ডার বাতিল হয়েছে','Order cancelled')+
+      (o.saleInvoice?LB(' — স্টক ফেরত, বিক্রি void',' — stock restored, sale voided'):''));
+  }
+}
+
 /* Run98 Bangla voice (browser layer): speechSynthesis speaks totals,
    SpeechRecognition fills the POS search. Both degrade to a plain
    BN/EN message when the browser lacks them — billing never blocks. */
@@ -18023,7 +18339,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v175',
+    mode:state.settings.membershipMode,appVersion:'v176',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -19388,6 +19704,16 @@ document.addEventListener('DOMContentLoaded',function(){
       '🧺 Online order loaded into the POS cart — check out from the POS screen'));
     ecomPreview=null;var ta=$('ecom-order-json');if(ta)ta.value='';
     renderEcommerce();showScreen('pos');};
+
+  if($('online-import-btn'))$('online-import-btn').onclick=function(){
+    importOnlineOrdersFromText($('online-import-json').value);};
+  if($('online-import-file'))$('online-import-file').onchange=function(e){
+    var f=e.target.files&&e.target.files[0]; if(!f)return;
+    var rd=new FileReader();
+    rd.onload=function(){importOnlineOrdersFromText(String(rd.result||''));};
+    rd.readAsText(f); e.target.value='';};
+  if($('online-filter'))$('online-filter').onchange=function(e){
+    onlineFilter=e.target.value;renderOnlineSales();};
   if($('voice-toggle'))$('voice-toggle').onchange=function(e){if(!guardShopSettings()){renderVoicePanel();return;}
     state.settings.voiceAnnounce=e.target.checked===true;
     if(!personalVoiceExplicit)effectivePersonalPrefs.voiceBillTotal=state.settings.voiceAnnounce;

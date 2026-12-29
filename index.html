@@ -46,6 +46,7 @@
       <button data-nav="inventory"><svg viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 8l8 4 8-4M12 12v8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="inventory">ইনভেন্টরি</span></button>
       <button data-nav="purchase"><svg viewBox="0 0 24 24"><path d="M3 17h13V6H3zM16 10h3l2 3v4h-5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="7" cy="19" r="1.6" fill="currentColor"/><circle cx="17" cy="19" r="1.6" fill="currentColor"/></svg><span data-i18n="purchase">ক্রয়</span></button>
       <button data-nav="history"><svg viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 12h6M9 16h6" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="history">বিক্রি / কোটেশন</span></button>
+      <button data-nav="online"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-bn="অনলাইন বিক্রি" data-en="Online Sales">অনলাইন বিক্রি</span></button>
       <button data-nav="customers"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 20c1-3.5 3.5-5 7-5s6 1.5 7 5" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="customers">কাস্টমার / Due</span></button>
       <button data-nav="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span data-i18n="reports">রিপোর্ট</span></button>
       <button data-nav="ai"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8V4M8 4h8" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="13" r="1.3" fill="currentColor"/><circle cx="15" cy="13" r="1.3" fill="currentColor"/></svg><span data-i18n="ai">AI Assistant</span></button>
@@ -809,6 +810,32 @@
     </section>
 
     <!-- Customers -->
+    <!-- Online Sales -->
+    <section id="screen-online" class="screen">
+      <h1><span data-bn="🌐 অনলাইন বিক্রি" data-en="🌐 Online Sales">🌐 অনলাইন বিক্রি</span></h1>
+      <p class="muted"><span data-bn="ওয়েবসাইট (যেমন রঙিন ফ্যাশন) থেকে আসা অর্ডার এখানে সামলান। Website admin থেকে order JSON export করে import করুন — তারপর Confirm করলে স্টক কমবে ও বিক্রি তৈরি হবে, Delivered করলে COD টাকা নগদে যোগ হবে। ডেলিভারি চার্জ আলাদা দেখায়।" data-en="Handle orders from your website (e.g. Rongin Fashion) here. Export the order JSON from the website admin and import it — Confirm takes stock down and creates the sale, Delivered adds the COD cash. Delivery charge is shown separately.">ওয়েবসাইট থেকে আসা অর্ডার এখানে সামলান।</span></p>
+      <div id="online-summary"></div>
+      <div class="panel">
+        <h3><span data-bn="⬇ ওয়েবসাইট অর্ডার import করুন" data-en="⬇ Import website orders">⬇ ওয়েবসাইট অর্ডার import করুন</span></h3>
+        <label><span data-bn="Order JSON paste করুন (একটা অর্ডার বা পুরো export file)" data-en="Paste order JSON (one order or the whole export file)">Order JSON paste করুন</span>
+          <textarea id="online-import-json" rows="4" placeholder='{"orderNo":"RF-...","customer":{"name":"...","phone":"01...","address":"..."},"items":[{"name":"...","size":"M","qty":1,"price":850}],"subtotal":850,"deliveryCharge":60,"total":910,"payment":"COD"}'></textarea></label>
+        <div class="btn-row">
+          <button id="online-import-btn" class="btn btn-primary" type="button"><span data-bn="🌐 অর্ডার import করুন" data-en="🌐 Import orders">🌐 অর্ডার import করুন</span></button>
+          <label class="btn btn-ghost"><span data-bn="📁 JSON file বেছে নিন" data-en="📁 Choose JSON file">📁 JSON file বেছে নিন</span><input id="online-import-file" type="file" accept=".json,application/json" hidden></label>
+          <label><span data-bn="অবস্থা" data-en="Status">অবস্থা</span>
+            <select id="online-filter">
+              <option value="all" data-bn="সব অর্ডার" data-en="All orders">সব অর্ডার</option>
+              <option value="new" data-bn="নতুন" data-en="New">নতুন</option>
+              <option value="confirmed" data-bn="নিশ্চিত" data-en="Confirmed">নিশ্চিত</option>
+              <option value="delivered" data-bn="ডেলিভারি হয়েছে" data-en="Delivered">ডেলিভারি হয়েছে</option>
+              <option value="cancelled" data-bn="বাতিল" data-en="Cancelled">বাতিল</option>
+            </select></label>
+        </div>
+        <div id="online-import-status"></div>
+      </div>
+      <div id="online-list"></div>
+    </section>
+
     <section id="screen-customers" class="screen">
       <h1 data-i18n="customers">কাস্টমার / Due</h1>
       <div class="btn-row"><button id="add-customer-btn" class="btn btn-primary" type="button">+ নতুন কাস্টমার যোগ করুন</button></div>
@@ -1714,6 +1741,7 @@
       <button type="button" class="mini-btn" data-more-close aria-label="Close">✕</button></div>
     <div class="more-sheet-grid">
       <button data-nav="purchase"><span class="more-ico" aria-hidden="true">🛒</span><span data-bn="ক্রয়" data-en="Purchase">ক্রয়</span></button>
+      <button data-nav="online"><span class="more-ico" aria-hidden="true">🌐</span><span data-bn="অনলাইন বিক্রি" data-en="Online Sales">অনলাইন বিক্রি</span></button>
       <button data-nav="customers"><span class="more-ico" aria-hidden="true">👥</span><span data-bn="কাস্টমার / Due" data-en="Customers / Due">কাস্টমার / Due</span></button>
       <button data-nav="reports"><span class="more-ico" aria-hidden="true">📊</span><span data-bn="রিপোর্ট" data-en="Reports">রিপোর্ট</span></button>
       <button data-nav="ai"><span class="more-ico" aria-hidden="true">🤖</span><span>AI Assistant</span></button>
@@ -1735,6 +1763,6 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=175"></script>
+<script src="app.js?v=176"></script>
 </body>
 </html>
