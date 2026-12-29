@@ -325,12 +325,14 @@
             <label class="btn btn-ghost photo-upload-btn"><span data-bn="📷 ছবি দিন / বদলান" data-en="📷 Add / change photo">📷 ছবি দিন / বদলান</span><input id="np-photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
             <button class="btn btn-ghost" id="np-photo-remove" type="button"><span data-bn="ছবি সরান" data-en="Remove photo">ছবি সরান</span></button>
           </div>
+          <label><span data-bn="🔗 অথবা ছবির link (image URL) — website-এ এই ছবিই যাবে" data-en="🔗 Or image link (image URL) — this photo goes to the website">🔗 অথবা ছবির link (image URL) — website-এ এই ছবিই যাবে</span>
+            <input id="np-image-url" type="url" inputmode="url" placeholder="https://example.com/product.jpg" style="width:100%"></label>
         </div>
         <button class="btn btn-primary" type="submit" data-i18n="addProduct">পণ্য যোগ করুন</button>
       </form>
       <div class="panel inv-panel" id="product-import-panel" data-invpanel-body="import" hidden>
         <h3><span data-bn="📥 Excel/CSV থেকে পণ্য ইমপোর্ট" data-en="📥 Import products from Excel/CSV">📥 Excel/CSV থেকে পণ্য ইমপোর্ট</span></h3>
-        <p class="muted"><span data-bn="নতুন দোকানের সব পণ্য একবারে তুলুন — Excel (.xlsx/.xls) বা CSV ফাইল দিন, অথবা Excel থেকে copy করে paste করুন। Column: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize — নাম ও price বাধ্যতামূলক, বাকি ঐচ্ছিক। Preview-তে প্রতিটি লাইন দেখাবে; Apply না করা পর্যন্ত কিছু বদলাবে না। barcode মিললে আগের পণ্য আপডেট হবে (স্টক বদলাবে না, যদি না আপনি স্টক যোগের mode বাছেন)।" data-en="Bring in a whole opening catalogue at once — upload an Excel (.xlsx/.xls) or CSV file, or copy from Excel and paste. Columns: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize — name and price are required, the rest optional. Preview shows every row; nothing changes until you apply. A matching barcode updates the existing product (stock untouched unless you choose the add-stock mode).">নতুন দোকানের সব পণ্য একবারে তুলুন — Excel (.xlsx/.xls) বা CSV ফাইল দিন, অথবা Excel থেকে copy করে paste করুন। Column: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize — নাম ও price বাধ্যতামূলক, বাকি ঐচ্ছিক। Preview-তে প্রতিটি লাইন দেখাবে; Apply না করা পর্যন্ত কিছু বদলাবে না। barcode মিললে আগের পণ্য আপডেট হবে (স্টক বদলাবে না, যদি না আপনি স্টক যোগের mode বাছেন)।</span></p>
+        <p class="muted"><span data-bn="নতুন দোকানের সব পণ্য একবারে তুলুন — Excel (.xlsx/.xls) বা CSV ফাইল দিন, অথবা Excel থেকে copy করে paste করুন। Column: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize, imageUrl — নাম ও price বাধ্যতামূলক, বাকি ঐচ্ছিক। Preview-তে প্রতিটি লাইন দেখাবে; Apply না করা পর্যন্ত কিছু বদলাবে না। barcode মিললে আগের পণ্য আপডেট হবে (স্টক বদলাবে না, যদি না আপনি স্টক যোগের mode বাছেন)।" data-en="Bring in a whole opening catalogue at once — upload an Excel (.xlsx/.xls) or CSV file, or copy from Excel and paste. Columns: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize, imageUrl — name and price are required, the rest optional. Preview shows every row; nothing changes until you apply. A matching barcode updates the existing product (stock untouched unless you choose the add-stock mode).">নতুন দোকানের সব পণ্য একবারে তুলুন — Excel (.xlsx/.xls) বা CSV ফাইল দিন, অথবা Excel থেকে copy করে paste করুন। Column: nameBn, nameEn, barcode, category, cost, price, wholesale, vatRate, unit, stock, lowAt, expiry, packSize, imageUrl — নাম ও price বাধ্যতামূলক, বাকি ঐচ্ছিক। Preview-তে প্রতিটি লাইন দেখাবে; Apply না করা পর্যন্ত কিছু বদলাবে না। barcode মিললে আগের পণ্য আপডেট হবে (স্টক বদলাবে না, যদি না আপনি স্টক যোগের mode বাছেন)।</span></p>
         <div class="form-grid">
           <label><span data-bn="Excel/CSV ফাইল" data-en="Excel/CSV file">Excel/CSV ফাইল</span> <input id="imp-file" type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,text/csv"></label>
           <label><span data-bn="barcode মিললে কী হবে" data-en="If the barcode already exists">barcode মিললে কী হবে</span>
@@ -345,7 +347,7 @@
           <button id="imp-apply" class="btn btn-primary" type="button" disabled><span data-bn="✅ Apply করুন" data-en="✅ Apply">✅ Apply করুন</span></button>
         </div>
         <label><span data-bn="অথবা এখানে paste করুন (Excel থেকে copy করলেও চলবে)" data-en="Or paste here (copying from Excel works too)">অথবা এখানে paste করুন (Excel থেকে copy করলেও চলবে)</span>
-          <textarea id="imp-text" rows="6" placeholder="nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,unit,stock,lowAt,expiry,packSize" style="width:100%"></textarea></label>
+          <textarea id="imp-text" rows="6" placeholder="nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,unit,stock,lowAt,expiry,packSize,imageUrl" style="width:100%"></textarea></label>
         <p id="imp-summary" class="muted" role="status"></p>
         <div id="imp-preview" class="table-wrap"></div>
       </div>
@@ -410,6 +412,11 @@
           <div class="photo-actions">
             <label class="btn btn-primary photo-upload-btn"><span data-bn="📷 ছবি দিন / বদলান" data-en="📷 Add / change photo">📷 ছবি দিন / বদলান</span><input id="ph-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
             <button class="btn btn-ghost" id="ph-remove" type="button"><span data-bn="ছবি সরান" data-en="Remove photo">ছবি সরান</span></button>
+          </div>
+          <label><span data-bn="🔗 অথবা ছবির link (image URL) — website-এ এই ছবিই যাবে" data-en="🔗 Or image link (image URL) — this photo goes to the website">🔗 অথবা ছবির link (image URL) — website-এ এই ছবিই যাবে</span>
+            <input id="ph-image-url" type="url" inputmode="url" placeholder="https://example.com/product.jpg" style="width:100%"></label>
+          <div class="photo-actions">
+            <button class="btn btn-primary" id="ph-image-url-save" type="button"><span data-bn="🔗 ছবির link সেভ করুন" data-en="🔗 Save image link">🔗 ছবির link সেভ করুন</span></button>
           </div>
           <p id="ph-status" class="muted" role="status"></p>
         </div>
@@ -1785,6 +1792,6 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=178"></script>
+<script src="app.js?v=179"></script>
 </body>
 </html>

@@ -620,11 +620,29 @@ function validateProductImageDataUrl(dataUrl){
     return {ok:false,errors:['Product photo must be a PNG, JPG, WebP or GIF image']};
   return {ok:true,empty:false,errors:[]};
 }
+/* v179 product image URL: a public http(s) link (website/CDN photo) kept
+   beside the uploaded data-URL photo (p.image). The URL is what syncs to
+   the e-commerce website — data URLs never leave the POS. */
+function normalizeImageUrl(v){
+  var s=String(v==null?'':v).trim();
+  return /^https?:\/\/[^\s"'<>]+$/.test(s)?s:'';}
+function productImageUrl(p){
+  if(!p)return '';
+  return normalizeImageUrl(p.imageUrl)||normalizeImageUrl(p.image);}
+/* Website category mapping (v179): POS clothing categories in Bangla or
+   English become the website sections Women/Kids/Men; anything else
+   passes through unchanged. Kids wins first (বাচ্চাদের কুর্তি = Kids). */
+function websiteCategory(category,name){
+  var t=(String(category||'')+' '+String(name||'')).toLowerCase();
+  if(/বাচ্চা|শিশু|kids?|child|baby/.test(t))return 'Kids';
+  if(/শাড়ি|শাড়ি|থ্রি[- ]?পিস|কুর্তি|মহিলা|saree|three[- ]?piece|kurti|women|woman|ladies|female/.test(t))return 'Women';
+  if(/শার্ট|টি[- ]?শার্ট|পাঞ্জাবি|t[- ]?shirt|shirt|panjabi|\bmen\b|\bmale\b/.test(t))return 'Men';
+  return String(category||'');}
 function productImgHtml(p,cls){
-  if(!p||!p.image)return '';
-  var src=String(p.image);
+  if(!p||(!p.image&&!p.imageUrl))return '';
+  var src=String(p.image||productImageUrl(p));
   var isData=validateProductImageDataUrl(src).ok&&src.indexOf('data:')===0;
-  var isHttps=/^https:\/\/[^\s"'<>]+$/.test(src); /* demo/catalogue photos */
+  var isHttps=/^https?:\/\/[^\s"'<>]+$/.test(src); /* demo/catalogue/URL photos */
   if(!isData&&!isHttps)return '';
   return '<img class="'+(cls||'prod-thumb')+'" src="'+src.replace(/&/g,'&amp;')+'" alt="" loading="lazy" onerror="this.remove()">';
 }
@@ -1454,12 +1472,13 @@ function ecommerceFeed(data,generatedAt){
   var products=(data.products||[]).filter(function(p){return p&&(p.nameBn||p.nameEn);})
     .map(function(p){
       var stock=Number(p.stock)||0;
-      var img=String(p.image||'');
+      var img=productImageUrl(p);
       return {id:String(p.id||''),sku:String(p.barcode||''),
         nameBn:String(p.nameBn||p.nameEn||''),nameEn:String(p.nameEn||p.nameBn||''),
-        category:String(p.category||''),price:round2(Number(p.price)||0),
+        category:websiteCategory(p.category,(p.nameBn||'')+' '+(p.nameEn||'')),
+        price:round2(Number(p.price)||0),
         unit:normalizeUnit(p.unit),stock:round3(stock),inStock:stock>0,
-        image:/^https?:\/\//.test(img)?img:''};});
+        image:img,imageUrl:img};});
   return {schemaVersion:1,kind:'supershop-pos-ecommerce-feed',
     generatedAt:generatedAt||new Date().toISOString(),
     shop:{nameBn:String(s.shopNameBn||s.shopName||''),nameEn:String(s.shopNameEn||s.shopName||''),
@@ -1716,7 +1735,7 @@ function websiteProductsPayload(data,generatedAt){
   data=data||{};var s=data.settings||{};
   var products=websitePublishedProducts(data.products).map(function(p){
     var stock=Number(p.stock)||0;
-    var img=String(p.image||'');
+    var img=productImageUrl(p);
     var sizes=(p.variants||[]).map(function(v){return v.labelEn||v.labelBn||'';})
       .filter(Boolean);
     return {id:String(p.id||''),sku:String(p.barcode||''),
@@ -1724,8 +1743,9 @@ function websiteProductsPayload(data,generatedAt){
       price:round2(Number(p.price)||0),
       oldPrice:round2(Number(p.oldPrice||p.mrp)||0),
       stock:round3(stock),inStock:stock>0,
-      category:String(p.category||''),unit:normalizeUnit(p.unit),
-      sizes:sizes,image:/^https?:\/\//.test(img)?img:'',
+      category:websiteCategory(p.category,(p.nameBn||'')+' '+(p.nameEn||'')),
+      unit:normalizeUnit(p.unit),
+      sizes:sizes,image:img,imageUrl:img,
       desc:String(p.desc||p.description||'')};}
   );
   return {schemaVersion:1,kind:'supershop-pos-website-products',
@@ -1736,7 +1756,8 @@ function websiteProductsPayload(data,generatedAt){
 function websiteSyncFingerprint(products){
   return websitePublishedProducts(products).map(function(p){
     return [p.id,p.nameEn||p.nameBn,p.price,p.stock,p.barcode||'',
-      p.category||'',p.image||''].join(':');}).join('|');}
+      websiteCategory(p.category,(p.nameBn||'')+' '+(p.nameEn||'')),
+      productImageUrl(p)].join(':');}).join('|');}
 
 /* WhatsApp memo per invoice (run94): ready-to-send memo text for one
    sale/quotation. Customer phone (BD mobile) goes straight to that
@@ -5654,7 +5675,8 @@ var PRODUCT_IMPORT_ALIASES={
   expiry:['expiry','expirydate','expdate','মেয়াদ'],
   packSize:['packsize','pack','packqty','cartonsize'],
   parLevel:['parlevel','targetstock','par'],
-  leadDays:['leaddays','leadtime']};
+  leadDays:['leaddays','leadtime'],
+  imageUrl:['imageurl','image','photo','photourl','img','ছবি','ছবিরলিংক']};
 function productImportHeaderKey(h){
   var k=String(h==null?'':h).trim().toLowerCase().replace(/[\s_\-()]/g,'');
   var fields=Object.keys(PRODUCT_IMPORT_ALIASES);
@@ -5699,6 +5721,7 @@ function productImportFromRecords(records){
     var row={line:r.line||0,nameBn:cell(r.cells,'nameBn'),nameEn:cell(r.cells,'nameEn'),
       barcode:cell(r.cells,'barcode').replace(/\s/g,''),category:cell(r.cells,'category'),
       unit:normalizeUnit(cell(r.cells,'unit')||'pcs'),expiryRaw:cell(r.cells,'expiry'),
+      imageUrl:cell(r.cells,'imageUrl'),
       cost:null,price:null,wholesale:null,vatRate:null,stock:null,lowAt:null,
       packSize:null,parLevel:null,leadDays:null,expiry:'',errors:[],warnings:[]};
     if(!row.nameBn&&!row.nameEn)row.errors.push('পণ্যের নাম লাগবে / Product name is required');
@@ -5721,6 +5744,9 @@ function productImportFromRecords(records){
     var exp=productImportExpiry(row.expiryRaw);
     if(exp===null)row.errors.push('মেয়াদের তারিখ বোঝা যায়নি (YYYY-MM-DD দিন) / Expiry date not understood, use YYYY-MM-DD');
     else row.expiry=exp;
+    if(row.imageUrl&&!normalizeImageUrl(row.imageUrl))
+      row.errors.push('imageUrl http/https link হতে হবে / imageUrl must be an http/https link');
+    else row.imageUrl=normalizeImageUrl(row.imageUrl);
     if(row.cost!==null&&row.price!==null&&row.cost>=row.price)
       row.warnings.push('⚠️ cost বিক্রির দামের সমান/বেশি — margin থাকবে না / Cost is at or above selling price');
     return row;});
@@ -5784,12 +5810,12 @@ function parseProductImportXlsx(sharedXml,sheetXml){
   return productImportFromRecords(
     xlsxSheetRecords(sheetXml,xlsxSharedStrings(sharedXml)));}
 function productImportTemplate(){
-  return 'nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,unit,stock,lowAt,expiry,packSize\n'+
-    '"উদাহরণ পণ্য (এই লাইন মুছুন)","Example product (delete this row)",8801001000011,স্ন্যাকস,80,100,92,5,pcs,24,6,2027-06-30,12\n'+
-    'খোলা চাল,Loose Rice,,চাল ও ডাল,78,92,88,0,kg,250.5,30,,5\n';}
+  return 'nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,unit,stock,lowAt,expiry,packSize,imageUrl\n'+
+    '"উদাহরণ পণ্য (এই লাইন মুছুন)","Example product (delete this row)",8801001000011,স্ন্যাকস,80,100,92,5,pcs,24,6,2027-06-30,12,https://example.com/product.jpg\n'+
+    'খোলা চাল,Loose Rice,,চাল ও ডাল,78,92,88,0,kg,250.5,30,,5,\n';}
 function productImportTemplateXls(){
-  var head=['nameBn','nameEn','barcode','category','cost','price','wholesale','vatRate','unit','stock','lowAt','expiry','packSize'];
-  var row=['উদাহরণ পণ্য (এই লাইন মুছুন)','Example product (delete this row)','8801001000011','স্ন্যাকস',80,100,92,5,'pcs',24,6,'2027-06-30',12];
+  var head=['nameBn','nameEn','barcode','category','cost','price','wholesale','vatRate','unit','stock','lowAt','expiry','packSize','imageUrl'];
+  var row=['উদাহরণ পণ্য (এই লাইন মুছুন)','Example product (delete this row)','8801001000011','স্ন্যাকস',80,100,92,5,'pcs',24,6,'2027-06-30',12,'https://example.com/product.jpg'];
   function tr(cells,tag){return '<tr>'+cells.map(function(c){
     return '<'+tag+'>'+String(c).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</'+tag+'>';}).join('')+'</tr>';}
   return '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8"></head><body><table>'+
@@ -5873,7 +5899,7 @@ function applyProductImport(plan,products,opts){
         lowAt:row.lowAt===null?10:row.lowAt,supplierId:'',
         parLevel:row.parLevel===null?0:row.parLevel,
         leadDays:row.leadDays===null?2:row.leadDays,
-        packSize:row.packSize===null||row.packSize===0?1:row.packSize,image:'',
+        packSize:row.packSize===null||row.packSize===0?1:row.packSize,image:'',imageUrl:normalizeImageUrl(row.imageUrl),
         batches:stock>0?[{id:id+'-B1',qty:stock,
           expiry:row.expiry||defaultExpiry(),cost:row.cost===null?0:row.cost}]:[]};
       next.unshift(p);byId[id]=p;created.push(p);return;}
@@ -5890,6 +5916,7 @@ function applyProductImport(plan,products,opts){
       if(row.packSize!==null&&row.packSize>0)ex.packSize=row.packSize;
       if(row.parLevel!==null)ex.parLevel=row.parLevel;
       if(row.leadDays!==null)ex.leadDays=row.leadDays;
+      if(row.imageUrl)ex.imageUrl=normalizeImageUrl(row.imageUrl);
       if(plan.mode==='addstock'&&row.stock!==null&&row.stock>0){
         ex.batches=(ex.batches||[]).concat([{id:ex.id+'-B'+importId+'-'+row.line,
           qty:round3(row.stock),expiry:row.expiry||defaultExpiry(),
@@ -12084,7 +12111,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,ownerRemoteSnapshot:ownerRemoteSnapshot,encodeRemoteView:encodeRemoteView,decodeRemoteView:decodeRemoteView,remoteViewDecision:remoteViewDecision,REMOTE_VIEW_HOURS:REMOTE_VIEW_HOURS,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,ONLINE_ORDER_STATUSES:ONLINE_ORDER_STATUSES,onlineStatusLabel:onlineStatusLabel,normalizeOnlineOrder:normalizeOnlineOrder,parseOnlineOrdersImport:parseOnlineOrdersImport,onlineOrderSummary:onlineOrderSummary,onlineConfirmCheck:onlineConfirmCheck,buildOnlineSale:buildOnlineSale,websiteApiKey:websiteApiKey,websiteApiLink:websiteApiLink,parseWebsiteApiLink:parseWebsiteApiLink,websitePublishedProducts:websitePublishedProducts,websiteProductsPayload:websiteProductsPayload,websiteSyncFingerprint:websiteSyncFingerprint,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,ownerRemoteSnapshot:ownerRemoteSnapshot,encodeRemoteView:encodeRemoteView,decodeRemoteView:decodeRemoteView,remoteViewDecision:remoteViewDecision,REMOTE_VIEW_HOURS:REMOTE_VIEW_HOURS,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,ONLINE_ORDER_STATUSES:ONLINE_ORDER_STATUSES,onlineStatusLabel:onlineStatusLabel,normalizeOnlineOrder:normalizeOnlineOrder,parseOnlineOrdersImport:parseOnlineOrdersImport,onlineOrderSummary:onlineOrderSummary,onlineConfirmCheck:onlineConfirmCheck,buildOnlineSale:buildOnlineSale,websiteApiKey:websiteApiKey,websiteApiLink:websiteApiLink,parseWebsiteApiLink:parseWebsiteApiLink,websitePublishedProducts:websitePublishedProducts,websiteProductsPayload:websiteProductsPayload,websiteSyncFingerprint:websiteSyncFingerprint,normalizeImageUrl:normalizeImageUrl,productImageUrl:productImageUrl,websiteCategory:websiteCategory,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -15386,10 +15413,13 @@ function renderProductPhoto(){
   if(keep&&list.some(function(p){return p.id===keep;}))sel.value=keep;
   var p=productById(sel.value);
   var img=$('ph-preview'),empty=$('ph-empty'),status=$('ph-status');
-  var has=!!(p&&p.image&&validateProductImageDataUrl(p.image).ok);
-  if(img){img.hidden=!has; if(has)img.src=p.image;}
+  var url=productImageUrl(p);
+  var has=!!(p&&p.image&&validateProductImageDataUrl(p.image).ok)||!!url;
+  if(img){img.hidden=!has; if(has)img.src=(p&&p.image&&validateProductImageDataUrl(p.image).ok)?p.image:url;}
+  var urlBox=$('ph-image-url');
+  if(urlBox&&document.activeElement!==urlBox)urlBox.value=(p&&p.imageUrl)||'';
   if(empty)empty.hidden=has;
-  if(status)status.textContent=p?(has?LB('✓ ছবি আছে — POS, স্টক ও মেমোতে দেখাচ্ছে। বদলাতে নতুন ছবি দিন।','✓ Photo set — showing in POS, stock and memo. Add a new photo to change it.')
+  if(status)status.textContent=p?(has?LB('✓ ছবি আছে — POS, স্টক, মেমো ও website-এ দেখাচ্ছে। বদলাতে নতুন ছবি বা link দিন।','✓ Photo set — showing in POS, stock, memo and website. Add a new photo or link to change it.')
     :LB('এই পণ্যের ছবি নেই — “ছবি দিন / বদলান” চাপুন।','This product has no photo — tap “Add / change photo”.')):'';
   var sb=$('ph-search'); if(sb)sb.placeholder=LB('পণ্যের নাম বা বারকোড লিখুন…','Type a product name or barcode…');
 }
@@ -18565,7 +18595,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v178',
+    mode:state.settings.membershipMode,appVersion:'v179',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -19078,6 +19108,18 @@ document.addEventListener('DOMContentLoaded',function(){
     var p=productById(($('ph-product')||{}).value);
     if(!p||!p.image){toast(LB('সরানোর মতো ছবি নেই','There is no photo to remove'));return;}
     saveProductPhoto(p,'');};
+  if($('ph-image-url-save'))$('ph-image-url-save').onclick=function(){
+    var p=productById(($('ph-product')||{}).value);
+    if(!p){toast(LB('আগে পণ্য বাছুন','Choose a product first'));return;}
+    var v=String(($('ph-image-url')||{}).value||'').trim();
+    if(v&&!normalizeImageUrl(v)){
+      toast(LB('ছবির link http/https দিয়ে শুরু হতে হবে','Image link must start with http/https'));return;}
+    p.imageUrl=normalizeImageUrl(v);
+    emitEvent('PRODUCT_UPSERT',p.id,catalogPayload(p),0);
+    audit('product_image_url_set',p.nameEn);save();
+    renderInventory();renderPOS();renderProductPhoto();
+    toast(v?LB('🔗 ছবির link সেভ হয়েছে: ','🔗 Image link saved: ')+p.nameBn
+           :LB('ছবির link সরানো হয়েছে: ','Image link removed: ')+p.nameBn);};
   if($('np-photo'))$('np-photo').addEventListener('change',function(){
     var file=this.files&&this.files[0]; this.value='';
     readProductPhotoFile(file,function(dataUrl){
@@ -19196,6 +19238,9 @@ document.addEventListener('DOMContentLoaded',function(){
       productVariants(x).forEach(function(v){if(v.barcode)allCodes[v.barcode]=1;});});
     if(enteredBarcode&&allCodes[enteredBarcode]){
       toast('এই barcode অন্য পণ্যে আছে — duplicate barcode চলবে না');return;}
+    var npImageUrl=String(($('np-image-url')||{}).value||'').trim();
+    if(npImageUrl&&!normalizeImageUrl(npImageUrl)){
+      toast(LB('ছবির link http/https দিয়ে শুরু হতে হবে','Image link must start with http/https'));return;}
     var vp=parseVariantLines(($('np-variants')||{}).value||'');
     if(!vp.ok){toast(vp.errors.join('; '));return;}
     var dupV=vp.variants.find(function(v){return v.barcode&&allCodes[v.barcode];});
@@ -19210,7 +19255,7 @@ document.addEventListener('DOMContentLoaded',function(){
       vatRate:Number($('np-vat').value)||0,stock:stock,unit:unit,lowAt:Number($('np-low').value)||10,
       supplierId:($('np-supplier')||{}).value||'',parLevel:Number(($('np-par')||{}).value)||0,
       leadDays:Number(($('np-lead')||{}).value)||2,packSize:Number(($('np-pack')||{}).value)||1,
-      image:pendingProductPhoto,variants:normalizeVariants(vp.variants,id),batches:[{id:id+'-B1',qty:stock,expiry:$('np-expiry').value||new Date(Date.now()+90*864e5).toISOString().slice(0,10),cost:cost}]};
+      image:pendingProductPhoto,imageUrl:normalizeImageUrl(npImageUrl),variants:normalizeVariants(vp.variants,id),batches:[{id:id+'-B1',qty:stock,expiry:$('np-expiry').value||new Date(Date.now()+90*864e5).toISOString().slice(0,10),cost:cost}]};
     state.products.unshift(newProduct);
     emitEvent('PRODUCT_UPSERT',newProduct.id,catalogPayload(newProduct),0);
     audit('add_product',$('np-name-en').value);save();e.target.reset();pendingProductPhoto='';updateNewProductPhotoPreview();renderInventory();renderPOS();toast(LB('পণ্য যোগ হয়েছে','Product added'));};
