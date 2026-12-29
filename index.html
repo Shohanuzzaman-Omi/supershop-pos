@@ -814,6 +814,28 @@
     <section id="screen-online" class="screen">
       <h1><span data-bn="🌐 অনলাইন বিক্রি" data-en="🌐 Online Sales">🌐 অনলাইন বিক্রি</span></h1>
       <p class="muted"><span data-bn="ওয়েবসাইট (যেমন রঙিন ফ্যাশন) থেকে আসা অর্ডার এখানে সামলান। Confirm করলে স্টক কমবে ও বিক্রি তৈরি হবে, Delivered করলে COD টাকা নগদে যোগ হবে — Cashier-ও এ দুটো করতে পারবেন। নতুন অর্ডার import আর বাতিল শুধু Manager/Owner। ডেলিভারি চার্জ আলাদা দেখায়।" data-en="Handle orders from your website (e.g. Rongin Fashion) here. Confirm takes stock down and creates the sale, Delivered adds the COD cash — a Cashier can do both. Importing new orders and cancelling is Manager/Owner only. Delivery charge is shown separately.">ওয়েবসাইট থেকে আসা অর্ডার এখানে সামলান।</span></p>
+      <div class="panel" id="website-api-panel">
+        <h3><span data-bn="🔗 Website API — POS থেকে website-এ auto sync" data-en="🔗 Website API — auto-sync POS to website">🔗 Website API</span></h3>
+        <p class="muted"><span data-bn="প্রতিটি দোকানের আলাদা API key। Backend URL বসিয়ে API link-টা কপি করে website admin-এ বসালেই POS-এর পণ্য website-এ যাবে; নতুন পণ্য/দাম/স্টক বদলালেই নিজে নিজে update হবে, আর website-এর অর্ডার এখানে Online Sales-এ আসবে।" data-en="Each shop gets its own API key. Paste the backend URL, copy the API link into your website admin once — POS products then appear on the website, every product/price/stock change updates automatically, and website orders arrive here in Online Sales.">API link website admin-এ বসালেই auto sync।</span></p>
+        <div id="website-api-status" class="muted"></div>
+        <label><span data-bn="Backend URL (deploy link)" data-en="Backend URL (deploy link)">Backend URL</span>
+          <input id="website-api-url" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <div class="btn-row">
+          <button id="website-api-save-url" class="btn btn-ghost" type="button"><span data-bn="💾 URL সেভ করুন" data-en="💾 Save URL">💾 URL সেভ করুন</span></button>
+          <button id="website-api-generate" class="btn btn-ghost" type="button"><span data-bn="🔑 API key তৈরি / নতুন করুন" data-en="🔑 Generate / regenerate API key">🔑 API key</span></button>
+          <button id="website-api-sync" class="btn btn-primary" type="button"><span data-bn="🔄 এখনই Sync করুন (পণ্য পাঠান + অর্ডার আনুন)" data-en="🔄 Sync now (push products + pull orders)">🔄 Sync</span></button>
+        </div>
+        <p class="muted"><span data-bn="এই দোকানের API key:" data-en="This shop's API key:">API key:</span> <code id="website-api-key"></code></p>
+        <label><span data-bn="API link (website admin-এ বসান)" data-en="API link (paste into the website admin)">API link</span>
+          <input id="website-api-link" type="text" readonly placeholder="Link appears after saving the backend URL"></label>
+        <div class="btn-row">
+          <button id="website-api-copy" class="btn btn-primary" type="button"><span data-bn="📋 API link কপি করুন" data-en="📋 Copy API link">📋 API link কপি করুন</span></button>
+        </div>
+        <h4><span data-bn="কোন পণ্য website-এ যাবে" data-en="Which products go to the website">কোন পণ্য website-এ যাবে</span></h4>
+        <label><span data-bn="পণ্য খুঁজুন" data-en="Search products">পণ্য খুঁজুন</span>
+          <input id="website-publish-search" type="search" placeholder="Type to search"></label>
+        <div id="website-publish-list" style="max-height:320px;overflow:auto"></div>
+      </div>
       <div id="online-summary"></div>
       <div class="panel">
         <h3 id="online-import-title"><span data-bn="⬇ ওয়েবসাইট অর্ডার import করুন" data-en="⬇ Import website orders">⬇ ওয়েবসাইট অর্ডার import করুন</span></h3>
@@ -1763,6 +1785,6 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=177"></script>
+<script src="app.js?v=178"></script>
 </body>
 </html>

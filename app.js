@@ -1681,6 +1681,63 @@ function buildOnlineSale(order,opts){
     profit:round2(items.reduce(function(a,l){
       return a+(l.price-l.cost)*l.qty;},0))};}
 
+/* Website API (v178): POS <-> e-commerce link by API, not files.
+   The POS generates one API key per shop; the owner pastes ONE link
+   (backend URL + shop + key) into the website admin. Published POS
+   products then sync to the website automatically (any product/stock
+   change re-pushes, debounced), and website orders are pulled into
+   Online Sales. Backend = free Google Apps Script (api-backend.gs).
+   Only selling price/stock leave the POS — never cost/PIN/customers. */
+function websiteApiKey(shopCode,entropy){
+  var code=String(shopCode||'SHOP').toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,12)||'SHOP';
+  var raw=String(entropy||'').replace(/[^a-zA-Z0-9]/g,'');
+  if(raw.length<16)raw=(raw+'x7k9m2p4q8r5t3w6y1z0').slice(0,24);
+  return 'SSP-'+code+'-'+raw.slice(0,24);}
+function websiteApiLink(baseUrl,shopCode,apiKey){
+  var base=String(baseUrl||'').trim().replace(/[?#].*$/,'');
+  if(!base||!apiKey)return '';
+  return base+'?shop='+encodeURIComponent(String(shopCode||'').toUpperCase())+
+    '&key='+encodeURIComponent(apiKey);}
+function parseWebsiteApiLink(link){
+  var raw=String(link||'').trim();
+  var m=raw.match(/^(https?:\/\/[^\s?#]+)(?:\?([^\s#]*))?/);
+  if(!m)return {ok:false,baseUrl:'',shopCode:'',apiKey:''};
+  var q={};
+  String(m[2]||'').split('&').forEach(function(part){
+    var kv=part.split('=');if(kv[0])q[decodeURIComponent(kv[0])]=
+      decodeURIComponent((kv[1]||'').replace(/\+/g,' '));});
+  var shop=String(q.shop||q.shopCode||'').toUpperCase();
+  var key=String(q.key||q.apiKey||'');
+  return {ok:!!(m[1]&&shop&&key),baseUrl:m[1],shopCode:shop,apiKey:key};}
+function websitePublishedProducts(products){
+  return (products||[]).filter(function(p){
+    return p&&(p.nameBn||p.nameEn)&&p.webPublish!==false;});}
+function websiteProductsPayload(data,generatedAt){
+  data=data||{};var s=data.settings||{};
+  var products=websitePublishedProducts(data.products).map(function(p){
+    var stock=Number(p.stock)||0;
+    var img=String(p.image||'');
+    var sizes=(p.variants||[]).map(function(v){return v.labelEn||v.labelBn||'';})
+      .filter(Boolean);
+    return {id:String(p.id||''),sku:String(p.barcode||''),
+      name:String(p.nameEn||p.nameBn||''),nameBn:String(p.nameBn||''),
+      price:round2(Number(p.price)||0),
+      oldPrice:round2(Number(p.oldPrice||p.mrp)||0),
+      stock:round3(stock),inStock:stock>0,
+      category:String(p.category||''),unit:normalizeUnit(p.unit),
+      sizes:sizes,image:/^https?:\/\//.test(img)?img:'',
+      desc:String(p.desc||p.description||'')};}
+  );
+  return {schemaVersion:1,kind:'supershop-pos-website-products',
+    generatedAt:generatedAt||new Date().toISOString(),
+    shopCode:String(s.shopCode||'DEMO').toUpperCase(),
+    shopName:String(s.shopNameEn||s.shopName||''),
+    count:products.length,products:products};}
+function websiteSyncFingerprint(products){
+  return websitePublishedProducts(products).map(function(p){
+    return [p.id,p.nameEn||p.nameBn,p.price,p.stock,p.barcode||'',
+      p.category||'',p.image||''].join(':');}).join('|');}
+
 /* WhatsApp memo per invoice (run94): ready-to-send memo text for one
    sale/quotation. Customer phone (BD mobile) goes straight to that
    chat; without a usable phone the wa.me share picker opens instead.
@@ -8494,6 +8551,8 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+ ['Link appears after saving the backend URL','ঠিকানা সেভ করলেই সংযোগের লিংক তৈরি হবে','Link appears after saving the backend URL'],
+ ['Type to search','খুঁজতে লিখুন','Type to search'],
  ['F2','F2','F2'],['F8','F8','F8'],['F9','F9','F9'],['Enter','Enter','Enter'],
  ['New quotation','নতুন কোটেশন','New quotation'],
  ['Close filters','ফিল্টার বন্ধ করুন','Close filters'],
@@ -12025,7 +12084,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   priceReasonLabel:priceReasonLabel,marginPct:marginPct,makePriceChange:makePriceChange,
   applyPriceChange:applyPriceChange,bulkPricePlan:bulkPricePlan,
   summarizePriceChanges:summarizePriceChanges,priceHistoryCsv:priceHistoryCsv,
-  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,ownerRemoteSnapshot:ownerRemoteSnapshot,encodeRemoteView:encodeRemoteView,decodeRemoteView:decodeRemoteView,remoteViewDecision:remoteViewDecision,REMOTE_VIEW_HOURS:REMOTE_VIEW_HOURS,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,ONLINE_ORDER_STATUSES:ONLINE_ORDER_STATUSES,onlineStatusLabel:onlineStatusLabel,normalizeOnlineOrder:normalizeOnlineOrder,parseOnlineOrdersImport:parseOnlineOrdersImport,onlineOrderSummary:onlineOrderSummary,onlineConfirmCheck:onlineConfirmCheck,buildOnlineSale:buildOnlineSale,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
+  backupHealth:backupHealth,dataHealth:dataHealth,HANDOVER_VARIANCE_NOTE:HANDOVER_VARIANCE_NOTE,handoverNumber:handoverNumber,shiftHandoverSummary:shiftHandoverSummary,makeShiftHandover:makeShiftHandover,acceptShiftHandover:acceptShiftHandover,handoversCsv:handoversCsv,ownerDailySummary:ownerDailySummary,ownerRemoteSnapshot:ownerRemoteSnapshot,encodeRemoteView:encodeRemoteView,decodeRemoteView:decodeRemoteView,remoteViewDecision:remoteViewDecision,REMOTE_VIEW_HOURS:REMOTE_VIEW_HOURS,invoiceWhatsAppMemo:invoiceWhatsAppMemo,alertsCentre:alertsCentre,ecommerceFeed:ecommerceFeed,ecommerceOrderImport:ecommerceOrderImport,ONLINE_ORDER_STATUSES:ONLINE_ORDER_STATUSES,onlineStatusLabel:onlineStatusLabel,normalizeOnlineOrder:normalizeOnlineOrder,parseOnlineOrdersImport:parseOnlineOrdersImport,onlineOrderSummary:onlineOrderSummary,onlineConfirmCheck:onlineConfirmCheck,buildOnlineSale:buildOnlineSale,websiteApiKey:websiteApiKey,websiteApiLink:websiteApiLink,parseWebsiteApiLink:parseWebsiteApiLink,websitePublishedProducts:websitePublishedProducts,websiteProductsPayload:websiteProductsPayload,websiteSyncFingerprint:websiteSyncFingerprint,SNAPSHOT_KEEP:SNAPSHOT_KEEP,snapshotDateKey:snapshotDateKey,pruneSnapshotDates:pruneSnapshotDates,dailyBackupDecision:dailyBackupDecision,snapshotMeta:snapshotMeta,parseSupplierPriceList:parseSupplierPriceList,
   supplierPriceListTemplate:supplierPriceListTemplate,
   planSupplierPriceImport:planSupplierPriceImport,
   applySupplierPriceImport:applySupplierPriceImport,
@@ -12148,7 +12207,7 @@ function seed(){
     ],
     referrals:[],coupons:[{id:'CPN-WELCOME10',code:'WELCOME10',type:'percent',value:10,minBill:500,maxDiscount:200,startDate:'',endDate:'',usageLimit:0,perCustomerLimit:0,active:true,usedCount:0,usage:[]},{id:'CPN-FLAT50',code:'FLAT50',type:'flat',value:50,minBill:1000,maxDiscount:0,startDate:'',endDate:'',usageLimit:100,perCustomerLimit:1,active:true,usedCount:0,usage:[]}],sales:[],quotations:[],quoteSeq:0,purchases:[],purchaseOrders:[],poSeq:0,supplierPayments:[],returns:[],transfers:[],transferSeq:0,stockAdjustments:[],adjSeq:0,expenses:[],expenseSeq:0,recurringExpenses:[{id:'REC-RENT',head:'rent',amount:15000,payee:'দোকান মালিক / Shop owner',dueDay:1,active:true},{id:'REC-SALARY',head:'salary',amount:18000,payee:'স্টাফ বেতন / Staff salary',dueDay:5,active:true},{id:'REC-ELEC',head:'utilities',amount:3500,payee:'বিদ্যুৎ বিল / Electricity',dueDay:10,active:true}],cashMovements:[],audit:[],queue:[],outbox:[],deadLetter:[],deviceSeq:0,holds:[],holdSeq:0,giftCards:[{id:'GC-MAIN-000001-DEMO',code:'GC-MAIN-000001-DEMO',branchId:'MAIN',amount:1000,balance:650,method:'cash',txnId:'',buyer:'রহিম উদ্দিন',recipient:'ঈদ উপহার (demo)',phone:'01711000001',note:'Demo card — checkout-এ code বসিয়ে test করুন',customerId:'C01',sourceInvoice:'',issuedDate:d(-20),expiryDate:d(345),expiryMonths:12,voided:false,voidReason:'',voidedAt:'',ledger:[{date:d(-20),type:'issue',amount:1000,note:'Issued via cash'},{date:d(-5),type:'redeem',amount:-350,note:'demo'}]}],giftSeq:1,purchaseReturns:[],prtSeq:0,priceChanges:[],priceSeq:0,dayClosings:[],closingSeq:0,cheques:[],chequeSeq:0,payrolls:[],payrollSeq:0,staffAdvances:[],advanceSeq:0,moneyAccounts:[],accountSeq:0,accountTxns:[],accountTxnSeq:0,
     handovers:[],handoverSeq:0,onlineOrders:[],onlineSeq:0,lostSales:[{id:'DMND-MAIN-000001',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:2,estPrice:140,estValue:280,reason:'not_stocked',note:'demo',date:d(-2),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000002',name:'কোকা-কোলা ২ লিটার',key:'কোকা-কোলা ২ লিটার',qty:1,estPrice:140,estValue:140,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000003',name:'ডায়াপার M সাইজ',key:'ডায়াপার m সাইজ',qty:1,estPrice:650,estValue:650,reason:'not_stocked',note:'demo',date:d(-1),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''},{id:'DMND-MAIN-000004',name:'চিনি ১ কেজি',key:'চিনি ১ কেজি',qty:3,estPrice:125,estValue:375,reason:'out_of_stock',note:'demo',date:d(0),at:'',by:'demo',status:'open',resolvedAt:'',resolvedBy:''}],lostSaleSeq:4,fixedAssets:[{id:'AST-MAIN-0001',branchId:'MAIN',name:'ডিসপ্লে ফ্রিজ (demo)',category:'fridge',cost:85000,salvage:5000,lifeMonths:96,purchaseDate:d(-540),location:'দোকানের সামনে',serial:'FR-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0002',branchId:'MAIN',name:'তাক ও গন্ডোলা সেট (demo)',category:'shelf',cost:120000,salvage:10000,lifeMonths:120,purchaseDate:d(-720),location:'পুরো দোকান',serial:'',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''},{id:'AST-MAIN-0003',branchId:'MAIN',name:'POS কম্পিউটার + প্রিন্টার (demo)',category:'pos',cost:65000,salvage:5000,lifeMonths:60,purchaseDate:d(-365),location:'ক্যাশ কাউন্টার',serial:'POS-DEMO-01',note:'Demo asset',status:'active',disposedDate:'',disposalProceeds:0,disposalNote:'',by:'',createdAt:''}],assetSeq:3,lockOverrides:[],plan:{tier:'enterprise',status:'trial',billingCycle:'monthly',startedAt:d(0),renewsAt:d(30),enforcement:false},syncedUuids:[],users:defaultUsers('1234'),
-    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',receiptSize:'',memoDesign:'current',shopPhone:'',shopEmail:'',shopWebsite:'',memoTerms:'',setupDoneAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
+    settings:{shopName:'আল-মদিনা সুপার শপ',shopNameEn:'Al-Madina Super Shop',address:'মিরপুর ১০, ঢাকা-১২১৬',bin:'001234567-0101',vatDefault:5,sheetUrl:'',managerPin:'1234',branchId:'MAIN',branchName:'Main Branch',branchToken:'',deviceId:'',logo:'',autoSync:false,lastSyncAt:'',receiptSize:'',memoDesign:'current',shopPhone:'',shopEmail:'',shopWebsite:'',memoTerms:'',setupDoneAt:'',membershipMode:'demo',shopCode:'DEMO',membershipApiUrl:'',websiteApiUrl:'',websiteApiKey:'',websiteApiLastSyncAt:'',subscription:null,loyaltyEarnPer100:1,loyaltyPointValue:1,loyaltyMinRedeem:50,loyaltyMaxPct:20,expenseBudgets:{rent:15000,salary:20000,utilities:5000,internet:1500,transport:3000,marketing:2000}},
     shift:{open:false,float:0,openedAt:null},
     lang:'en',onlineOverride:true
   };
@@ -12160,7 +12219,7 @@ function blankShopState(code,shopName,subscription){
   Object.keys(st).forEach(function(k){if(/Seq$/.test(k))st[k]=0;});
   st.customers=[{id:'C05',name:'Walk-in Customer',phone:'',balance:0,limit:0,walkIn:true,points:0,loyaltyLedger:[],ledger:[],reminders:[]}];
   st.users=[];st.shift={open:false,float:0,openedAt:null};
-  st.settings=Object.assign({},st.settings,{shopName:shopName||'',shopNameEn:shopName||'',address:'',bin:'',sheetUrl:'',managerPin:'',branchId:normalizeShopCodeKey(code).slice(0,12),branchName:'Main Branch',branchToken:'',logo:'',memoDesign:'current',shopPhone:'',shopEmail:'',shopWebsite:'',memoTerms:'',autoSync:false,lastSyncAt:'',setupDoneAt:'',membershipMode:'real',shopCode:normalizeShopCodeKey(code),subscription:subscription||null,vatDefault:0,loyaltyEarnPer100:0,loyaltyPointValue:0,loyaltyMinRedeem:0,loyaltyMaxPct:0,expenseBudgets:{}});st.plan={tier:'basic',status:'trial',billingCycle:'monthly',startedAt:'',renewsAt:'',enforcement:false};
+  st.settings=Object.assign({},st.settings,{shopName:shopName||'',shopNameEn:shopName||'',address:'',bin:'',sheetUrl:'',managerPin:'',branchId:normalizeShopCodeKey(code).slice(0,12),branchName:'Main Branch',branchToken:'',logo:'',memoDesign:'current',shopPhone:'',shopEmail:'',shopWebsite:'',memoTerms:'',autoSync:false,lastSyncAt:'',setupDoneAt:'',membershipMode:'real',shopCode:normalizeShopCodeKey(code),websiteApiUrl:'',websiteApiKey:'',websiteApiLastSyncAt:'',subscription:subscription||null,vatDefault:0,loyaltyEarnPer100:0,loyaltyPointValue:0,loyaltyMinRedeem:0,loyaltyMaxPct:0,expenseBudgets:{}});st.plan={tier:'basic',status:'trial',billingCycle:'monthly',startedAt:'',renewsAt:'',enforcement:false};
   return st;}
 function readStoredState(key){try{var v=JSON.parse(localStorage.getItem(key));return v&&typeof v==='object'?v:null;}catch(e){return null;}}
 function loadShopState(code,shopName,subscription){
@@ -12251,6 +12310,7 @@ state.settings.voiceAnnounce=state.settings.voiceAnnounce===true; // run98 voice
 if(state.settings.membershipMode!=='real')state.settings.membershipMode='demo';
 if(typeof state.settings.shopCode!=='string'||!state.settings.shopCode)state.settings.shopCode='DEMO';
 if(typeof state.settings.membershipApiUrl!=='string')state.settings.membershipApiUrl='';
+['websiteApiUrl','websiteApiKey','websiteApiOldKey','websiteApiLastSyncAt'].forEach(function(k){if(typeof state.settings[k]!=='string')state.settings[k]='';}); // v178 website API defaults
 if(!state.settings.subscription||typeof state.settings.subscription!=='object')state.settings.subscription=null;
 if(typeof state.settings.lastSyncAt!=='string')state.settings.lastSyncAt='';
 if(!state.settings.deviceId)state.settings.deviceId='DEV-'+generateUUID().slice(0,8).toUpperCase();
@@ -12284,7 +12344,7 @@ var DataLayer={
     var obj; try{obj=JSON.parse(text);}catch(e){return {ok:false,errors:['File is not valid JSON']}; }
     return restoreBackup(obj);}
 };
-function save(){return DataLayer.save(state);}
+function save(){var r=DataLayer.save(state);scheduleWebsiteAutoSync();return r;}
 /* Switch the whole dataset: previous shop saved under its own key,
    target shop loaded/created blank under its key. Nothing carries over. */
 function switchShopState(code,shopName,subscription){
@@ -18137,6 +18197,9 @@ function renderOnlineSales(){
   ['online-import-title','online-import-json-label','online-import-btn',
    'online-import-file-label','online-import-status'].forEach(function(id){
     var el=$(id); if(el)el.style.display=canManage?'':'none';});
+  renderWebsiteApi();
+  if(canManage&&websiteApiReady()&&Date.now()-websiteLastPullAt>60000){
+    websiteLastPullAt=Date.now();pullWebsiteOrders(false);}
   var s=onlineOrderSummary(state.onlineOrders);
   var sum=$('online-summary');
   if(sum)sum.innerHTML=
@@ -18286,6 +18349,138 @@ function onlineOrderAction(act,idx){
   }
 }
 
+/* Website API UI (v178): key/link/sync in Online Sales (owner/manager).
+   Product or stock changes auto-push (debounced fingerprint check in
+   save()); orders pull on screen open + Sync button. No backend URL
+   yet = demo mode, nothing is sent anywhere. */
+var websiteSyncTimer=null,websiteLastFingerprint='',websiteSyncBusy=false,websiteLastPullAt=0;
+function websiteApiCfg(){
+  var st=state.settings||{};
+  return {baseUrl:String(st.websiteApiUrl||'').trim(),
+    shopCode:currentShopCode(),apiKey:String(st.websiteApiKey||'').trim()};}
+function websiteApiReady(){var c=websiteApiCfg();return !!(c.baseUrl&&c.apiKey);}
+function ensureWebsiteApiKey(){
+  if(state.settings.websiteApiKey)return state.settings.websiteApiKey;
+  var entropy='';
+  try{var buf=new Uint8Array(18);crypto.getRandomValues(buf);
+    entropy=Array.from(buf).map(function(b){
+      return 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[b%62];}).join('');
+  }catch(e){entropy=generateUUID().replace(/-/g,'')+Date.now();}
+  state.settings.websiteApiKey=websiteApiKey(currentShopCode(),entropy);
+  audit('website_api_key','generated for '+currentShopCode());save();
+  return state.settings.websiteApiKey;}
+function renderWebsiteApi(){
+  var panel=$('website-api-panel');if(!panel||typeof state==='undefined'||!state)return;
+  var role=(typeof currentUser!=='undefined'&&currentUser)?currentUser.role:'';
+  panel.style.display=canOnlineOrderAction(role,'import')?'':'none';
+  if(panel.style.display==='none')return;
+  var cfg=websiteApiCfg();
+  var urlEl=$('website-api-url');if(urlEl&&document.activeElement!==urlEl)urlEl.value=cfg.baseUrl;
+  var link=websiteApiLink(cfg.baseUrl,cfg.shopCode,cfg.apiKey);
+  var linkEl=$('website-api-link');if(linkEl)linkEl.value=link;
+  var keyEl=$('website-api-key');
+  if(keyEl)keyEl.textContent=cfg.apiKey||LB('এখনো তৈরি হয়নি','not generated yet');
+  var st=$('website-api-status');
+  if(st){
+    var pub=websitePublishedProducts(state.products).length;
+    st.innerHTML=!cfg.baseUrl
+      ?LB('⚠️ Demo mode: backend URL বসানো হয়নি, তাই এখনো কিছু sync হচ্ছে না। Backend deploy করে URL-টা বসান (ধাপগুলো setup guide-এ আছে)।',
+          '⚠️ Demo mode: no backend URL yet, so nothing syncs. Deploy the backend and paste its URL (steps are in the setup guide).')
+      :LB('✅ API চালু · website-এ যাবে '+pub+'টি পণ্য'+(state.settings.websiteApiLastSyncAt?' · শেষ sync '+state.settings.websiteApiLastSyncAt:' · এখনো sync হয়নি'),
+          '✅ API on · '+pub+' product(s) publish to the website'+(state.settings.websiteApiLastSyncAt?' · last sync '+state.settings.websiteApiLastSyncAt:' · not synced yet'));}
+  var list=$('website-publish-list');
+  if(list){
+    var qEl=$('website-publish-search');
+    var q=qEl?String(qEl.value||'').trim().toLowerCase():'';
+    var rows=(state.products||[]).filter(function(p){
+      return !q||String((p.nameBn||'')+' '+(p.nameEn||'')).toLowerCase().indexOf(q)>=0;});
+    list.innerHTML=rows.length?rows.map(function(p){
+      var on=p.webPublish!==false;
+      return '<label class="dh-row" style="cursor:pointer"><span class="dh-info">'+
+        '<input type="checkbox" data-web-publish="'+esc(p.id)+'"'+(on?' checked':'')+'> '+
+        '<strong>'+esc(state.lang==='en'?(p.nameEn||p.nameBn):(p.nameBn||p.nameEn))+'</strong>'+
+        ' <span class="muted">'+money(p.price)+' · '+LB('স্টক','stock')+' '+esc(p.stock)+'</span></span>'+
+        '<span class="muted">'+(on?LB('🌐 website-এ যাবে','🌐 on website'):LB('লুকানো','hidden'))+'</span></label>';
+    }).join(''):'<p class="muted">'+LB('কোনো পণ্য মেলেনি।','No products match.')+'</p>';
+    list.querySelectorAll('[data-web-publish]').forEach(function(cb){
+      cb.onchange=function(){
+        var p=productById(cb.getAttribute('data-web-publish'));if(!p)return;
+        p.webPublish=cb.checked;
+        audit('website_publish',p.id+' '+(cb.checked?'on':'off'));
+        save();renderWebsiteApi();
+        toast(cb.checked?LB('🌐 পণ্যটি website-এ যাবে','🌐 Product will show on the website')
+          :LB('পণ্যটি website থেকে লুকানো হলো','Product hidden from the website'));};});
+  }
+}
+function websiteApiPost(payload){
+  var cfg=websiteApiCfg();
+  return fetch(cfg.baseUrl,{method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify(Object.assign({shopCode:cfg.shopCode,apiKey:cfg.apiKey},payload))})
+    .then(function(r){return r.json();});}
+function syncWebsiteApi(manual){
+  if(!canOnlineOrderAction(currentUser&&currentUser.role,'import')){
+    if(manual)toast(LB('Website API শুধু Manager/Owner','Website API is Manager/Owner only'));
+    return Promise.resolve(false);}
+  var cfg=websiteApiCfg();
+  if(!cfg.baseUrl||!cfg.apiKey){
+    if(manual)toast(LB('আগে backend URL বসান ও API key তৈরি করুন',
+      'Paste the backend URL and generate the API key first'));
+    renderWebsiteApi();return Promise.resolve(false);}
+  if(websiteSyncBusy)return Promise.resolve(false);
+  websiteSyncBusy=true;
+  var payload=websiteProductsPayload(state,new Date().toISOString());
+  return websiteApiPost({action:'register',oldApiKey:state.settings.websiteApiOldKey||'',
+      shopName:state.settings.shopNameEn||state.settings.shopName||''})
+    .then(function(reg){
+      if(!reg||!reg.ok)throw new Error((reg&&reg.error)||'register failed');
+      return websiteApiPost({action:'pushProducts',products:payload.products});})
+    .then(function(res){
+      if(!res||!res.ok)throw new Error((res&&res.error)||'push failed');
+      state.settings.websiteApiLastSyncAt=new Date().toISOString();state.settings.websiteApiOldKey='';
+      websiteLastFingerprint=websiteSyncFingerprint(state.products);
+      audit('website_api_sync',payload.count+' products pushed');save();
+      renderWebsiteApi();
+      if(manual)toast(LB('🌐 Website sync হয়েছে — '+payload.count+'টি পণ্য গেছে',
+        '🌐 Website synced — '+payload.count+' product(s) sent'));
+      return pullWebsiteOrders(manual);})
+    .catch(function(err){
+      renderWebsiteApi();
+      if(manual)toast(LB('⚠️ Sync হয়নি: ','⚠️ Sync failed: ')+(err&&err.message||err));
+      return false;})
+    .then(function(v){websiteSyncBusy=false;return v;},
+          function(){websiteSyncBusy=false;return false;});}
+function pullWebsiteOrders(manual){
+  var cfg=websiteApiCfg();
+  if(!cfg.baseUrl||!cfg.apiKey)return Promise.resolve(false);
+  var url=cfg.baseUrl+(cfg.baseUrl.indexOf('?')>=0?'&':'?')+
+    'action=orders&shop='+encodeURIComponent(cfg.shopCode)+
+    '&key='+encodeURIComponent(cfg.apiKey);
+  return fetch(url).then(function(r){return r.json();}).then(function(res){
+    if(!res||!res.ok)throw new Error((res&&res.error)||'order pull failed');
+    var before=state.onlineOrders.length;
+    if(res.orders&&res.orders.length)
+      importOnlineOrdersFromText(JSON.stringify({source:'Website API',orders:res.orders}));
+    var added=state.onlineOrders.length-before;
+    if(manual&&!added)toast(LB('নতুন website অর্ডার নেই','No new website orders'));
+    renderOnlineSales();return true;})
+  .catch(function(err){
+    if(manual)toast(LB('⚠️ অর্ডার আনা যায়নি: ','⚠️ Could not pull orders: ')+
+      (err&&err.message||err));
+    return false;});}
+function scheduleWebsiteAutoSync(){
+  try{
+    if(typeof state==='undefined'||!state||!state.settings)return;
+    if(!websiteApiReady())return;
+    var fp=websiteSyncFingerprint(state.products);
+    if(fp===websiteLastFingerprint)return;
+    if(websiteSyncTimer)clearTimeout(websiteSyncTimer);
+    websiteSyncTimer=setTimeout(function(){
+      websiteSyncTimer=null;
+      if(websiteSyncFingerprint(state.products)!==websiteLastFingerprint)
+        syncWebsiteApi(false);},3000);
+  }catch(e){}}
+
 /* Run98 Bangla voice (browser layer): speechSynthesis speaks totals,
    SpeechRecognition fills the POS search. Both degrade to a plain
    BN/EN message when the browser lacks them — billing never blocks. */
@@ -18370,7 +18565,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v177',
+    mode:state.settings.membershipMode,appVersion:'v178',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
@@ -19745,6 +19940,31 @@ document.addEventListener('DOMContentLoaded',function(){
     rd.readAsText(f); e.target.value='';};
   if($('online-filter'))$('online-filter').onchange=function(e){
     onlineFilter=e.target.value;renderOnlineSales();};
+  if($('website-api-save-url'))$('website-api-save-url').onclick=function(){
+    if(!canOnlineOrderAction(currentUser&&currentUser.role,'import'))return;
+    var parsed=parseWebsiteApiLink($('website-api-url').value);
+    state.settings.websiteApiUrl=parsed.baseUrl||String($('website-api-url').value||'').trim();
+    ensureWebsiteApiKey();
+    audit('website_api_url','backend URL saved');save();renderWebsiteApi();
+    toast(LB('Backend URL সেভ হয়েছে — এবার Sync চাপুন','Backend URL saved — now tap Sync'));};
+  if($('website-api-generate'))$('website-api-generate').onclick=function(){
+    if(!canOnlineOrderAction(currentUser&&currentUser.role,'import'))return;
+    state.settings.websiteApiOldKey=state.settings.websiteApiKey||'';
+    state.settings.websiteApiKey='';
+    ensureWebsiteApiKey();renderWebsiteApi();
+    toast(LB('🔑 নতুন API key তৈরি — Sync করে website admin-এ নতুন link বসান',
+      '🔑 New API key generated — Sync, then paste the new link in the website admin'));};
+  if($('website-api-copy'))$('website-api-copy').onclick=function(){
+    ensureWebsiteApiKey();renderWebsiteApi();
+    var link=$('website-api-link').value;
+    if(!link){toast(LB('আগে backend URL বসান','Paste the backend URL first'));return;}
+    var done=function(){toast(LB('📋 API link কপি হয়েছে — website admin-এ বসান',
+      '📋 API link copied — paste it in the website admin'));};
+    if(navigator.clipboard&&navigator.clipboard.writeText)
+      navigator.clipboard.writeText(link).then(done,function(){toast(link);});
+    else toast(link);};
+  if($('website-api-sync'))$('website-api-sync').onclick=function(){syncWebsiteApi(true);};
+  if($('website-publish-search'))$('website-publish-search').oninput=function(){renderWebsiteApi();};
   if($('voice-toggle'))$('voice-toggle').onchange=function(e){if(!guardShopSettings()){renderVoicePanel();return;}
     state.settings.voiceAnnounce=e.target.checked===true;
     if(!personalVoiceExplicit)effectivePersonalPrefs.voiceBillTotal=state.settings.voiceAnnounce;
