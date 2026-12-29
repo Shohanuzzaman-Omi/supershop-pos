@@ -2846,7 +2846,7 @@ test('language: static HTML natural Bangla-English mix + full English', () => {
   const exempt = new Set(['Super Shop POS','bKash','Nagad','EN','বাংলা','POS','CSV','VAT','WhatsApp','Google Sheet','Mushak 6.1/6.2','EXP-','INV-','barcode,name,cost,price,wholesale,packSize&#10;8801001000011,Miniket Rice,450,495,470,12','nameBn,nameEn,barcode,category,cost,price,wholesale,vatRate,unit,stock,lowAt,expiry,packSize']);
   const missing = [...found].filter(t => !dictKeys.has(t) && !exempt.has(t));
   assert.deepStrictEqual(missing, [], 'static strings missing from TR_PAIRS: ' + missing.slice(0, 10).join(' | '));
-  const allow = new Set(['POS','CSV','bKash','Nagad','VAT','PIN','ID','WhatsApp','Google','Sheet','Mushak','EXP','INV','SKU','OK','SMS','OTP','QR','PDF','Excel','Facebook','YouTube','Due','Sales','Quotation','List','Filter','Reset','Print','Cash','Card','Manager','Owner','Cashier','Customer','Inventory','tasks','Voice','search','balance','credit','Super','Shop','AI','Assistant','USB','WiFi','kg','g','ml','L','pcs','MRP','PDC','ABC','RFM','Z','X','e','g','mm','px','barcode','name','cost','price','wholesale','packSize','Miniket','Rice','Dutch','Bangla','Bank','Dutch-Bangla','Al-Madina','Fresh','Foods','pcs','x','Apps','Script','Events','BRANCH','TOKENS','script','google','com','ARCHITECTURE','md','SETUP','SHEET','PNG','JPG','WebP','GIF','UUID','FEFO','EFD','JSON','RBAC','BIN','NBR','MFS','IPS','HQ','PRC','QTN','TRF','PO','WELCOME','FLAT','EID','MIRPUR','BKX','NGD','GC','MAIN','XXXX','XXXXXXXXX','A4','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','Y']);
+  const allow = new Set(['POS','CSV','bKash','Nagad','VAT','PIN','ID','Enter','WhatsApp','Google','Sheet','Mushak','EXP','INV','SKU','OK','SMS','OTP','QR','PDF','Excel','Facebook','YouTube','Due','Sales','Quotation','List','Filter','Reset','Print','Cash','Card','Manager','Owner','Cashier','Customer','Inventory','tasks','Voice','search','balance','credit','Super','Shop','AI','Assistant','USB','WiFi','kg','g','ml','L','pcs','MRP','PDC','ABC','RFM','Z','X','e','g','mm','px','barcode','name','cost','price','wholesale','packSize','Miniket','Rice','Dutch','Bangla','Bank','Dutch-Bangla','Al-Madina','Fresh','Foods','pcs','x','Apps','Script','Events','BRANCH','TOKENS','script','google','com','ARCHITECTURE','md','SETUP','SHEET','PNG','JPG','WebP','GIF','UUID','FEFO','EFD','JSON','RBAC','BIN','NBR','MFS','IPS','HQ','PRC','QTN','TRF','PO','WELCOME','FLAT','EID','MIRPUR','BKX','NGD','GC','MAIN','XXXX','XXXXXXXXX','A4','A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','Y']);
   for (const [orig, bn, en] of L.TR_PAIRS) {
     assert.ok(!/[\u0980-\u09F2\u09F4-\u09FF]/.test(en), 'Bangla left in English: ' + orig + ' -> ' + en);
     const words = (bn.replace(/https?:\/\/\S+/g, '').replace(/[A-Za-z0-9_-]+\.(md|png|jpg|jpeg|webp|gif|csv|json)/gi, '').match(/[A-Za-z][A-Za-z'-]*/g) || []).map(w => w.replace(/[-']+$/, ''));
@@ -2984,7 +2984,7 @@ test('pos run51: section heads, totals strip, strong actions, layout kept', () =
     assert.ok(html.includes('data-bn="' + pair[0] + '" data-en="' + pair[1] + '"'),
       'bilingual head ' + pair[1]);
   // only real shortcuts hinted (Enter handlers exist; F-keys added run 52)
-  assert.ok(html.includes('data-en="Enter = barcode"'));
+  assert.ok(html.includes('<kbd>Enter</kbd>')&&html.includes('data-en="Barcode"'));
   for (const id of ['pos-search', 'cat-rail', 'product-grid', 'pos-customer',
     'quick-add-customer', 'baki-chip', 'cart-lines', 'pos-discount',
     'pos-discount-amt', 'pos-payable', 'coupon-code', 'coupon-apply',
@@ -3025,7 +3025,7 @@ test('pos run52: workspace topbar, segmented mode, pills, real F-keys', () => {
   for (const k of ["e.key==='F2'", "e.key==='F9'", "e.key==='F8'"])
     assert.ok(app.includes(k), k + ' handler');
   assert.ok(app.includes("document.querySelector('.modal.open')"), 'modal guard');
-  assert.ok(html.includes('F9 = হোল্ড · F8 = চেকআউট'));
+  assert.ok(html.includes('<kbd>F9</kbd>')&&html.includes('<kbd>F8</kbd>'));
   // workspace layout: cart left / products right (50/50 since run53)
   assert.ok(css.includes('.pos-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)'));
   assert.ok(css.includes('.pos-topbar{') && css.includes('.pos-mode-switch{'));
@@ -3248,7 +3248,7 @@ test('pos run54b: charges never clips discount/coupon on short windows', () => {
   assert.ok(css.includes('.pos-sec-items{flex:1 1 auto;min-height:150px}'));
   for (const id of ['pos-discount','pos-discount-amt','pos-payable','coupon-code','coupon-apply','coupon-remove'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('styles.css?v=112') || html.includes('styles.css?v=41'));
+  assert.ok(html.includes('styles.css?v=113') || html.includes('styles.css?v=41'));
 });
 
 test('run55: premium sidebar, login language toggle, reports chips', () => {
@@ -3264,7 +3264,7 @@ test('run55: premium sidebar, login language toggle, reports chips', () => {
   assert.ok(css.includes('.rep-nav{flex-wrap:nowrap;overflow-x:auto'));
   for (const id of ['lang-toggle','lock-btn','login-btn','login-pin','rep-group-money','rep-group-dayend','product-grid','cart-lines'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3274,7 +3274,7 @@ test('run56: short-window sidebar never clips lock/foot', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(css.includes('.sidebar{overflow-y:auto'));
   assert.ok(css.includes('@media (min-width:901px) and (max-height:840px)'));
-  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('id="lock-btn"') && html.includes('styles.css?v=113'));
 });
 
 test('run57: no-photo product shows initial placeholder, no empty img', () => {
@@ -3284,7 +3284,7 @@ test('run57: no-photo product shows initial placeholder, no empty img', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes("(p.image?'<img src=\"'"));
   assert.ok(css.includes('.tile-price,.tile-stock{z-index:2}'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('property="og:image"') && html.includes('name="twitter:image"'));
 });
 
@@ -3297,7 +3297,7 @@ test('run58: category rail contained, brand one line, reports chip survives lang
   assert.ok(css.includes('.brand-text strong{font-size:14.5px;white-space:normal'));
   assert.ok(js.includes("repActive.getAttribute('data-rep-jump')"));
   assert.ok(js.includes("$('shop-title').title=name"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('property="og:image"') && html.includes('rel="icon"'));
 });
 
@@ -3313,7 +3313,7 @@ test('run59: taller items, dashboard fill, rail scrollbar, favicon.ico', () => {
   assert.ok(fs.existsSync(__dirname + '/../favicon.ico'));
   for (const id of ['pos-discount','coupon-code','coupon-apply','cart-lines','dash-cards','checkout-btn','hold-btn'])
     assert.ok(html.includes('id="' + id + '"'), id);
-  assert.ok(html.includes('styles.css?v=112') && html.includes('property="og:image"'));
+  assert.ok(html.includes('styles.css?v=113') && html.includes('property="og:image"'));
 });
 
 test('run60: premium secure login popup, auth unchanged', () => {
@@ -3331,7 +3331,7 @@ test('run60: premium secure login popup, auth unchanged', () => {
   assert.ok(html.includes('data-en="Secure login"') && html.includes('data-en="5 wrong PINs = 5-min lock"'));
   assert.ok(js.includes('function updateLoginIdentity()') && js.includes('function updatePinDots()'));
   assert.ok(js.includes("fails>=5") && js.includes('locked for 5 minutes')); // lockout logic intact
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run60b: lock reason pure BN/EN, error space reserved', () => {
@@ -3344,7 +3344,7 @@ test('run60b: lock reason pure BN/EN, error space reserved', () => {
   assert.ok(!js.includes("lockApp('Locked — PIN"));
   assert.ok(js.includes('lastLockReason'));
   assert.ok(css.includes('#login-error{min-height:22px'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run60c: language toggle keeps lock reason', () => {
@@ -3352,7 +3352,7 @@ test('run60c: language toggle keeps lock reason', () => {
   const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes('lockApp(lastLockReason?lastLockReason.bn:null'));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
 });
 
 test('run61: login gated by lock state, countdown, focus trap, PIN cleared on staff switch', () => {
@@ -3370,7 +3370,7 @@ test('run61: login gated by lock state, countdown, focus trap, PIN cleared on st
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
   assert.ok(css.includes('.login-countdown{') && css.includes('backdrop-filter:blur(16px)'));
   assert.ok(css.includes('.login-pin-dots.is-error') && css.includes('.login-btn:disabled'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run61b: login identity exempt from walker re-translation (branch name intact)', () => {
@@ -3378,7 +3378,7 @@ test('run61b: login identity exempt from walker re-translation (branch name inta
   const js = fs.readFileSync(__dirname + '/../app.js', 'utf8');
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(js.includes("closest('#login-identity,#login-error,#login-pin-count,#login-countdown,#login-pin-status,#login-shield-row')"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3399,7 +3399,7 @@ test('run62: PIN-ready status, digits-only PIN, audit trust strip, pure BN/EN lo
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
   assert.ok(css.includes('.login-pin-dots.is-ready') && css.includes('.login-trust{'));
   assert.ok(css.includes('backdrop-filter:blur(16px)')); // blurred background kept
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3409,7 +3409,7 @@ test('run62b: login card fits short windows, own scroll safety net', () => {
   const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   assert.ok(css.includes('max-height:calc(100dvh - 24px)'));
   assert.ok(css.includes('.login-box{padding:14px 22px 10px}'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run63: privacy shield while locked, attempts-left wording BN+EN', () => {
@@ -3426,7 +3426,7 @@ test('run63: privacy shield while locked, attempts-left wording BN+EN', () => {
   assert.ok(css.includes('body.login-locked .layout') && css.includes('blur(14px)'));
   assert.ok(css.includes('backdrop-filter:blur(16px)')); // backdrop blur kept
   assert.ok(html.includes('Data hidden while locked') && html.includes('লক থাকলে তথ্য লুকানো'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run64: attempts shield pips, secure-session clock, PIN-never-shown', () => {
@@ -3450,7 +3450,7 @@ test('run64: attempts shield pips, secure-session clock, PIN-never-shown', () =>
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
   assert.ok(css.includes('.login-pips span.on') && css.includes('@keyframes login-sheen'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // blurs kept
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run65: verified seal, last sign-in, PIN clears when screen hidden', () => {
@@ -3476,7 +3476,7 @@ test('run65: verified seal, last sign-in, PIN clears when screen hidden', () => 
   assert.ok(css.includes('.login-avatar::after') && css.includes('.login-last'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // blurs kept
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run66: PIN wipes after 30s idle / window blur, security rings', () => {
@@ -3497,7 +3497,7 @@ test('run66: PIN wipes after 30s idle / window blur, security rings', () => {
   assert.ok(css.includes('.login-pin-dots span.latest') && css.includes('.login-pin-status.is-cleared'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // blurs kept
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run66b: short-window card fit, attempts label not truncated', () => {
@@ -3508,7 +3508,7 @@ test('run66b: short-window card fit, attempts label not truncated', () => {
   assert.ok(js.includes('বার চেষ্টা বাকি') && js.includes('attempt'));
   assert.ok(css.includes('Run 66b') && css.includes('.login-crest{width:40px;margin:14px auto 2px}'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run66c: very-short-height fit, PIN kept across language switch', () => {
@@ -3520,7 +3520,7 @@ test('run66c: very-short-height fit, PIN kept across language switch', () => {
   assert.ok(js.includes('keepPin') && js.includes('armLoginPinClear();}'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)'));
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run67: PIN copy/paste blocked, pagehide wipe, guilloche finish', () => {
@@ -3538,7 +3538,7 @@ test('run67: PIN copy/paste blocked, pagehide wipe, guilloche finish', () => {
   assert.ok(css.includes('.login-pin-status.is-blocked') && css.includes('#login-pin.is-ready'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // blurs kept
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3574,7 +3574,7 @@ test('run68: cashier 12h session, manager/owner login every time + idle lock', (
   assert.ok(html.includes('অন্যরা প্রতিবার') && html.includes('others every time'));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // login blur kept
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3600,7 +3600,7 @@ test('run69: cashier session revoked by PIN reset, cross-tab lock sync, until ch
   assert.ok(js.includes('🕐 ') && js.includes('পর্যন্ত') && js.includes("'until '+hhmm"));
   assert.ok(css.includes('backdrop-filter:blur(16px)') && css.includes('blur(14px)')); // login blur kept
   assert.ok(js.includes('fails>=5') && js.includes('locked for 5 minutes')); // lockout intact
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run70: no sticky cart/cash, normal page flow, 10-per-page numbered pagination', () => {
@@ -3634,7 +3634,7 @@ test('run70: no sticky cart/cash, normal page flow, 10-per-page numbered paginat
   assert.ok(js.includes('‹ আগের') && js.includes('পরের ›') && js.includes('data-pos-page'));
   assert.ok(css.includes('backdrop-filter:blur(16px)')); // login blur kept
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000')); // cashier 12h kept
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3684,7 +3684,7 @@ test('run73: easy Inventory hub + 5-step barcode label wizard', () => {
   assert.ok(js.includes('POS_PAGE_SIZE=10') || js.includes('POS_PAGE_SIZE = 10') || L.POS_PAGE_SIZE === 10);
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
   assert.ok(css.includes('backdrop-filter:blur(16px)'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3724,7 +3724,7 @@ test('run74: inventory product search everywhere + product photo add/edit', () =
   assert.ok(css.includes('.pos-cart{position:static'));
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
   assert.ok(css.includes('backdrop-filter:blur(16px)'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3755,7 +3755,7 @@ test('run75 reports hub one group/panel at a time, purpose per report, bank step
   assert.ok(!/position:\s*sticky/.test(tail), 'no sticky in run75 block');
   // keeps
   assert.ok(css.includes('.pos-cart{position:static'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 // Run 76: login redesign — shorter, no-scroll fit, less info, secure look kept
@@ -3788,7 +3788,7 @@ test('run76 compact pretty login fits without scrolling, secure pieces kept', ()
   assert.ok(html.includes('rep-nav rep-hub') && html.includes('data-invpanel="photo"'));
   assert.ok(css.includes('.pos-cart{position:static'));
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 // Run 77: online sync core — product/customer events, pull merge, login logo
@@ -3813,7 +3813,7 @@ test('run77 sync payloads, customer pull merge, login logo = settings logo', () 
   // keeps
   assert.ok(html.includes('rep-nav rep-hub') && html.includes('data-invpanel="photo"'));
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 // Run 78: daily/monthly printable report
@@ -3858,7 +3858,7 @@ test('run78 daily/monthly report totals, payment split, stock, print UI', () => 
   assert.ok(js.includes('s.logo&&validateLogoDataUrl(s.logo).ok')); // empty logo is ok:true, must fall back
   assert.ok(html.includes('rep-nav rep-hub') && html.includes('data-invpanel="photo"'));
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -3911,7 +3911,7 @@ test('run79 toggle visible + default OFF + hooks wired, nothing removed', () => 
   assert.ok(js.includes("LB('অটো সিঙ্ক ','Auto-sync ')")); // clear status in net chip
   assert.ok(html.includes('id="sync-btn"') && html.includes('id="pull-btn"')); // manual kept
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 // Run 80: View Stock search — name/barcode/category, chips, sort, summary
@@ -3966,7 +3966,7 @@ test('run80 View Stock search wired BN+EN, nothing removed', () => {
   assert.ok(html.includes('data-invpanel="photo"') && html.includes('rep-nav rep-hub'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 
@@ -4054,7 +4054,7 @@ test('run81 import wired BN+EN, sync default OFF, nothing removed', () => {
   assert.ok(html.includes('data-invpanel="photo"') && html.includes('id="inv-stock-search"'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(js.includes('CASHIER_SESSION_MS=12*60*60000'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run82 membership integrated: admin separate, shop-code login, grace, exit export', () => {
@@ -4077,7 +4077,7 @@ test('run82 membership integrated: admin separate, shop-code login, grace, exit 
   assert.ok(!/ADMIN_SIGNING_SECRET\s*=\s*['"][^'"]+['"]/.test(gs), 'no secret value in repo');
   assert.ok(doc.includes('schemaVersion') && doc.includes('EXIT POINT'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
 });
 
 test('run83 printer 58mm receipt alongside 80mm/A4, nothing removed', () => {
@@ -4095,7 +4095,7 @@ test('run83 printer 58mm receipt alongside 80mm/A4, nothing removed', () => {
   assert.ok(js.includes('id="print-thermal58"') && js.includes('id="hd-print58"'));
   assert.ok(js.includes("printReceipt(sale,'58')") && js.includes("printReceipt(d,'58')"));
   assert.ok(js.includes('Print 80mm Receipt') && js.includes('Print A4 Memo'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
 });
 
@@ -4108,7 +4108,7 @@ test('run84 membership deployed: admin URL saved on type, demo dropdown clean, r
   assert.ok(!admin.includes("localStorage.setItem('posMembershipAdminKey'")); // key never saved
   assert.ok(js.includes('!u.membershipShopCode') && js.includes('user.membershipShopCode=membershipVerified.shopCode'));
   assert.ok(js.includes("membershipMode()==='real'||state.settings.autoSync===true"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
 });
 
@@ -4132,7 +4132,7 @@ test('run85 camera barcode: continuous scan, cooldown, fallback, nothing removed
   assert.ok(js.includes('BarcodeDetector') && js.includes("facingMode:{ideal:'environment'}"));
   assert.ok(js.includes('getTracks().forEach') && js.includes('stopCameraScan')); // tracks stopped on close
   assert.ok(js.includes("e.key==='F2'")); // manual/USB path kept
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
 });
 
@@ -4148,14 +4148,14 @@ test('run86 PWA: manifest, service worker shell, install decision, nothing remov
   assert.ok(man.icons.some(i=>i.sizes==='192x192') && man.icons.some(i=>i.sizes==='512x512'));
   const sw = fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
   assert.ok(sw.includes("req.method!=='GET'") && sw.includes('url.origin!==self.location.origin'));
-  assert.ok(sw.includes('app.js?v=170') && sw.includes('membership.js?v=11'));
+  assert.ok(sw.includes('app.js?v=171') && sw.includes('membership.js?v=11'));
   assert.ok(!sw.includes('script.google.com')); // sync/membership never cached
   const html = fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
   const js = fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
   assert.ok(html.includes('rel="manifest"') && html.includes('id="pwa-install"') && html.includes('id="pwa-status"'));
   assert.ok(js.includes('window.renderPwaStatus=renderPwaStatus')); // EN status re-renders pure
   assert.ok(js.includes('beforeinstallprompt') && js.includes("serviceWorker.register('sw.js')"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(html.includes('id="camera-modal"') && html.includes('id="exit-export-json"'));
 });
@@ -4192,7 +4192,7 @@ test('run87 help + PDF manual: topics cover every job, search, all roles, nothin
   assert.ok(pdf.length > 100000, 'manual pdf size');
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'tools', 'build-manual-pdf.py')));
   assert.ok(js.includes('function renderHelp()') && js.includes('HELP_TOPICS:HELP_TOPICS'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(html.includes('id="camera-modal"') && html.includes('rel="manifest"'));
 });
@@ -4224,7 +4224,7 @@ test('run88 setup wizard: checklist, validation, help topic, nothing removed', (
     assert.ok(html.includes('id="'+id+'"'), 'missing '+id));
   assert.ok(js.includes('function openSetupWizard()') && js.includes('function finishSetupWizard()'));
   assert.ok(js.includes("audit('setup_wizard'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(html.includes('id="camera-modal"') && html.includes('id="help-list"') && html.includes('rel="manifest"'));
 });
@@ -4261,7 +4261,7 @@ test('run89 daily auto-backup snapshots: decision, prune, meta, nothing removed'
   assert.strictEqual((js.match(/maybeAutoSnapshot\(\);/g)||[]).length, 2); // real + demo login
   assert.ok(js.includes("takeSnapshot(true,'day-end')"));
   assert.ok(js.includes("audit('backup_snapshot'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(html.includes('id="camera-modal"') && html.includes('id="help-list"') && html.includes('id="setup-modal"') && html.includes('rel="manifest"'));
 });
@@ -4307,7 +4307,7 @@ test('run90 data health check: score, issues, read-only, nothing removed', () =>
    'snapshot-list','setup-modal','help-list','camera-modal']
     .forEach(id => assert.ok(html.includes('id="'+id+'"'), 'missing '+id));
   assert.ok(js.includes('function renderDataHealth()') && js.includes('data-dh-go'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(html.includes('rel="manifest"'));
 });
@@ -4363,7 +4363,7 @@ test('run91 shift handover: counted/expected/variance, note rule, accept, nothin
     .forEach(id => assert.ok(html.includes('id="'+id+'"'), 'missing '+id));
   assert.ok(js.includes('function renderHandover()') && js.includes('data-ho-accept'));
   assert.ok(js.includes("emitEvent('SHIFT_HANDOVER'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(html.includes('rel="manifest"'));
 });
@@ -4398,7 +4398,7 @@ test('run92 login declutter: clean premium short, BN shop code, nothing removed'
   assert.ok(css.includes('backdrop-filter:blur(16px)'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
-  assert.ok(html.includes('styles.css?v=112') && sw.includes('supershop-pos-v172'));
+  assert.ok(html.includes('styles.css?v=113') && sw.includes('supershop-pos-v173'));
 });
 
 
@@ -4410,7 +4410,7 @@ test('run92b login status translates on toggle, staff option not truncated', () 
   assert.ok(js.includes('keepVerified') && js.includes('setLoginShopStatus(keepStatus.text,keepStatus.ok)'));
   assert.ok(js.includes("LBP('✅ দোকান যাচাই হয়েছে"));
   assert.ok(js.includes('nm===rl?nm:nm'));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
 });
 
 
@@ -4442,7 +4442,7 @@ test('run93 owner daily summary: sales/profit/baki/alerts BN+EN WhatsApp, nothin
   assert.ok(html.includes('id="owner-summary-box"'));
   assert.ok(js.includes('renderOwnerSummary') && js.includes("id:'owner'"));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   // nothing removed: hubs, login, cart pagination, demo sync OFF, membership separate
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
@@ -4480,7 +4480,7 @@ test('run94 login blank shop code + no demo PIN line; WhatsApp memo per invoice'
   assert.ok(q.textEn.includes('Quotation: QT-1') && q.textEn.includes('Valid till: 2027-01-05'));
   // UI wired: checkout + history row/detail; nothing removed
   assert.ok(js.includes('id="wa-memo"') && js.includes('id="hd-wa"') && js.includes('💬 WhatsApp</a>'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4530,7 +4530,7 @@ test('run95 alerts centre grouped critical/warning/info with jump screens', () =
   // UI wired + nothing removed
   assert.ok(html.includes('id="alerts-centre-box"'));
   assert.ok(js.includes('renderAlertsCentre') && js.includes("id:'alerts'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4572,7 +4572,7 @@ test('run96 ecommerce API: public feed (no cost) + online order import priced fr
   // UI wired + nothing removed
   assert.ok(html.includes('id="ecommerce-panel"') && html.includes('id="ecom-order-json"'));
   assert.ok(js.includes('renderEcommerce') && js.includes("id:'ecommerce'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4603,7 +4603,7 @@ test('run97 saree variants: per-colour stock/barcode/price, picker, scan, checko
   // UI wired + nothing removed
   assert.ok(html.includes('id="np-variants"') && html.includes('id="variant-modal"'));
   assert.ok(js.includes('openVariantPicker') && js.includes("id:'variants'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4632,7 +4632,7 @@ test('run98 Bangla voice: announcement text, voice pick, spoken search cleanup',
   assert.ok(html.includes('id="voice-panel"') && !html.includes('id="voice-search-btn"') && html.includes('id="cart-speak-btn"'));
   assert.ok(!/id="voice-toggle"[^>]*checked/.test(html));
   assert.ok(js.includes('speakAnnouncement') && js.includes("id:'voice'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4662,7 +4662,7 @@ test('run99 owner remote view: 24h snapshot link, no secrets, expiry', () => {
   assert.strictEqual(L.remoteViewDecision(null,0).reason,'invalid');
   // UI wired, login untouched, nothing removed
   assert.ok(html.includes('id="remote-view-modal"') && js.includes('owner-remote-btn') && js.includes("id:'remote'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4690,7 +4690,7 @@ test('run100 device check: summary states, printer test slip, nothing removed', 
   assert.ok(js.includes('renderDeviceCheck') && js.includes("id:'device'"));
   assert.ok(html.includes('id="login-shop-code"') && /id="login-shop-code"[^>]*placeholder=""/.test(html));
   assert.ok(!html.split('id="login-modal"')[1].split('</nav>')[0].includes('1234'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4703,7 +4703,7 @@ test('run101 renewal centre: admin urgent filter, WhatsApp, receipts, clean logi
   const admin=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');
   assert.ok(admin.includes('id="renewal-filter"') && admin.includes('id="renewal-summary"'));
   assert.ok(admin.includes('id="payments-wrap"') && admin.includes('renewalWhatsAppText'));
-  assert.ok(html.includes('membership.js?v=11') && html.includes('app.js?v=170'));
+  assert.ok(html.includes('membership.js?v=11') && html.includes('app.js?v=171'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4737,7 +4737,7 @@ test('run102 bulk stock count: sheet, parse, variance, clean login kept', () => 
   assert.ok(html.includes('id="bulk-count-input"') && html.includes('id="bulk-count-apply"'));
   assert.ok(js.includes('applyBulkCount') && js.includes("id:'bulk-count'"));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4768,7 +4768,7 @@ test('run103 supplier WhatsApp order: edited qty, phone, due, clean login kept',
   assert.ok(js.includes('sendSupplierOrder') && js.includes("id:'supplier-order'"));
   assert.ok(js.includes('data-reorder-wa') && js.includes('data-reorder-copy'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4806,7 +4806,7 @@ test('run104 demo pilot polish: supplier backfill + saree demo, real shop untouc
   assert.ok(js.includes('ensureDemoPilotData(state.products'));
   assert.ok(js.includes('products.push(demoSareeProduct())'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4833,7 +4833,7 @@ test('run105 support report: whitelist only, no PIN/customer/sales, clean login 
   assert.ok(html.includes('id="support-panel"') && html.includes('id="support-issue"'));
   assert.ok(js.includes('sendSupportReport') && js.includes("id:'support'"));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4868,7 +4868,7 @@ test('run106 backend-only setup/plan + expired blank page WhatsApp renew', () =>
   assert.strictEqual(L.subscriptionExpiredView(null,null).show,false);
   assert.ok(js.includes('renderSubscriptionExpired'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
 });
@@ -4912,7 +4912,7 @@ test('run108 expiry markdown: tiers capped at cost, expired=writeoff, urgent kep
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.ok(fs.existsSync(path.join(__dirname,'..','membership-admin.html')));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -4956,7 +4956,7 @@ test('run109 customer demand log: grouping, value, resolve, urgent kept', () => 
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
   assert.ok(/id="login-shop-code"[^>]*placeholder="" /.test(html) || /id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
 });
@@ -4998,7 +4998,7 @@ test('run110 budget buying plan: urgent first, packs fit, urgent kept', () => {
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
 });
@@ -5035,7 +5035,7 @@ test('run111 shareable price list: in-stock, grouped, no cost, urgent kept', () 
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
 });
@@ -5075,7 +5075,7 @@ test('run112 bought-together pairs: same-bill pairs, share, urgent kept', () => 
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
 });
@@ -5116,7 +5116,7 @@ test('run113 shelf price cards: range, small-unit price, urgent kept', () => {
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
 });
@@ -5163,8 +5163,8 @@ test('run114 margin guard: loss first, suggested rounds up to 5, urgent kept', (
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
   assert.ok(/id="login-shop-code"[^>]*placeholder=""/.test(html));
-  assert.ok(html.includes('app.js?v=170') && sw.includes('supershop-pos-v172') &&
-    sw.includes('app.js?v=170') && js.includes("appVersion:'v170'"));
+  assert.ok(html.includes('app.js?v=171') && sw.includes('supershop-pos-v173') &&
+    sw.includes('app.js?v=171') && js.includes("appVersion:'v171'"));
   assert.ok(html.includes('id="auto-sync-toggle"') && !/id="auto-sync-toggle"[^>]*checked/.test(html));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
   assert.ok(L.helpSearch(L.HELP_TOPICS,'লোকসান').some(t=>t.id==='margin-guard'));
@@ -5180,7 +5180,7 @@ test('real shop code verifies from fresh demo device (DHK-8186 regression)', () 
   assert.ok(!js.includes("code!==M.normalizeShopCode(state.settings.shopCode||'DEMO')"));
   assert.ok(js.includes("state.settings.membershipMode='real';state.settings.shopCode=code;"));
   assert.ok(js.includes("membershipVerified.shopCode!=='DEMO'"));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
   assert.ok(!html.includes('id="mem-api-url"')); /* setup stays backend-only */
 });
 
@@ -5225,7 +5225,7 @@ test('run115 money pressure: supplier+bills vs baki, cheques memo, urgent kept',
   assert.ok(!html.includes('Apps Script') && !html.includes('id="plan-panel"'));
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
-  assert.ok(html.includes('app.js?v=170') && sw.includes('supershop-pos-v172'));
+  assert.ok(html.includes('app.js?v=171') && sw.includes('supershop-pos-v173'));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
   assert.ok(L.helpSearch(L.HELP_TOPICS,'টাকার চাপ').some(t=>t.id==='money-pressure'));
 });
@@ -5269,7 +5269,7 @@ test('run116 supplier price watch: cheapest, rise, switch saving, urgent kept', 
   assert.ok(!html.includes('Apps Script') && !html.includes('id="plan-panel"'));
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(html.includes('https://wa.me/8801323579979'));
-  assert.ok(html.includes('app.js?v=170') && sw.includes('supershop-pos-v172'));
+  assert.ok(html.includes('app.js?v=171') && sw.includes('supershop-pos-v173'));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
   assert.ok(L.helpSearch(L.HELP_TOPICS,'সাপ্লায়ার দাম').some(t=>t.id==='supplier-price-watch'));
 });
@@ -5309,8 +5309,8 @@ test('run117 simplify 1/3: single-language headings, duplicate POS labels gone, 
   assert.ok(css.includes('@media (prefers-reduced-motion:reduce)'));
   assert.ok(css.includes('.table tbody tr:hover'));
   // Versions + urgent run106 kept, nothing removed
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173'));
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(!html.includes('Apps Script'));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -5336,8 +5336,8 @@ test('run118 simplify 2/3: one-language form labels/buttons/options, beautify, u
   assert.deepStrictEqual(mixed, []);
   // Beautify + versions + service worker shell matches page assets (bugfix)
   assert.ok(css.includes('Run118 simplify/beautify 2 of 3'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('styles.css?v=112') && sw.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('styles.css?v=113') && sw.includes('app.js?v=171'));
   // Urgent run106 kept, nothing removed
   assert.ok(html.includes('আপনার সাবস্ক্রিপশন ফুরিয়ে গেছে। রিনিউ করুন'));
   assert.ok(!html.includes('Apps Script'));
@@ -5363,9 +5363,9 @@ test('run119 simplify 3/3: one-language toasts/prompts, calm finish, no new opti
   // Beautify finish + versions in sync everywhere
   assert.ok(css.includes('Run119 simplify/beautify 3 of 3'));
   assert.ok(css.includes('.table thead th{position:sticky'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('styles.css?v=112') && sw.includes('app.js?v=170'));
-  assert.ok(app.includes("appVersion:'v170'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('styles.css?v=113') && sw.includes('app.js?v=171'));
+  assert.ok(app.includes("appVersion:'v171'"));
   // No new options: same screens, help topics and urgent run106 state
   assert.strictEqual((html.match(/id="screen-/g) || []).length, 10); // +v152 personal-settings, -separate help screen
   assert.strictEqual(L.HELP_TOPICS.length, 43);
@@ -5420,9 +5420,9 @@ test('run120 discount watch: 30-day discount picture, urgent run106 kept', () =>
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
-  assert.ok(html.includes('id="discount-watch-box"') && html.includes('app.js?v=170'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170'));
-  assert.ok(js.includes('discountWatch:discountWatch') && js.includes("appVersion:'v170'"));
+  assert.ok(html.includes('id="discount-watch-box"') && html.includes('app.js?v=171'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171'));
+  assert.ok(js.includes('discountWatch:discountWatch') && js.includes("appVersion:'v171'"));
   assert.strictEqual(L.HELP_TOPICS.length, 43);
   assert.ok(L.HELP_TOPICS.some(t => t.id === 'discount-watch'));
   /* Urgent run106 kept, nothing removed */
@@ -5460,7 +5460,7 @@ test('run121 return watch: 30-day refund picture, urgent run106 kept', () => {
   assert.strictEqual(L.returnWatch([], [], '2026-12-27', 30).summary.returns, 0);
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
-  assert.ok(html.includes('id="return-watch-box"') && html.includes('app.js?v=170'));
+  assert.ok(html.includes('id="return-watch-box"') && html.includes('app.js?v=171'));
   assert.ok(js.includes('returnWatch:returnWatch'));
   assert.ok(L.HELP_TOPICS.some(t => t.id === 'return-watch'));
   /* Urgent run106 kept, nothing removed */
@@ -5498,7 +5498,7 @@ test('quotation edit: same number/status, items change, memo not editable', () =
   const js=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
   const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
   assert.ok(js.includes('data-hedit')&&js.includes('function editQuotation')&&js.includes('QUOTATION_UPDATED'));
-  assert.ok(html.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171'));
 });
 
 test('admin PWA separate manifest install shell no key storage',()=>{const fs=require('fs'),path=require('path');const m=JSON.parse(fs.readFileSync(path.join(__dirname,'..','admin-manifest.webmanifest'),'utf8'));assert.equal(m.start_url,'membership-admin.html');assert.equal(m.display,'standalone');const h=fs.readFileSync(path.join(__dirname,'..','membership-admin.html'),'utf8');assert.ok(h.includes('admin-manifest.webmanifest')&&h.includes('install-btn')&&h.includes('beforeinstallprompt'));assert.ok(!/localStorage[^\n]*admin-key|sessionStorage[^\n]*admin-key/.test(h));const sw=fs.readFileSync(path.join(__dirname,'..','admin-sw.js'),'utf8');assert.ok(sw.includes('pos-admin-v5')&&sw.includes('u.origin!==self.location.origin'));});
@@ -5796,7 +5796,7 @@ test('AI Assistant: free rule-based answers, insights, role gate, UI wired', () 
   assert.strictEqual((html.match(/data-nav="ai"/g) || []).length, 3, 'sidebar + bottom nav + more sheet');
   assert.ok(js.includes('function renderAiAssistant()') && js.includes("if(name==='ai'){renderAiAssistant();renderHelp();setAiTab('assistant');}"));
   assert.ok(css.includes('.ai-speak-btn') && css.includes('.ai-msg-q'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
   assert.ok(L.HELP_TOPICS.some(t => t.id === 'ai-assistant'));
   assert.ok(L.helpSearch(L.HELP_TOPICS, 'ai assistant').some(t => t.id === 'ai-assistant'));
 });
@@ -6028,8 +6028,8 @@ test('mobile POS: suggested products collapsed, search/category reveal, desktop 
     && app.includes('mobileProductsManualOpen=true;renderPOS();'),
     'typing search and category tap reveal products');
   assert.ok(app.includes('সাজেস্টেড পণ্য লুকান') && app.includes('Hide suggested products'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 test('cart remove: cross removes unsaved line without PIN, sensitive gates stay', () => {
   const fs = require('fs');
@@ -6077,9 +6077,9 @@ test('mobile cart stability: add-to-cart cannot widen or zoom phone layout', () 
     'no accessibility-hostile zoom lock');
   const add = app.slice(app.indexOf('function addToCart'), app.indexOf('function currentCoupon'));
   assert.ok(!add.includes('.focus('), 'add-to-cart does not steal focus / trigger zoom-scroll');
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
-  assert.ok(app.includes("appVersion:'v170'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
+  assert.ok(app.includes("appVersion:'v171'"));
 });
 test('AI Assistant simple chat: no stat/insight cards, per-reply voice toggle', () => {
   const fs = require('fs');
@@ -6139,9 +6139,9 @@ test('AI Assistant simple chat: no stat/insight cards, per-reply voice toggle', 
   assert.ok(!css.includes('.ai-day-chip') && !css.includes('.ai-insights'),
     'stat/insight card styles removed');
   assert.ok(manual.includes('সহজ chat-এর মতো') && manual.includes('🔊 শুনুন'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
-  assert.ok(app.includes("appVersion:'v170'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
+  assert.ok(app.includes("appVersion:'v171'"));
 });
 
 // v152 mega update: theme, English default, Salesman limited Settings
@@ -6246,9 +6246,9 @@ test('v152 UI: theme/font/list/personal settings wired, print light, v151 kept',
   assert.ok(css.includes('.ai-chips{display:flex;flex-wrap:nowrap'),'v151 AI chips preserved');
   assert.ok(css.includes('Mobile cart stability fix'),'v151 cart fix preserved');
   assert.ok(manual.includes('Light/Dark Mode')&&manual.includes('Salesman Settings'));
-  assert.ok(html.includes('app.js?v=170')&&html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172')&&sw.includes('app.js?v=170')&&sw.includes('styles.css?v=112'));
-  assert.ok(app.includes("appVersion:'v170'"));
+  assert.ok(html.includes('app.js?v=171')&&html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173')&&sw.includes('app.js?v=171')&&sw.includes('styles.css?v=113'));
+  assert.ok(app.includes("appVersion:'v171'"));
 });
 test('v152 Help inside AI Assistant: tabs, role-filtered topics, PDF manager-only', () => {
   const fs=require('fs');
@@ -6378,9 +6378,9 @@ test('v153 dark contrast: token pairs meet AA, uncovered surfaces themed, print 
   const html=fs.readFileSync(__dirname+'/../index.html','utf8');
   const app=fs.readFileSync(__dirname+'/../app.js','utf8');
   const sw=fs.readFileSync(__dirname+'/../sw.js','utf8');
-  assert.ok(html.includes('styles.css?v=112')&&html.includes('app.js?v=170'));
-  assert.ok(sw.includes('supershop-pos-v172')&&sw.includes('styles.css?v=112')&&sw.includes('app.js?v=170'));
-  assert.ok(app.includes("appVersion:'v170'"));
+  assert.ok(html.includes('styles.css?v=113')&&html.includes('app.js?v=171'));
+  assert.ok(sw.includes('supershop-pos-v173')&&sw.includes('styles.css?v=113')&&sw.includes('app.js?v=171'));
+  assert.ok(app.includes("appVersion:'v171'"));
   const lum=h=>{h=h.replace('#','');const c=[0,2,4].map(i=>parseInt(h.substr(i,2),16)/255)
     .map(v=>v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4));
     return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];};
@@ -6412,9 +6412,9 @@ test('v154 More filters collapsed by default, toggle + badge + RBAC', () => {
   const css=fs.readFileSync(__dirname+'/../styles.css','utf8');
   const app=fs.readFileSync(__dirname+'/../app.js','utf8');
   const sw=fs.readFileSync(__dirname+'/../sw.js','utf8');
-  assert.ok(html.includes('styles.css?v=112')&&html.includes('app.js?v=170'));
-  assert.ok(sw.includes('supershop-pos-v172')&&sw.includes('styles.css?v=112')&&sw.includes('app.js?v=170'));
-  assert.ok(app.includes("appVersion:'v170'"));
+  assert.ok(html.includes('styles.css?v=113')&&html.includes('app.js?v=171'));
+  assert.ok(sw.includes('supershop-pos-v173')&&sw.includes('styles.css?v=113')&&sw.includes('app.js?v=171'));
+  assert.ok(app.includes("appVersion:'v171'"));
   // collapsed by default: aria-expanded false, panel aria-hidden, no .open in markup
   assert.ok(html.includes('id="hist-more-toggle"'));
   assert.ok(html.includes('aria-expanded="false" aria-controls="hist-more-panel"'));
@@ -6489,8 +6489,8 @@ test('v156 mobile nav: header not sticky, owner 5-item bottom nav + More sheet, 
   // shorter Sales filter defaults, no filter removed
   assert.ok(js.includes("LB('সব পণ্য','All Products')"));
   assert.ok(html.includes('placeholder="QTN / INV No."'));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171'));
 });
 console.log('v156 mobile navigation tests passed.');
 
@@ -6517,9 +6517,9 @@ test('v157 mobile table cards: rows become label:value cards on phones, desktop 
   assert.ok(js.includes("table.table:not(.heat-table):not(.no-mcards)"));
   assert.ok(js.includes("td.setAttribute('data-m-label',label)"));
   assert.ok(js.includes('new MutationObserver(schedule)'));
-  assert.ok(js.includes("appVersion:'v170'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(js.includes("appVersion:'v171'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 console.log('v157 mobile table card tests passed.');
 
@@ -6550,9 +6550,9 @@ test('v159 mobile Sales/Quotation list page: filter bottom sheet, list first', (
   assert.ok(js.includes('setPosMode(histTab!==\'sales\',false)'));
   assert.ok(js.includes('renderHistory();closeHistSheet();'));
   assert.ok(js.includes("e.key==='Escape'"));
-  assert.ok(js.includes("appVersion:'v170'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(js.includes("appVersion:'v171'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 console.log('v159 mobile list page tests passed.');
 
@@ -6582,9 +6582,9 @@ test('v161 mobile Inventory list page: chip rail, list prominent, empty CTA', ()
   assert.ok(js.includes('data-inv-empty-clear') && js.includes('data-inv-empty-add'));
   assert.ok(js.includes("LB('এখনো কোনো পণ্য নেই','No products yet')"));
   assert.ok(v161.includes('.inv-empty-ico{font-size:44px'));
-  assert.ok(js.includes("appVersion:'v170'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(js.includes("appVersion:'v171'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 console.log('v161 mobile inventory list page tests passed.');
 
@@ -6619,9 +6619,9 @@ test('v163 desktop Sales/Quotation list: compact top, list is the page', () => {
   assert.ok(html.includes('class="btn-row hist-topbar"'));
   assert.ok(js.includes("$('hist-new-doc-desktop').onclick=histNewDoc"));
   assert.ok(js.includes("$('hist-new-doc-desktop-label')"));
-  assert.ok(js.includes("appVersion:'v170'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(js.includes("appVersion:'v171'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 console.log('v163 desktop sales/quotation list tests passed.');
 
@@ -6707,9 +6707,9 @@ test('v165 desktop Inventory list: compact hub, list is the page', () => {
   // print stays full-list, never clipped by the desktop scroll box
   assert.ok(v165.includes('#inv-table-panel .table-wrap{max-height:none;overflow:visible'));
   // version wiring
-  assert.ok(js.includes("appVersion:'v170'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(js.includes("appVersion:'v171'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 console.log('v165 desktop inventory list tests passed.');
 
@@ -6796,8 +6796,8 @@ test('ai dead stock and customer segment phrasings', () => {
   const fs=require('fs'),path=require('path');
   const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
   const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
-  assert.ok(html.includes('app.js?v=170')&&html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172')&&sw.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171')&&html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173')&&sw.includes('app.js?v=171'));
 });
 console.log('v166 AI dead stock/customer segment tests passed.');
 
@@ -6838,9 +6838,9 @@ test('v167 desktop Dashboard: key numbers and alerts on first screen', () => {
   assert.ok(js.includes("gh('💰'") && js.includes("gh('🛡️'"), 'group heads kept');
   assert.ok(html.includes('id="owner-summary-box"') && html.includes('id="alerts-centre-box"'));
   assert.ok(html.includes('id="dash-chart"') && html.includes('id="dash-low"') && html.includes('id="dash-exp"'));
-  assert.ok(js.includes("appVersion:'v170'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(js.includes("appVersion:'v171'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 console.log('v167 desktop dashboard tests passed.');
 
@@ -6902,8 +6902,8 @@ test('ai peak time and weekday phrasings', () => {
   const fs=require('fs'),path=require('path');
   const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
   const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
-  assert.ok(html.includes('app.js?v=170')&&html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172')&&sw.includes('app.js?v=170'));
+  assert.ok(html.includes('app.js?v=171')&&html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173')&&sw.includes('app.js?v=171'));
 });
 console.log('v168 AI peak-time/weekday tests passed.');
 
@@ -6950,9 +6950,9 @@ test('v169 desktop Reports: compact hub, report content on first screen', () => 
    'rep-group-expense','rep-group-dayend'].forEach(id =>
     assert.ok(html.includes('id="' + id + '"'), id + ' kept'));
   assert.ok((html.match(/class="rep-chip rep-task/g) || []).length >= 7, '7 hub tiles kept');
-  assert.ok(js.includes("appVersion:'v170'"));
-  assert.ok(html.includes('app.js?v=170') && html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172') && sw.includes('app.js?v=170') && sw.includes('styles.css?v=112'));
+  assert.ok(js.includes("appVersion:'v171'"));
+  assert.ok(html.includes('app.js?v=171') && html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173') && sw.includes('app.js?v=171') && sw.includes('styles.css?v=113'));
 });
 console.log('v169 desktop reports tests passed.');
 
@@ -7049,8 +7049,42 @@ test('ai reorder cost and supplier payable phrasings', () => {
   const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
   const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
   const js=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
-  assert.ok(html.includes('app.js?v=170')&&html.includes('styles.css?v=112'));
-  assert.ok(sw.includes('supershop-pos-v172')&&sw.includes('app.js?v=170'));
-  assert.ok(js.includes("appVersion:'v170'"));
+  assert.ok(html.includes('app.js?v=171')&&html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173')&&sw.includes('app.js?v=171'));
+  assert.ok(js.includes("appVersion:'v171'"));
 });
 console.log('v170 AI reorder-cost/supplier tests passed.');
+
+// v171 desktop POS/Sell workspace (desktop layout run 5/5, final):
+// real F2/F9/F8 shortcuts shown as kbd key caps + desktop cart tightened
+// so checkout stays on the first screen; mobile untouched.
+test('v171 desktop POS: kbd shortcut caps and first-screen checkout', () => {
+  const fs=require('fs'),path=require('path');
+  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  const css=fs.readFileSync(path.join(__dirname,'..','styles.css'),'utf8');
+  const js=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
+  const sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8');
+  // advertised shortcuts really exist in the key handler
+  assert.ok(js.includes("e.key==='F2'")&&js.includes("e.key==='F9'")&&js.includes("e.key==='F8'"),
+    'F2/F9/F8 handlers exist');
+  assert.ok(html.includes('<kbd>F2</kbd>')&&html.includes('<kbd>F9</kbd>')&&html.includes('<kbd>F8</kbd>'),
+    'kbd caps in POS hints');
+  assert.ok(html.includes('aria-keyshortcuts="F2"')&&html.includes('aria-keyshortcuts="F9"')&&
+    html.includes('aria-keyshortcuts="F8"'),'aria-keyshortcuts on search/hold/checkout');
+  // BN/EN labels beside the caps
+  assert.ok(html.includes('data-bn="পণ্য খুঁজুন" data-en="Find product"'));
+  assert.ok(html.includes('data-bn="চেকআউট / কোটেশন সেভ" data-en="Checkout / save quotation"'));
+  const v171=css.slice(css.indexOf('/* v171 desktop POS'));
+  assert.ok(v171.length>800,'v171 css block present');
+  assert.ok(v171.includes('@media (min-width:1025px)'),'desktop scoped');
+  assert.ok(v171.includes('#screen-pos kbd{'),'kbd chip style');
+  assert.ok(v171.includes('html[data-theme="dark"] #screen-pos kbd'),'dark kbd');
+  assert.ok(v171.includes('#screen-pos .pos-sec{padding:6px 13px 7px}'),'compact cart sections');
+  assert.ok(v171.includes('#screen-pos .referral-row{display:flex'),'referral one line');
+  assert.ok(v171.includes('#screen-pos .pos-actions .btn{min-height:52px}'),'big action buttons kept');
+  assert.ok(!v171.includes('bottom-nav')&&!v171.includes('max-width:700px'),'mobile untouched');
+  assert.ok(html.includes('app.js?v=171')&&html.includes('styles.css?v=113'));
+  assert.ok(sw.includes('supershop-pos-v173')&&sw.includes('app.js?v=171')&&sw.includes('styles.css?v=113'));
+  assert.ok(js.includes("appVersion:'v171'"));
+});
+console.log('v171 desktop POS workspace tests passed.');
