@@ -9941,11 +9941,16 @@ function modernMemoHtml(sale,settings,customer,products){
   var byId={};(products||[]).forEach(function(p){if(p&&p.id)byId[p.id]=p;});
   var pay=docPaymentSummary(d);
   var title=d.quotation?'QUOTATION':'INVOICE / MEMO';
-  var contact=[s.shopPhone,s.shopEmail,s.shopWebsite].filter(Boolean).map(e).join(' &nbsp;·&nbsp; ');
-  var rows=(d.items||[]).map(function(l,i){
+  var due=d.quotation?Math.max(0,(Number(d.total)||0)-pay.paidNow):pay.baki;
+  var status=d.quotation?'QUOTATION':(due<=0?'PAID':(pay.paidNow>0?'PARTIAL PAID':'DUE'));
+  var statusCls=status==='PAID'?'paid':(status==='PARTIAL PAID'?'partial':'due');
+  var items=d.items||[];
+  var totalQty=items.reduce(function(a,l){return a+(Number(l.qty)||0);},0);
+  var contact=[s.shopPhone,s.shopEmail,s.shopWebsite,s.branchName].filter(Boolean).map(e).join(' &nbsp;·&nbsp; ');
+  var rows=items.map(function(l,i){
     var p=byId[l.productId];
     var img=p?productImgHtml(p,'mm-pic'):'';
-    var desc=e(l.nameEn||l.nameBn||'')+(l.nameBn&&l.nameEn&&l.nameBn!==l.nameEn?'<small>'+e(l.nameBn)+'</small>':'')+
+    var desc='<strong>'+e(l.nameEn||l.nameBn||'')+'</strong>'+(l.nameBn&&l.nameEn&&l.nameBn!==l.nameEn?'<small>'+e(l.nameBn)+'</small>':'')+
       (l.variantName?'<small>'+e(l.variantName)+'</small>':'')+(l.barcode?'<small>'+e(l.barcode)+'</small>':'');
     return '<tr><td class="c">'+String(i+1).padStart(2,'0')+'</td><td class="pic">'+img+'</td><td>'+desc+'</td>'+
       '<td class="r">'+e(fmtQty(l.qty,l.unit,'en'))+'</td><td class="r">'+m(l.price)+'</td>'+
@@ -9957,47 +9962,72 @@ function modernMemoHtml(sale,settings,customer,products){
      'Please confirm the order before delivery; stock and price may change after the validity date.']:
     ['Please check the items and amount before leaving the shop.',
      'Exchange/return follows the shop policy with this memo.'];
-  var meta='<div><span>Date</span><strong>'+e(d.date||'')+'</strong></div>'+
-    '<div><span>'+(d.quotation?'Quotation':'Invoice')+' No.</span><strong>'+e(d.invoice||'')+'</strong></div>'+
-    (d.validUntil?'<div><span>Valid till</span><strong>'+e(d.validUntil)+'</strong></div>':'')+
-    '<div><span>To</span><strong>'+e(d.customerName||c.name||'Walk-in Customer')+'</strong></div>'+
-    ((d.customerPhone||c.phone)?'<div><span>Mobile</span><strong>'+e(d.customerPhone||c.phone)+'</strong></div>':'')+
-    ((d.customerAddress||c.address)?'<div class="wide"><span>Address</span><strong>'+e(d.customerAddress||c.address)+'</strong></div>':'')+
-    (d.referral?'<div><span>Refer By</span><strong>'+e(d.referral.name)+' ('+e(d.referral.code)+')</strong></div>':'');
   var pays=(d.payments||[]).map(function(p){return '<div class="trow"><span>Paid · '+e(String(p.method||'').toUpperCase())+(p.txnId?' · '+e(p.txnId):'')+'</span><b>'+m(p.amount)+'</b></div>';}).join('');
+  var shopName=e(s.shopNameEn||s.shopName||'Shop');
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>'+e(d.invoice||title)+'</title><style>'+
-    '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Inter,"Hind Siliguri",Arial,sans-serif;color:#14201a;margin:0;font-size:13px}'+
+    '@page{size:A4;margin:12mm 12mm 16mm;@bottom-left{content:"'+String(d.invoice||'').replace(/"/g,'')+'";font-size:10px;color:#52705e}'+
+    '@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:10px;color:#52705e}}'+
+    '*{box-sizing:border-box}body{font-family:Inter,"Hind Siliguri",Arial,sans-serif;color:#14201a;margin:0;font-size:13px}'+
     '.head{display:flex;justify-content:space-between;gap:24px;padding:18px 20px;border-radius:16px;color:#fff;background:linear-gradient(120deg,#063d22,#0b6b3a 58%,#d97706)}'+
     '.brand{display:flex;gap:14px;align-items:center}.mm-logo{max-width:110px;max-height:64px;object-fit:contain;background:#fff;border-radius:10px;padding:5px}'+
-    '.head h1{margin:0;font-size:27px;letter-spacing:.2px}.head p{margin:3px 0;opacity:.92}.contact{text-align:right;font-size:12px;line-height:1.65;overflow-wrap:anywhere}'+
-    '.title{text-align:center;font-size:25px;letter-spacing:5px;margin:20px 0 12px;color:#063d22}'+
-    '.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}.meta div{background:#eef7f1;border:1px solid #cfe5d7;border-radius:10px;padding:8px 10px}.meta span{display:block;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#52705e}.meta .wide{grid-column:span 2}'+
-    'table{width:100%;border-collapse:collapse;overflow:hidden}th{background:#063d22;color:#fff;text-transform:uppercase;letter-spacing:.6px;font-size:11px}th,td{border:1px solid #cbd8cf;padding:8px;vertical-align:middle}tbody tr:nth-child(even){background:#f5faf7}td small{display:block;color:#5b6f62;margin-top:2px}.c{text-align:center}.r{text-align:right;white-space:nowrap}.pic{width:58px;text-align:center}.mm-pic{width:46px;height:46px;object-fit:cover;border-radius:8px}'+
-    '.bottom{display:flex;justify-content:space-between;gap:28px;margin-top:16px}.words{max-width:55%}.totals{width:42%;min-width:260px}.trow{display:flex;justify-content:space-between;gap:18px;padding:6px 2px;border-bottom:1px solid #dbe5dd}.grand{background:#063d22;color:#fff;border-radius:10px;padding:11px;margin-top:7px;font-size:16px}.due{color:#b42318;font-size:15px}'+
-    '.foot{margin-top:24px;border-top:3px solid #d97706;padding-top:12px}.addr{text-align:center;font-weight:700;color:#063d22}.terms{font-size:11px;color:#43564a;line-height:1.55}.sig{display:flex;justify-content:space-between;gap:40px;margin-top:48px}.sig div{width:38%;border-top:1px solid #14201a;padding-top:6px;text-align:center}'+
+    '.head h1{margin:0;font-size:27px}.head p{margin:3px 0;opacity:.92}'+
+    '.doc{text-align:right}.doc .t{font-size:22px;font-weight:800;letter-spacing:2px}.doc .no{font-size:13px;opacity:.95;margin:4px 0}'+
+    '.pill{display:inline-block;padding:4px 14px;border-radius:999px;font-weight:800;font-size:11px;letter-spacing:1px;background:#fff;color:#063d22}'+
+    '.pill.due{background:#b42318;color:#fff}.pill.partial{background:#f59e0b;color:#1a1200}.pill.paid{background:#16a34a;color:#fff}'+
+    '.contact{margin:10px 2px 0;font-size:12px;color:#43564a;overflow-wrap:anywhere}'+
+    '.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.card{background:#eef7f1;border:1px solid #cfe5d7;border-radius:12px;padding:12px 14px}'+
+    '.card h3{margin:0 0 8px;font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#52705e}'+
+    '.kv{display:flex;justify-content:space-between;gap:16px;padding:3px 0}.kv span{color:#52705e}'+
+    '.summary{font-size:12px;color:#43564a;margin:0 2px 6px}'+
+    'table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid}'+
+    'th{background:#063d22;color:#fff;text-transform:uppercase;letter-spacing:.6px;font-size:11px}th,td{border:1px solid #cbd8cf;padding:8px;vertical-align:middle}'+
+    'tbody tr:nth-child(even){background:#f5faf7}td small{display:block;color:#5b6f62;margin-top:2px}.c{text-align:center}.r{text-align:right;white-space:nowrap}'+
+    '.pic{width:58px;text-align:center}.mm-pic{width:46px;height:46px;object-fit:cover;border-radius:8px}'+
+    '.cont-note{text-align:center;color:#52705e;font-size:11px;margin-top:8px}'+
+    '.bottom{display:flex;justify-content:space-between;gap:28px;margin-top:16px;page-break-inside:avoid}.words{max-width:52%}'+
+    '.totals{width:44%;min-width:270px}.trow{display:flex;justify-content:space-between;gap:18px;padding:6px 2px;border-bottom:1px solid #dbe5dd}'+
+    '.grand{background:#063d22;color:#fff;border-radius:10px;padding:11px;margin-top:7px;font-size:16px}'+
+    '.paidrow b{color:#16a34a}.due{color:#b42318;font-size:15px;font-weight:800}'+
+    '.foot{margin-top:24px;border-top:3px solid #d97706;padding-top:12px;page-break-inside:avoid}'+
+    '.terms{font-size:11px;color:#43564a;line-height:1.55}.terms ol{margin:6px 0;padding-left:18px}'+
+    '.thanks{text-align:center;font-weight:700;color:#063d22;margin-top:14px}'+
+    '.sig{display:flex;justify-content:space-between;gap:40px;margin-top:44px}.sig div{width:38%;border-top:1px solid #14201a;padding-top:6px;text-align:center}'+
     '@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}'+memoPrintBarCss()+
     '</style></head><body>'+memoPrintBarHtml()+
     '<header class="head"><div class="brand">'+logoImgHtml(s.logo,'mm-logo',s.shopNameEn||s.shopName)+
-      '<div><h1>'+e(s.shopNameEn||s.shopName||'Shop')+'</h1>'+(s.shopName&&s.shopNameEn?'<p>'+e(s.shopName)+'</p>':'')+
+      '<div><h1>'+shopName+'</h1>'+(s.shopName&&s.shopNameEn?'<p>'+e(s.shopName)+'</p>':'')+
       '<p>'+e(s.address||'')+'</p>'+(s.bin?'<p>BIN: '+e(s.bin)+'</p>':'')+'</div></div>'+
-      '<div class="contact">'+contact+(s.branchName?'<br>'+e(s.branchName):'')+'</div></header>'+
-    '<h2 class="title">'+title+'</h2><section class="meta">'+meta+'</section>'+
+      '<div class="doc"><div class="t">'+title+'</div><div class="no">'+e(d.invoice||'')+'</div>'+
+      '<span class="pill '+statusCls+'">'+status+'</span></div></header>'+
+    (contact?'<div class="contact">'+contact+'</div>':'')+
+    '<section class="cards"><div class="card"><h3>Billed To</h3>'+
+      '<div class="kv"><span>Name</span><strong>'+e(d.customerName||c.name||'Walk-in Customer')+'</strong></div>'+
+      ((d.customerPhone||c.phone)?'<div class="kv"><span>Mobile</span><strong>'+e(d.customerPhone||c.phone)+'</strong></div>':'')+
+      ((d.customerAddress||c.address)?'<div class="kv"><span>Address</span><strong>'+e(d.customerAddress||c.address)+'</strong></div>':'')+'</div>'+
+    '<div class="card"><h3>'+(d.quotation?'Quotation':'Invoice')+' Details</h3>'+
+      '<div class="kv"><span>Date</span><strong>'+e(d.date||'')+'</strong></div>'+
+      '<div class="kv"><span>'+(d.quotation?'Quotation':'Invoice')+' No.</span><strong>'+e(d.invoice||'')+'</strong></div>'+
+      (d.validUntil?'<div class="kv"><span>Valid till</span><strong>'+e(d.validUntil)+'</strong></div>':'')+
+      (d.referral?'<div class="kv"><span>Refer By</span><strong>'+e(d.referral.name)+' ('+e(d.referral.code)+')</strong></div>':'')+
+      '</div></section>'+
+    '<p class="summary">'+items.length+' item(s) · Total qty '+e(totalQty)+'</p>'+
     '<table><thead><tr><th>S/L</th><th>Picture</th><th>Description</th><th>Qty</th><th>Unit Price</th><th>Total</th></tr></thead><tbody>'+rows+'</tbody></table>'+
-    '<section class="bottom"><div class="words"><strong>Amount in words</strong><p>'+e(amountInWordsEn(d.total))+'</p><p>'+e(amountInWordsBn(d.total))+'</p></div>'+
+    (items.length>16?'<div class="cont-note">— Continued on next page · বাকি product পরের পেজে —</div>':'')+
+    '<section class="bottom"><div class="words"><strong>Amount in words</strong><p>'+e(amountInWordsEn(d.total))+'</p><p>'+e(amountInWordsBn(d.total))+'</p>'+pays+'</div>'+
     '<div class="totals"><div class="trow"><span>Subtotal</span><b>'+m(d.subtotal)+'</b></div>'+
     (Number(d.discount)?'<div class="trow"><span>Discount</span><b>−'+m(d.discount)+'</b></div>':'')+
     (d.coupon?'<div class="trow"><span>Coupon '+e(d.coupon.code)+'</span><b>−'+m(d.coupon.amount)+'</b></div>':'')+
+    (Number(d.deliveryCharge)?'<div class="trow"><span>Delivery</span><b>'+m(d.deliveryCharge)+'</b></div>':'')+
     '<div class="trow"><span>VAT (included)</span><b>'+m(d.vat)+'</b></div>'+
-    '<div class="trow grand"><span>Total payable</span><b>'+m(d.total)+'</b></div>'+pays+
-    '<div class="trow"><span>Paid Amount</span><b>'+m(pay.paidNow)+'</b></div>'+
-    '<div class="trow due"><span>Due Amount</span><b>'+m(d.quotation?Math.max(0,(Number(d.total)||0)-pay.paidNow):pay.baki)+'</b></div>'+
+    '<div class="trow grand"><span>Total payable</span><b>'+m(d.total)+'</b></div>'+
+    '<div class="trow paidrow"><span>Paid Amount</span><b>'+m(pay.paidNow)+'</b></div>'+
+    '<div class="trow due"><span>Due Amount</span><b>'+m(due)+'</b></div>'+
     (Number(d.change)?'<div class="trow"><span>Change</span><b>'+m(d.change)+'</b></div>':'')+'</div></section>'+
-    '<footer class="foot"><div class="addr">'+e(s.address||'')+'</div>'+
-    '<div class="terms"><strong>TERMS &amp; CONDITIONS</strong><ul>'+terms.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ul></div>'+
+    '<footer class="foot"><div class="terms"><strong>TERMS &amp; CONDITIONS</strong><ol>'+terms.map(function(t){return '<li>'+e(t)+'</li>';}).join('')+'</ol></div>'+
+    '<div class="thanks">Thank you for shopping with us · ধন্যবাদ</div>'+
     '<div class="sig"><div>Customer Signature &amp; Date</div><div>Authorized Signature</div></div></footer>'+
     '<script>window.onload=function(){window.print();}<\\/script></body></html>';
 }
-
 /* Shop data isolation: every shop code owns a separate local dataset.
    DEMO seed data must never appear in a real shop. */
 var DEMO_SEED_PRODUCT_IDS={};for(var _dpi=1;_dpi<=30;_dpi++)DEMO_SEED_PRODUCT_IDS['P'+String(_dpi).padStart(2,'0')]=1;
