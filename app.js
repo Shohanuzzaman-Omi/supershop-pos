@@ -8297,6 +8297,7 @@ function productProfitabilityCsv(rep){
    use data-bn/data-en attributes or LB(bn,en) in render code, or add a
    TR_PAIRS row. Proper nouns, product names, ৳ and IDs are exempt. */
 var TR_PAIRS=[
+ ['F2','F2','F2'],['F8','F8','F8'],['F9','F9','F9'],['Enter','Enter','Enter'],
  ['New quotation','নতুন কোটেশন','New quotation'],
  ['Close filters','ফিল্টার বন্ধ করুন','Close filters'],
  ['Camera scan','ক্যামেরা স্ক্যান','Camera scan'],
@@ -17679,7 +17680,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v170',
+    mode:state.settings.membershipMode,appVersion:'v171',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});

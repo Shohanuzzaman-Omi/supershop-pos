@@ -29,7 +29,7 @@
 <meta name="twitter:title" content="Super Shop POS — আল-মদিনা সুপার শপ">
 <meta name="twitter:description" content="Sales, stock, due, quotation and reports — Bangla + English POS for super shops.">
 <meta name="twitter:image" content="https://shohanuzzaman-omi.github.io/supershop-pos/og-image.png">
-<link rel="stylesheet" href="styles.css?v=112">
+<link rel="stylesheet" href="styles.css?v=113">
 </head>
 <body>
 <div class="layout">
@@ -123,8 +123,8 @@
       <div class="pos-layout">
         <div class="pos-left">
           <div class="pos-products-head">
-            <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span id="pos-product-count" class="pos-count"></span><span class="pos-kbd-hint" data-bn="Enter = বারকোড" data-en="Enter = barcode">Enter = বারকোড</span></div>
-            <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">🔎</span><input id="pos-search" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"><button id="pos-barcode-btn" class="camera-scan-btn" type="button" aria-label="Camera scan"><span data-bn="📷 ক্যামেরা স্ক্যান" data-en="📷 Camera scan">📷 ক্যামেরা স্ক্যান</span></button></div>
+            <div class="pos-sec-head pos-sec-products"><span class="pos-sec-icon" aria-hidden="true">🛍️</span><span data-bn="পণ্য" data-en="Products">পণ্য</span><span id="pos-product-count" class="pos-count"></span><span class="pos-kbd-hint"><kbd>F2</kbd><span data-bn="খুঁজুন" data-en="Search">খুঁজুন</span><span class="pos-kbd-sep" aria-hidden="true">·</span><kbd>Enter</kbd><span data-bn="বারকোড" data-en="Barcode">বারকোড</span></span></div>
+            <div class="pos-search-wrap"><span class="pos-search-icon" aria-hidden="true">🔎</span><input id="pos-search" aria-keyshortcuts="F2" class="search" type="search" placeholder="নাম / বারকোড খুঁজুন… (Enter = বারকোড)" autocomplete="off"><button id="pos-barcode-btn" class="camera-scan-btn" type="button" aria-label="Camera scan"><span data-bn="📷 ক্যামেরা স্ক্যান" data-en="📷 Camera scan">📷 ক্যামেরা স্ক্যান</span></button></div>
             <div id="cat-rail" class="cat-rail"></div>
             <button id="mobile-products-toggle" class="mobile-products-toggle" type="button" aria-expanded="false" aria-controls="mobile-products-panel"><span id="mobile-products-toggle-label" data-bn="🛍️ সাজেস্টেড পণ্য দেখুন" data-en="🛍️ Show suggested products">🛍️ সাজেস্টেড পণ্য দেখুন</span><span class="mobile-products-chevron" aria-hidden="true">⌄</span></button>
           </div>
@@ -165,12 +165,12 @@
           </div>
           <div class="pos-sec pos-sec-totals"><div id="cart-totals" class="totals"></div></div>
           <div class="pos-sec pos-sec-actions">
-          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">⚡</span><span data-bn="কাজ" data-en="Actions">কাজ</span><span class="pos-kbd-hint" data-bn="হোল্ড নামে Enter = হোল্ড" data-en="Enter in hold name = hold">হোল্ড নামে Enter = হোল্ড</span></div>
+          <div class="pos-sec-head"><span class="pos-sec-icon" aria-hidden="true">⚡</span><span data-bn="কাজ" data-en="Actions">কাজ</span><span class="pos-kbd-hint"><kbd>F9</kbd><span data-bn="হোল্ড" data-en="Hold">হোল্ড</span><span class="pos-kbd-sep" aria-hidden="true">·</span><kbd>F8</kbd><span data-bn="চেকআউট" data-en="Checkout">চেকআউট</span></span></div>
           <div class="btn-row pos-actions">
-            <button id="hold-btn" class="btn btn-hold" data-i18n="hold">হোল্ড</button>
-            <button id="checkout-btn" class="btn btn-primary btn-checkout" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
+            <button id="hold-btn" aria-keyshortcuts="F9" class="btn btn-hold" data-i18n="hold">হোল্ড</button>
+            <button id="checkout-btn" aria-keyshortcuts="F8" class="btn btn-primary btn-checkout" data-i18n="checkout">চেকআউট / পেমেন্ট</button>
           </div>
-          <p class="pos-action-hints"><span data-bn="F9 = হোল্ড · F8 = চেকআউট / কোটেশন সেভ" data-en="F9 = hold · F8 = checkout / save quotation">F9 = হোল্ড · F8 = চেকআউট / কোটেশন সেভ</span></p>
+          <p class="pos-action-hints"><kbd>F9</kbd><span data-bn="হোল্ড" data-en="Hold">হোল্ড</span><span class="pos-kbd-sep" aria-hidden="true">·</span><kbd>F8</kbd><span data-bn="চেকআউট / কোটেশন সেভ" data-en="Checkout / save quotation">চেকআউট / কোটেশন সেভ</span><span class="pos-kbd-sep" aria-hidden="true">·</span><kbd>F2</kbd><span data-bn="পণ্য খুঁজুন" data-en="Find product">পণ্য খুঁজুন</span></p>
           <details class="pos-hold-details">
           <summary class="pos-hold-summary"><span data-bn="⏸ হোল্ডের নাম, নোট ও হেল্ড কার্ট" data-en="⏸ Hold name, note &amp; held carts">⏸ হোল্ডের নাম, নোট ও হেল্ড কার্ট</span><span id="pos-held-count" class="pos-count"></span><span class="pos-returns-hint" data-bn="খুলতে চাপ দিন" data-en="tap to open">খুলতে চাপ দিন</span></summary>
           <div class="hold-form">
@@ -1716,6 +1716,6 @@
 </div>
 <div id="toast" role="status"></div>
 <script src="membership.js?v=11"></script>
-<script src="app.js?v=170"></script>
+<script src="app.js?v=171"></script>
 </body>
 </html>
