@@ -3564,3 +3564,37 @@ html[data-theme="dark"] #screen-pos kbd{background:linear-gradient(180deg,#2c3a3
 @media print{
   #screen-pos .pos-action-hints,#screen-pos .pos-kbd-hint{display:none}
 }
+
+
+/* ===== v172 AI Assistant answer cards (run 9/10) =====
+   Structured replies: headline, card rows, mini-bars, highlighted
+   figures, avatar orb, streaming line reveal, copy action. */
+.ai-msg-a:has(.ai-orb){position:relative;padding-left:52px}
+.ai-orb{position:absolute;left:12px;top:12px;display:grid;place-items:center;
+  width:30px;height:30px;border-radius:50%;font-size:16px;
+  background:linear-gradient(135deg,#0b6b3a,#0ea5a4);
+  box-shadow:0 4px 12px rgba(11,107,58,.35)}
+.ai-head{font-size:17.5px;font-weight:800;line-height:1.45;margin:1px 0 8px}
+.ai-row{background:rgba(255,255,255,.72);border:1px solid #dce9de;
+  border-radius:12px;padding:9px 12px;margin:6px 0;line-height:1.5;
+  overflow-wrap:anywhere}
+.ai-line{margin:7px 0;line-height:1.55;overflow-wrap:anywhere}
+.ai-row-warn{background:#fff7e8;border-color:#f0dcb2}
+.ai-num{font-variant-numeric:tabular-nums;color:#0b6b3a;white-space:nowrap}
+.ai-bar{display:inline-block;vertical-align:middle;width:92px;height:9px;
+  margin:0 6px;border-radius:999px;background:#dce9de;overflow:hidden}
+.ai-bar i{display:block;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,#0b6b3a,#0ea5a4)}
+.ai-typing-label{font-style:normal;color:var(--muted,#5a6b5f);font-size:14.5px}
+.ai-reply-actions{display:flex;flex-wrap:wrap;gap:8px}
+.ai-empty{text-align:center;padding:22px 14px 10px}
+.ai-orb-lg{position:static;width:56px;height:56px;font-size:28px;margin:0 auto 10px}
+.ai-empty-title{margin:0;font-size:18px;font-weight:800}
+.ai-in{animation:aiIn .45s ease both;animation-delay:var(--d,0ms)}
+@keyframes aiIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+html[data-theme="dark"] .ai-row{background:rgba(255,255,255,.05);border-color:#334a3a}
+html[data-theme="dark"] .ai-row-warn{background:#2c2413;border-color:#5a4a22}
+html[data-theme="dark"] .ai-num{color:#9fd8b4}
+html[data-theme="dark"] .ai-bar{background:#334a3a}
+@media (max-width:640px){.ai-msg-a:has(.ai-orb){padding-left:46px}.ai-bar{width:64px}}
+@media (prefers-reduced-motion:reduce){.ai-in{animation:none}}

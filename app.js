@@ -11520,6 +11520,40 @@ function aiAnswer(question,data,today,role,context){
     'I did not quite understand that — I can answer questions about your shop accounts. Tap a question below, or try: "how much did we sell this month?", "what stock is running low?", "who owes us money?"','');}
 
 
+/* v172 structured answer rendering: turns the plain-text answer into
+   a headline, card rows for bullet lines, real mini-bars where the
+   text carries █ blocks, and highlighted money/% figures. Pure and
+   fully escaped — answer text can contain product/customer names. */
+function aiAnswerHtml(text,stream){
+  var lines=String(text==null?'':text).split('\n');
+  var out=[],seen=0;
+  function hi(s){
+    return s.replace(/৳[\d,]+(?:\.\d+)?/g,function(m){
+        return '<b class="ai-num">'+m+'</b>';})
+      .replace(/-?\d+(?:\.\d+)?%/g,function(m){
+        return '<b class="ai-num">'+m+'</b>';});}
+  lines.forEach(function(raw){
+    var line=raw.trim();
+    if(!line)return;
+    var delay=stream?' style="--d:'+Math.min(seen*70,700)+'ms"':'';
+    var cls=stream?' ai-in':'';
+    seen++;
+    var bar=line.match(/█+/);
+    var body=hi(line.replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;',
+      '>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}));
+    if(bar){
+      var pct=Math.min(100,bar[0].length*10);
+      body=body.replace(/█+/,'<span class="ai-bar" aria-hidden="true"><i style="width:'+pct+'%"></i></span>');
+    }
+    if(seen===1){out.push('<div class="ai-head'+cls+'"'+delay+'>'+body+'</div>');return;}
+    var warn=/^(⚠️|⚠|🔴|❌)/.test(line)?' ai-row-warn':'';
+    if(/^[•\-–]\s/.test(line)||/^\d+[.)]\s/.test(line)){
+      out.push('<div class="ai-row'+warn+cls+'"'+delay+'>'+
+        body.replace(/^[•\-–]\s/,'')+'</div>');return;}
+    out.push('<div class="ai-line'+warn+cls+'"'+delay+'>'+body+'</div>');
+  });
+  return out.join('');
+}
 var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKey,isDemoSeedContamination:isDemoSeedContamination,round2:round2,calcTotals:calcTotals,fefoAllocate:fefoAllocate,applyFefoToBatches:applyFefoToBatches,
   splitBalance:splitBalance,checkDuplicateTxn:checkDuplicateTxn,validatePayments:validatePayments,
   checkBakiLimit:checkBakiLimit,calcReturn:calcReturn,validateCashMovement:validateCashMovement,drawerExpected:drawerExpected,quotationStockEffect:quotationStockEffect,enqueueSale:enqueueSale,
@@ -11588,7 +11622,7 @@ var Pure={shopStorageKey:shopStorageKey,normalizeShopCodeKey:normalizeShopCodeKe
   financialRatiosCsv:financialRatiosCsv,
   productProfitability:productProfitability,
   productProfitabilityCsv:productProfitabilityCsv,TR_PAIRS:TR_PAIRS,translateString:translateString,
-  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse,aiPaymentAnswer:aiPaymentAnswer,aiStaffAnswer:aiStaffAnswer,aiDeadAnswer:aiDeadAnswer,aiCustomerAnswer:aiCustomerAnswer,aiPeakAnswer:aiPeakAnswer,aiReorderCostAnswer:aiReorderCostAnswer,aiSupplierAnswer:aiSupplierAnswer};
+  POS_PAGE_SIZE:POS_PAGE_SIZE,paginateList:paginateList,pageWindow:pageWindow,receiptFormatSpec:receiptFormatSpec,memoDesignOf:memoDesignOf,modernMemoHtml:modernMemoHtml,memoPrintBarHtml:memoPrintBarHtml,memoPrintBarCss:memoPrintBarCss,aiAssistantInsights:aiAssistantInsights,aiDailyBrief:aiDailyBrief,aiAnswer:aiAnswer,aiIntent:aiIntent,AI_SUGGESTIONS:AI_SUGGESTIONS,aiTopProducts:aiTopProducts,aiDaySales:aiDaySales,aiPeriod:aiPeriod,aiRangeSales:aiRangeSales,aiNorm:aiNorm,aiFollowUps:aiFollowUps,aiFindEntity:aiFindEntity,aiEntityAnswer:aiEntityAnswer,aiWhyAnswer:aiWhyAnswer,aiWhyMetric:aiWhyMetric,aiForecastAnswer:aiForecastAnswer,aiForecastParse:aiForecastParse,aiPaymentAnswer:aiPaymentAnswer,aiStaffAnswer:aiStaffAnswer,aiDeadAnswer:aiDeadAnswer,aiCustomerAnswer:aiCustomerAnswer,aiPeakAnswer:aiPeakAnswer,aiReorderCostAnswer:aiReorderCostAnswer,aiSupplierAnswer:aiSupplierAnswer,aiAnswerHtml:aiAnswerHtml};
 if(typeof module!=='undefined'&&module.exports){module.exports=Pure;}
 if(typeof window!=='undefined'){window.POSLogic=Pure;}
 
@@ -12334,7 +12368,9 @@ function renderAiAssistant(){
       if(m.typing)return '<div class="ai-turn"><div class="ai-msg ai-msg-q">'+
         esc(m.q)+'</div><div class="ai-reply"><div class="ai-msg ai-msg-a ai-typing" '+
         'role="status" aria-label="'+esc(LB('হিসাব দেখছি','Checking your accounts'))+'">'+
-        '<span></span><span></span><span></span></div></div></div>';
+        '<span></span><span></span><span></span>'+
+        '<em class="ai-typing-label">'+esc(LB('হিসাব দেখছি…','Checking your accounts…'))+
+        '</em></div></div></div>';
       var isLast=mi===aiChat.length-1;
       var follow=(isLast&&m.followUps&&m.followUps.length)?
         '<div class="ai-followups" role="group" aria-label="'+
@@ -12348,19 +12384,36 @@ function renderAiAssistant(){
       var speaking=aiSpeakingId===m.id;
       return '<div class="ai-turn"><div class="ai-msg ai-msg-q">'+esc(m.q)+'</div>'+
         '<div class="ai-reply"><div class="ai-msg ai-msg-a">'+
-        esc(LB(m.bn,m.en)).replace(/\n/g,'<br>')+goBtn+'</div>'+
+        '<span class="ai-orb" aria-hidden="true">🤖</span>'+
+        aiAnswerHtml(LB(m.bn,m.en),isLast)+goBtn+'</div>'+
+        '<div class="ai-reply-actions">'+
         '<button type="button" class="ai-speak-btn'+(speaking?' is-speaking':'')+
         '" data-ai-speak="'+m.id+'" aria-pressed="'+(speaking?'true':'false')+
         '" aria-label="'+esc(speaking?LB('ভয়েস থামান','Stop voice'):
           LB('উত্তরটি শুনুন','Listen to this reply'))+'">'+
         (speaking?'⏹ '+esc(LB('থামান','Stop')):'🔊 '+esc(LB('শুনুন','Listen')))+
-        '</button>'+follow+'</div></div>';}).join('')
-    :'<p class="muted ai-none">'+esc(LB('উপরের প্রশ্নে চাপ দিন, অথবা নিজে লিখে জিজ্ঞেস করুন।',
-      'Tap a question above, or type your own.'))+'</p>';
+        '</button>'+
+        '<button type="button" class="ai-speak-btn ai-copy-btn" data-ai-copy="'+m.id+
+        '" aria-label="'+esc(LB('উত্তরটি copy করুন','Copy this reply'))+'">'+
+        '📋 '+esc(LB('কপি','Copy'))+'</button></div>'+follow+'</div></div>';}).join('')
+    :'<div class="ai-empty"><span class="ai-orb ai-orb-lg" aria-hidden="true">🤖</span>'+
+      '<p class="ai-empty-title">'+esc(LB('দোকানের যেকোনো হিসাব জিজ্ঞেস করুন',
+        'Ask anything about your shop'))+'</p>'+
+      '<p class="muted ai-none">'+esc(LB('উপরের প্রশ্নে চাপ দিন, অথবা নিজে লিখে জিজ্ঞেস করুন।',
+      'Tap a question above, or type your own.'))+'</p></div>';
     chat.querySelectorAll('[data-ai-go]').forEach(function(b){
       b.onclick=function(){showScreen(b.dataset.aiGo);};});
     chat.querySelectorAll('[data-ai-speak]').forEach(function(b){
       b.onclick=function(){aiSpeakReply(+b.dataset.aiSpeak);};});
+    chat.querySelectorAll('[data-ai-copy]').forEach(function(b){
+      b.onclick=function(){
+        var m=aiChat.filter(function(x){return x.id===+b.dataset.aiCopy;})[0];
+        if(!m)return;
+        var text=LB(m.bn,m.en);
+        function done(){toast(LB('📋 উত্তর copy হয়েছে','📋 Reply copied'));}
+        if(navigator.clipboard&&navigator.clipboard.writeText)
+          navigator.clipboard.writeText(text).then(done,function(){toast(text);});
+        else toast(text);};});
     chat.querySelectorAll('[data-ai-follow]').forEach(function(b){
       b.onclick=function(){
         var lastM=aiChat[aiChat.length-1];
@@ -17680,7 +17733,7 @@ function buildSupportReport(){
   var ta=$('support-issue'),sel=$('support-category');
   return supportIssueMessage({category:sel?sel.value:'other',issue:ta?ta.value:'',
     shopName:state.settings.shopName,shopNameEn:state.settings.shopNameEn,
-    mode:state.settings.membershipMode,appVersion:'v171',
+    mode:state.settings.membershipMode,appVersion:'v172',
     when:new Date().toLocaleString(),online:isOnline(),
     screenW:window.innerWidth||0,
     standalone:!!(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true});
